@@ -62,7 +62,15 @@ def run(exe, cif_name, reference):
                 check("快照数据根", read("/api/desktop/data")["path"] == tmp)
                 project = read("/api/desktop/project/create", {"name": "发布版冒烟"})["id"]
                 check("创建并读取样品", read("/api/desktop/projects")["projects"][0]["id"] == project)
-                imported = read("/api/desktop/project/import", {"project": project, "kind": "raman", "paths": samples})
+                checked = read("/api/desktop/project/check", {"path": samples[0], "kind": "raman"})
+                check("全文件质检与预览", len(checked["rows"]) == 20 and checked["quality"]["points"] == 301)
+                invalid = root / "missing.csv"
+                invalid.write_text("X,Y\n1,5\n2,\n3,7\n", encoding="utf8")
+                issue = read("/api/desktop/project/check", {"path": str(invalid), "kind": "raman"})
+                check("缺失值定位", "[missing]" in issue["error"] and "第 3 行" in issue["error"])
+                imported = read("/api/desktop/project/import", {"project": project, "kind": "raman", "paths": samples,
+                    "checked_path": samples[0], "sha256": checked["sha256"], "mapping": checked["mapping"],
+                    "conditions": {"laser_nm": 532, "point": "P1"}})
                 check("导入四条曲线", len(imported["added"]) == 4 and not imported["errors"])
                 asset = imported["added"][0]["id"]
                 opened = read("/api/desktop/project/open", {"project": project, "asset": asset})
@@ -71,6 +79,13 @@ def run(exe, cif_name, reference):
                 check("光谱预览", read("/api/preview?w=500&h=320", raw=True).startswith(b"\x89PNG"))
                 result = read("/api/desktop/project/analyze", {"project": project, "asset": asset, "operation": "peaks"})
                 check("找峰入档", len(result["data"]["rows"]) >= 2)
+                trace = result["params"]["provenance"]
+                check("测量条件和输入哈希", trace["inputs"][0]["conditions"]["laser_nm"] == 532
+                      and trace["inputs"][0]["sha256"] == checked["sha256"])
+                repeated = read("/api/desktop/project/analyze", {"project": project, "asset": asset,
+                                "operation": "peaks", "parent": result["id"]})["params"]["provenance"]
+                check("按原参数复算", repeated["version"] == 2 and repeated["parent"] == result["id"]
+                      and repeated["output_sha256"] == trace["output_sha256"])
                 fit = read("/api/desktop/project/analyze", {"project": project, "asset": asset,
                            "operation": "fit", "options": {"lo": 435, "hi": 500, "max_peaks": 1}})
                 check("分峰拟合入档", len(fit["data"]["rows"]) == 1)
