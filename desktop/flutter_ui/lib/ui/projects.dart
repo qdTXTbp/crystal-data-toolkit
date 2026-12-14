@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'curve_import.dart';
 
 const _kinds = {
   'raman': '拉曼 · cm⁻¹', 'ir': '红外 · cm⁻¹', 'xrd': '粉末 XRD · 2θ (°)',
@@ -80,8 +81,19 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     final picker = await api.getJson(_kind == 'structure' ? '/api/pick?kind=cif' : '/api/pick') as Map<String, dynamic>;
     final paths = picker['paths'] as List<dynamic>? ?? [];
     if (paths.isEmpty || !mounted) return;
+    Map<String, dynamic>? checked;
+    if (const {'raman', 'ir', 'xrd'}.contains(_kind)) {
+      final textPaths = paths.whereType<String>().where((p) =>
+          const ['.csv', '.tsv', '.txt', '.dat', '.asc', '.xy'].any(p.toLowerCase().endsWith));
+      if (textPaths.isNotEmpty) {
+        checked = await showDialog<Map<String, dynamic>>(context: context,
+          builder: (_) => CurveImportDialog(api: api, path: textPaths.first,
+            kind: _kind, count: paths.length, projectName: _project!['name'].toString()));
+        if (!mounted || checked == null) return;
+      }
+    }
     final reply = await api.postJson('$base/project/import',
-        {'project': projectId, 'kind': _kind, 'paths': paths}) as Map<String, dynamic>;
+        {'project': projectId, 'kind': _kind, 'paths': paths, ...?checked}) as Map<String, dynamic>;
     if (!mounted) return;
     await _pick(projectId);
     if (mounted) setState(() => _notice = [
