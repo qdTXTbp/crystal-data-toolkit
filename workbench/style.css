@@ -1,0 +1,66 @@
+:root{color-scheme:light;--bg:#edf3f1;--paper:#fff;--ink:#152c2b;--muted:#536965;--line:#d1ded9;--accent:#0a6658;--pale:#e4f3ed;--font:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--font)}
+button,input,select{font:inherit;color:inherit}
+button,select,input:not([type=file]){border:1px solid var(--line);border-radius:6px;background:var(--paper);padding:7px 10px;min-height:37px}
+button{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:white}
+button.primary:hover:not(:disabled){background:#084b43;color:white}
+:focus-visible{outline:2px solid #098e79;outline-offset:2px}
+[hidden]{display:none!important}
+h1,h2,h3,p{margin:0}
+h1{font-size:20px;font-weight:650;letter-spacing:.025em}
+h2{font-size:17px;font-weight:650;overflow-wrap:anywhere}
+h3{font-size:14px}
+p{color:var(--muted)}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:14px 24px;background:var(--paper);border-bottom:1px solid var(--line)}
+.top h1{margin-right:auto}
+.top select{max-width:230px}
+.layout{display:grid;grid-template-columns:265px minmax(0,1fr);min-height:calc(100vh - 66px)}
+.sidebar{border-right:1px solid var(--line);background:#f8fbf9;padding:16px;min-width:0}
+.side-heading,.workspace-header,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.side-heading{margin:5px 0 10px}
+.side-heading button{font-size:12px;min-height:31px;padding:4px 8px}
+.sidebar form{display:grid;gap:9px;padding:12px;background:var(--paper);border:1px solid var(--line);border-radius:8px;margin:0 0 10px}
+label{display:grid;gap:4px;min-width:0;color:var(--muted);font-size:12px}
+input[type=file]{max-width:100%;font-size:12px}
+nav{display:grid;gap:5px;margin-bottom:18px;max-height:36vh;overflow:auto}
+nav:empty{display:none}
+nav button{text-align:left;width:100%;min-width:0;overflow-wrap:anywhere}
+nav button small{display:block;color:var(--muted)}
+nav button[aria-current=true]{background:var(--pale);border-color:#83b6aa}
+.workspace{padding:20px clamp(14px,3vw,36px);min-width:0}
+#status{background:#e1efe9;border:1px solid #b8d5ca;border-radius:7px;padding:10px 14px;margin-bottom:14px;white-space:pre-wrap}
+#status[data-error=true]{background:#fff2e6;border-color:#e5b28c;color:#713514}
+.empty{padding:clamp(25px,7vw,85px) 24px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:8px;margin-top:20px}
+.empty h2{font-size:25px;margin-bottom:8px}
+.workspace-header{margin-bottom:12px}
+.workspace-header p{margin-top:4px;font-size:13px}
+#analysis,.options{display:flex;align-items:end;flex-wrap:wrap;gap:9px}
+#analysis{background:var(--paper);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:12px}
+#analysis input[type=number]{width:100px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:8px;margin-bottom:14px;padding:16px;overflow:auto}
+.card:empty{display:none}
+canvas{width:100%;height:clamp(260px,46vh,490px);display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;list-style:none;padding:0;margin:0 0 8px}
+.legend i{display:inline-block;width:15px;height:3px;vertical-align:middle;margin-right:5px}
+iframe{display:block;width:100%;height:clamp(320px,58vh,650px);border:0;border-radius:6px;background:#12161d}
+.table-wrap{overflow:auto;max-height:420px;margin-top:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere;max-width:440px}
+th{position:sticky;top:0;background:#eaf3ee}
+.params{margin:12px 0;color:var(--muted)}
+.params pre{white-space:pre-wrap;overflow-wrap:anywhere}
+dialog{border:1px solid var(--line);border-radius:10px;width:min(390px,90vw);padding:22px;color:var(--ink)}
+dialog::backdrop{background:#132a2877}
+dialog form{display:grid;gap:12px}
+dialog .actions{justify-content:flex-end}
+@media(max-width:760px){
+  .layout{grid-template-columns:1fr}
+  .sidebar{border-right:0;border-bottom:1px solid var(--line)}
+  .sidebar form{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));align-items:end}
+  nav{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+  .workspace-header{align-items:flex-start;flex-wrap:wrap}
+}

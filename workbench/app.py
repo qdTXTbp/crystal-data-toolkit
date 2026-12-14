@@ -1,0 +1,185 @@
+"""Single-user workbench served on loopback."""
+
+import argparse
+import csv
+from hmac import compare_digest
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+from pathlib import Path
+import secrets
+from urllib.parse import parse_qs, urlsplit
+import webbrowser
+
+from . import analysis
+from .store import Projects, pack
+
+ROOT = Path(__file__).resolve().parents[1]
+STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
+          "/style.css": ("style.css", "text/css")}
+MAX_UPLOAD = 32 * 1024 * 1024
+LABELS = {"peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对"}
+
+
+def csv_result(data):
+    rows = data.get("rows", [])
+    columns = list(dict.fromkeys(key for row in rows for key in row))
+    if not columns:
+        return "没有可导出的记录\n".encode("utf-8-sig")
+    output = io.StringIO(newline="")
+    writer = csv.DictWriter(output, fieldnames=columns)
+    writer.writeheader()
+    writer.writerows(rows)
+    return output.getvalue().encode("utf-8-sig")
+
+
+def result_report(store, project):
+    overview = store.overview(project)
+    title = escape(overview["name"])
+    sources = {asset["id"]: asset["name"] for asset in overview["assets"]}
+    assets = "".join(
+        f"<li>{escape(asset['name'])} · {analysis.KINDS[asset['kind']]}<br>"
+        f"<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
+    )
+    sections = []
+    for item in reversed(overview["results"]):
+        result = store.result(project, item["id"])
+        params = result["params"]
+        if "measured" in params:
+            params["measured"] = sources.get(params["measured"], params["measured"])
+        data = result["data"]
+        rows = data.get("rows", [])
+        keys = list(dict.fromkeys(key for row in rows for key in row))
+        headings = "".join(f"<th>{escape(key)}</th>" for key in keys)
+        row_html = "".join("<tr>" + "".join(f"<td>{escape(str(row.get(key, '')))}</td>"
+                                            for key in keys) + "</tr>" for row in rows)
+        metrics = escape(pack(data["metrics"])) if "metrics" in data else ""
+        sections.append(
+            f"<section><h2>{LABELS[result['operation']]}</h2>"
+            f"<p>{escape(sources[result['asset']])} · {escape(result['created'])} · "
+            f"计算引擎 {escape(result['engine'])}</p>"
+            f"<p>{escape(data['summary'])}</p><p>{metrics}</p>"
+            f"<pre>{escape(json.dumps(params, ensure_ascii=False, indent=2))}</pre>"
+            f"<table><thead><tr>{headings}</tr></thead><tbody>{row_html}</tbody></table></section>"
+        )
+    return ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
+            f"<title>{title} · 分析报告</title>"
+            "<style>body{font:16px system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#18312f}"
+            "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #cedbd7;padding:6px;text-align:left}"
+            "code,pre{overflow-wrap:anywhere}section{margin:32px 0}</style>"
+            f"<main><h1>{title} · 分析报告</h1><h2>原始数据</h2><ul>{assets}</ul>"
+            + ("".join(sections) or "<p>还没有分析记录。</p>") + "</main></html>").encode("utf-8")
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *_):
+        pass
+
+    def send_payload(self, content, mime="application/json", code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        try:
+            self.wfile.write(content)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def send_json(self, obj, code=200):
+        self.send_payload(pack(obj).encode("utf-8"), "application/json; charset=utf-8", code)
+
+    def do_GET(self):
+        target = STATIC.get(urlsplit(self.path).path)
+        if target is None:
+            return self.send_json({"error": "页面不存在。"}, 404)
+        source, mime = target
+        self.send_payload((ROOT / "workbench" / source).read_bytes(), mime + "; charset=utf-8")
+
+    def do_POST(self):
+        if not compare_digest(self.headers.get("X-Workbench-Token", "").encode(), self.server.token.encode()):
+            return self.send_json({"error": "请从启动窗口打开工作台的完整地址。"}, 403)
+        try:
+            self.dispatch()
+        except LookupError as exc:
+            self.send_json({"error": str(exc)}, 404)
+        except (ValueError, ArithmeticError, csv.Error, analysis.legacy.JwsError, analysis.structurelib.StructureError) as exc:
+            self.send_json({"error": str(exc)}, 400)
+        except Exception as exc:
+            print(f"请求失败 ({self.path}): {type(exc).__name__}: {exc}", flush=True)
+            self.send_json({"error": "操作失败。请查看启动窗口中的错误详情。"}, 500)
+
+    def dispatch(self):
+        url = urlsplit(self.path)
+        length = int(self.headers.get("Content-Length", "0"))
+        if url.path == "/api/import":
+            if not 0 < length <= MAX_UPLOAD:
+                return self.send_json({"error": "请选择非空文件，每个文件最多 32 MiB。"}, 413)
+            query = {key: values[0] for key, values in parse_qs(url.query).items()}
+            content = self.rfile.read(length)
+            if len(content) != length:
+                raise ValueError("文件上传未完成。")
+            return self.send_json(self.server.store.import_file(
+                query.get("project"), query.get("name"), query.get("kind"), content))
+        if not 0 <= length <= 65536:
+            raise ValueError("操作参数过大。")
+        body = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(body, dict):
+            raise ValueError("参数格式无效。")
+        store = self.server.store
+        project, asset = body.get("project"), body.get("asset")
+        options = body.get("options", {})
+        if not isinstance(options, dict):
+            raise ValueError("操作参数格式无效。")
+        if url.path == "/api/projects":
+            return self.send_json(store.list())
+        if url.path == "/api/create":
+            return self.send_json(store.create(body.get("name")))
+        if url.path == "/api/project":
+            return self.send_json(store.overview(project))
+        if url.path == "/api/example":
+            return self.send_json([store.import_file(project, filename, kind, (ROOT / "examples" / filename).read_bytes())
+                                   for filename, kind in (("raman-demo.csv", "raman"), ("silicon-demo.cif", "structure"))])
+        if url.path == "/api/preview":
+            data = analysis.preview(store.asset(project, asset), options)
+            if isinstance(data, str):
+                return self.send_payload(data.encode("utf-8"), "text/html; charset=utf-8")
+            return self.send_json(data)
+        if url.path == "/api/analyze":
+            return self.send_json(store.calculate(project, asset, body.get("operation"), options))
+        if url.path == "/api/result":
+            return self.send_json(store.result(project, body.get("result")))
+        if url.path == "/api/result-csv":
+            result = store.result(project, body.get("result"))
+            return self.send_payload(csv_result(result["data"]), "text/csv; charset=utf-8")
+        if url.path == "/api/original":
+            return self.send_payload(store.asset(project, asset)["content"], "application/octet-stream")
+        if url.path == "/api/report":
+            return self.send_payload(result_report(store, project), "text/html; charset=utf-8")
+        return self.send_json({"error": "操作不存在。"}, 404)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="晶体数据处理工作台")
+    parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--database", type=Path, default=ROOT / "data" / "projects.sqlite3")
+    args = parser.parse_args()
+    with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
+        server.store = Projects(args.database)
+        server.token = secrets.token_urlsafe(24)
+        address = f"http://127.0.0.1:{server.server_port}/#{server.token}"
+        print(f"晶体数据处理工具  {address}", flush=True)
+        print("按 Ctrl+C 关闭工作台。", flush=True)
+        if not args.no_browser:
+            webbrowser.open(address)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
+if __name__ == "__main__":
+    main()

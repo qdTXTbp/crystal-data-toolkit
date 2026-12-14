@@ -1,0 +1,97 @@
+# -*- coding: utf-8 -*-
+"""/api/report —— 生成自包含的 HTML 分析报告（图片内嵌 base64，单文件可转发）。"""
+import base64
+import io
+import os
+import tempfile
+import time
+
+import jws2csv as J
+
+from .core import STATE, series, active_spectrum
+
+
+def _stamp():
+    return time.strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _out_dir():
+    d = os.path.join(J.data_root(), "分析结果")
+    os.makedirs(d, exist_ok=True)
+    return d
+
+
+def report(q):
+    path = active_spectrum()
+    xlabel, ser = series(path)
+    if not ser:
+        raise ValueError("empty spectrum")
+    base = os.path.splitext(os.path.basename(path))[0]
+
+    # 图：用与预览同一套渲染，保证"报告里的图就是屏幕上看到的图"
+    png = os.path.join(tempfile.gettempdir(), "_report.png")
+    J.render_png(png, ser, base, xlabel or "Raman shift (cm-1)", "Intensity",
+                 plot=dict(J._plot_opts(None)), width=1600, height=1000)
+    with open(png, "rb") as fh:
+        img64 = base64.b64encode(fh.read()).decode("ascii")
+
+    # 峰表
+    found = J.analyze_peaks(ser[0][1], ser[0][2], None)
+    top = max([p.get("y", 0) for p in found] or [1]) or 1
+    rows = []
+    for i, p in enumerate(found, 1):
+        rows.append(
+            "<tr><td>%d</td><td>%.2f</td><td>%.1f</td><td>%.1f</td><td>%.1f</td>"
+            "<td>%.1f</td><td>%.3f</td></tr>"
+            % (i, p.get("x", 0), p.get("y", 0), p.get("base", 0),
+               p.get("prominence", 0), p.get("fwhm", 0), p.get("y", 0) / top))
+
+    style = str(q.get("style", ["journal"])[0])
+    title = base + " · 分析报告"
+    html = """<!DOCTYPE html>
+<html lang="zh"><head><meta charset="utf-8"><title>%(title)s</title>
+<style>
+body{font-family:"Microsoft YaHei UI","Segoe UI",sans-serif;max-width:900px;margin:32px auto;
+     color:#17212e;line-height:1.7;padding:0 16px}
+h1{font-size:22px;border-bottom:2px solid #1a5fb4;padding-bottom:8px}
+h2{font-size:15px;margin-top:26px;color:#1a5fb4}
+.meta{color:#5b6979;font-size:12px}
+img{max-width:100%%;border:1px solid #d5dce6;border-radius:4px}
+table{border-collapse:collapse;width:100%%;font-size:12.5px;margin-top:8px}
+th,td{border-bottom:1px solid #e3e8f0;padding:5px 8px;text-align:right}
+th{background:#f7f9fc;color:#5b6979;font-weight:600}
+th:first-child,td:first-child{text-align:left}
+code{background:#f7f9fc;padding:1px 5px;border-radius:3px;font-size:12px}
+footer{margin-top:28px;color:#8a97a6;font-size:11.5px;border-top:1px solid #e3e8f0;padding-top:10px}
+</style></head><body>
+<h1>%(title)s</h1>
+<p class="meta">生成时间 %(when)s ・ 工具版本 %(ver)s ・ 模板 %(style)s</p>
+
+<h2>光谱</h2>
+<img src="data:image/png;base64,%(img)s" alt="spectrum">
+
+<h2>峰表（%(n)d 个）</h2>
+<table><tr><th>#</th><th>峰位</th><th>峰高</th><th>基线</th><th>净峰高</th>
+<th>半高宽</th><th>相对强度</th></tr>%(rows)s</table>
+
+<h2>方法与复现</h2>
+<p>源文件：<code>%(src)s</code><br>
+找峰参数：最小间距 <code>12</code>，阈值 <code>7%%</code><br>
+渲染：随机版面的 PNG 1600×1000（与界面预览同一套 render_png）</p>
+
+<footer>本报告由晶体数据处理工具自动生成，图片已内嵌，单文件可转发。</footer>
+</body></html>""" % {
+        "title": title, "when": _stamp(), "ver": J._MANUAL_VERSION,
+        "style": style, "img": img64, "n": len(found),
+        "rows": "".join(rows), "src": os.path.basename(path),
+    }
+
+    out = os.path.join(_out_dir(), "%s_报告_%s.html" % (base, time.strftime("%Y%m%d-%H%M%S")))
+    with io.open(out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.write(html)
+    return {"path": out, "bytes": len(html.encode("utf-8")), "peaks": len(found)}
+
+
+ROUTES = {
+    ("GET", "/api/report"): report,
+}

@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>晶体数据处理工具</title>
+<style>
+:root{
+--font:"Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+--mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+--bg:#eef1f6;--panel:#fff;--panel2:#f7f9fc;--line:#d5dce6;--text:#17212e;--dim:#5b6979;
+--dim2:#8a97a6;--accent:#1a5fb4;--accentbg:#e9f0fc;--canvas:#fff;--ok:#1a7f37;
+}
+body[data-theme="dark"]{
+--bg:#151b23;--panel:#1c2430;--panel2:#11161d;--line:#2b3644;--text:#e6edf6;--dim:#9aa8b8;
+--dim2:#6f7d8e;--accent:#4d9bff;--accentbg:#12233a;--canvas:#0f141b;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);
+font-family:var(--font);font-size:12px;overflow:hidden}
+.top{height:44px;flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:0 12px;
+background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#1a5fb4,#0b6b74);
+color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+.brand{font-weight:600;font-size:12.5px}
+.sp{flex:1}
+button{font-family:inherit}
+.tb{height:26px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);
+color:var(--dim);font-size:11.5px;cursor:pointer}
+.tb:hover{color:var(--text);border-color:var(--dim2)}
+.tabs{height:34px;flex:0 0 auto;display:flex;align-items:flex-end;gap:2px;padding:0 8px;
+background:var(--panel2);border-bottom:1px solid var(--line)}
+.tab{padding:0 16px;height:29px;display:flex;align-items:center;border-radius:7px 7px 0 0;
+color:var(--dim);cursor:pointer;border:1px solid transparent;border-bottom:0;font-size:12px}
+.tab.on{background:var(--panel);color:var(--text);font-weight:600;border-color:var(--line);
+box-shadow:inset 0 2px 0 var(--accent)}
+.hint{margin-left:auto;padding:0 6px 5px;font-size:10px;color:var(--dim2)}
+.body{flex:1;min-height:0;display:grid;grid-template-columns:232px minmax(0,1fr) 300px;
+grid-template-rows:minmax(0,1fr) 168px}
+.left{grid-column:1;grid-row:1 / 3;background:var(--panel2);border-right:1px solid var(--line);
+display:flex;flex-direction:column;min-height:0;min-width:0}
+.lh{padding:7px 10px;font-size:9.5px;letter-spacing:.12em;color:var(--dim2);font-weight:600;
+border-bottom:1px solid var(--line);display:flex}
+.lh .r{margin-left:auto;letter-spacing:0;font-family:var(--mono)}
+.tree{flex:1;overflow:auto;padding:4px 0}
+.folder{display:flex;align-items:center;gap:5px;padding:4px 10px 3px;color:var(--dim2);
+font-size:10px;cursor:pointer;user-select:none}
+.folder:hover{color:var(--text)}
+.folder .caret{width:8px;display:inline-block;transition:transform .12s}
+.folder.collapsed .caret{transform:rotate(-90deg)}
+.folder .cnt{margin-left:auto;font-family:var(--mono);font-size:9px}
+.item{padding:5px 10px 5px 22px;display:flex;gap:6px;align-items:center;cursor:pointer;
+color:var(--dim);font-size:11.5px;border-left:2px solid transparent;position:relative}
+.item:hover{background:var(--accentbg);color:var(--text)}
+.item.on{background:var(--accentbg);color:var(--accent);border-left-color:var(--accent);font-weight:600}
+.item .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .k{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+.item .x{display:none;border:0;background:transparent;color:var(--dim2);cursor:pointer;
+font-size:13px;line-height:1;padding:0 2px}
+.item:hover .x{display:block}
+.item .x:hover{color:#c0392b}
+.main{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-height:0;
+min-width:0;background:var(--canvas)}
+.bar{height:28px;flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:0 10px;
+background:var(--panel2);border-bottom:1px solid var(--line);font-size:10.5px;color:var(--dim2)}
+.bar b{color:var(--text);font-weight:600}
+.bar .tool{height:19px;padding:0 7px;font-size:10px;border:1px solid var(--line);border-radius:4px;
+background:var(--panel);color:var(--dim);cursor:pointer}
+.bar .tool:hover{color:var(--text)}
+.cv{flex:1;min-height:0;position:relative;display:block;padding:6px;overflow:hidden;
+background:var(--canvas);cursor:crosshair}
+.cv img{width:100%;height:100%;object-fit:contain;display:block;-webkit-user-select:none;user-select:none}
+.selbox{position:absolute;border:1px dashed var(--accent);background:rgba(26,95,180,.10);
+pointer-events:none;display:none}
+.right{grid-column:3;grid-row:1 / 3;background:var(--panel2);border-left:1px solid var(--line);
+display:flex;flex-direction:column;min-height:0;min-width:0}
+.rh{padding:8px 11px;background:var(--panel);border-bottom:1px solid var(--line)}
+.rh h3{margin:0;font-size:12.5px}
+.rh p{margin:2px 0 0;font-size:10.5px;color:var(--dim2)}
+.pane{flex:1;overflow:auto;background:var(--panel)}
+.sec{padding:9px 11px;border-bottom:1px solid var(--line)}
+.sec h5{margin:0 0 7px;font-size:9.5px;letter-spacing:.1em;color:var(--dim2);font-weight:600;
+display:flex;justify-content:space-between}
+.row{display:flex;align-items:center;gap:6px;margin:5px 0;color:var(--dim)}
+.row label{flex:0 0 62px}
+.row input,.row select{flex:1;height:22px;border:1px solid var(--line);border-radius:4px;
+background:var(--panel);color:var(--text);padding:0 6px;font-family:var(--mono);font-size:11px}
+.row input[type=checkbox]{flex:0 0 auto;height:14px;width:14px}
+.bottom{grid-column:2;grid-row:2;background:var(--panel);border-top:1px solid var(--line);
+display:flex;flex-direction:column;min-height:0;min-width:0}
+.bh{height:26px;display:flex;align-items:center;background:var(--panel2);border-bottom:1px solid var(--line);
+font-size:10.5px;color:var(--dim)}
+.bh span{padding:0 11px;height:100%;display:flex;align-items:center;border-right:1px solid var(--line)}
+.bh .on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.bh .r{margin-left:auto;border:0;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+.grid{flex:1;overflow:auto}
+table{border-collapse:collapse;width:100%;font-family:var(--mono);font-size:10.5px}
+th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600;font-size:9.5px;
+padding:4px 8px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+td{padding:3px 8px;text-align:right;border-bottom:1px solid var(--line);color:var(--text)}
+.status{height:22px;flex:0 0 auto;display:flex;align-items:center;gap:14px;padding:0 10px;
+background:var(--panel2);border-top:1px solid var(--line);font-size:9.5px;color:var(--dim2)}
+.status .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.status .r{margin-left:auto;display:flex;gap:12px;font-family:var(--mono)}
+</style>
+</head>
+<body data-theme="light">
+<div class="top">
+  <div class="logo">晶</div>
+  <div class="brand">晶体数据处理工具</div>
+  <div style="color:var(--dim2);font-size:11px" id="proj">未载入文件</div>
+  <div class="sp"></div>
+  <button class="tb" id="addBtn">添加文件</button>
+  <button class="tb" id="themeBtn">◐ 深色</button>
+</div>
+
+<div class="tabs">
+  <div class="tab on" data-ws="file">文件</div>
+  <div class="tab" data-ws="struct">结构</div>
+  <div class="tab" data-ws="plot">绘图</div>
+  <div class="hint" id="tabHint">右侧显示：当前光谱</div>
+</div>
+
+<div class="body">
+  <aside class="left">
+    <div class="lh">项目<span class="r" id="count">0 文件</span></div>
+    <div class="tree" id="tree"></div>
+  </aside>
+
+  <main class="main">
+    <div class="bar"><b id="barTitle">暂无预览</b><span id="barInfo"></span>
+      <span style="margin-left:auto;display:flex;gap:6px">
+        <button class="tool" id="zoomOut">−</button>
+        <button class="tool" id="zoomIn">+</button>
+        <button class="tool" id="resetView">全谱</button>
+      </span>
+    </div>
+    <div class="cv" id="cv">
+      <div class="selbox" id="selbox"></div>
+      <div class="empty"><b>还没有载入光谱</b>① 点右上「添加文件」　② 在左侧选中一条谱　③ 画布自动出图<br>
+        滚轮缩放 · Shift 拖动平移 · 左键拖出区间</div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="rh"><h3 id="rTitle">检查器</h3><p id="rSub">当前对象：无</p></div>
+    <div class="pane" id="pane">
+      <div class="sec"><h5>图型（绘图页签）</h5>
+        <div class="row"><label>类型</label><select id="chartType">
+          <option value="line">折线（默认）</option>
+          <option value="stem">峰棒</option>
+          <option value="scatter">散点</option>
+          <option value="bar">峰强柱</option>
+          <option value="box">分段箱线</option>
+          <option value="waterfall">瀑布</option>
+          <option value="mirror">镜像</option></select></div>
+        <div style="color:var(--dim2);font-size:10.5px;margin-top:4px" id="chartInfo">
+          切到「绘图」页签生效；瀑布/镜像需要多列数据。
+        </div>
+      </div>
+      <div class="sec"><h5>预处理</h5>
+        <div class="row"><label>平滑</label><input id="smooth" value="1"><span>点</span></div>
+        <div class="row"><label>基线</label><select id="baseline">
+          <option value="none">无</option><option value="poly">多项式</option>
+          <option value="linear">线性</option><option value="ball">滚球</option></select></div>
+        <div class="row"><label>归一化</label><select id="normalize">
+          <option value="none">无</option><option value="max">最大值</option>
+          <option value="area">面积</option></select></div>
+        <div class="row"><label>去尖峰</label><input type="checkbox" id="despike"></div>
+      </div>
+      <div class="sec"><h5>找峰参数</h5>
+        <div class="row"><label>阈值</label><input id="thresh" value="7"><span>%</span></div>
+        <div class="row"><label>最小间距</label><input id="dist" value="12"><span>cm⁻¹</span></div>
+      </div>
+      <div class="sec"><h5>分峰拟合</h5>
+        <div class="row"><label>峰数上限</label><input id="fitN" value="4"><span>个</span></div>
+        <div class="row"><label>置信带</label><input type="checkbox" id="fitBand" checked><span>±1σ</span></div>
+        <div class="row"><label>共享峰宽</label><input type="checkbox" id="fitShare"><span>同宽</span></div>
+        <div class="row" style="gap:6px">
+          <button class="tb" id="fitBtn" style="height:22px">拟合选区</button>
+          <button class="tb" id="fitBack" style="height:22px">返回光谱</button>
+        </div>
+        <div style="color:var(--dim2);line-height:1.7;font-size:10.5px;margin-top:6px" id="fitInfo">
+          先在画布上拖出一段，再点「拟合选区」；不选就拟全谱。
+        </div>
+      </div>
+      <div class="sec"><h5>选中峰</h5>
+        <div style="color:var(--dim2);line-height:1.7;font-size:10.5px" id="peakInfo">
+          在画布上点一下峰顶，这里显示半高宽与基线。
+        </div>
+      </div>
+      <div class="sec"><h5>选区</h5>
+        <div style="color:var(--dim2);line-height:1.7;font-size:10.5px" id="selInfo">
+          在画布上按住左键拖出一段，峰表只显示该区间的峰。
+        </div>
+      </div>
+      <div class="sec"><h5>说明</h5>
+        <div style="color:var(--dim2);line-height:1.7;font-size:10.5px">
+          峰表由后端 find_peaks 计算；改参数后点左侧文件或切页签即刷新。
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="bottom">
+    <div class="bh"><span class="on" data-btab="peaks" id="btabPeaks">峰表</span><span data-btab="table" id="btabTable">工作表</span><span class="r" id="bInfo">—</span></div>
+    <div class="grid"><table id="peaks"><tr><th>#</th><th>峰位</th><th>相对强度</th></tr></table></div>
+  </div>
+</div>
+
+<div class="status">
+  <span class="dot"></span><span id="stMsg">就绪</span>
+  <span id="stFile">—</span>
+  <span id="stPeaks">—</span>
+  <span id="stRange">—</span>
+  <span class="r"><span id="stVer">v—</span><span>Web 版 · v5 布局</span></span>
+</div>
+
+<script src="app.js"></script>
+</body>
+</html>

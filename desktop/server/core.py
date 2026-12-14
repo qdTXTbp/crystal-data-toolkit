@@ -1,0 +1,321 @@
+# -*- coding: utf-8 -*-
+"""进程内状态 + 几个公共辅助（被 routes_* 共用）。"""
+import base64
+import os
+import tempfile
+
+import jws2csv as J
+
+try:
+    import structurelib
+except Exception:      # noqa: BLE001
+    structurelib = None
+
+WEBUI = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "webui")
+def _initial_theme():
+    try:
+        return "dark" if str(J._load_settings().get("theme")) == "dark" else "light"
+    except Exception:      # noqa: BLE001
+        return "light"
+
+
+def _session_path():
+    return os.path.join(J.data_root(), "会话.json")
+
+
+def _load_session():
+    try:
+        import json
+        with open(_session_path(), "r", encoding="utf-8") as fh:
+            d = json.load(fh)
+        files = [p for p in (d.get("files") or []) if os.path.isfile(p)]
+        active = d.get("active") if d.get("active") in files else (files[0] if files else None)
+        return files, active
+    except Exception:      # noqa: BLE001
+        return [], None
+
+
+def save_session():
+    """把当前文件列表写到 工具数据/会话.json —— 打包版每次启动都新起后端，
+    不落盘的话"上次加的文件"一关就没了。"""
+    try:
+        import json
+        with open(_session_path(), "w", encoding="utf-8") as fh:
+            json.dump({"files": STATE["files"], "active": STATE["active"]}, fh,
+                      ensure_ascii=False, indent=1)
+    except Exception:      # noqa: BLE001
+        pass
+
+
+_FILES0, _ACTIVE0 = _load_session()
+STATE = {"files": _FILES0, "active": _ACTIVE0, "theme": _initial_theme()}
+
+
+def list_files():
+    out = []
+    for p in STATE["files"]:
+        try:
+            st = os.stat(p)
+            out.append({"path": p, "name": os.path.basename(p),
+                        "kind": os.path.splitext(p)[1].lstrip(".").upper(),
+                        "size": st.st_size,
+                        "dir": os.path.dirname(p)})
+        except OSError:
+            out.append({"path": p, "name": os.path.basename(p), "kind": "?",
+                        "size": 0, "dir": os.path.dirname(p)})
+    return out
+
+
+def _series_from_spectrum(path, palette=None):
+    """JWS（OLE2 二进制）以及其它由 Spectrum 认识的格式，走这条。
+
+    之前所有文件一律喂给 load_csv_series，.jws 读成文本当然没有数值，
+    于是每一台仪器导出的 .jws 都报"文件里没有找到可用的数值数据"。
+    """
+    axis, source = J.read_any_series(path)
+    rows = []
+    for i, (label, xs, ys) in enumerate(source):
+        n = min(len(xs), len(ys))
+        if n < 3:
+            continue
+        rows.append((str(label or ("通道 %d" % (i + 1))), list(xs[:n]), list(ys[:n])))
+    if not rows:
+        raise ValueError("文件里没有可用的数值数据")
+    return axis, [(lab, x, y, J.overlay_color(i, palette))
+                  for i, (lab, x, y) in enumerate(rows)]
+
+
+def _looks_like_spectrum(xs, min_pts=8):
+    """首列必须是单调递增（或递减）的数值，否则不是光谱。
+
+    审查里发现：把 CIF 索引表（mineral/formula/...）拖进来，
+    它被当成 8 条光谱画了出去。这里挡在入口。
+    """
+    try:
+        vals = [float(v) for v in xs]
+    except Exception:      # noqa: BLE001
+        return False
+    if len(vals) < min_pts:
+        return False
+    diffs = [vals[i + 1] - vals[i] for i in range(len(vals) - 1)]
+    inc = all(d > 0 for d in diffs)
+    dec = all(d < 0 for d in diffs)
+    return inc or dec
+
+
+class NotASpectrum(ValueError):
+    """文件能读，但不是光谱（例如索引表 / 参数表）。"""
+
+
+def series(path, palette=None, strict=False):
+    ext = os.path.splitext(path)[1].lower()
+    if ext in SPECTRUM_EXT and ext != ".csv":
+        xlabel, rows = _series_from_spectrum(path, palette)
+        if strict and not _looks_like_spectrum(rows[0][1], min_pts=3):
+            raise NotASpectrum("曲线横坐标必须严格单调。")
+        return xlabel, rows
+    try:
+        xlabel, rows = J.load_csv_series(path)
+    except Exception as exc:      # noqa: BLE001
+        # 只有"看起来像二进制谱"的才回退到 Spectrum；纯文本表格读不出来就如实报错，
+        # 不然 .csv 索引表会冒出"不是有效的 OLE2 文档"这种误导人的消息。
+        head = b""
+        try:
+            with open(path, "rb") as fh:
+                head = fh.read(8)
+        except OSError:
+            pass
+        if head[:4] == b"\xd0\xcf\x11\xe0":
+            spec = J.Spectrum(path)
+            xs = list(spec.x_values())
+            return spec.axis_name(), [
+                ("通道 %d" % (i + 1), xs, list(ys), J.overlay_color(i, palette))
+                for i, ys in enumerate(spec.y_data or [])
+            ]
+        raise exc if isinstance(exc, Exception) else ValueError("读不了这个文件")
+    # 审查发现：索引表/参数表也会被当光谱画。首列不单调就直接说清楚。
+    # 只在画图路径（strict）拦：标定表等 2 列表格仍要能读。
+    if strict and rows and not _looks_like_spectrum(rows[0][1]):
+        raise NotASpectrum(
+            "「%s」不是光谱数据（首列需要单调递增的数值）。\n"
+            "如果它是表格/索引，请用「视图 → 工作表」查看。" % os.path.basename(path))
+
+    # 颜色必须给：render_png 在 col 为 None 时不画线（只剩峰标注）
+    return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
+                    for i, (lab, xs, ys) in enumerate(rows)]
+
+
+def plot_from(q):
+    """把查询参数翻译成 render_png / analyze_peaks 认的 plot 字典。
+
+    只认白名单里的键，值非法就忽略——前端传什么都不会把出图搞崩。
+    """
+    plot = {}
+    try:
+        sw = q.get("smooth", [None])[0]
+        if sw not in (None, ""):
+            plot["smooth_window"] = max(1, min(101, int(float(sw))))
+    except Exception:      # noqa: BLE001
+        pass
+    for key, target in (("baseline", "baseline"), ("normalize", "normalize"),
+                        ("ir", "ir_correct"), ("smooth_mode", "smooth_mode")):
+        val = q.get(key, [None])[0]
+        if val not in (None, "", "none") or key == "baseline":
+            if val not in (None, ""):
+                plot[target] = val
+    if q.get("despike", ["0"])[0] in ("1", "true", "yes"):
+        plot["despike"] = True
+    # 高级设置：峰参数、坐标轴、图面
+    try:
+        if q.get("pthr", [None])[0] not in (None, ""):
+            plot["peak_thresh_pct"] = max(0.1, min(100.0, float(q["pthr"][0])))
+        if q.get("pdist", [None])[0] not in (None, ""):
+            plot["peak_min_dist"] = max(0.1, float(q["pdist"][0]))
+    except Exception:      # noqa: BLE001
+        pass
+    for key, target in (("ymin", "y_min"), ("ymax", "y_max")):
+        try:
+            raw = q.get(key, [None])[0]
+            if raw not in (None, ""):
+                plot[target] = float(raw)
+        except Exception:      # noqa: BLE001
+            pass
+    for key, target in (("grid", "show_grid"), ("title", "show_title"),
+                        ("yticks", "show_y_ticks"), ("tickin", "tick_in"),
+                        ("minor", "minor_ticks"), ("frame", "frame_box")):
+        raw = q.get(key, [None])[0]
+        if raw not in (None, ""):
+            plot[target] = raw in ("1", "true", "yes")
+    for key, target in (("xlab", "x_label"), ("ylab", "y_label"),
+                        ("ttl", "title_text"),
+                        ("palette", "palette"), ("preset", "preset")):
+        raw = q.get(key, [None])[0]
+        if raw not in (None, ""):
+            plot[target] = raw
+    return plot
+
+
+def preview(path, w, h, mode, xmin=None, xmax=None, meta=False, extra=None):
+    """返回 PNG 字节；meta=True 时返回 {png(base64), geom} 供前端做坐标换算。"""
+    pal = (extra or {}).get("palette")
+    xlabel, ser = series(path, pal, strict=True)
+    if not ser:
+        raise ValueError("empty spectrum")
+    plot = dict(J._plot_opts(None))
+    if extra:
+        plot.update(extra)
+    plot["x_min"] = xmin
+    plot["x_max"] = xmax
+    if mode == "figure":
+        plot.update({"show_grid": False, "show_title": False,
+                     "legend_pos": "right", "show_y_ticks": True})
+    tmp = os.path.join(tempfile.gettempdir(), "_webui_preview.png")
+    # 2 倍渲染再缩回：字体是固定像素，1 倍时标题过大
+    geom = J.render_png(tmp, ser, "" if mode == "figure" else os.path.basename(path),
+                        xlabel or "Raman shift (cm-1)", "Intensity",
+                        plot=plot, width=w * 2, height=h * 2, return_geometry=True)
+    with open(tmp, "rb") as fh:
+        data = fh.read()
+    if meta:
+        return {"png": base64.b64encode(data).decode("ascii"), "geom": geom}
+    return data
+
+
+def cif_path():
+    """当前该用哪个 CIF：用户导入的优先，否则回落到 工具数据/晶体结构 里的第一个。"""
+    p = STATE.get("cif")
+    if p and os.path.isfile(p):
+        return p
+    folder = os.path.join(J.data_root(), "晶体结构")
+    if os.path.isdir(folder):
+        for f in sorted(os.listdir(folder)):
+            if f.lower().endswith(".cif"):
+                return os.path.join(folder, f)
+    return None
+
+
+SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat",
+                ".asc", ".xy", ".tsv", ".xlsx", ".xlsm")
+
+
+def active_spectrum():
+    """取"当前这条谱"，读不出来就退到文件列表里第一条真能读的。
+
+    持久化的 active 可能是 PNG/CIF/报告（用户点过别的文件），
+    直接 series(active) 会抛「第一列不是数字」，界面看到的就是「点了没反应」。
+    """
+    act = STATE.get("active")
+    if act and str(act).lower().endswith(SPECTRUM_EXT):
+        try:
+            _x, ser = series(act)
+            if ser and len(ser[0][1]) >= 3:
+                return act
+        except Exception:      # noqa: BLE001
+            pass
+    for p in STATE.get("files") or []:
+        if not str(p).lower().endswith(SPECTRUM_EXT):
+            continue
+        try:
+            _x, ser = series(p)
+            if ser and len(ser[0][1]) >= 3:
+                return p
+        except Exception:      # noqa: BLE001
+            continue
+    raise ValueError("没有可用的光谱：先导入一条 .jws/.csv 谱")
+
+
+def structure_poly(w, h, style="poly", cluster=None, shells=1, yaw=24.0, pitch=16.0):
+    """论文级多面体渲染（polyrender）。"""
+    import polyrender
+
+    path = cif_path()
+    if not path:
+        raise RuntimeError("no cif")
+    tmp = os.path.join(tempfile.gettempdir(), "_webui_poly.png")
+    cl = None
+    if cluster and cluster not in ("", "none", "0"):
+        cl = {"element": cluster, "shells": int(shells)}
+    polyrender.render_poly(
+        path, tmp, width=w, height=h, yaw_deg=float(yaw), pitch_deg=float(pitch),
+        show_cell=True, show_axes=True, cluster=cl, bg=(255, 255, 255))
+    with open(tmp, "rb") as fh:
+        return fh.read(), os.path.basename(path)
+
+
+def structure_png(w, h, meta=False, view=None):
+    if structurelib is None:
+        raise RuntimeError("structurelib missing")
+    # 之前这里只认 工具数据/晶体结构/ 里的第一个文件，
+    # 用户在界面上导入的 CIF 根本不生效（点了"导入 CIF"结构页仍然报 no cif）。
+    path = cif_path()
+    if not path:
+        raise RuntimeError("no cif")
+    from .routes_struct_pick import _model
+    model = _model()
+    tmp = os.path.join(tempfile.gettempdir(), "_webui_struct.png")
+    opts = {"width": w, "height": h}
+    # 视角参数：界面上拖动旋转/滚轮缩放都通过它回到后端重绘
+    if view:
+        for k in ("yaw", "pitch", "zoom", "pan_x", "pan_y"):
+            if view.get(k) is not None:
+                opts[k] = float(view[k])
+    geo = structurelib.render_structure(tmp, model, opts=opts,
+                                        return_geometry=True)
+    with open(tmp, "rb") as fh:
+        data = fh.read()
+    if not meta:
+        return data, os.path.basename(path)
+    atoms = []
+    for a in (geo.get("atoms") or []):
+        idx = a.get("index")
+        el = a.get("element") or ""
+        if idx is None or not el:
+            continue
+        atoms.append({"i": idx, "el": el,
+                      "x": round(float(a.get("x", 0)), 1),
+                      "y": round(float(a.get("y", 0)), 1),
+                      "r": round(float(a.get("r", 0)), 2)})
+    return {"png": base64.b64encode(data).decode("ascii"),
+            "geom": {"width": geo.get("width"), "height": geo.get("height"),
+                     "atoms": atoms},
+            "name": os.path.basename(path)}

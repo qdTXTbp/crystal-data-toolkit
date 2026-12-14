@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>晶体数据处理工具</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <h1>晶体数据处理工具</h1>
+    <select id="projects" aria-label="切换样品"></select>
+    <button id="create">新建样品</button>
+    <button id="report" disabled>导出样品报告</button>
+  </header>
+  <dialog id="create-dialog">
+    <form id="create-form">
+      <h2>新建样品</h2>
+      <label>样品名称 <input id="project-name" maxlength="100" required></label>
+      <div class="actions"><button type="button" id="cancel-create">取消</button><button class="primary">创建</button></div>
+    </form>
+  </dialog>
+  <main class="layout">
+    <aside class="sidebar">
+      <div class="side-heading"><h2>原始数据</h2><button id="example" disabled>载入示例</button></div>
+      <form id="import">
+        <label>数据类型
+          <select id="kind">
+            <option value="raman">拉曼 · 位移 cm⁻¹</option>
+            <option value="ir">红外 · 波数 cm⁻¹</option>
+            <option value="xrd">粉末 XRD · 2θ 度</option>
+            <option value="structure">晶体结构 · CIF</option>
+            <option value="table">普通表格</option>
+          </select>
+        </label>
+        <label>选择文件<input id="source" type="file" required multiple></label>
+        <button id="import-button" class="primary" disabled>导入到样品</button>
+      </form>
+      <nav id="assets" aria-label="原始数据"></nav>
+      <div class="side-heading"><h2>分析记录</h2></div>
+      <nav id="history" aria-label="分析记录"></nav>
+    </aside>
+    <section class="workspace" aria-label="样品工作区">
+      <div id="status" role="status" hidden></div>
+      <section class="empty" id="empty">
+        <h2>从一个样品开始</h2>
+        <p>创建样品，再导入仪器曲线、CIF 或数据表。分析结果会随样品保存。</p>
+      </section>
+      <section id="active" hidden>
+        <div class="workspace-header">
+          <div><h2 id="asset-name"></h2><p id="metadata"></p></div>
+          <button id="download-original">下载原文件</button>
+        </div>
+        <form id="analysis" hidden>
+          <label id="channel-label">通道 <select id="channel"></select></label>
+          <label>操作 <select id="operation"></select></label>
+          <div id="options" class="options"></div>
+          <button id="run" class="primary">运行分析</button>
+        </form>
+        <section class="card" id="preview" aria-label="数据预览"></section>
+        <section class="card" id="result" hidden>
+          <div class="workspace-header">
+            <div><h2 id="result-name"></h2><p id="result-source"></p></div>
+            <div class="actions"><button id="result-csv">下载 CSV</button><button id="result-json">下载 JSON</button></div>
+          </div>
+          <div id="result-content"></div>
+        </section>
+      </section>
+    </section>
+  </main>
+</body>
+</html>

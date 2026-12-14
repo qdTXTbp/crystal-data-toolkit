@@ -1,0 +1,64 @@
+/// 投影后的一个多面体三角面（供画家算法使用）
+class FaceProj {
+  FaceProj(this.depth, this.pts, this.nz, this.color);
+  final double depth;
+  final List<Offset> pts;
+  final double nz;
+  final int color;
+}
+
+/// 把多面体的三角面投到屏幕（与 projectGeometry 用同一套相机数学）。
+List<FaceProj> projectPolyFaces(
+  StructGeometry g,
+  Camera3 cam,
+  double width,
+  double height, {
+  double padding = 24,
+}) {
+  if (g.isEmpty || g.polys.isEmpty) return const [];
+  final cosY = math.cos(cam.yaw), sinY = math.sin(cam.yaw);
+  final cosP = math.cos(cam.pitch), sinP = math.sin(cam.pitch);
+
+  var maxExt = 1e-9;
+  for (final a in g.atoms) {
+    final x1 = a.x * cosY + a.z * sinY;
+    final z1 = -a.x * sinY + a.z * cosY;
+    final y2 = a.y * cosP - z1 * sinP;
+    final ext = math.max(x1.abs(), y2.abs()) + a.radius;
+    if (ext > maxExt) maxExt = ext;
+  }
+  final scale = (math.min(width, height) / 2 - padding) / maxExt * cam.zoom;
+  final cx = width / 2, cy = height / 2;
+
+  List<double> rot(List<double> p) {
+    final x1 = p[0] * cosY + p[2] * sinY;
+    final z1 = -p[0] * sinY + p[2] * cosY;
+    return [x1, p[1] * cosP - z1 * sinP, p[1] * sinP + z1 * cosP];
+  }
+
+  final out = <FaceProj>[];
+  for (final poly in g.polys) {
+    for (final f in poly.faces) {
+      final r0 = rot(f[0]), r1 = rot(f[1]), r2 = rot(f[2]);
+      final ux = r1[0] - r0[0], uy = r1[1] - r0[1], uz = r1[2] - r0[2];
+      final vx = r2[0] - r0[0], vy = r2[1] - r0[1], vz = r2[2] - r0[2];
+      final nx = uy * vz - uz * vy;
+      final ny = uz * vx - ux * vz;
+      final nz = ux * vy - uy * vx;
+      final nlen = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-9;
+      out.add(FaceProj(
+        (r0[2] + r1[2] + r2[2]) / 3.0,
+        [
+          Offset(cx + r0[0] * scale, cy - r0[1] * scale),
+          Offset(cx + r1[0] * scale, cy - r1[1] * scale),
+          Offset(cx + r2[0] * scale, cy - r2[1] * scale),
+        ],
+        nz / nlen,
+        poly.color,
+      ));
+    }
+  }
+  out.sort((a, b) => a.depth.compareTo(b.depth));
+  return out;
+}
+

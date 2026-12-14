@@ -1,0 +1,145 @@
+import 'package:flutter/material.dart';
+import '../theme.dart';
+
+class DesktopAction {
+  const DesktopAction(this.label, this.icon, this.run, {this.shortcut});
+  final String label;
+  final IconData icon;
+  final VoidCallback run;
+  final String? shortcut;
+}
+
+class DesktopHeader extends StatelessWidget {
+  const DesktopHeader({
+    super.key, required this.tok, required this.subtitle, required this.compact,
+    required this.importFiles, required this.commands, required this.menu,
+  });
+  final Tok tok;
+  final String subtitle;
+  final bool compact;
+  final DesktopAction importFiles;
+  final DesktopAction commands;
+  final List<DesktopAction> menu;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: tok.panel, border: Border(bottom: BorderSide(color: tok.line)),
+        ),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 20, vertical: 7),
+          child: Row(children: [
+            Container(
+              width: 32, height: 32,
+              decoration: BoxDecoration(color: tok.accent, borderRadius: BorderRadius.circular(8)),
+              child: Icon(Icons.hexagon_outlined, size: 19, color: Theme.of(context).colorScheme.onPrimary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('晶体数据处理工具', overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: compact ? 13 : 16, color: tok.text, fontWeight: FontWeight.w700)),
+                  if (!compact)
+                    Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 11, color: tok.dim)),
+                ],
+              ),
+            ),
+            if (compact)
+              IconButton(tooltip: importFiles.label + ' · Ctrl+O',
+                onPressed: importFiles.run, icon: Icon(importFiles.icon, color: tok.accent))
+            else
+              FilledButton.icon(onPressed: importFiles.run, icon: Icon(importFiles.icon, size: 17),
+                label: Text(importFiles.label)),
+            IconButton(tooltip: commands.label + ' · Ctrl+K',
+              onPressed: commands.run, icon: Icon(commands.icon, size: 21)),
+            PopupMenuButton<DesktopAction>(
+              tooltip: '工具与设置',
+              onSelected: (action) => action.run(),
+              itemBuilder: (_) => [
+                for (final action in menu)
+                  PopupMenuItem(value: action, child: Row(children: [
+                    Icon(action.icon, size: 17), const SizedBox(width: 10), Text(action.label),
+                  ])),
+              ],
+            ),
+          ]),
+        ),
+      );
+}
+
+class DesktopTaskBar extends StatelessWidget {
+  const DesktopTaskBar({super.key, required this.tok, required this.actions});
+  final Tok tok;
+  final List<DesktopAction> actions;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 39,
+        width: double.infinity,
+        decoration: BoxDecoration(color: tok.panel2, border: Border(bottom: BorderSide(color: tok.line))),
+        child: LayoutBuilder(builder: (context, limits) {
+          final visible = limits.maxWidth < 400 ? 3 : limits.maxWidth < 780 ? 4 : actions.length;
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(children: [
+              Expanded(
+                child: SingleChildScrollView(scrollDirection: Axis.horizontal,
+                  child: Row(children: [
+                    for (final action in actions.take(visible))
+                      TextButton.icon(
+                        onPressed: action.run, icon: Icon(action.icon, size: 16), label: Text(action.label),
+                        style: TextButton.styleFrom(foregroundColor: tok.text,
+                          visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 12)),
+                      ),
+                  ]),
+                ),
+              ),
+              if (actions.length > visible)
+                PopupMenuButton<DesktopAction>(
+                  tooltip: '更多操作',
+                  icon: Icon(Icons.more_horiz, color: tok.dim),
+                  onSelected: (action) => action.run(),
+                  itemBuilder: (_) => [
+                    for (final action in actions.skip(visible))
+                      PopupMenuItem(value: action, child: Row(children: [
+                        Icon(action.icon, size: 16), const SizedBox(width: 8), Text(action.label),
+                      ])),
+                  ],
+                ),
+            ]),
+          );
+        }),
+      );
+}
+
+class DesktopWelcome extends StatelessWidget {
+  const DesktopWelcome({super.key, required this.tok, required this.actions});
+  final Tok tok;
+  final List<DesktopAction> actions;
+
+  @override
+  Widget build(BuildContext context) => Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 590),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('科研工作台', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: tok.text)),
+              const SizedBox(height: 6),
+              Text('打开谱图、晶体结构或数据表，开始处理和制图。', style: TextStyle(fontSize: 13, color: tok.dim)),
+              const SizedBox(height: 16),
+              Wrap(spacing: 9, runSpacing: 9, children: [
+                for (final action in actions)
+                  OutlinedButton.icon(onPressed: action.run, icon: Icon(action.icon, size: 17),
+                    label: Text(action.label)),
+              ]),
+              const SizedBox(height: 14),
+              Text('Ctrl+O 导入文件　·　Ctrl+K 搜索工具', style: TextStyle(fontSize: 11, color: tok.dim)),
+            ]),
+          ),
+        ),
+      );
+}

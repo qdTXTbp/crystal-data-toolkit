@@ -1,0 +1,142 @@
+"""Local projects and immutable analysis records."""
+
+from contextlib import contextmanager, closing
+from datetime import datetime, timezone
+import hashlib
+import json
+from pathlib import PureWindowsPath
+import sqlite3
+from uuid import uuid4
+
+from . import analysis
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def pack(obj):
+    return json.dumps(obj, ensure_ascii=False, allow_nan=False)
+
+
+def name(value, label, limit=200):
+    value = str(value or "").strip()
+    if not value or len(value) > limit or any(ord(char) < 32 for char in value):
+        raise ValueError(f"{label}需要 1–{limit} 个有效字符。")
+    return value
+
+
+class Projects:
+    def __init__(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.path = path
+        with self.connect() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS projects (
+                    id TEXT PRIMARY KEY, name TEXT NOT NULL, created TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS assets (
+                    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+                    name TEXT NOT NULL, kind TEXT NOT NULL, suffix TEXT NOT NULL,
+                    sha256 TEXT NOT NULL, size INTEGER NOT NULL, created TEXT NOT NULL,
+                    metadata TEXT NOT NULL, content BLOB NOT NULL,
+                    UNIQUE(project, name, kind, sha256)
+                );
+                CREATE TABLE IF NOT EXISTS results (
+                    id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+                    asset TEXT NOT NULL REFERENCES assets(id), operation TEXT NOT NULL,
+                    params TEXT NOT NULL, data TEXT NOT NULL, engine TEXT NOT NULL, created TEXT NOT NULL
+                );
+            """)
+
+    @contextmanager
+    def connect(self):
+        with closing(sqlite3.connect(self.path, timeout=15)) as db, db:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys = ON")
+            yield db
+
+    @staticmethod
+    def require(row, label):
+        if row is None:
+            raise LookupError(f"{label}不存在。")
+        return dict(row)
+
+    def list(self):
+        with self.connect() as db:
+            return [dict(row) for row in db.execute("SELECT * FROM projects ORDER BY created DESC, rowid DESC")]
+
+    def create(self, title):
+        project = {"id": uuid4().hex, "name": name(title, "样品名称", 100), "created": now()}
+        with self.connect() as db:
+            db.execute("INSERT INTO projects VALUES (:id, :name, :created)", project)
+        return project
+
+    def overview(self, project):
+        with self.connect() as db:
+            item = self.require(db.execute("SELECT * FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
+            item["assets"] = [dict(row) for row in db.execute(
+                "SELECT id, name, kind, suffix, sha256, size, created, metadata FROM assets WHERE project = ? ORDER BY rowid", (project,))]
+            item["results"] = [dict(row) for row in db.execute(
+                "SELECT id, asset, operation, created, params FROM results WHERE project = ? ORDER BY rowid DESC", (project,))]
+        for row in item["assets"]:
+            row["metadata"] = json.loads(row["metadata"])
+        for row in item["results"]:
+            row["params"] = json.loads(row["params"])
+        return item
+
+    def import_file(self, project, filename, kind, content):
+        if kind not in analysis.KINDS:
+            raise ValueError("请选择数据类型。")
+        filename = name(filename, "文件名")
+        suffix = PureWindowsPath(filename).suffix.lower()
+        if PureWindowsPath(filename).name != filename or "/" in filename or "\\" in filename:
+            raise ValueError("请选择本地文件。")
+        asset = {"id": uuid4().hex, "project": project, "name": filename, "kind": kind,
+                 "suffix": suffix, "sha256": hashlib.sha256(content).hexdigest(),
+                 "size": len(content), "created": now(), "content": content}
+        asset["metadata"] = pack(analysis.inspect(asset))
+        with self.connect() as db:
+            self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
+            db.execute("""INSERT INTO assets VALUES (:id, :project, :name, :kind, :suffix, :sha256,
+                          :size, :created, :metadata, :content)
+                          ON CONFLICT(project, name, kind, sha256) DO NOTHING""", asset)
+            return self.require(db.execute(
+                "SELECT id, name, kind FROM assets WHERE project = ? AND name = ? AND kind = ? AND sha256 = ?",
+                (project, filename, kind, asset["sha256"])).fetchone(), "数据")
+
+    def asset(self, project, asset):
+        with self.connect() as db:
+            return self.require(db.execute(
+                "SELECT * FROM assets WHERE project = ? AND id = ?", (project, asset)).fetchone(), "数据")
+
+    def calculate(self, project, asset_id, operation, options):
+        asset = self.asset(project, asset_id)
+        if operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
+            params, data = analysis.spectrum_operation(asset, operation, options)
+        elif operation in {"simulate", "compare"} and asset["kind"] == "structure":
+            measured = None
+            if operation == "compare":
+                measured = self.asset(project, options.get("measured"))
+                if measured["kind"] != "xrd":
+                    raise ValueError("请选择同项目下的粉末 XRD 实测数据。")
+            params, data = analysis.diffraction(asset, options, measured)
+        else:
+            raise ValueError("该操作不适用于所选数据。")
+        result = {"id": uuid4().hex, "project": project, "asset": asset_id, "operation": operation,
+                  "params": pack(params), "data": pack(data),
+                  "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
+        with self.connect() as db:
+            db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
+        return self.unpack_result(result)
+
+    @staticmethod
+    def unpack_result(result):
+        result["params"] = json.loads(result["params"])
+        result["data"] = json.loads(result["data"])
+        return result
+
+    def result(self, project, result):
+        with self.connect() as db:
+            row = db.execute("SELECT * FROM results WHERE project = ? AND id = ?", (project, result))
+            return self.unpack_result(self.require(row.fetchone(), "结果"))

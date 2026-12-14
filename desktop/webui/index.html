@@ -1,0 +1,1014 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>晶体数据处理工具 · UI v5（P1 落地）</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{
+--font:"Segoe UI","Microsoft YaHei UI","PingFang SC",system-ui,sans-serif;
+--mono:"Cascadia Mono",Consolas,"SF Mono",ui-monospace,monospace;
+--bg:#eef1f5;--panel:#fff;--panel2:#f7f9fc;--line:#d3dae4;--line2:#e8edf4;
+--text:#17212e;--dim:#56626f;--dim2:#7b8794;--accent:#1a5fd0;--accentbg:#e9f0fc;
+--teal:#0b6b74;--tealbg:#e4f0f1;--ok:#0b7a4b;--warn:#8a5300;--danger:#b3261e;
+--canvas:#ffffff;--shadow:0 1px 2px rgba(20,30,50,.06);
+}
+body[data-theme="dark"]{
+--bg:#0d1117;--panel:#151b23;--panel2:#11161d;--line:#242e3a;--line2:#1c242e;
+--text:#e6edf6;--dim:#9aa8b8;--dim2:#6f7d8e;--accent:#4d9bff;--accentbg:#12233a;
+--teal:#3fb6c2;--tealbg:#0f2a2d;--ok:#3ddc97;--warn:#ffb84d;--danger:#ff6b6b;
+--canvas:#0a0e14;--shadow:0 1px 2px rgba(0,0,0,.4);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:flex;flex-direction:column;font-family:var(--font);background:var(--bg);color:var(--text);
+-webkit-font-smoothing:antialiased;font-size:12px;overflow:hidden}
+button{font-family:inherit}
+::-webkit-scrollbar{width:10px;height:10px}
+::-webkit-scrollbar-thumb{background:rgba(130,142,160,.42);border-radius:5px}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ===== 顶栏 ===== */
+.top{height:44px;flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:0 12px;
+background:var(--panel);border-bottom:1px solid var(--line)}
+.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--teal));
+display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.brand{font-size:12.5px;font-weight:600}
+.proj{font-size:11px;color:var(--dim);padding-left:12px;border-left:1px solid var(--line2)}
+.proj b{color:var(--text);font-weight:500}
+.sp{flex:1}
+.tbtn{height:26px;padding:0 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel);
+font-size:11.5px;color:var(--dim);display:inline-flex;align-items:center;gap:5px;cursor:pointer}
+.tbtn:hover{color:var(--text);border-color:var(--dim2)}
+.tbtn.on{background:var(--accentbg);border-color:var(--accent);color:var(--accent);font-weight:600}
+.kbd{font-family:var(--mono);font-size:9.5px;border:1px solid var(--line);border-radius:3px;padding:0 3px;color:var(--dim2)}
+
+/* ===== 菜单 ===== */
+.menu{display:flex;align-items:center;height:26px;background:var(--panel2);border-bottom:1px solid var(--line);
+padding:0 8px;font-size:11.5px;color:var(--dim);flex:0 0 auto;position:relative}
+.menu>span{padding:4px 8px;border-radius:4px;cursor:pointer;position:relative}
+.menu>span:hover{background:var(--accentbg);color:var(--text)}
+.menu .r{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--dim2)}
+.dd{position:absolute;z-index:60;top:24px;left:0;min-width:250px;background:var(--panel);border:1px solid var(--line);
+border-radius:8px;box-shadow:0 16px 40px rgba(0,0,0,.22);padding:5px;display:none}
+.dd.on{display:block}
+.dd .g{padding:5px 9px 3px;font-size:9.5px;letter-spacing:.1em;color:var(--dim2)}
+.dd .i{display:flex;align-items:center;gap:8px;padding:5px 9px;border-radius:5px;font-size:11.5px;color:var(--text);cursor:pointer}
+.dd .i:hover{background:var(--accentbg);color:var(--accent)}
+.dd .i .k{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+
+/* ===== 工具条 ===== */
+.tbar{display:flex;height:42px;background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto}
+.grp{display:flex;align-items:center;gap:1px;padding:0 4px;border-right:1px solid var(--line2)}
+.tb{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:40px;height:34px;
+margin:4px 0;padding:0 4px;border-radius:6px;color:var(--dim);font-size:9.5px;cursor:pointer;white-space:nowrap}
+.tb:hover{background:var(--accentbg);color:var(--accent)}
+.tb.on{background:var(--accentbg);color:var(--accent)}
+.tb svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+
+/* ===== 工作区页签 ===== */
+.wtabs{display:flex;height:34px;background:var(--panel2);border-bottom:1px solid var(--line);flex:0 0 auto;
+padding:0 8px;gap:2px;align-items:flex-end}
+.wtab{display:flex;align-items:center;gap:7px;padding:0 16px;height:29px;border-radius:7px 7px 0 0;
+font-size:12px;color:var(--dim);cursor:pointer;border:1px solid transparent;border-bottom:0}
+.wtab:hover{color:var(--text);background:var(--panel)}
+.wtab.on{background:var(--panel);color:var(--text);font-weight:600;border-color:var(--line);
+box-shadow:inset 0 2px 0 var(--accent)}
+.wtab svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.7}
+.wtabs .r{margin-left:auto;display:flex;align-items:center;gap:8px;padding:0 4px 4px;font-size:10px;color:var(--dim2)}
+
+/* ===== 主体 ===== */
+.body{flex:1;min-height:0;display:grid;grid-template-columns:208px minmax(0,1fr) 308px;
+grid-template-rows:minmax(0,1fr) 196px;
+grid-template-areas:"left center right" "left bottom right"}
+.left{grid-area:left;background:var(--panel2);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.lh{display:flex;align-items:center;gap:6px;padding:6px 10px;font-size:9.5px;letter-spacing:.12em;color:var(--dim2);
+font-weight:600;background:var(--panel2);border-bottom:1px solid var(--line2)}
+.lh .r{margin-left:auto;font-family:var(--mono);letter-spacing:0;font-size:9px}
+.tree{overflow:auto;padding:4px 0;flex:1}
+.it{display:flex;align-items:center;gap:6px;padding:4.5px 10px 4.5px 16px;font-size:11.5px;color:var(--dim);cursor:pointer}
+.it:hover{background:var(--accentbg);color:var(--text)}
+.it.on{background:var(--accentbg);color:var(--accent);font-weight:600}
+.it.d1{padding-left:28px}
+.it .n{margin-left:auto;font-size:9.5px;color:var(--dim2);font-family:var(--mono)}
+.types{flex:0 0 auto;display:grid;grid-template-columns:repeat(5,1fr);gap:1px;padding:4px 6px 6px;
+border-top:1px solid var(--line)}
+.ty{display:flex;flex-direction:column;align-items:center;gap:2px;padding:5px 1px;border-radius:5px;font-size:8.5px;
+color:var(--dim);cursor:pointer;border:1px solid transparent}
+.ty svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.5}
+.ty:hover{background:var(--accentbg)}
+.ty.on{background:var(--tealbg);border-color:var(--teal);color:var(--teal);font-weight:600}
+.layers{flex:0 0 auto;max-height:170px;overflow:auto;border-top:1px solid var(--line)}
+.ly{display:flex;align-items:center;gap:6px;padding:3.5px 9px;font-size:11px;color:var(--dim);cursor:pointer}
+.ly:hover{background:var(--accentbg)}
+.ly .sw{width:8px;height:8px;border-radius:2px;flex:0 0 auto}
+.ly .nm{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text)}
+.ly .eye{width:14px;text-align:center;color:var(--dim2);font-size:10px}
+.ly.off .nm{color:var(--dim2);text-decoration:line-through}
+
+/* 画布 */
+.center{grid-area:center;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--canvas)}
+.cbar{height:28px;flex:0 0 auto;display:flex;align-items:center;gap:5px;padding:0 9px;background:var(--panel2);
+border-bottom:1px solid var(--line)}
+.chip{font-size:9.5px;padding:2px 7px;border-radius:4px;background:var(--panel);color:var(--dim);
+border:1px solid var(--line);cursor:pointer;white-space:nowrap;font-family:var(--mono)}
+.chip.on{background:var(--accentbg);color:var(--accent);border-color:var(--accent)}
+.chip.off{opacity:.5}
+.vs{width:1px;height:12px;background:var(--line);margin:0 3px}
+.cbar .right,.cbar .cbr{margin-left:auto;display:flex;align-items:center;gap:6px}
+.mode{display:flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:var(--panel)}
+.mode div{padding:2.5px 9px;font-size:10px;color:var(--dim);cursor:pointer}
+.mode div.on{background:var(--teal);color:#fff;font-weight:600}
+.cv{flex:1;min-height:0;position:relative;display:flex;color:var(--text)}
+.cv svg{width:100%;height:100%}
+.view{display:none;flex:1;min-height:0}
+.view.on{display:flex}
+
+/* 底部条 */
+.bottom{grid-area:bottom;border-top:1px solid var(--line);background:var(--panel);
+display:flex;flex-direction:column;min-height:0}
+.bh{display:flex;align-items:center;height:26px;background:var(--panel2);border-bottom:1px solid var(--line);
+font-size:10.5px;color:var(--dim);flex:0 0 auto}
+.bh .t{padding:0 11px;height:100%;display:flex;align-items:center;border-right:1px solid var(--line);cursor:pointer}
+.bh .t.on{background:var(--panel);color:var(--text);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.bh .r{margin-left:auto;padding:0 10px;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+.bgrid{flex:1;min-height:0;overflow:auto}
+table.xt{border-collapse:collapse;font-size:10.5px;font-family:var(--mono);white-space:nowrap;width:100%}
+table.xt th{position:sticky;top:0;background:var(--panel2);color:var(--dim);font-weight:600;font-size:9.5px;
+padding:3.5px 7px;border-bottom:1px solid var(--line);border-right:1px solid var(--line2);text-align:right}
+table.xt th:first-child{text-align:center;width:28px}
+table.xt td{padding:2.5px 7px;border-bottom:1px solid var(--line2);border-right:1px solid var(--line2);
+text-align:right;color:var(--text)}
+table.xt td:first-child{text-align:center;color:var(--dim2);background:var(--panel2)}
+table.xt tr:hover td{background:var(--accentbg)}
+table.xt td.sel{outline:1.5px solid var(--accent);outline-offset:-1.5px;background:var(--accentbg);color:var(--accent)}
+
+/* 右栏 */
+.right{grid-area:right;background:var(--panel2);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.rhead{padding:8px 11px;background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto}
+.rhead .n{font-size:9px;letter-spacing:.1em;color:var(--dim2);font-family:var(--mono)}
+.rhead h3{margin:1px 0 0;font-size:12.5px;font-weight:600}
+.rpane{flex:1;overflow:auto;background:var(--panel);display:none}
+.rpane.on{display:block}
+.sec{padding:8px 11px;border-bottom:1px solid var(--line2)}
+.sec h5{margin:0 0 6px;font-size:9.5px;letter-spacing:.1em;color:var(--dim2);font-weight:600;
+display:flex;align-items:center;gap:6px}
+.sec h5 .k{margin-left:auto;font-family:var(--mono);color:var(--dim2);letter-spacing:0;font-size:9px}
+.q{width:14px;height:14px;border-radius:50%;border:1px solid var(--line);color:var(--dim2);font-size:9px;
+display:inline-grid;place-items:center;cursor:pointer;background:var(--panel)}
+.q:hover{border-color:var(--accent);color:var(--accent)}
+.why{display:none;margin:4px 0 2px;padding:5px 7px;background:var(--tealbg);border-left:2px solid var(--teal);
+border-radius:0 4px 4px 0;font-size:9.5px;line-height:1.6;color:var(--dim)}
+.why.open{display:block}
+.row{display:flex;align-items:center;gap:6px;margin:4px 0;font-size:11px;color:var(--dim)}
+.row label{flex:0 0 60px}
+.row .v{flex:1;min-width:0;height:21px;border:1px solid var(--line);border-radius:4px;background:var(--panel);
+display:flex;align-items:center;justify-content:flex-end;padding:0 5px;font-family:var(--mono);font-size:10.5px;color:var(--text)}
+.row select{flex:1;min-width:0;height:21px;border:1px solid var(--line);border-radius:4px;background:var(--panel);
+font-size:10.5px;padding:0 3px;color:var(--text)}
+.sw{width:24px;height:13px;border-radius:7px;background:var(--line);position:relative;cursor:pointer;flex:0 0 auto}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:9px;height:9px;border-radius:50%;background:var(--panel);
+box-shadow:0 1px 2px rgba(0,0,0,.25);transition:.15s}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:13px}
+.pm{display:flex;gap:5px;margin-top:7px}
+.pm button{flex:1;height:24px;border-radius:4px;border:1px solid var(--line);background:var(--panel);
+font-size:10.5px;color:var(--text);cursor:pointer}
+.pm button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.pm button:disabled{opacity:.45;cursor:not-allowed}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;flex:1;background:var(--panel)}
+.seg div{flex:1;text-align:center;padding:2.5px 0;font-size:9.5px;color:var(--dim);cursor:pointer}
+.seg div.on{background:var(--text);color:var(--panel)}
+.col{width:18px;height:18px;border-radius:3px;border:1px solid var(--line);flex:0 0 auto}
+
+/* 底栏 */
+.prov{flex:0 0 auto;height:54px;background:var(--panel2);border-top:1px solid var(--line);display:flex;
+align-items:center;padding:0 12px;overflow:hidden}
+.prov .lb{font-size:9.5px;letter-spacing:.12em;color:var(--dim2);font-weight:600;margin-right:10px;flex:0 0 auto}
+.chain{display:flex;align-items:center;flex:1;min-width:0;overflow:hidden}
+.lnk{display:flex;flex-direction:column;gap:1px;padding:3px 8px;border-radius:4px;background:var(--panel);
+border:1px solid var(--line);font-size:9.5px;color:var(--text);white-space:nowrap}
+.lnk b{font-weight:600;font-size:10px}
+.lnk small{color:var(--dim2);font-family:var(--mono);font-size:8.5px}
+.lnk.dirty{background:var(--warn);border-color:var(--warn);color:#fff}
+.lnk.dirty small{color:rgba(255,255,255,.8)}
+.arr{color:var(--dim2);padding:0 3px}
+.prov .acts{display:flex;gap:5px;flex:0 0 auto;margin-left:10px}
+.prov .acts button{height:23px;padding:0 9px;border-radius:5px;border:1px solid var(--line);background:var(--panel);
+font-size:10px;color:var(--dim);cursor:pointer}
+.prov .acts button:hover{color:var(--text)}
+
+.status{height:22px;flex:0 0 auto;background:var(--panel2);border-top:1px solid var(--line);display:flex;
+align-items:center;gap:14px;padding:0 10px;font-size:9.5px;color:var(--dim2)}
+.status .dot{width:5px;height:5px;border-radius:50%;background:var(--ok)}
+.status .r{margin-left:auto;display:flex;gap:12px;font-family:var(--mono)}
+.badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:3px;background:var(--tealbg);
+color:var(--teal);font-family:var(--mono);font-size:9px}
+
+/* 结构视图 */
+.strwrap{flex:1;min-height:0;display:flex;position:relative}
+.strcv{flex:1;min-height:0;background:var(--canvas)}
+.strhud{position:absolute;left:12px;bottom:10px;font-family:var(--mono);font-size:9.5px;color:var(--dim2);
+line-height:1.6;pointer-events:none}
+.strhud b{color:var(--text);font-weight:600}
+
+/* 出版页 */
+.pub{flex:1;min-height:0;overflow:auto;background:#e7e4dc;padding:10px 16px}
+body[data-theme="dark"] .pub{background:#0d1117}
+.page{background:#fff;margin:0 auto;box-shadow:0 3px 12px rgba(60,50,35,.16);width:100%;max-width:640px}
+.page svg{display:block;width:100%;height:auto}
+.cap{border-top:1px solid #ece8df;padding:5px 9px;font-size:10px;color:#5f5a51;line-height:1.5}
+.cap b{color:#1d1b18}
+body[data-theme="dark"] .page{background:#fff}
+
+/* 空状态 */
+.empty{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+color:var(--dim2);text-align:center;padding:30px}
+.empty .ic{width:56px;height:56px;border-radius:14px;border:1.5px dashed var(--line);display:grid;place-items:center;color:var(--dim2)}
+.empty h4{margin:2px 0 0;font-size:13px;color:var(--text);font-weight:600}
+.empty p{margin:0;font-size:11px;line-height:1.7;max-width:380px}
+.empty .steps{display:flex;gap:8px;margin-top:4px;flex-wrap:wrap;justify-content:center}
+.empty .steps span{border:1px solid var(--line);background:var(--panel);border-radius:6px;padding:4px 10px;
+font-size:10.5px;color:var(--dim)}
+.empty .steps span b{color:var(--accent);font-family:var(--mono)}
+
+/* 命令面板 */
+.pal{position:fixed;z-index:200;left:50%;top:96px;transform:translateX(-50%);width:560px;max-height:70vh;
+background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 30px 80px rgba(0,0,0,.35);
+display:none;overflow:hidden}
+.pal.on{display:flex;flex-direction:column}
+.pal input{width:100%;border:0;outline:0;background:transparent;color:var(--text);font-size:14px;
+padding:13px 16px;border-bottom:1px solid var(--line);font-family:inherit}
+.pal .list{overflow:auto;padding:5px}
+.pal .g{padding:6px 10px 3px;font-size:9px;letter-spacing:.12em;color:var(--dim2)}
+.pal .i{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:6px;font-size:12px;color:var(--text);cursor:pointer}
+.pal .i:hover,.pal .i.on{background:var(--accentbg);color:var(--accent)}
+.pal .i .cat{font-size:9.5px;color:var(--dim2);width:56px;flex:0 0 auto}
+.pal .i .k{margin-left:auto;font-family:var(--mono);font-size:9.5px;color:var(--dim2)}
+
+/* 选区间 */
+.selbox{cursor:crosshair}
+</style>
+</head>
+<body data-theme="light">
+
+
+<header class="top">
+  <div class="logo">晶</div>
+  <div class="brand">晶体数据处理工具</div>
+  <div class="proj">项目 <b>尖晶石合成 · 1204</b>　·　尖晶石-01.csv</div>
+  <div class="sp"></div>
+  <button class="tbtn" id="palBtn">Ctrl K · 命令</button>
+  <button class="tbtn" id="themeBtn">◐ 深色</button>
+  <button class="tbtn">? 帮助</button>
+</header>
+
+<nav class="menu">
+  <span>文件</span><span>编辑</span><span>数据</span>
+  <span id="analysisMenu">分析 ▾
+    <div class="dd" id="analysisDD">
+      <div class="g">拟合与统计</div>
+      <div class="i">分峰与不确定度 <span class="k">⌘⇧F</span></div>
+      <div class="i">峰拟合（选中文件）</div>
+      <div class="i">定量 · 标定曲线</div>
+      <div class="i">拼版导出（A/B/C）</div>
+      <div class="g">比对与识别</div>
+      <div class="i">配对比较（手动 / 自动）</div>
+      <div class="i">聚类分析 + 主成分</div>
+      <div class="i">未知谱鉴定</div>
+      <div class="g">成像与批量</div>
+      <div class="i">二维成像热图</div>
+      <div class="i">多数据图叠加</div>
+      <div class="i">瀑布图</div>
+      <div class="i">批处理文件夹</div>
+      <div class="i">导出分析报告</div>
+    </div>
+  </span>
+  <span>绘图</span><span>结构</span><span>数据库</span><span>窗口</span><span>帮助</span>
+  <span class="r">2,400 点 · 8 列 · 方法 M-1204-03</span>
+</nav>
+
+<div class="tbar">
+  <div class="grp">
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M5 4h9l5 5v11H5z"/><path d="M14 4v5h5"/></svg>新建</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>打开</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5z"/><path d="M8 13h8M8 17h5"/></svg>保存</div>
+  </div>
+  <div class="grp">
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 17l4-6 2 5 3-11 3 9 2-3 4 6"/></svg>去尖峰</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 17c4-9 14-9 18 0"/><path d="M3 20h18" stroke-dasharray="3 3"/></svg>基线</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M2 12c3-6 5 6 8 0s5 6 8 0 2 4 4 2"/></svg>平滑</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 20V6M4 20h16"/><path d="M8 16l4-8 4 6"/></svg>归一化</div>
+  </div>
+  <div class="grp">
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 20l4-9 2 4 3-13 3 11 2-3 4 10"/></svg>找峰</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 19c5-13 8-13 12 0"/><path d="M5 8v11M19 8v11"/><circle cx="12" cy="12" r="1.6"/></svg>拟合</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 5h18M3 10h18M3 15h18M3 20h18"/><path d="M8 3v18M16 3v18"/></svg>峰表</div>
+  </div>
+  <div class="grp">
+    <div class="tb"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6"/><path d="M16 16l5 5"/></svg>鉴定</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M3 16l4-7 4 5 3-9 3 8 4 3"/></svg>配对</div>
+  </div>
+  <div class="grp">
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/></svg>结构</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 20V10M8 20V5M12 20v-7M16 20V8M20 20v-5"/></svg>XRD</div>
+  </div>
+  <div class="grp" style="border-right:0">
+    <div class="tb"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 21h8"/></svg>导出</div>
+    <div class="tb"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h13"/></svg>报告</div>
+  </div>
+</div>
+
+<div class="wtabs">
+  <div class="wtab on" data-ws="file"><svg viewBox="0 0 24 24"><path d="M3 7h7l2 2h9v10H3z"/></svg>文件</div>
+  <div class="wtab" data-ws="struct"><svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>结构</div>
+  <div class="wtab" data-ws="plot"><svg viewBox="0 0 24 24"><path d="M4 20V8M10 20V4M16 20v-6M22 20v-9"/></svg>绘图</div>
+  <div class="r"><span id="wsHint">右侧显示：当前光谱</span></div>
+</div>
+
+<div class="body">
+  <aside class="left">
+    <div class="lh">项目<span class="r" id="treeCount">2 文件</span></div>
+    <div class="tree" id="tree-file">
+      <div class="it on">数据<span class="n">2</span></div>
+      <div class="it d1">尖晶石-01.csv</div>
+      <div class="it d1">尖晶石-02.csv</div>
+      <div class="it">工作表<span class="n">3</span></div>
+      <div class="it d1">工作表 1 · 原始</div>
+      <div class="it">结果<span class="n">2</span></div>
+      <div class="it d1">鉴定 · 尖晶石 0.94</div>
+    </div>
+    <div class="tree" id="tree-struct" style="display:none">
+      <div class="it on">结构<span class="n">1</span></div>
+      <div class="it d1">印度石 · AMCSD 1448</div>
+      <div class="it">检索<span class="n">3 库</span></div>
+      <div class="it d1">COD</div>
+      <div class="it d1">AMCSD</div>
+      <div class="it d1">RRUFF</div>
+    </div>
+    <div class="tree" id="tree-plot" style="display:none">
+      <div class="it on">图形<span class="n">3</span></div>
+      <div class="it d1">图 1 · 拉曼对比</div>
+      <div class="it d1">图 2 · 堆叠</div>
+      <div class="it d1">图 3 · 出版（当前）</div>
+      <div class="it">图注清单<span class="n">3</span></div>
+      <div class="it d1">fig:spinel_raman</div>
+    </div>
+
+    <div class="types" id="types">
+      <div class="ty on"><svg viewBox="0 0 24 24"><path d="M3 18l5-8 3 5 3-9 4 7 3-4"/></svg>折线</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><circle cx="6" cy="16" r="2"/><circle cx="12" cy="9" r="2"/><circle cx="18" cy="13" r="2"/></svg>散点</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M4 20V9M10 20V4M16 20v-7M22 20v-5"/></svg>柱</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M6 8h4v10H6zM14 5h4v13h-4z"/><path d="M3 6h18"/></svg>箱线</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>热图</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M12 4l8 14H4z"/><path d="M12 4v14M8 11h8"/></svg>三元</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 12V4"/></svg>极坐标</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M3 9c4 0 5 7 9 7s5-7 9-7"/><path d="M3 16c4 0 5 5 9 5s5-5 9-5"/></svg>瀑布</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M4 9l8-5 8 5M4 16l8 4 8-4"/></svg>镜像</div>
+      <div class="ty"><svg viewBox="0 0 24 24"><path d="M4 20V10M9 20V4M14 20v-7M19 20V8"/></svg>XRD</div>
+    </div>
+
+    <div class="lh">图层<span class="r" id="lyCount">5 / 6</span></div>
+    <div class="layers" id="layers">
+      <div class="ly" data-k="data"><span class="sw" style="background:#1f6fd0"></span><span class="nm">实测 尖晶石-01</span><span class="eye">◉</span></div>
+      <div class="ly" data-k="fit"><span class="sw" style="background:#0e9c86"></span><span class="nm">拟合曲线</span><span class="eye">◉</span></div>
+      <div class="ly" data-k="cmp"><span class="sw" style="background:#c98b2e"></span><span class="nm">对比 尖晶石-02</span><span class="eye">◉</span></div>
+      <div class="ly" data-k="base"><span class="sw" style="background:#a8b3c2"></span><span class="nm">基线 asLS</span><span class="eye">◉</span></div>
+      <div class="ly" data-k="resid"><span class="sw" style="background:#b9b3a8"></span><span class="nm">残差条</span><span class="eye">◉</span></div>
+      <div class="ly off" data-k="peaks"><span class="sw" style="background:#5b6979"></span><span class="nm">峰位标注</span><span class="eye">○</span></div>
+    </div>
+  </aside>
+
+  <main class="center">
+    <div class="cbar" id="cbar">
+      <span class="chip on" data-layer="data">原始</span>
+      <span class="chip on" data-layer="base">基线</span>
+      <span class="chip on" data-layer="fit">拟合</span>
+      <span class="chip on" data-layer="resid">残差</span>
+      <span class="vs"></span>
+      <span class="chip" id="selHint">拖选区间 → 拟合</span>
+      <div class="cbr">
+        <div class="mode" id="plotMode" style="display:none">
+          <div class="on" data-m="page">出版图</div><div data-m="mol">分子图</div>
+        </div>
+        <div class="mode" id="viewMode">
+          <div class="on" data-mode="data">▤ 数据</div><div data-mode="pub">▣ 出版</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cv" id="cv">
+      <div class="view on" id="v-file" style="position:relative">
+        <svg id="svgSpec" class="selbox"></svg>
+        <div id="emptyFile" class="empty" style="display:none">
+          <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 7h7l2 2h9v10H3z"/></svg></div>
+          <h4>还没有载入光谱</h4>
+          <p>把 .jws / .csv / .spc 拖进窗口，或按 <b style="font-family:var(--mono)">Ctrl O</b> 打开文件。</p>
+          <div class="steps"><span><b>1</b> 导入</span><span><b>2</b> 基线</span><span><b>3</b> 找峰</span><span><b>4</b> 拟合</span></div>
+        </div>
+      </div>
+
+      <div class="view" id="v-struct">
+        <div class="strwrap">
+          <div class="strcv"><svg id="svgStruct"></svg></div>
+          <div class="strhud" id="structHud"></div>
+        </div>
+      </div>
+
+      <div class="view" id="v-plot">
+        <div class="pub" id="pubWrap">
+          <div class="page">
+            <svg id="svgPub" viewBox="0 0 700 450" preserveAspectRatio="xMidYMid meet"></svg>
+            <div class="cap"><b>图 3</b>　尖晶石样品 200–1100 cm⁻¹ 拉曼谱。蓝色为实测，青色为五峰伪 Voigt 拟合，赭色为对比样，下方为残差。</div>
+          </div>
+        </div>
+        <div class="empty" id="emptyMol" style="display:none">
+          <div class="ic"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="6" cy="17" r="2.5"/><circle cx="17" cy="12" r="2.5"/><circle cx="7" cy="6" r="2.5"/><path d="M8.4 15.6l6.2-2.7M8 8.2l.6 6.4"/></svg></div>
+          <h4>分子结构图 · 空白画布</h4>
+          <p>下面三步就能画出第一个分子：</p>
+          <div class="steps"><span><b>1</b> 选元素 C / N / O</span><span><b>2</b> 在画布上点一下放原子</span><span><b>3</b> 拖拽连键</span></div>
+          <div style="margin-top:6px;display:flex;gap:6px">
+            <button class="tbtn">从 SMILES 生成</button>
+            <button class="tbtn">载入 MOL</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="rhead"><div class="n" id="rNo">检查器</div><h3 id="rTitle">当前光谱</h3></div>
+
+    <div class="rpane on" id="rp-file">
+      <div class="sec"><h5>预处理链 <span class="q" data-why>?</span><span class="k">5 步</span></h5>
+        <div class="row"><label>去尖峰</label><span class="sw on"></span><span style="font-size:9.5px;color:var(--dim2)">5 点 · 8σ</span></div>
+        <div class="row"><label>基线</label><select><option>asLS（保峰）</option><option>多项式</option></select></div>
+        <div class="row"><label>平滑</label><select><option>Savitzky–Golay · 5 点</option></select></div>
+        <div class="why"><b>为什么：</b>λ 越大基线越贴合峰形，过大会削峰；先看残差条，残差里出现峰形就是削峰了。</div>
+      </div>
+      <div class="sec"><h5>找峰 <span class="q" data-why>?</span><span class="k">5 个</span></h5>
+        <div class="row"><label>阈值</label><div class="v">7.0</div><span style="font-size:9.5px">%</span></div>
+        <div class="row"><label>最小间距</label><div class="v">12</div><span style="font-size:9.5px">cm⁻¹</span></div>
+        <div class="why"><b>为什么：</b>阈值是相对最强峰的百分比，不是噪声倍数；间距小于它的两个峰会被合并。</div>
+      </div>
+      <div class="sec"><h5>分峰拟合 <span class="k" id="fitR2">R² 0.9966</span></h5>
+        <div class="row"><label>区间</label><div class="v" id="fitLo">300</div><div class="v" id="fitHi">780</div></div>
+        <div class="row"><label>峰形</label><select><option>伪 Voigt</option><option>高斯</option></select></div>
+        <div class="row" id="selTip" style="color:var(--teal);font-size:10px">在曲线上按住左键拖动即可选区间</div>
+        <div class="pm"><button class="pri" id="fitBtn">开始拟合</button><button>导出峰表</button></div>
+      </div>
+      <div class="sec" style="border-bottom:0"><h5>鉴定 <span class="k">11,383 条</span></h5>
+        <div class="row" style="justify-content:space-between"><b>尖晶石 Spinel</b><b style="font-family:var(--mono);color:var(--ok)">0.94</b></div>
+        <div class="row" style="justify-content:space-between"><span>镁铁矿</span><span style="font-family:var(--mono)">0.71</span></div>
+      </div>
+    </div>
+
+    <div class="rpane" id="rp-struct">
+      <div class="sec"><h5>晶胞 <span class="k">P6/mcc</span></h5>
+        <div class="row"><label>a = b</label><div class="v">9.8010 Å</div></div>
+        <div class="row"><label>c</label><div class="v">9.3810 Å</div></div>
+        <div class="row"><label>γ</label><div class="v">120.00°</div></div>
+        <div class="row"><label>体积</label><div class="v">780.41 Å³</div></div>
+      </div>
+      <div class="sec"><h5>显示</h5>
+        <div class="row"><label>模式</label><div class="seg" id="structMode"><div class="on">球棍</div><div>多面体</div><div>填充</div></div></div>
+        <div class="row"><label>晶胞框</label><span class="sw on"></span></div>
+        <div class="row"><label>元素标签</label><span class="sw"></span></div>
+      </div>
+      <div class="sec"><h5>测量 <span class="k">未选原子</span></h5>
+        <div class="row" style="color:var(--dim2);font-size:10px">在画布上点两个原子量键长</div>
+        <div class="pm"><button>复位视角</button><button>导出三视图</button></div>
+      </div>
+    </div>
+
+    <div class="rpane" id="rp-plot">
+      <div class="sec"><h5>版式 <span class="k">85 × 55 mm</span></h5>
+        <div class="seg"><div class="on">双栏 85</div><div>单栏 60</div><div>16:9</div></div>
+        <div class="row" style="margin-top:6px"><label>分辨率</label><div class="v">300 dpi</div></div>
+      </div>
+      <div class="sec"><h5>坐标轴</h5>
+        <div class="row"><label>X 范围</label><div class="v">200</div><div class="v">1100</div></div>
+        <div class="row"><label>Y 范围</label><div class="v">-0.12</div><div class="v">1.08</div></div>
+      </div>
+      <div class="sec"><h5>线条与图例 <span class="q" data-why>?</span></h5>
+        <div class="row"><label>实测</label><div class="col" style="background:#1f6fd0"></div><div class="v">1.4 pt</div></div>
+        <div class="row"><label>拟合</label><div class="col" style="background:#0e9c86"></div><div class="v">1.0 虚线</div></div>
+        <div class="why"><b>为什么：</b>图例放绘图区外，谱线再密也不压；字号按 7 pt 预设。</div>
+      </div>
+      <div class="sec" style="border-bottom:0"><h5>导出</h5>
+        <div class="pm"><button>SVG</button><button>PNG</button><button class="pri">PDF</button></div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="bottom">
+    <div class="bh" id="bh">
+      <div class="t on" data-b="data">数据</div>
+      <div class="t" data-b="peaks">峰表</div>
+      <div class="t" data-b="method">方法</div>
+      <span class="r" id="bInfo">8 列 · 2,400 行 · x = 407.12 → 净 0.9984</span>
+    </div>
+    <div class="bgrid" id="bgrid"></div>
+  </div>
+</div>
+
+<div class="prov">
+  <span class="lb">处理记录</span>
+  <div class="chain">
+    <div class="lnk"><b>导入</b><small>raw · 2,400 点</small></div><span class="arr">→</span>
+    <div class="lnk"><b>去尖峰</b><small>5 点 · 8σ</small></div><span class="arr">→</span>
+    <div class="lnk"><b>基线</b><small>asLS λ1e6 p0.01</small></div><span class="arr">→</span>
+    <div class="lnk dirty"><b>归一化</b><small>最大值=1 · 已改</small></div><span class="arr">→</span>
+    <div class="lnk"><b>找峰</b><small>7% · 12 cm⁻¹</small></div><span class="arr">→</span>
+    <div class="lnk"><b>拟合</b><small>伪 Voigt · R² .9966</small></div>
+  </div>
+  <div class="acts"><button>复制参数</button><button>存为方法</button><button>下一条谱沿用</button></div>
+</div>
+
+<div class="status">
+  <span class="dot"></span><span>就绪</span>
+  <span id="stPos">x = 407.12 · y = 0.9984</span>
+  <span id="stSel">未选区</span>
+  <span id="stObj">当前对象：光谱</span>
+  <span class="badge">WCAG AA · 7.1:1</span>
+  <span class="r"><span>方法 M-1204-03</span><span>示例数据</span></span>
+</div>
+
+<div class="pal" id="pal">
+  <input id="palInput" placeholder="搜索命令、文件、参数…（Esc 关闭）">
+  <div class="list" id="palList"></div>
+</div>
+
+
+<script>
+/* ================= 数据 ================= */
+const P=[{x:306.4,h:.62,w:5.1,g:'E_g'},{x:407.2,h:1,w:6.4,g:'A1g'},{x:567.1,h:.34,w:8.2,g:'F2g'},
+{x:665.3,h:.71,w:7,g:'A1g'},{x:727.8,h:.58,w:9.4,g:'F2g'}];
+const X0=200,X1=1100;
+const lor=(x,c,h,w)=>{const d=x-c;return h*w*w/(d*d+w*w);};
+const base=x=>.018+.028*(x-X0)/(X1-X0);
+const model=x=>{let y=base(x);for(const p of P)y+=lor(x,p.x,p.h,p.w);return y;};
+const rnd=i=>{const r=Math.sin(i*12.9898+78.233)*43758.5453;return (r-Math.floor(r))-.5;};
+function series(n,o){o=o||{};const sh=o.shift||0,am=o.amp||1,nz=o.noise==null?.05:o.noise;
+  const xs=[],raw=[],fit=[];
+  for(let i=0;i<n;i++){const x=X0+(X1-X0)*i/(n-1);const m=model(x+sh)*am;
+    xs.push(x);fit.push(m);raw.push(m+rnd(i+sh*7)*nz+.004*Math.sin(i*.9));}
+  return {xs,raw,fit};}
+const S1=series(900), S2=series(900,{shift:18,amp:.55,noise:.04});
+
+const state={ws:'file',theme:'light',mode:'data',plotMode:'page',
+  layers:{data:1,base:1,fit:1,resid:1,peaks:0,cmp:1},sel:null};
+
+function T(){return document.body.dataset.theme==='dark';}
+function PAL(){return T()
+ ?{bg:'#0a0e14',grid:'#1b232e',axis:'#2c3947',txt:'#8ea0b4',data:'#5aa9ff',fit:'#3ddc97',cmp:'#ffb84d',base:'#4a5868',resid:'#ffb84d',peak:'#8ea0b4',head:'#93a2b3'}
+ :{bg:'#ffffff',grid:'#eef2f7',axis:'#c7d0dc',txt:'#6b7785',data:'#1f6fd0',fit:'#0e9c86',cmp:'#c98b2e',base:'#a8b3c2',resid:'#c98b2e',peak:'#5b6979',head:'#7b8794'};}
+
+/* ================= 光谱 ================= */
+let SC=null;
+function drawSpec(){
+  const el=document.getElementById('svgSpec'); if(!el) return;
+  const b=el.getBoundingClientRect();
+  const w=Math.max(420,Math.round(b.width)), h=Math.max(220,Math.round(b.height));
+  el.setAttribute('viewBox','0 0 '+w+' '+h);
+  const c=PAL(), L=state.layers;
+  const pad={l:58,r:18,t:42,b:38};
+  const resH=L.resid?Math.round((h-pad.t-pad.b)*.15):0;
+  const PH=h-pad.t-pad.b-(L.resid?resH+16:0), PW=w-pad.l-pad.r;
+  const X=v=>pad.l+(v-X0)/(X1-X0)*PW, Y=v=>pad.t+(1-v/1.08)*PH;
+  SC={l:pad.l,w:PW,h:PH,t:pad.t,x0:X0,x1:X1,wpx:w,hpx:h};
+  const s=['<rect width="'+w+'" height="'+h+'" fill="'+c.bg+'"/>'];
+  for(let v=0;v<=1.0001;v+=.25)s.push('<line x1="'+pad.l+'" y1="'+Y(v)+'" x2="'+(pad.l+PW)+'" y2="'+Y(v)+'" stroke="'+c.grid+'"/>');
+  for(let v=200;v<=1100;v+=100)s.push('<line x1="'+X(v)+'" y1="'+pad.t+'" x2="'+X(v)+'" y2="'+(pad.t+PH)+'" stroke="'+c.grid+'" stroke-dasharray="2 5"/>');
+  s.push('<line x1="'+pad.l+'" y1="'+(pad.t+PH)+'" x2="'+(pad.l+PW)+'" y2="'+(pad.t+PH)+'" stroke="'+c.axis+'"/>');
+  s.push('<line x1="'+pad.l+'" y1="'+pad.t+'" x2="'+pad.l+'" y2="'+(pad.t+PH)+'" stroke="'+c.axis+'"/>');
+  for(let v=200;v<=1100;v+=100)s.push('<text x="'+X(v)+'" y="'+(pad.t+PH+14)+'" fill="'+c.txt+'" font-size="10" font-family="var(--mono)" text-anchor="middle">'+v+'</text>');
+  for(let v=0;v<=1.0001;v+=.25)s.push('<text x="'+(pad.l-7)+'" y="'+(Y(v)+3.5)+'" fill="'+c.txt+'" font-size="10" font-family="var(--mono)" text-anchor="end">'+v.toFixed(2)+'</text>');
+  s.push('<text x="'+(pad.l+PW/2)+'" y="'+(h-6)+'" fill="'+c.txt+'" font-size="11" text-anchor="middle">拉曼位移 / cm⁻¹</text>');
+  s.push('<text x="12" y="'+(pad.t+PH/2)+'" fill="'+c.txt+'" font-size="11" text-anchor="middle" transform="rotate(-90 12 '+(pad.t+PH/2)+')">强度 / a.u.</text>');
+  const poly=(xs,ys)=>xs.map((v,i)=>(i?'L':'M')+X(v).toFixed(1)+' '+Y(ys[i]).toFixed(1)).join(' ');
+  if(L.base)s.push('<path d="'+poly(S1.xs,S1.xs.map(base))+'" fill="none" stroke="'+c.base+'" stroke-width="1.2" stroke-dasharray="6 4"/>');
+  if(L.cmp)s.push('<path d="'+poly(S2.xs,S2.raw)+'" fill="none" stroke="'+c.cmp+'" stroke-width="1" opacity=".85"/>');
+  if(L.fit)s.push('<path d="'+poly(S1.xs,S1.fit)+'" fill="none" stroke="'+c.fit+'" stroke-width="1.4" stroke-dasharray="5 4"/>');
+  if(L.data)s.push('<path d="'+poly(S1.xs,S1.raw)+'" fill="none" stroke="'+c.data+'" stroke-width="1.6" stroke-linejoin="round"/>');
+  let lx=-1e9,row=0;
+  P.forEach(p=>{const px=X(p.x),py=Y(p.h+base(p.x));
+    if(px-lx<50)row=1-row;else row=0;lx=px;
+    const ly=13+row*13;
+    s.push('<line x1="'+px+'" y1="'+(ly+4)+'" x2="'+px+'" y2="'+py+'" stroke="'+c.peak+'" stroke-dasharray="3 4" opacity=".5"/>');
+    s.push('<circle cx="'+px+'" cy="'+py+'" r="2.8" fill="'+c.bg+'" stroke="'+c.peak+'" stroke-width="1.3"/>');
+    s.push('<text x="'+px+'" y="'+ly+'" fill="'+c.peak+'" font-size="10" font-family="var(--mono)" text-anchor="middle">'+p.x.toFixed(1)+'</text>');});
+  if(L.resid){
+    const ry=pad.t+PH+26, mid=ry+resH/2;
+    s.push('<line x1="'+pad.l+'" y1="'+mid+'" x2="'+(pad.l+PW)+'" y2="'+mid+'" stroke="'+c.grid+'"/>');
+    const rp=S1.xs.map((x,i)=>X(x).toFixed(1)+','+(mid-(S1.raw[i]-S1.fit[i])*240).toFixed(1)).join(' ');
+    s.push('<polyline points="'+rp+'" fill="none" stroke="'+c.resid+'" stroke-width="1"/>');
+    s.push('<text x="'+(pad.l-7)+'" y="'+(mid+3.5)+'" fill="'+c.txt+'" font-size="9" text-anchor="end">残差</text>');
+  }
+  /* 选区 */
+  if(state.sel){
+    const a=X(state.sel[0]), b2=X(state.sel[1]);
+    s.push('<rect x="'+Math.min(a,b2)+'" y="'+pad.t+'" width="'+Math.abs(b2-a)+'" height="'+PH+'" fill="'+c.data+'" opacity=".08"/>');
+    s.push('<line x1="'+a+'" y1="'+pad.t+'" x2="'+a+'" y2="'+(pad.t+PH)+'" stroke="'+c.data+'" stroke-dasharray="4 3"/>');
+    s.push('<line x1="'+b2+'" y1="'+pad.t+'" x2="'+b2+'" y2="'+(pad.t+PH)+'" stroke="'+c.data+'" stroke-dasharray="4 3"/>');
+  }
+  el.innerHTML=s.join('');
+}
+
+/* 拖选区间 */
+function px2x(clientX){
+  const el=document.getElementById('svgSpec'), r=el.getBoundingClientRect();
+  const px=(clientX-r.left)/r.width*SC.wpx;
+  return X0+(px-SC.l)/SC.w*(X1-X0);
+}
+(function(){
+  const el=document.getElementById('svgSpec');
+  let drag=false,a=0;
+  el.addEventListener('pointerdown',e=>{
+    if(state.ws!=='file')return;
+    const r=el.getBoundingClientRect(), px=(e.clientX-r.left)/r.width*SC.wpx;
+    if(px<SC.l||px>SC.l+SC.w)return;
+    drag=true;a=px2x(e.clientX); el.setPointerCapture(e.pointerId);
+  });
+  el.addEventListener('pointermove',e=>{
+    if(!drag)return;
+    const b=px2x(e.clientX);
+    state.sel=[Math.min(a,b),Math.max(a,b)];
+    drawSpec(); updateSelUI();
+  });
+  el.addEventListener('pointerup',e=>{
+    if(!drag)return; drag=false;
+    if(state.sel && state.sel[1]-state.sel[0]<5) state.sel=null;
+    drawSpec(); updateSelUI();
+  });
+})();
+function updateSelUI(){
+  const lo=document.getElementById('fitLo'), hi=document.getElementById('fitHi');
+  if(state.sel){
+    lo.textContent=state.sel[0].toFixed(0); hi.textContent=state.sel[1].toFixed(0);
+    document.getElementById('stSel').textContent='选区 '+state.sel[0].toFixed(0)+'–'+state.sel[1].toFixed(0)+' cm⁻¹';
+    document.getElementById('selHint').textContent='选区 '+state.sel[0].toFixed(0)+'–'+state.sel[1].toFixed(0);
+    document.getElementById('selHint').classList.add('on');
+    document.getElementById('fitBtn').disabled=false;
+  }else{
+    lo.textContent='300'; hi.textContent='780';
+    document.getElementById('stSel').textContent='未选区';
+    document.getElementById('selHint').textContent='拖选区间 → 拟合';
+    document.getElementById('selHint').classList.remove('on');
+  }
+}
+
+/* ================= 结构（示意图） ================= */
+const ATOM={Mg:{c:'#6fbf73',r:.62},Al:{c:'#9aa6b4',r:.5},Si:{c:'#b9c0c8',r:.48},O:{c:'#e05a4a',r:.42}};
+const CELL={A:9.801,C:9.381};
+function buildStructure(){
+  const A=9.801, C=9.381, out=[], bonds=[];
+  const hex=i=>{const t=Math.PI/6+i*Math.PI/3;return [Math.cos(t)*A,Math.sin(t)*A];};
+  /* 12 个顶点 O */
+  const idx=[];
+  for(let k=0;k<2;k++)for(let i=0;i<6;i++){
+    const [x,y]=hex(i); idx.push(out.length);
+    out.push({e:'O',x,y,z:k*C});
+  }
+  /* 骨架 T */
+  for(let i=0;i<6;i++){
+    const [x1,y1]=hex(i),[x2,y2]=hex((i+1)%6);
+    out.push({e:i%2?'Si':'Al',x:(x1+x2)/2*0.62,y:(y1+y2)/2*0.62,z:C*0.5});
+  }
+  out.push({e:'Mg',x:0,y:0,z:C*0.28});
+  out.push({e:'Mg',x:0,y:0,z:C*0.72});
+  for(let i=0;i<6;i++){
+    const t=12+i, a=i, b=(i+1)%6;
+    bonds.push([t,a],[t,b],[t,a+6],[t,b+6]);
+  }
+  return {atoms:out,bonds:bonds};
+}
+const STRUCT_OBJ=buildStructure();
+const STRUCT=STRUCT_OBJ.atoms, SBONDS=STRUCT_OBJ.bonds;
+let yaw=-0.62, pitch=0.42;
+function drawStruct(){
+  const el=document.getElementById('svgStruct'); if(!el)return;
+  const b=el.getBoundingClientRect();
+  const w=Math.max(320,Math.round(b.width)), h=Math.max(240,Math.round(b.height));
+  el.setAttribute('viewBox','0 0 '+w+' '+h);
+  const c=PAL(), dark=T();
+  const cyaw=Math.cos(yaw), syaw=Math.sin(yaw), cp=Math.cos(pitch), sp=Math.sin(pitch);
+  const proj=(p,sc,cx,cy)=>{
+    const x1=p.x*cyaw+p.z*syaw, z1=-p.x*syaw+p.z*cyaw;
+    const y1=p.y*cp-z1*sp, z2=p.y*sp+z1*cp;
+    return {sx:cx+x1*sc, sy:cy-y1*sc, z:z2};
+  };
+  /* 先按单位尺度投影求包围盒，再拟合到画布 */
+  const raw=STRUCT.map(a=>proj(a,1,0,0));
+  const xs2=raw.map(r=>r.sx), ys2=raw.map(r=>r.sy);
+  const minx=Math.min(...xs2), maxx=Math.max(...xs2), miny=Math.min(...ys2), maxy=Math.max(...ys2);
+  const sc=Math.min((w*0.72)/(maxx-minx),(h*0.72)/(maxy-miny));
+  const cx=w/2-((maxx+minx)/2)*sc, cy=h/2+((maxy+miny)/2)*sc;
+  const pts=STRUCT.map(a=>({...a,...proj(a,sc,cx,cy)}));
+  const s=['<rect width="'+w+'" height="'+h+'" fill="'+c.bg+'"/>'];
+  /* 晶胞棱（六方柱） */
+  const A2=9.801,C2=9.381, hexAt=(i,z)=>{const t=Math.PI/6+i*Math.PI/3;return proj({x:Math.cos(t)*A2,y:Math.sin(t)*A2,z:z},sc,cx,cy);};
+  const cellEdge=(p,q)=>'<line x1="'+p.sx.toFixed(1)+'" y1="'+p.sy.toFixed(1)+'" x2="'+q.sx.toFixed(1)+'" y2="'+q.sy.toFixed(1)+
+    '" stroke="'+(dark?'#2f3d4d':'#c7cfd9')+'" stroke-width="1" stroke-dasharray="4 4"/>';
+  for(let i=0;i<6;i++){
+    const b1=hexAt(i,0), b2=hexAt((i+1)%6,0), t1=hexAt(i,C2), t2=hexAt((i+1)%6,C2);
+    s.push(cellEdge(b1,b2)); s.push(cellEdge(t1,t2)); s.push(cellEdge(b1,t1));
+  }
+  /* 键 */
+  if(state.structMode!=='fill'){
+    SBONDS.forEach(([i,j])=>{
+      const A2=pts[i],B2=pts[j];
+      s.push('<line x1="'+A2.sx.toFixed(1)+'" y1="'+A2.sy.toFixed(1)+'" x2="'+B2.sx.toFixed(1)+'" y2="'+B2.sy.toFixed(1)+
+        '" stroke="'+(dark?'#3a4757':'#c2cad4')+'" stroke-width="2.2"/>');
+    });
+  }
+  /* 多面体 */
+  if(state.structMode==='poly'){
+    for(let i=0;i<6;i++){
+      const t=12+i, center=pts[t];
+      const nb=[i,(i+1)%6,i+6,((i+1)%6)+6].map(k=>pts[k]);
+      const ang=nb.map(q=>Math.atan2(q.sy-center.sy,q.sx-center.sx));
+      const ord=nb.map((q,k)=>({q,a:ang[k]})).sort((u,v)=>u.a-v.a).map(o=>o.q);
+      s.push('<polygon points="'+ord.map(q=>q.sx.toFixed(1)+','+q.sy.toFixed(1)).join(' ')+
+        '" fill="'+ATOM[center.e].c+'" opacity=".20" stroke="'+ATOM[center.e].c+'" stroke-width="1"/>');
+    }
+  }
+  /* 原子（按深度排序） */
+  pts.slice().sort((a,b2)=>a.z-b2.z).forEach(p=>{
+    const rr=(state.structMode==='fill'?ATOM[p.e].r*1.9:ATOM[p.e].r)*sc*0.5;
+    s.push('<circle cx="'+p.sx.toFixed(1)+'" cy="'+p.sy.toFixed(1)+'" r="'+rr.toFixed(1)+
+      '" fill="'+ATOM[p.e].c+'" stroke="'+(dark?'#0a0e14':'#ffffff')+'" stroke-width="1"/>');
+    if(state.structMode!=='fill'&&rr>9)
+      s.push('<circle cx="'+(p.sx-rr*.3).toFixed(1)+'" cy="'+(p.sy-rr*.35).toFixed(1)+'" r="'+(rr*.32).toFixed(1)+'" fill="#fff" opacity=".25"/>');
+  });
+  el.innerHTML=s.join('');
+  document.getElementById('structHud').innerHTML=
+    '<b>印度石 Indialite</b> · P6/mcc<br>a = b 9.8010 Å · c 9.3810 Å · γ 120°<br>原子 '+STRUCT.length+' · 示意渲染（球棍）';
+}
+
+/* ================= 出版图 ================= */
+function drawPub(){
+  const el=document.getElementById('svgPub'); if(!el)return;
+  const W=700,H=450; el.setAttribute('viewBox','0 0 '+W+' '+H);
+  const c=PAL(), L=state.layers;
+  const pad={l:58,r:16,t:82,b:58}, resH=L.resid?44:0;
+  const PH=H-pad.t-pad.b-(L.resid?resH+12:0), PW=W-pad.l-pad.r;
+  const X=v=>pad.l+(v-X0)/(X1-X0)*PW, Y=v=>pad.t+(1-(v+.12)/1.2)*PH;
+  const s=['<rect width="'+W+'" height="'+H+'" fill="#fff"/>'];
+  s.push('<rect x="'+pad.l+'" y="'+pad.t+'" width="'+PW+'" height="'+PH+'" fill="none" stroke="#2b2b2b"/>');
+  for(let v=200;v<=1100;v+=100){
+    s.push('<line x1="'+X(v)+'" y1="'+(pad.t+PH)+'" x2="'+X(v)+'" y2="'+(pad.t+PH+5)+'" stroke="#2b2b2b"/>');
+    s.push('<text x="'+X(v)+'" y="'+(pad.t+PH+15)+'" font-size="9" fill="#2b2b2b" text-anchor="middle" font-family="var(--mono)">'+v+'</text>');}
+  for(let v=0;v<=1.0001;v+=.25){
+    s.push('<line x1="'+pad.l+'" y1="'+Y(v)+'" x2="'+(pad.l-5)+'" y2="'+Y(v)+'" stroke="#2b2b2b"/>');
+    s.push('<text x="'+(pad.l-7)+'" y="'+(Y(v)+3)+'" font-size="9" fill="#2b2b2b" text-anchor="end" font-family="var(--mono)">'+v.toFixed(2)+'</text>');}
+  s.push('<text x="'+(pad.l+PW/2)+'" y="'+(H-22)+'" font-size="10" fill="#1d1b18" text-anchor="middle">拉曼位移 / cm⁻¹</text>');
+  s.push('<text x="15" y="'+(pad.t+PH/2)+'" font-size="10" fill="#1d1b18" text-anchor="middle" transform="rotate(-90 15 '+(pad.t+PH/2)+')">强度 / a.u.</text>');
+  const poly=(xs,ys)=>xs.map((v,i)=>(i?'L':'M')+X(v).toFixed(1)+' '+Y(ys[i]).toFixed(1)).join(' ');
+  if(L.base)s.push('<path d="'+poly(S1.xs,S1.xs.map(base))+'" fill="none" stroke="#c9c2b4" stroke-width=".9" stroke-dasharray="5 4"/>');
+  if(L.cmp)s.push('<path d="'+poly(S2.xs,S2.raw)+'" fill="none" stroke="#c98b2e" stroke-width=".9"/>');
+  if(L.fit)s.push('<path d="'+poly(S1.xs,S1.fit)+'" fill="none" stroke="#0e7c86" stroke-width="1.1" stroke-dasharray="4.5 3"/>');
+  if(L.data)s.push('<path d="'+poly(S1.xs,S1.raw)+'" fill="none" stroke="#1f6fd0" stroke-width="1.4" stroke-linejoin="round"/>');
+  let lx=-1e9,row=0;
+  P.forEach(p=>{const px=X(p.x),py=Y(p.h+base(p.x));
+    if(px-lx<48)row=1-row;else row=0;lx=px;
+    const ly=pad.t-9-row*12;
+    s.push('<line x1="'+px+'" y1="'+(ly+4)+'" x2="'+px+'" y2="'+(py-4)+'" stroke="#c9c2b4" stroke-dasharray="2 3"/>');
+    s.push('<text x="'+px+'" y="'+ly+'" font-size="8.5" fill="#5b564d" text-anchor="middle" font-family="var(--mono)">'+p.x.toFixed(1)+'</text>');});
+  if(L.resid){
+    const ry=pad.t+PH+26;
+    s.push('<line x1="'+pad.l+'" y1="'+(ry+resH/2)+'" x2="'+(pad.l+PW)+'" y2="'+(ry+resH/2)+'" stroke="#d9d3c6"/>');
+    s.push('<path d="'+poly(S1.xs,S1.raw.map((v,i)=>(v-S1.fit[i])*220))+'" fill="none" stroke="#b9b3a8" stroke-width=".85" transform="translate(0,'+(ry+resH/2)+')"/>');
+    s.push('<text x="'+(pad.l-7)+'" y="'+(ry+resH/2+3)+'" font-size="8" fill="#8a8579" text-anchor="end">残差</text>');
+  }
+  [['实测 尖晶石-01','#1f6fd0',0],['拟合 伪 Voigt','#0e7c86',1],['对比 尖晶石-02','#c98b2e',0]]
+    .filter((it,i)=>[L.data,L.fit,L.cmp][i]).forEach((it,i)=>{
+      const y=pad.t-56+i*12;
+      s.push('<line x1="'+(PW-26)+'" y1="'+y+'" x2="'+(PW-8)+'" y2="'+y+'" stroke="'+it[1]+'" stroke-width="1.2"'+(it[2]?' stroke-dasharray="4 3"':'')+'/>');
+      s.push('<text x="'+(PW-2)+'" y="'+(y+3)+'" font-size="8.5" fill="#2b2b2b" text-anchor="end">'+it[0]+'</text>');});
+  el.innerHTML=s.join('');
+}
+
+/* ================= 底部表 ================= */
+function setBottom(ws,which){
+  const bh=document.getElementById('bh'); const grid=document.getElementById('bgrid');
+  const sets={
+    file:[['data','数据'],['peaks','峰表'],['method','方法']],
+    struct:[['atoms','原子表'],['bonds','键长']],
+    plot:[['figs','图形'],['caps','图注']]
+  };
+  const cur=which||sets[ws][0][0];
+  bh.innerHTML=sets[ws].map(([k,t])=>'<div class="t'+(k===cur||(!cur&&k===sets[ws][0][0])?' on':'')+'" data-b="'+k+'">'+t+'</div>').join('')
+    +'<span class="r" id="bInfo"></span>';
+  bh.querySelectorAll('.t').forEach(t=>t.onclick=()=>{
+    bh.querySelectorAll('.t').forEach(x=>x.classList.remove('on')); t.classList.add('on');
+    fillBottom(t.dataset.b);});
+  fillBottom(cur||sets[ws][0][0]);
+}
+function fillBottom(kind){
+  const g=document.getElementById('bgrid'); const info=document.getElementById('bInfo');
+  let h='';
+  if(kind==='data'){
+    h='<table class="xt"><tr><th>#</th><th>位移</th><th>原始</th><th>基线</th><th>净强度</th><th>平滑</th><th>拟合</th><th>残差</th></tr>';
+    for(let i=0;i<16;i++){
+      const x=396+i*.42,bs=base(x),m=model(x),raw=m+rnd(i+3)*.012+.004*Math.sin(i*2.1);
+      const c=[i+1,x.toFixed(2),raw.toFixed(4),bs.toFixed(4),(raw-bs).toFixed(4),(raw-bs).toFixed(4),m.toFixed(4),(raw-m).toFixed(4)];
+      h+='<tr>'+c.map((v,j)=>'<td'+(i===7&&j===4?' class="sel"':'')+'>'+v+'</td>').join('')+'</tr>';
+    }
+    h+='</table>'; info.textContent='8 列 · 2,400 行 · x = 407.12 → 净 0.9984';
+  }else if(kind==='peaks'){
+    h='<table class="xt"><tr><th>#</th><th>峰位</th><th>FWHM</th><th>面积</th><th>强度</th><th>归属</th><th>±σ</th></tr>';
+    [[1,'306.4',10.2,11.4,.62,'E_g','±0.3'],[2,'407.2',12.8,18.6,1,'A1g','±0.4'],
+     [3,'567.1',16.5,9.7,.34,'F2g','±0.8'],[4,'665.3',14.1,16.2,.71,'A1g','±0.5'],
+     [5,'727.8',18.9,13.8,.58,'F2g','±0.9']].forEach(r=>{
+      h+='<tr'+(r[0]===2?' class="sel"':'')+'>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>';});
+    h+='</table>'; info.textContent='5 峰 · 合计面积 69.7';
+  }else if(kind==='method'){
+    h='<table class="xt"><tr><th>步骤</th><th>参数</th><th>值</th><th></th><th></th><th></th><th></th><th></th></tr>';
+    [['导入','文件','尖晶石-01.csv'],['预处理','去尖峰','5 点 · 8σ'],['预处理','基线','asLS λ=1e6 p=0.01'],
+     ['预处理','平滑','SG 5 点'],['预处理','归一化','最大值 = 1（已改）'],['找峰','阈值','7 %'],
+     ['找峰','最小间距','12 cm⁻¹'],['拟合','峰形','伪 Voigt · η 0.52'],['拟合','R²','0.9966']]
+      .forEach(r=>{h+='<tr><td colspan="2" style="text-align:left;color:var(--dim2)">'+r[0]+'</td><td style="text-align:left">'+r[1]+'</td><td colspan="5" style="text-align:left">'+r[2]+'</td></tr>';});
+    h+='</table>'; info.textContent='方法 M-1204-03 · 9 条参数 · 可重放';
+  }else if(kind==='atoms'){
+    h='<table class="xt"><tr><th>#</th><th>元素</th><th>x</th><th>y</th><th>z</th><th>占位</th><th>Wyckoff</th></tr>';
+    STRUCT.slice(0,14).forEach((a,i)=>{
+      h+='<tr><td>'+(i+1)+'</td><td>'+a.e+'</td><td>'+(a.x/9.8).toFixed(3)+'</td><td>'+(a.y/9.8).toFixed(3)+
+        '</td><td>'+(a.z/9.38).toFixed(3)+'</td><td>1.00</td><td>'+(i<6?'6g':'18h')+'</td></tr>';});
+    h+='</table>'; info.textContent='原子 '+STRUCT.length+' · P6/mcc · 示意坐标';
+  }else if(kind==='bonds'){
+    h='<table class="xt"><tr><th>#</th><th>原子 1</th><th>原子 2</th><th>距离 Å</th><th></th><th></th><th></th></tr>';
+    [['Si1','O3',1.628],['Si1','O7',1.641],['Al1','O2',1.902],['Mg1','O5',2.083],['Mg1','O9',2.114]]
+      .forEach((r,i)=>{h+='<tr><td>'+(i+1)+'</td><td>'+r[0]+'</td><td>'+r[1]+'</td><td>'+r[2].toFixed(3)+'</td><td colspan="3"></td></tr>';});
+    h+='</table>'; info.textContent='在画布上点两个原子可直接量键长';
+  }else if(kind==='figs'){
+    h='<table class="xt"><tr><th>#</th><th>图形</th><th>尺寸</th><th>类型</th><th>状态</th><th></th><th></th></tr>';
+    [['1','拉曼对比','1600×900','折线','已导出'],['2','堆叠（5 条）','1600×900','折线','草稿'],
+     ['3','出版图','85×55 mm','折线','当前']].forEach(r=>{
+      h+='<tr><td>'+r[0]+'</td><td style="text-align:left">'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td><td>'+r[4]+'</td><td colspan="2"></td></tr>';});
+    h+='</table>'; info.textContent='3 个图形 · 图 3 使用 85 mm 双栏';
+  }else{
+    h='<table class="xt"><tr><th>#</th><th>键</th><th>图</th><th>说明</th><th></th><th></th><th></th></tr>';
+    [['1','fig:spinel_raman','图 3','尖晶石 200–1100 拉曼谱'],['2','fig:overlay','图 2','五条谱堆叠'],
+     ['3','tab:peaks','表 1','五峰参数与 ±σ']].forEach(r=>{
+      h+='<tr><td>'+r[0]+'</td><td style="text-align:left">'+r[1]+'</td><td>'+r[2]+'</td><td style="text-align:left">'+r[3]+'</td><td colspan="3"></td></tr>';});
+    h+='</table>'; info.textContent='图注登记 · 正文用 \\ref{key} 引用';
+  }
+  g.innerHTML=h;
+}
+</script>
+
+
+<script>
+/* ================= 工作区切换 ================= */
+const WS={
+  file:{title:'当前光谱',no:'检查器 · 光谱',obj:'光谱 尖晶石-01',tree:'tree-file',pane:'rp-file',view:'v-file',hint:'右侧显示：当前光谱'},
+  struct:{title:'印度石 · AMCSD 1448',no:'检查器 · 结构',obj:'结构 印度石',tree:'tree-struct',pane:'rp-struct',view:'v-struct',hint:'右侧显示：当前结构'},
+  plot:{title:'图 3 · 出版',no:'检查器 · 图形',obj:'图形 图 3',tree:'tree-plot',pane:'rp-plot',view:'v-plot',hint:'右侧显示：当前图形'}
+};
+function setWS(ws){
+  state.ws=ws;
+  document.querySelectorAll('.wtab').forEach(t=>t.classList.toggle('on',t.dataset.ws===ws));
+  ['tree-file','tree-struct','tree-plot'].forEach(id=>document.getElementById(id).style.display=id===WS[ws].tree?'block':'none');
+  ['rp-file','rp-struct','rp-plot'].forEach(id=>document.getElementById(id).classList.toggle('on',id===WS[ws].pane));
+  ['v-file','v-struct','v-plot'].forEach(id=>document.getElementById(id).classList.toggle('on',id===WS[ws].view));
+  document.getElementById('rTitle').textContent=WS[ws].title;
+  document.getElementById('rNo').textContent=WS[ws].no;
+  document.getElementById('wsHint').textContent=WS[ws].hint;
+  document.getElementById('stObj').textContent='当前对象：'+WS[ws].obj;
+  document.getElementById('cbar').style.display=ws==='struct'?'none':'flex';
+  document.getElementById('plotMode').style.display=ws==='plot'?'flex':'none';
+  setBottom(ws);
+  requestAnimationFrame(()=>{ if(ws==='file')drawSpec(); if(ws==='struct')drawStruct(); if(ws==='plot')drawPub(); });
+}
+document.querySelectorAll('.wtab').forEach(t=>t.onclick=()=>setWS(t.dataset.ws));
+
+/* ================= 主题 ================= */
+function setTheme(t){
+  state.theme=t; document.body.dataset.theme=t;
+  document.getElementById('themeBtn').textContent=t==='dark'?'◑ 浅色':'◐ 深色';
+  redrawAll();
+}
+document.getElementById('themeBtn').onclick=()=>setTheme(state.theme==='dark'?'light':'dark');
+
+function redrawAll(){
+  if(state.ws==='file')drawSpec();
+  if(state.ws==='struct')drawStruct();
+  if(state.ws==='plot')drawPub();
+}
+
+/* ================= 显示开关 ================= */
+function syncLayers(){
+  document.querySelectorAll('.chip[data-layer]').forEach(c=>{
+    const k=c.dataset.layer; c.classList.toggle('on',!!state.layers[k]);});
+  document.querySelectorAll('.ly').forEach(l=>{
+    const k=l.dataset.k, on=!!state.layers[k];
+    l.classList.toggle('off',!on);
+    l.querySelector('.eye').textContent=on?'◉':'○';});
+  const n=Object.values(state.layers).filter(Boolean).length;
+  document.getElementById('lyCount').textContent=n+' / '+Object.keys(state.layers).length;
+}
+document.querySelectorAll('.chip[data-layer]').forEach(c=>c.onclick=()=>{
+  const k=c.dataset.layer; state.layers[k]=state.layers[k]?0:1; syncLayers(); redrawAll();});
+document.querySelectorAll('.ly').forEach(l=>l.onclick=()=>{
+  const k=l.dataset.k; state.layers[k]=state.layers[k]?0:1; syncLayers(); redrawAll();});
+
+/* ================= 结构模式 ================= */
+document.querySelectorAll('#structMode div').forEach(d=>d.onclick=()=>{
+  document.querySelectorAll('#structMode div').forEach(x=>x.classList.remove('on'));
+  d.classList.add('on');
+  state.structMode=['ball','poly','fill'][[...d.parentNode.children].indexOf(d)];
+  state.structMode=d.textContent==='球棍'?'ball':d.textContent==='多面体'?'poly':'fill';
+  drawStruct();});
+state.structMode='ball';
+
+/* ================= 绘图子模式 ================= */
+document.querySelectorAll('#plotMode div').forEach(d=>d.onclick=()=>{
+  document.querySelectorAll('#plotMode div').forEach(x=>x.classList.remove('on'));
+  d.classList.add('on');
+  const mol=d.dataset.m==='mol';
+  document.getElementById('pubWrap').style.display=mol?'none':'block';
+  document.getElementById('emptyMol').style.display=mol?'flex':'none';
+  document.getElementById('stObj').textContent='当前对象：'+(mol?'分子图（空白）':'图形 图 3');
+});
+
+/* ================= 帮助与菜单 ================= */
+document.querySelectorAll('.q').forEach(q=>q.onclick=e=>{
+  e.stopPropagation();
+  const w=q.closest('.sec').querySelector('.why'); if(w)w.classList.toggle('open');});
+document.querySelectorAll('.sw').forEach(s=>s.onclick=()=>s.classList.toggle('on'));
+
+const am=document.getElementById('analysisMenu'), dd=document.getElementById('analysisDD');
+am.onclick=e=>{e.stopPropagation();dd.classList.toggle('on');};
+document.addEventListener('click',()=>dd.classList.remove('on'));
+
+/* ================= 命令面板 ================= */
+const CMDS=[
+  ['视图','文件工作区','切到 文件 页签',()=>setWS('file')],
+  ['视图','结构工作区','切到 结构 页签',()=>setWS('struct')],
+  ['视图','绘图工作区','切到 绘图 页签',()=>setWS('plot')],
+  ['视图','切换主题','浅色 / 深色',()=>setTheme(state.theme==='dark'?'light':'dark')],
+  ['分析','分峰与不确定度','选中区间后拟合',()=>{setWS('file');document.getElementById('fitBtn').focus();}],
+  ['分析','峰拟合（选中文件）','高斯 / 洛伦兹 / 伪 Voigt',()=>setWS('file')],
+  ['分析','定量 · 标定曲线','由标准谱反推浓度',()=>setWS('file')],
+  ['分析','配对比较','实测 ↔ 标准谱 F1',()=>setWS('file')],
+  ['分析','未知谱鉴定','全库 11,383 条',()=>setWS('file')],
+  ['分析','聚类分析 + 主成分','一组谱分几类',()=>setWS('file')],
+  ['分析','二维成像热图','按点位画强度',()=>setWS('file')],
+  ['分析','多数据图叠加','多条叠在一起比',()=>setWS('plot')],
+  ['分析','瀑布图','纵向错开看峰',()=>setWS('plot')],
+  ['分析','拼版导出（A/B/C）','几张谱拼成多面板',()=>setWS('plot')],
+  ['分析','批处理文件夹','整目录预处理 + 汇总',()=>setWS('file')],
+  ['分析','导出分析报告','自包含 HTML',()=>setWS('plot')],
+  ['结构','打开 CIF','载入晶体结构',()=>setWS('struct')],
+  ['结构','导出交互式 3D','单文件网页',()=>setWS('struct')],
+  ['结构','结构库检索','COD / AMCSD / RRUFF',()=>setWS('struct')],
+  ['导出','导出 SVG','85 mm 双栏',()=>setWS('plot')],
+  ['导出','导出 PDF','300 dpi',()=>setWS('plot')]
+];
+const pal=document.getElementById('pal'), pin=document.getElementById('palInput'), plist=document.getElementById('palList');
+function renderPal(q){
+  q=(q||'').trim().toLowerCase();
+  const rows=CMDS.filter(c=>!q||(c[1]+c[2]+c[0]).toLowerCase().includes(q));
+  let h='',last='';
+  rows.forEach((c,i)=>{
+    if(c[0]!==last){h+='<div class="g">'+c[0]+'</div>';last=c[0];}
+    h+='<div class="i'+(i===0?' on':'')+'" data-i="'+CMDS.indexOf(c)+'"><span class="cat">'+c[0]+'</span>'+
+       '<span>'+c[1]+'</span><span class="k">'+c[2]+'</span></div>';
+  });
+  plist.innerHTML=h||'<div class="g">没有匹配的命令</div>';
+  plist.querySelectorAll('.i').forEach(el=>el.onclick=()=>{runCmd(+el.dataset.i);});
+}
+function runCmd(i){ pal.classList.remove('on'); pin.value=''; CMDS[i][3](); }
+function openPal(){ pal.classList.add('on'); pin.value=''; renderPal(''); pin.focus(); }
+pin.oninput=()=>renderPal(pin.value);
+pin.onkeydown=e=>{
+  if(e.key==='Escape'){pal.classList.remove('on');}
+  if(e.key==='Enter'){const f=plist.querySelector('.i'); if(f)runCmd(+f.dataset.i);}
+};
+document.getElementById('palBtn').onclick=openPal;
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPal();}
+  if(e.key==='Escape'){pal.classList.remove('on');dd.classList.remove('on');}
+});
+pal.onclick=e=>{if(e.target===pal)pal.classList.remove('on');};
+
+/* ================= 启动 ================= */
+document.getElementById('viewMode').style.display='none';
+setWS('file'); syncLayers(); updateSelUI();
+document.getElementById('fitBtn').disabled=true;
+document.querySelectorAll('.ty').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.ty').forEach(x=>x.classList.remove('on')); t.classList.add('on');});
+window.addEventListener('resize',()=>{clearTimeout(window.__rz);window.__rz=setTimeout(redrawAll,120);});
+const _h=(location.hash||'').replace('#','');
+if(_h==='dark') setTheme('dark');
+if(_h==='cmd') setTimeout(openPal,60);
+if(_h==='sel'){ state.sel=[560,760]; drawSpec(); updateSelUI(); }
+if((location.hash||'').replace('#','')==='struct') setWS('struct');
+if((location.hash||'').replace('#','')==='plot') setWS('plot');
+if((location.hash||'').replace('#','')==='mol'){ setWS('plot'); document.querySelector('#plotMode div[data-m="mol"]').click(); }
+</script>
+<script src="app-v5-live.js"></script>
+</body>
+</html>
+
