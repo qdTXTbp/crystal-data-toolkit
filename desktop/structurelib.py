@@ -400,12 +400,18 @@ def parse_cif(text):
         items.setdefault(tag, value)
 
     cell = []
+    cell_raw = []
     for tag in ("_cell_length_a", "_cell_length_b", "_cell_length_c",
                 "_cell_angle_alpha", "_cell_angle_beta", "_cell_angle_gamma"):
         value = _num(items.get(tag))
         if value is None:
             raise StructureError("missing_cell", tag=tag)
         cell.append(value)
+        cell_raw.append(items[tag])
+    if (not all(math.isfinite(v) for v in cell) or min(cell[:3]) <= 0
+            or not all(0 < angle < 180 for angle in cell[3:])
+            or cell_volume(cell) <= 0):
+        raise StructureError("invalid_cell")
 
     sg_name = items.get("_symmetry_space_group_name_h-m") \
         or items.get("_space_group_name_h-m_alt") or ""
@@ -429,6 +435,7 @@ def parse_cif(text):
             symops.append(items[key])
 
     sites = []
+    issues = []
     for tags, rows in block["loops"]:
         lowered = [t.lower() for t in tags]
         if "_atom_site_fract_x" not in lowered:
@@ -440,6 +447,7 @@ def parse_cif(text):
         clabel = col("_atom_site_label")
         ctype = col("_atom_site_type_symbol")
         cocc = col("_atom_site_occupancy")
+        cgroup = col("_atom_site_disorder_group")
         cu = col("_atom_site_u_iso_or_equiv")
         moment_cols = None
         for triple in _MOMENT_TAGS:
@@ -452,13 +460,21 @@ def parse_cif(text):
                 fy = _num(row[cy]) if cy is not None else None
                 fz = _num(row[cz]) if cz is not None else None
             except IndexError:
+                issues.append("位点坐标缺列")
                 continue
-            if fx is None or fy is None or fz is None:
+            if any(v is None or not math.isfinite(v) for v in (fx, fy, fz)):
+                issues.append("位点坐标缺失或无效")
                 continue
             label = row[clabel] if clabel is not None and clabel < len(row) else ""
             type_symbol = row[ctype] if ctype is not None and ctype < len(row) else ""
             element = guess_element(label, type_symbol)
-            occ = _num(row[cocc]) if cocc is not None and cocc < len(row) else 1.0
+            occ_raw = None if cocc is None else (row[cocc] if cocc < len(row) else "?")
+            occ = 1.0 if occ_raw is None else _num(occ_raw)
+            if occ is None or not math.isfinite(occ) or not 0 <= occ <= 1:
+                issues.append(f"{label} 占位率缺失或超范围 ({occ_raw})")
+                occ = None
+            if cgroup is not None and cgroup < len(row) and row[cgroup] not in ("0", "."):
+                issues.append(f"{label} 存在未解析的无序组 {row[cgroup]}")
             uiso = _num(row[cu]) if cu is not None and cu < len(row) else None
             moment = None
             if moment_cols and max(moment_cols) < len(row):
@@ -470,6 +486,7 @@ def parse_cif(text):
                 "element": element or "X",
                 "fx": fx, "fy": fy, "fz": fz,
                 "occ": 1.0 if occ is None else float(occ),
+                "source_values": [row[cx], row[cy], row[cz], occ_raw],
                 "u": uiso,
                 "moment": moment,
             })
@@ -520,12 +537,13 @@ def parse_cif(text):
         name = ""
     return {
         "name": str(name).strip(),
-        "cell": tuple(cell),
+        "cell": tuple(cell), "cell_raw": cell_raw,
+        "diffraction_issues": issues,
         "sg_name": str(sg_name).strip(),
         "it_number": it_number,
         "sites": sites,
         "ops": ops,
-        "warnings": warnings,
+        "warnings": warnings + issues,
     }
 
 
@@ -588,19 +606,26 @@ def expand(st, max_atoms=3000, merge_disorder=True):
     """
     raw = []
     seen = set()
-    for site in st["sites"]:
+    for site_index, site in enumerate(st["sites"], 1):
         f = (site["fx"], site["fy"], site["fz"])
-        for rot, trans in st["ops"]:
+        orbit = []
+        for op_index, (rot, trans) in enumerate(st["ops"], 1):
             g = [
                 rot[i][0] * f[0] + rot[i][1] * f[1] + rot[i][2] * f[2] + trans[i]
                 for i in range(3)
             ]
             g = [_wrap(v) for v in g]
+            # Rounded special coordinates (e.g. 0.6667) can straddle a
+            # rounding boundary after symmetry. Compare only within this orbit.
+            if any(all(min(abs(u-v), 1-abs(u-v)) <= 1e-4 for u,v in zip(g, prev))
+                   for prev in orbit):
+                continue
+            orbit.append(g)
             key = (site["element"], round(g[0], 4) % 1, round(g[1], 4) % 1, round(g[2], 4) % 1)
             if key in seen:
                 continue
             seen.add(key)
-            raw.append(dict(site, fx=g[0], fy=g[1], fz=g[2]))
+            raw.append(dict(site, fx=g[0], fy=g[1], fz=g[2], source_site=site_index, symmetry_op=op_index))
     if not merge_disorder:
         return raw[:max_atoms]
 
@@ -721,6 +746,7 @@ def build_model(st, bond_scale=1.12, padding=0.15, max_images=1, merge_disorder=
         "it_number": st.get("it_number"),
         "name": st.get("name", ""),
         "warnings": st.get("warnings", []),
+        "diffraction_issues": st.get("diffraction_issues", []),
         "source": st.get("source", ""),
     }
 
@@ -2613,6 +2639,11 @@ def powder_pattern(model, wavelength=CUKA, two_theta=(5.0, 90.0), fwhm=0.12,
     caglioti=(U, V, W) 时，每个反射用 FWHM = sqrt(U·tan²θ + V·tanθ + W)，
     角度越高峰越宽——和实测谱对得上；不给则所有反射共用一个 fwhm（默认 0.12°）。
     """
+    issues = model.get("diffraction_issues", [])
+    if issues:
+        raise ValueError("无法模拟衍射，请复核 CIF：" + "；".join(issues[:4]))
+    if any(atom.get("alts") for atom in model["atoms"]):
+        raise ValueError("显示模型合并了混占位点，请从样品窗口按独立物种模拟衍射。")
     cell = model["cell"]
     lo, hi = float(two_theta[0]), float(two_theta[1])
     if hi <= lo:

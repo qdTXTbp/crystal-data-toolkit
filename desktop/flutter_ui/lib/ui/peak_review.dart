@@ -11,6 +11,14 @@ const _colors = [
   Color(0xff807329)
 ];
 const _names = {
+  'two_theta': '2θ (°)',
+  'd': 'd (Å)',
+  'rel': '相对强度',
+  'sim': '模拟 2θ (°)',
+  'pred': '校正 2θ (°)',
+  'obs': '观测 2θ (°)',
+  'delta': 'Δ2θ (°)',
+  'status': '匹配',
   'peak_id': '峰号',
   'x': '峰位',
   'center': '峰位',
@@ -27,7 +35,9 @@ const _names = {
   'area_err': '面积 σ'
 };
 
-double _position(Map row) => ((row['center'] ?? row['x']) as num).toDouble();
+double _position(Map row) =>
+    ((row['center'] ?? row['x'] ?? row['pred'] ?? row['two_theta']) as num)
+        .toDouble();
 String _fmt(dynamic v) => v == null
     ? '—'
     : v is double
@@ -74,13 +84,15 @@ class _PeakReviewState extends State<PeakReview> {
     }.toList();
     final axis = widget.data['axis'] as String;
     final warnings = widget.data['warnings'] as List? ?? [];
+    final diffraction = rows.isNotEmpty && rows.first['h'] != null;
     final plot = _SpectrumPainter(
         curves,
         residual,
         rows.isEmpty ? null : _position(rows[selected]),
         palette.onSurface,
         palette.outlineVariant,
-        axis);
+        axis,
+        diffraction ? rows : const []);
     return Focus(
         focusNode: _focus,
         onKeyEvent: (node, event) {
@@ -122,7 +134,11 @@ class _PeakReviewState extends State<PeakReview> {
                     },
                     child: CustomPaint(
                         painter: plot,
-                        size: Size(box.maxWidth, residual == null ? 205 : 284)),
+                        size: Size(
+                            box.maxWidth,
+                            residual == null
+                                ? (diffraction ? 230 : 205)
+                                : 284)),
                   )),
           if (rows.isNotEmpty) ...[
             Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -131,7 +147,9 @@ class _PeakReviewState extends State<PeakReview> {
                   onPressed: selected > 0 ? () => select(selected - 1) : null,
                   icon: const Icon(Icons.chevron_left)),
               Text(
-                  '峰 ${selected + 1} / ${rows.length}  ·  ${_fmt(_position(rows[selected]))}',
+                  diffraction
+                      ? '(${rows[selected]['h']} ${rows[selected]['k']} ${rows[selected]['l']}) · ${_fmt(_position(rows[selected]))}°'
+                      : '峰 ${selected + 1} / ${rows.length}  ·  ${_fmt(_position(rows[selected]))}',
                   key: const Key('peak-position'),
                   style: Theme.of(context).textTheme.titleSmall),
               IconButton(
@@ -190,7 +208,8 @@ class _PeakReviewState extends State<PeakReview> {
 
 class _SpectrumPainter extends CustomPainter {
   _SpectrumPainter(this.curves, this.residual, this.selected, this.ink,
-      this.grid, this.axis);
+      this.grid, this.axis, this.reflections);
+  final List reflections;
   final List curves;
   final Map? residual;
   final double? selected;
@@ -244,6 +263,8 @@ class _SpectrumPainter extends CustomPainter {
         canvas.drawLine(Offset(left, py(y)), Offset(left + width, py(y)), pen);
         label(y.toStringAsPrecision(3), left - 6, py(y) - 6, anchor: 1);
       }
+      canvas.save();
+      canvas.clipRect(Rect.fromLTRB(left, top - 1, left + width, bottom + 1));
       for (var i = lines.length - 1; i >= 0; i--) {
         final xs = lines[i]['x'] as List, ys = lines[i]['y'] as List;
         final path = Path()..moveTo(px(xs.first), py(ys.first));
@@ -265,9 +286,24 @@ class _SpectrumPainter extends CustomPainter {
               ..color = ink
               ..strokeWidth = 1.25);
       }
+      canvas.restore();
     }
 
     panel(curves, 12, 156, false);
+    if (reflections.isNotEmpty) {
+      label('hkl', left - 6, 166, anchor: 1);
+      for (final row in reflections) {
+        final pos = _position(row);
+        if (pos < lo || pos > hi) continue;
+        final x = px(pos);
+        canvas.drawLine(
+            Offset(x, 163),
+            Offset(x, 180),
+            Paint()
+              ..color = pos == selected ? ink : _colors[2]
+              ..strokeWidth = pos == selected ? 2.5 : 1.0);
+      }
+    }
     if (residual != null) {
       label('残差 · 实测 − 拟合', left, 162);
       panel([residual], 184, 235, true);

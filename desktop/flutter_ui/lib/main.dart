@@ -273,6 +273,9 @@ class _HomePageState extends State<HomePage> {
   Camera3 _cam3 = Camera3();     // 本地相机
   StructStyle _structStyle = StructStyle.ballStick;
   int? editSel;
+  int _geometryRequest = 0, _atomRequest = 0;
+  List<Map<String,dynamic>> _siteRows = [];
+  Map<String,dynamic>? _selectedSite;
   final TextEditingController _elCtrl = TextEditingController(text: 'Si');
   final TextEditingController _fxCtrl = TextEditingController(text: '0');
   final TextEditingController _fyCtrl = TextEditingController(text: '0');
@@ -2161,11 +2164,22 @@ class _HomePageState extends State<HomePage> {
 
   /// 一次性取回三维几何；之后旋转/缩放全在本地，不发请求。
   Future<void> _loadGeometry3() async {
+    final request = ++_geometryRequest;
+    final source = cifName;
+    _atomRequest++;
     try {
       final j = await api.getJson('/api/structure/geometry')
           as Map<String, dynamic>;
       final g = StructGeometry.fromJson(j);
-      setState(() => _geom3 = g);
+      if (!mounted || request != _geometryRequest || source != cifName) return;
+      setState(() {
+        _geom3 = g;
+        _siteRows = (j['atoms'] as List).cast<Map<String,dynamic>>();
+        _selectedSite = null;
+        editSel = null;
+        pickedAtomIdx.clear();
+        measureResult = null;
+      });
     } catch (e) {
       setState(() => status = '结构几何加载失败：' + e.toString());
     }
@@ -2843,16 +2857,13 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _fetchAtomInfo(int index) async {
     try {
-      final r = await api.getJson('/api/structure/pick?x=' +
-          (structW / 2).round().toString() +
-          '&y=' +
-          (structH / 2).round().toString() +
-          '&w=' +
-          structW.toString() +
-          '&h=' +
-          structH.toString()) as Map<String, dynamic>;
-      if (r['index'] == null) return;
+      final request = ++_atomRequest;
+      final source = cifName;
+      final r = await api.getJson('/api/structure/pick?index=$index') as Map<String, dynamic>;
+      if (!mounted || request != _atomRequest || source != cifName ||
+          editSel != index || r['index'] != index) return;
       setState(() {
+        _selectedSite = r;
         final f = (r['frac'] as List?) ?? <dynamic>[];
         if (f.length >= 3) {
           _fxCtrl.text = f[0].toString();
@@ -3047,7 +3058,7 @@ class _HomePageState extends State<HomePage> {
             ...pickedAtomIdx,
           },
           onPick: (i) {
-            setState(() => editSel = i);
+            setState(() {editSel = i; _selectedSite = null;});
             _pickAtom(i);
             _fetchAtomInfo(i);
           },
@@ -3117,7 +3128,7 @@ class _HomePageState extends State<HomePage> {
             c.y,
           );
           if (hit != null) {
-            setState(() => editSel = hit);
+            setState(() {editSel = hit; _selectedSite = null;});
             _pickAtom(hit);
             _fetchAtomInfo(hit);
           }
@@ -3968,6 +3979,31 @@ class _HomePageState extends State<HomePage> {
                     ]),
                   if (tab == 1)
                     _section('编辑（点原子后操作）', [
+                      if (_geom3 != null && _siteRows.isNotEmpty)
+                        ExpansionTile(
+                          tilePadding: EdgeInsets.zero,
+                          title: Text('晶胞位点 · ${_siteRows.length} 个原子', style: const TextStyle(fontSize: 12)),
+                          children: [SizedBox(height: 160, child: ListView.builder(
+                            primary: false, itemCount: _siteRows.length,
+                            itemBuilder: (context, i) {
+                              final row = _siteRows[i];
+                              return ListTile(
+                                dense: true, selected: editSel == i, contentPadding: EdgeInsets.zero,
+                                title: Text('${i+1} · ${row['label']}  对称操作 ${row['symmetry_op'] ?? '—'}'),
+                                subtitle: Text((row['frac'] as List).map((v)=>(v as num).toStringAsFixed(4)).join('  ')),
+                                onTap: () {
+                                  setState(() {editSel=i; _selectedSite=null;});
+                                  _fetchAtomInfo(i);
+                                });
+                            }))],
+                        ),
+                      if (_selectedSite != null)
+                        SelectableText(
+                          "${_selectedSite!['label']} · 来源位点 ${_selectedSite!['source_site'] ?? '—'} · 对称操作 ${_selectedSite!['symmetry_op'] ?? '—'}"
+                          "\n占位 ${_selectedSite!['source_values']?[3] ?? _selectedSite!['occupancy']}"
+                          "${(_selectedSite!['alternatives'] as List? ?? []).isEmpty ? '' : ' · 混占 ${_selectedSite!['alternatives']}'}",
+                          style: const TextStyle(fontSize: 12)),
+
                       Row(children: [
                         SizedBox(
                           width: 54,
@@ -4011,7 +4047,7 @@ class _HomePageState extends State<HomePage> {
                             h: structH,
                           ))
                             ActionDef(act.label, () {
-                              if (act.needsSelection && editSel == null) {
+                              if (act.needsSelection && (editSel == null || _selectedSite == null)) {
                                 setState(() => status = '先在三维视图里点一个原子');
                                 return;
                               }

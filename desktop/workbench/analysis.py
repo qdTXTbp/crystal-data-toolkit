@@ -271,6 +271,24 @@ def spectrum_operation(asset, operation, options):
     raise ValueError("此操作不适用于曲线。")
 
 
+def crystal_table(asset, operation):
+    st = read_structure(asset)
+    volume = structurelib.cell_volume(st["cell"])
+    if operation == "cell":
+        row = dict(zip(("a_Å", "b_Å", "c_Å", "α_deg", "β_deg", "γ_deg"), st["cell_raw"]))
+        row.update({"V_Å³": volume, "space_group": st["sg_name"] or "?", "IT_number": st["it_number"]})
+        rows = [row]
+        summary = f"晶胞体积 {volume:.5f} Å³ · {st['sg_name'] or '空间群未知'}"
+    else:
+        rows = []
+        for i, site in enumerate(st["sites"], 1):
+            x, y, z, occ = site["source_values"]
+            rows.append(dict(site_id=i, label=site["label"], element=site["element"],
+                             x=x, y=y, z=z, occupancy=occ if occ is not None else "1 (默认)"))
+        summary = f"{len(rows)} 个独立位点 · ? 未知 · . 不适用"
+    return {}, {"rows": rows, "summary": summary, "warnings": st["warnings"]}
+
+
 def diffraction(asset, options, measured=None):
     lo, hi = 5, 90
     if measured:
@@ -283,15 +301,22 @@ def diffraction(asset, options, measured=None):
     wavelength = number(options, "wavelength", 1.5406, 0.5, 3)
     fwhm = number(options, "fwhm", 0.12, 0.02, 5)
     params = {"lo": lo, "hi": hi, "wavelength": wavelength, "fwhm": fwhm}
-    model = structurelib.build_model(read_structure(asset), max_images=0)
+    st = read_structure(asset)
+    model = structurelib.build_model(st, max_images=0, merge_disorder=False)
+    occupied = {}
+    for atom in model["atoms"]:
+        key = tuple(round(atom[k], 6) for k in ("fx", "fy", "fz"))
+        occupied[key] = occupied.get(key, 0) + atom["occ"]
+        if occupied[key] > 1 + 1e-6:
+            raise ValueError("同一位置占位率之和超过 1，请复核 CIF。")
     sim = structurelib.powder_pattern(model, wavelength=wavelength, two_theta=(lo, hi), fwhm=fwhm)
     axis = AXIS["xrd"]
     sx, sy = sim["two_theta"], sim["intensity"]
     if measured is None:
-        refs = [{key: row[key] for key in ("two_theta", "rel", "h", "k", "l")}
+        refs = [{key: row[key] for key in ("two_theta", "d", "rel", "h", "k", "l")}
                 for row in sim["reflections"]]
         return params, {"axis": axis, "series": [display_series(sx, sy, "模拟 · 相对强度")],
-                        "rows": refs, "summary": f"计算到 {sim['count']} 条反射"}
+                        "rows": refs, "warnings": st["warnings"], "summary": f"计算到 {sim['count']} 条反射"}
     points = [(x, y) for x, y in zip(mx, my) if lo <= x <= hi]
     if len(points) < 30 or max(y for _, y in points) <= 0:
         raise ValueError("比对区间至少需要 30 个采样点，且最大强度必须为正数。")
@@ -307,5 +332,8 @@ def diffraction(asset, options, measured=None):
     curves = [display_series(mx, my, "实测 · 归一化"), display_series(sx, sy, "模拟 · 未校正"),
               display_series(aligned, sy, "模拟 · 对齐后")]
     metrics = {key: match[key] for key in ("r", "shift", "scale", "recall", "precision", "hit", "total", "mean_delta")}
-    return params, {"axis": axis, "series": curves, "rows": match.get("matches", []),
+    for row in match["matches"]:
+        row["d"] = structurelib.d_spacing(st["cell"], (row["h"], row["k"], row["l"]))
+        row["status"] = "命中" if row["obs"] is not None else "未匹配"
+    return params, {"axis": axis, "series": curves, "rows": match["matches"], "warnings": st["warnings"],
                     "metrics": metrics, "summary": "峰位比对结果（候选物相参考）"}

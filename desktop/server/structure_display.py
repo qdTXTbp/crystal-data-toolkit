@@ -22,6 +22,8 @@ def atom_details(model, index):
         "index": index, "element": atom["element"], "label": atom.get("label", ""),
         "frac": [atom[k] for k in ("fx", "fy", "fz")],
         "occupancy": atom.get("occ", 1.0),
+        "source_site": atom.get("source_site"), "symmetry_op": atom.get("symmetry_op"),
+        "source_values": atom.get("source_values"),
         "alternatives": atom.get("alts", []),
     }
 

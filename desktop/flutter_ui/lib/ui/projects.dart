@@ -9,6 +9,7 @@ const _kinds = {
   'structure': '晶体结构 · CIF', 'table': '普通表格',
 };
 const _methods = {
+  'cell':'晶胞参数表', 'sites':'分数坐标及占位表',
   'peaks': '找峰', 'fit': '分峰拟合', 'simulate': 'XRD 模拟', 'compare': 'XRD 比对',
 };
 
@@ -117,7 +118,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
 
   Future<void> _analyze(Map<String, dynamic> asset, String method) async {
     final projectId = id!;
-    final options = await showDialog<Map<String, dynamic>>(
+    final options = const {'cell','sites'}.contains(method) ? <String,dynamic>{} : await showDialog<Map<String, dynamic>>(
       context: context, builder: (_) => _OptionsDialog(asset: asset, method: method,
         measured: (_project!['assets'] as List).where((e) => e['kind'] == 'xrd').toList()),
     );
@@ -166,9 +167,12 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
           subtitle: const Text('输入文件、测量条件与计算参数'),
           children: [SelectableText(const JsonEncoder.withIndent('  ').convert(record['params']))],
         ),
+      if (data['series'] == null)
+        for (final warning in data['warnings'] as List? ?? [])
+          Text('需复核 · $warning', style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (data['metrics'] is Map)
         SelectableText((data['metrics'] as Map).entries.map((e) => '${e.key}: ${e.value}').join(' · ')),
-      if (record['operation'] == 'fit' || record['operation'] == 'peaks')
+      if (data['series'] is List && (data['series'] as List).isNotEmpty)
         PeakReview(key: ValueKey(record['id']), data: data)
       else if (rows.isNotEmpty)
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
@@ -230,7 +234,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                 enabled: !_busy, tooltip: '分析并记录',
                 onSelected: (method) => _work(() => _analyze(asset, method)),
                 itemBuilder: (_) => [
-                  for (final method in asset['kind'] == 'structure' ? ['simulate', 'compare'] : ['peaks', 'fit'])
+                  for (final method in asset['kind'] == 'structure' ? ['cell', 'sites', 'simulate', 'compare'] : ['peaks', 'fit'])
                     PopupMenuItem(value: method, child: Text(_methods[method]!)),
                 ],
               ),

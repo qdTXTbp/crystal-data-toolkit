@@ -184,6 +184,8 @@ class Projects:
                 raise ValueError("父结果与当前文件或方法不匹配。")
         if operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
             params, data = analysis.spectrum_operation(asset, operation, options)
+        elif operation in {"cell", "sites"} and asset["kind"] == "structure":
+            params, data = analysis.crystal_table(asset, operation)
         elif operation in {"simulate", "compare"} and asset["kind"] == "structure":
             measured = None
             if operation == "compare":
