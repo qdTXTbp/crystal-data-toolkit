@@ -1862,7 +1862,7 @@ def fit_peak(xs, ys, idx, base, shape="voigt", max_iter=60):
 
 
 def fit_multi_peak(xs, ys, lo=None, hi=None, max_peaks=6, share_width=False,
-                   plot=None, processed=True):
+                   plot=None, processed=True, fix_eta=None, background="const"):
     """对一段谱做多峰拟合（E7 + E15）：伪 Voigt、可共享宽度、带参数误差。
 
     plot 传进来时按其预处理参数（基线/平滑）处理；processed=True 表示 ys 已经是处理后的信号。
@@ -1904,7 +1904,7 @@ def fit_multi_peak(xs, ys, lo=None, hi=None, max_peaks=6, share_width=False,
                         "fwhm": width, "eta": 0.5})
 
     result = _sp.fit_multipeaks(xs_c, ys_c, guesses, share_width=share_width,
-                                restarts=12)
+                                restarts=12, fix_eta=fix_eta, background=background)
     # 拟合曲线要把背景项一起加回来——否则残差里会白白多出一个偏移
     _bg = result.get("background") or {}
     _c0 = float(_bg.get("c0") or 0.0)

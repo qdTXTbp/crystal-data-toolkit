@@ -198,7 +198,13 @@ def spectrum_operation(asset, operation, options):
         curves = [display_series(xs, ys, "原始")]
         if baseline != "none":
             curves.append(display_series(xs, processed, "扣背景后"))
-        rows = [{key: peak[key] for key in ("x", "y", "fwhm", "prominence")} for peak in found]
+        import bisect
+        rows = []
+        for index, peak in enumerate(sorted(found, key=lambda v: v["x"]), 1):
+            pos = bisect.bisect_left(xs, peak["x"])
+            pos = min(range(max(0, pos-1), min(len(xs), pos+1)), key=lambda i: abs(xs[i]-peak["x"]))
+            rows.append(dict(peak_id=index, x=peak["x"], raw_y=ys[pos], y=processed[pos],
+                             fwhm=peak.get("fwhm"), prominence=peak["prominence"]))
         return {"channel": channel, "baseline": baseline, "distance": distance, "threshold": threshold}, {
             "axis": axis, "series": curves, "rows": rows, "summary": f"检出 {len(rows)} 个峰"}
     if operation == "fit":
@@ -210,17 +216,58 @@ def spectrum_operation(asset, operation, options):
         if points > 5000:
             raise ValueError("请缩小拟合区间至最多 5,000 个采样点。")
         max_peaks = whole(options, "max_peaks", 4, 1, 8)
-        distance = min(0.15 if asset["kind"] == "xrd" else 12.0, hi - lo)
+        distance = number(options, "distance", min(0.15 if asset["kind"] == "xrd" else 12.0, hi-lo), 0, hi-lo)
+        threshold = number(options, "threshold", 7, 0, 100)
+        shape = options.get("shape", "pseudo_voigt")
+        background = options.get("background", "const")
+        eta = {"gaussian": 0.0, "lorentzian": 1.0, "pseudo_voigt": None}
+        if shape not in eta or background not in ("none", "const", "linear"):
+            raise ValueError("不支持该峰型或背景模型。")
         result = legacy.fit_multi_peak(xs, ys, lo=lo, hi=hi, max_peaks=max_peaks,
+                                       fix_eta=eta[shape], background=background,
                                        plot={"baseline": "none", "smooth_window": 1,
-                                             "peak_min_dist": distance, "peak_thresh_pct": 7})
+                                             "peak_min_dist": distance, "peak_thresh_pct": threshold})
         fit = result["result"]
-        curves = [display_series(result["xs"], result["y"], name),
-                  display_series(result["xs"], result["fit"], "拟合")]
-        return {"channel": channel, "lo": lo, "hi": hi, "max_peaks": max_peaks,
-                "distance": distance, "threshold": 7}, {
-            "axis": axis, "series": curves, "rows": fit["peaks"],
-            "summary": f"拟合 {len(fit['peaks'])} 个峰 · R² = {fit['r2']:.4f}"}
+        x, signal, model = result["xs"], result["y"], result["fit"]
+        residual = [a-b for a, b in zip(signal, model)]
+        warnings = []
+        converged = fit["termination"] in ("step_tolerance", "stationary", "relative_cost")
+        if not converged:
+            warnings.append("达到迭代上限" if fit["termination"] == "iteration_limit" else "迭代停滞，未确认收敛")
+        if not fit["covariance_valid"]:
+            warnings.append("协方差不可用或自由度不足")
+        top = max(signal)
+        if any(a == b == c == top for a,b,c in zip(signal, signal[1:], signal[2:])):
+            warnings.append("连续平顶，疑似饱和")
+        ordered = sorted(zip(fit["peaks"], result["components"]), key=lambda item: item[0]["center"])
+        peaks = [pk for pk,_ in ordered]
+        if any(pk["height"] <= 0 or not lo <= pk["center"] <= hi or pk["fwhm"] > hi-lo for pk in peaks):
+            warnings.append("峰参数超出可解释范围，请调整区间")
+        if any(b["center"] - a["center"] < (a["fwhm"] + b["fwhm"]) / 2 for a,b in zip(peaks, peaks[1:])):
+            warnings.append("峰间距小于平均半高宽，存在重叠")
+        if shape == "pseudo_voigt" and any(min(pk["eta"], 1-pk["eta"]) < 1e-6 for pk in peaks):
+            warnings.append("混合系数触及边界，建议复核固定峰型")
+        curves = [display_series(x, signal, name), display_series(x, model, "拟合")]
+        rows = []
+        for index, (pk, component) in enumerate(ordered, 1):
+            curves.append(display_series(x, component, f"分量 {index}"))
+            row = dict(peak_id=index, **pk)
+            if warnings:
+                for key in row:
+                    if key.endswith("_err"):
+                        row[key] = None
+            rows.append(row)
+        params = dict(channel=channel, lo=lo, hi=hi, max_peaks=max_peaks, distance=distance,
+                      threshold=threshold, shape=shape, background=background)
+        return params, {
+            "axis": axis, "series": curves, "rows": rows, "warnings": warnings,
+            "residual": display_series(x, residual, "实测 − 拟合"),
+            "background": {k:v for k,v in fit["background"].items() if not k.endswith("_err")},
+            "metrics": {"R²": fit["r2"], "RMSE": math.sqrt(sum(v*v for v in residual)/len(x)),
+                        "迭代次数": fit["iterations"], "自由度": fit["n"]-fit["p"],
+                        "收敛": "是" if converged else "未确认"},
+            "termination": fit["termination"],
+            "summary": f"拟合 {len(rows)} 个峰 · R² = {fit['r2']:.4f}"}
     raise ValueError("此操作不适用于曲线。")
 
 

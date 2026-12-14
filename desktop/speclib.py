@@ -382,6 +382,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
         lam = 1e-3
         iters = 0
         limit = int(max_iter_ or max_iter)
+        status = "iteration_limit"
         for iters in range(1, limit + 1):
             resid = [ys[i] - v for i, v in enumerate(model_at(theta))]
             jac = jacobian(theta)
@@ -416,21 +417,33 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
                 val = ssr_of(trial)
                 if val < cur:
                     step = max(abs(delta[j]) for j in range(p))
+                    reduction = (cur - val) / max(cur, 1e-300)
                     theta = trial
                     cur = val
                     lam = max(1e-9, lam / 3.0)
                     improved = True
                     break
                 lam *= 5.0
-            if not improved or (step is not None and step < tol):
+            if not improved:
+                # Test the undamped linearized reduction, independent of lambda.
+                # Tiny damped steps alone are not evidence of convergence.
+                step0 = _solve_dense(ata, atr)
+                predicted = sum(a*b for a,b in zip(atr, step0)) if step0 is not None else math.inf
+                status = "stationary" if 0 <= predicted <= tol*cur else "stalled"
                 break
-        return theta, cur, iters
+            if reduction < tol and lam < 1e-2:
+                status = "relative_cost"
+                break
+            if step < tol and lam < 1e-2:
+                status = "step_tolerance"
+                break
+        return theta, cur, iters, status
 
     # ---- 多起点：原初值 + 若干扰动，取残差最小 ----
     y_mean0 = sum(ys) / n
     sst0 = sum((v - y_mean0) ** 2 for v in ys) or 1.0
     t_start = theta0(base_peaks)
-    best_theta, best_ssr, best_iters = run_lm(t_start)
+    best_theta, best_ssr, best_iters, status = run_lm(t_start)
     if restarts and restarts > 0:
         rnd = _Deterministic(seed)
         for _ in range(int(restarts)):
@@ -450,9 +463,9 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
                     pert.append(max(1e-9, v * rnd.f(0.5, 2.0)))
                 else:
                     pert.append(v * rnd.f(0.6, 1.8))
-            theta_i, ssr_i, iters_i = run_lm(pert, max_iter_=min(30, max_iter))
+            theta_i, ssr_i, iters_i, status_i = run_lm(pert, max_iter_=min(30, max_iter))
             if ssr_i < best_ssr:
-                best_theta, best_ssr, best_iters = theta_i, ssr_i, iters_i
+                best_theta, best_ssr, best_iters, status = theta_i, ssr_i, iters_i, status_i
             if 1.0 - best_ssr / sst0 > 0.995:      # 已经足够好，别再烧时间
                 break
 
@@ -468,10 +481,13 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
     ata = [[sum(jac[a][i] * jac[b][i] for i in range(n)) for b in range(p)]
            for a in range(p)]
     errs = [0.0] * p
+    covariance_valid = n > p
     cov = [[0.0] * p for _ in range(p)]
     for j in range(p):
         unit = [1.0 if a == j else 0.0 for a in range(p)]
         col = _solve_dense(ata, unit)
+        if col is None or col[j] <= 0 or not all(map(math.isfinite, col)):
+            covariance_valid = False
         if col is not None:
             errs[j] = math.sqrt(max(0.0, col[j] * sigma2))
             for a in range(p):
@@ -482,6 +498,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
     r2 = 1.0 - ssr / sst if sst > 0 else 0.0
     out = {"r2": r2, "rmse": math.sqrt(ssr / dof), "dof": dof,
            "iterations": iterations, "n": n, "p": p, "peaks": [],
+           "termination": status, "covariance_valid": covariance_valid,
            "background": {}, "cov": cov, "keys": keys}
     for name in bg_keys:
         idx = keys.index(("bg", name))
@@ -494,7 +511,17 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
         area = peak_area(pk["height"], pk["fwhm"], pk["eta"])
         g_h = peak_area(1.0, pk["fwhm"], pk["eta"])
         g_w = peak_area(pk["height"], 1.0, pk["eta"])
-        area_err = math.sqrt((g_h * errs[hi]) ** 2 + (g_w * errs[wi]) ** 2)
+        # Delta method, including correlations and the free mixing fraction.
+        gradient = {hi: g_h, wi: g_w}
+        eta_key = (0 if share_width else i, "eta")
+        if eta_key in keys:
+            gradient[keys.index(eta_key)] = (peak_area(pk["height"], pk["fwhm"], 1)
+                                                 - peak_area(pk["height"], pk["fwhm"], 0))
+        variance = sum(ga * cov[a][b] * gb for a, ga in gradient.items()
+                       for b, gb in gradient.items())
+        area_err = math.sqrt(max(0, variance))
+        if variance < 0 or not math.isfinite(variance):
+            out["covariance_valid"] = False
         out["peaks"].append({
             "center": pk["center"], "center_err": errs[ci],
             "height": pk["height"], "height_err": errs[hi],

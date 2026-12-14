@@ -196,7 +196,7 @@ class Projects:
             raise ValueError("该操作不适用于所选数据。")
         params["provenance"] = {
             "inputs": inputs, "parent": parent, "method": operation,
-            "revision": "desktop-1", "reference_library": None,
+            "revision": "desktop-2", "reference_library": None,
             "output_sha256": hashlib.sha256(pack(data).encode("utf-8")).hexdigest(),
         }
         result = {"id": uuid4().hex, "project": project, "asset": asset_id, "operation": operation,
