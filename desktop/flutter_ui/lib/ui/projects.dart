@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'curve_import.dart';
+import 'peak_review.dart';
 
 const _kinds = {
   'raman': '拉曼 · cm⁻¹', 'ir': '红外 · cm⁻¹', 'xrd': '粉末 XRD · 2θ (°)',
@@ -167,7 +168,9 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
         ),
       if (data['metrics'] is Map)
         SelectableText((data['metrics'] as Map).entries.map((e) => '${e.key}: ${e.value}').join(' · ')),
-      if (rows.isNotEmpty)
+      if (record['operation'] == 'fit' || record['operation'] == 'peaks')
+        PeakReview(key: ValueKey(record['id']), data: data)
+      else if (rows.isNotEmpty)
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
           columns: [for (final key in headers) DataColumn(label: Text(key.toString()))],
           rows: [for (final row in rows) DataRow(cells: [
@@ -271,7 +274,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
   final _form = GlobalKey<FormState>();
   final Map<String, TextEditingController> fields = {};
   String? reference;
-  String baseline = 'none';
+  String baseline = 'none', shape = 'pseudo_voigt', background = 'const';
   int channel = 0;
 
   @override
@@ -280,7 +283,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
     final meta = widget.asset['metadata'] as Map;
     final range = meta['range'] as List?;
     final limits = switch (widget.method) {
-      'fit' => {'lo': range![0], 'hi': range[1], 'max_peaks': 4},
+      'fit' => {'lo': range![0], 'hi': range[1], 'max_peaks': 4, 'threshold': 7},
       'simulate' => {'lo': 5, 'hi': 90, 'wavelength': 1.5406, 'fwhm': .12},
       'compare' => {'wavelength': 1.5406, 'fwhm': .12, 'tolerance': .3},
       _ => {'threshold': 7},
@@ -315,6 +318,20 @@ class _OptionsDialogState extends State<_OptionsDialog> {
           DropdownButton<int>(value: channel,
             items: [for (var i = 0; i < names.length; i++) DropdownMenuItem(value: i, child: Text(names[i].toString()))],
             onChanged: (value) { if (value != null) setState(() => channel = value); }),
+        if (widget.method == 'fit') ...[
+          DropdownButton<String>(value: shape, isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'pseudo_voigt', child: Text('伪 Voigt · 自由混合')),
+              DropdownMenuItem(value: 'gaussian', child: Text('高斯峰')),
+              DropdownMenuItem(value: 'lorentzian', child: Text('洛伦兹峰')),
+            ], onChanged: (v) { if (v != null) setState(() => shape = v); }),
+          DropdownButton<String>(value: background, isExpanded: true,
+            items: const [
+              DropdownMenuItem(value: 'const', child: Text('常数背景')),
+              DropdownMenuItem(value: 'linear', child: Text('线性背景')),
+              DropdownMenuItem(value: 'none', child: Text('无背景项')),
+            ], onChanged: (v) { if (v != null) setState(() => background = v); }),
+        ],
         if (widget.method == 'peaks')
           DropdownButton<String>(value: baseline,
             items: const [
@@ -335,6 +352,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
           Navigator.pop(context, <String, dynamic>{
             'channel': channel, if (compare) 'measured': reference,
             if (widget.method == 'peaks') 'baseline': baseline,
+            if (widget.method == 'fit') ...{'shape':shape, 'background':background},
             for (final field in fields.entries) field.key: double.parse(field.value.text),
           });
         }, child: const Text('分析并保存')),
