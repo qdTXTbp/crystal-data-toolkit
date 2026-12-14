@@ -103,3 +103,31 @@ class ImportTests(unittest.TestCase):
         self.assertIn("unit", api.project_check({"path": str(self.file), "kind": "xrd"})["error"])
         with self.assertRaisesRegex(CurveError, "schema"):
             analysis.parse_curve(self.file.read_bytes(), {"header": ["X", "Y"]})
+
+    def test_ten_projects_reopen_repeat_and_export(self):
+        source = Path(__file__).resolve().parents[2] / "examples" / "raman-demo.csv"
+        original = hashlib.sha256(source.read_bytes()).hexdigest()
+        for i in range(10):
+            project = api.project_create({"name": f"样品-{i}"})["id"]
+            reply = api.project_add({"project": project, "paths": [str(source)], "kind": "raman",
+                                     "conditions": {"point": f"P{i}", "laser_nm": 532}})
+            asset = reply["added"][0]["id"]
+            body = {"project": project, "asset": asset, "operation": "peaks"}
+            first = api.project_analyze(body)
+            repeat = api.project_analyze(dict(body, parent=first["id"]))
+            trace = repeat["params"]["provenance"]
+            self.assertEqual(trace["version"], 2)
+            self.assertEqual(trace["parent"], first["id"])
+            self.assertEqual(trace["output_sha256"], first["params"]["provenance"]["output_sha256"])
+            self.assertEqual(trace["inputs"][0]["sha256"], original)
+            self.assertEqual(trace["inputs"][0]["conditions"]["laser_nm"], 532)
+            self.assertIsNone(trace["inputs"][0]["conditions"]["power_mw"])
+            changed = api.project_analyze(dict(body, parent=first["id"], options={"baseline": "linear"}))
+            self.assertEqual(changed["params"]["baseline"], "linear")
+            self.assertEqual(api.store().result(project, first["id"]), first)
+            q = {"id": [project], "result": [first["id"]]}
+            for save in (api.project_csv, api.project_json, api.project_report):
+                files = [Path(save(q)["path"]) for _ in range(3)]
+                self.assertEqual(len(set(files)), 3)
+                self.assertEqual(len({f.read_bytes() for f in files}), 1)
+        self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), original)

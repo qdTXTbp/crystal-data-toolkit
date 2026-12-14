@@ -21,6 +21,23 @@ class CurveImportDialog extends StatefulWidget {
 class _CurveImportDialogState extends State<CurveImportDialog> {
   Map<String, dynamic>? data;
   bool checking = true;
+  final conditions = <String, String>{};
+  Map<String, String> get fields => {
+        'point': '测点编号',
+        'run': '测次',
+        'instrument': '仪器型号',
+        'temperature_c': '温度 (°C)',
+        'intensity_unit': '强度单位',
+        if (widget.kind == 'raman' || widget.kind == 'ir') ...{
+          'polarization': '偏振 / 方向',
+          'integration_s': '积分时间 (s)',
+        },
+        if (widget.kind == 'raman') ...{
+          'laser_nm': '激光波长 (nm)',
+          'power_mw': '功率 (mW)'
+        },
+        if (widget.kind == 'xrd') 'wavelength_angstrom': '衍射波长 (Å)',
+      };
   String? error;
 
   @override
@@ -140,6 +157,26 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                                 : '升序采集'),
                         style: theme.textTheme.titleSmall
                             ?.copyWith(color: theme.colorScheme.primary))),
+              ExpansionTile(
+                title: const Text('测量条件 · 空白表示未知'),
+                subtitle:
+                    widget.count > 1 ? const Text('这些条件将应用于本批次全部曲线') : null,
+                children: [
+                  Wrap(spacing: 12, runSpacing: 12, children: [
+                    for (final entry in fields.entries)
+                      SizedBox(
+                          width: 205,
+                          child: TextFormField(
+                            key: ValueKey(entry.key),
+                            initialValue: conditions[entry.key],
+                            onChanged: (v) => conditions[entry.key] = v.trim(),
+                            decoration: InputDecoration(
+                                labelText: entry.value,
+                                border: const OutlineInputBorder()),
+                          )),
+                  ])
+                ],
+              ),
               if (rows.isNotEmpty) ...[
                 const Text('原始数据预览 · 前 20 行'),
                 SingleChildScrollView(
@@ -189,6 +226,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                 : () => Navigator.pop(context, {
                       'mapping': choice,
                       'sha256': data!['sha256'],
+                      'conditions': conditions,
                       'checked_path': widget.path
                     }),
             child: const Text('确认单位并导入')),

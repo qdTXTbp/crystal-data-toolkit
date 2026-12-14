@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'curve_import.dart';
@@ -134,12 +135,36 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     if (mounted) setState(() => _notice = '已导出 ' + saved['path'].toString());
   }
 
+  Future<void> _repeat(Map<String,dynamic> record) async {
+    final current = id!;
+    final next = await api.postJson('$base/project/analyze', {
+      'project': current, 'asset': record['asset'], 'operation': record['operation'],
+      'parent': record['id'],
+    }) as Map<String,dynamic>;
+    if (!mounted) return;
+    await _pick(current);
+    if (mounted) setState(() {
+      _result = next;
+      final previous = record['params']?['provenance']?['output_sha256'];
+      final matches = previous == next['params']['provenance']['output_sha256'];
+      _notice = previous == null ? '已从旧记录复算，旧版无校验值。'
+          : matches ? '复算完成，输出校验一致。' : '复算结果有差异，请核对引擎版本与参数。';
+    });
+  }
+
   Widget _resultView(Map<String, dynamic> record) {
     final data = record['data'] as Map<String, dynamic>;
+    final trace = record['params']?['provenance'];
     final rows = (data['rows'] as List? ?? []).take(30).whereType<Map>().toList();
     final headers = rows.expand((row) => row.keys).toSet().toList();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(data['summary'].toString(), style: Theme.of(context).textTheme.titleSmall),
+      if (trace != null)
+        ExpansionTile(
+          title: Text('结果 v${trace['version']} · ${trace['inputs'][0]['name']}'),
+          subtitle: const Text('输入文件、测量条件与计算参数'),
+          children: [SelectableText(const JsonEncoder.withIndent('  ').convert(record['params']))],
+        ),
       if (data['metrics'] is Map)
         SelectableText((data['metrics'] as Map).entries.map((e) => '${e.key}: ${e.value}').join(' · ')),
       if (rows.isNotEmpty)
@@ -150,6 +175,8 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
           ])],
         )),
       Wrap(spacing: 8, children: [
+        TextButton.icon(onPressed: _busy ? null : () => _work(() => _repeat(record)),
+          icon: const Icon(Icons.replay), label: const Text('按原参数复算')),
         for (final kind in ['csv', 'json'])
           TextButton.icon(onPressed: _busy ? null : () => _work(() => _export(kind)),
             icon: const Icon(Icons.download_outlined), label: Text('导出结果 ' + kind.toUpperCase())),
@@ -211,7 +238,11 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             for (final record in records.take(30))
               ListTile(dense: true, contentPadding: EdgeInsets.zero,
                 title: Text(_methods[record['operation']] ?? record['operation'].toString()),
-                subtitle: Text(record['created'].toString()),
+                subtitle: Text([
+                  if (record['params']?['provenance'] != null)
+                    "v${record['params']['provenance']['version']} · ${record['params']['provenance']['inputs'][0]['name']}",
+                  record['created'].toString(),
+                ].join(' · ')),
                 onTap: _busy ? null : () => _work(() => _readResult(record['id'] as String))),
           ],
           if (_result != null) _resultView(_result!),

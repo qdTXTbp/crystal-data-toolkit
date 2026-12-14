@@ -126,7 +126,7 @@ def project_add(body):
                 _validate_axis(body["kind"], curve)
             else:
                 mapping = None
-            added.append(db.import_file(project, path.name, body.get("kind"), content, mapping))
+            added.append(db.import_file(project, path.name, body.get("kind"), content, mapping, body.get("conditions")))
         except (OSError, ValueError, LookupError) as exc:
             errors.append(f"{path.name}：{exc}")
         except Exception as exc:
@@ -179,7 +179,30 @@ def project_analyze(body):
     options = body.get("options") or {}
     if not isinstance(options, dict):
         raise ValueError("无效的分析参数。")
-    return store().calculate(body.get("project"), body.get("asset"), body.get("operation"), options)
+    db = store()
+    parent = body.get("parent")
+    if parent:
+        previous = db.result(body["project"], parent)
+        options = {**previous["params"], **options}
+        options.pop("provenance", None)
+    return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
+
+
+def _save_version(path, content):
+    from itertools import count
+    for n in count(1):
+        candidate = path if n == 1 else path.with_stem(f"{path.stem}_v{n}")
+        try:
+            handle = candidate.open("xb")
+        except FileExistsError:
+            continue
+        try:
+            with handle:
+                handle.write(content)
+        except OSError:
+            candidate.unlink(missing_ok=True)
+            raise
+        return candidate
 
 
 def project_report(q):
@@ -187,7 +210,7 @@ def project_report(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     report = folder / f"样品_{store().overview(project)['id']}_分析报告.html"
-    report.write_bytes(result_report(store(), project))
+    report = _save_version(report, result_report(store(), project))
     return {"path": str(report)}
 
 
@@ -197,7 +220,7 @@ def project_csv(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.csv"
-    output.write_bytes(csv_result(record["data"]))
+    output = _save_version(output, csv_result(record["data"]))
     return {"path": str(output)}
 
 
@@ -206,7 +229,7 @@ def project_json(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.json"
-    output.write_text(pack(record), encoding="utf-8")
+    output = _save_version(output, pack(record).encode("utf-8"))
     return {"path": str(output)}
 
 

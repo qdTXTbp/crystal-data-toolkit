@@ -4,6 +4,7 @@ from contextlib import contextmanager, closing
 from datetime import datetime, timezone
 import hashlib
 import json
+import math
 from pathlib import PureWindowsPath
 import sqlite3
 from uuid import uuid4
@@ -24,6 +25,48 @@ def name(value, label, limit=200):
     if not value or len(value) > limit or any(ord(char) < 32 for char in value):
         raise ValueError(f"{label}需要 1–{limit} 个有效字符。")
     return value
+
+
+def measurement(values, kind):
+    """Numbers have fixed units; unknown conditions stay null, never zero."""
+    if values is None:
+        return {}
+    if not isinstance(values, dict):
+        raise ValueError("测量条件格式错误。")
+    fields = ["point", "run", "instrument", "temperature_c"]
+    if kind in analysis.AXIS:
+        fields += ["intensity_unit"]
+    if kind in ("raman", "ir"):
+        fields += ["polarization", "integration_s"]
+    if kind == "raman":
+        fields += ["laser_nm", "power_mw"]
+    if kind == "xrd":
+        fields += ["wavelength_angstrom"]
+    record = {}
+    for key in fields:
+        raw = values.get(key)
+        if raw is None or not str(raw).strip():
+            record[key] = None
+        elif key in ("point", "run", "instrument", "polarization", "intensity_unit"):
+            record[key] = name(raw, key, 120)
+        else:
+            try:
+                value = float(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} 需要数值。") from None
+            if not math.isfinite(value) or (value < -273.15 if key == "temperature_c" else value <= 0):
+                raise ValueError(f"{key} 超出物理范围。")
+            record[key] = value
+    return record
+
+
+def input_record(asset):
+    if hashlib.sha256(asset["content"]).hexdigest() != asset["sha256"]:
+        raise ValueError("原始文件校验失败，请从备份恢复样品。")
+    metadata = json.loads(asset["metadata"])
+    return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
+            "conditions": metadata.get("conditions", {}),
+            "axis": metadata.get("axis"), "quality": metadata.get("quality")}
 
 
 class Projects:
@@ -85,7 +128,7 @@ class Projects:
             row["params"] = json.loads(row["params"])
         return item
 
-    def import_file(self, project, filename, kind, content, mapping=None):
+    def import_file(self, project, filename, kind, content, mapping=None, conditions=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -96,7 +139,8 @@ class Projects:
                  "suffix": suffix, "sha256": hashlib.sha256(content).hexdigest(),
                  "size": len(content), "created": now(), "content": content}
         asset["mapping"] = mapping
-        asset["metadata"] = pack(analysis.inspect(asset))
+        conditions = measurement(conditions, kind)
+        asset["metadata"] = pack(dict(analysis.inspect(asset), conditions=conditions))
         with self.connect() as db:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
             db.execute("""INSERT INTO assets VALUES (:id, :project, :name, :kind, :suffix, :sha256,
@@ -106,7 +150,10 @@ class Projects:
                 "SELECT id, name, kind, metadata FROM assets WHERE project = ? AND name = ? AND kind = ? AND sha256 = ?",
                 (project, filename, kind, asset["sha256"])).fetchone(), "数据")
 
-        if json.loads(stored.pop("metadata")).get("mapping") != mapping:
+        previous = json.loads(stored.pop("metadata"))
+        if conditions and previous.get("conditions") != conditions:
+            raise ValueError("同名原件已有不同的测量条件，请使用独立测次文件名。")
+        if previous.get("mapping") != mapping:
             raise ValueError("同名原件已按其他列映射存档，请另存为新文件或使用新样品。")
         return stored
 
@@ -128,23 +175,39 @@ class Projects:
         item["mapping"] = json.loads(item["metadata"]).get("mapping")
         return item
 
-    def calculate(self, project, asset_id, operation, options):
+    def calculate(self, project, asset_id, operation, options, parent=None):
         asset = self.asset(project, asset_id)
+        inputs = [input_record(asset)]
+        if parent:
+            previous = self.result(project, parent)
+            if previous["asset"] != asset_id or previous["operation"] != operation:
+                raise ValueError("父结果与当前文件或方法不匹配。")
         if operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
             params, data = analysis.spectrum_operation(asset, operation, options)
         elif operation in {"simulate", "compare"} and asset["kind"] == "structure":
             measured = None
             if operation == "compare":
                 measured = self.asset(project, options.get("measured"))
+                inputs.append(input_record(measured))
                 if measured["kind"] != "xrd":
                     raise ValueError("请选择同项目下的粉末 XRD 实测数据。")
             params, data = analysis.diffraction(asset, options, measured)
         else:
             raise ValueError("该操作不适用于所选数据。")
+        params["provenance"] = {
+            "inputs": inputs, "parent": parent, "method": operation,
+            "revision": "desktop-1", "reference_library": None,
+            "output_sha256": hashlib.sha256(pack(data).encode("utf-8")).hexdigest(),
+        }
         result = {"id": uuid4().hex, "project": project, "asset": asset_id, "operation": operation,
                   "params": pack(params), "data": pack(data),
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
         with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            params["provenance"]["version"] = 1 + db.execute(
+                "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
+                (project, asset_id, operation)).fetchone()[0]
+            result["params"] = pack(params)
             db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
         return self.unpack_result(result)
 
