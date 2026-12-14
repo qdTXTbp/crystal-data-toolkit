@@ -204,6 +204,21 @@ class _HomePageState extends State<HomePage> {
   int tab = 0; // 0 文件  1 结构  2 绘图
   String status = '就绪';
   int seq = 0;
+  int _selectionId = 0, _previewId = 0, _peakId = 0;
+  String get _expectedCurve => '&expected=' + Uri.encodeQueryComponent(active ?? '');
+
+  void _clearCurveResults() {
+    _previewId++;
+    _peakId++;
+    geom = null;
+    _prev = null;
+    peaks = [];
+    fit = null;
+    fitPng = null;
+    fitView = false;
+    picked = null;
+    opView = false;
+  }
 
   Future<Preview?>? _prev;
   String _prevErr = '';
@@ -469,6 +484,7 @@ class _HomePageState extends State<HomePage> {
           .toList();
       setState(() {
         files = list;
+        _clearCurveResults();
         active = j['active'] as String?;
         view = null;
         sel = null;
@@ -489,13 +505,16 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> selectFile(FileItem f) async {
+    final request = ++_selectionId;
     // .cif 不是光谱：直接当结构打开，切到「结构」页
     if (f.path.toLowerCase().endsWith('.cif') ||
         f.path.toLowerCase().endsWith('.cif2')) {
       try {
         final r = await api.postJson('/api/cif', {'path': f.path})
             as Map<String, dynamic>;
+        if (!mounted || request != _selectionId) return;
         setState(() {
+          _clearCurveResults();
           active = f.path;
           cifName = (r['name'] as String?) ?? f.name;
           xrdView = false;
@@ -518,8 +537,11 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     try {
-      await api.postJson('/api/active', {'path': f.path});
+      final reply = await api.postJson('/api/active', {'path': f.path});
+      if (!mounted || request != _selectionId) return;
+      if (reply['active'] != f.path) throw const FormatException('文件已移除，请刷新列表。');
       setState(() {
+        _clearCurveResults();
         active = f.path;
         tab = 0;
         view = null;
@@ -540,19 +562,21 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> loadPeaks() async {
+    final request = ++_peakId;
     try {
-      var q = '/api/peaks?thresh=7&dist=12';
+      var q = '/api/peaks?thresh=7&dist=12' + _expectedCurve;
       if (sel != null) {
         q += '&lo=' + sel![0].toStringAsFixed(2) + '&hi=' + sel![1].toStringAsFixed(2);
       }
       final j = await api.getJson(q) as Map<String, dynamic>;
+      if (!mounted || request != _peakId) return;
       setState(() {
         peaks = (j['peaks'] as List? ?? <dynamic>[])
             .map((e) => e as Map<String, dynamic>)
             .toList();
       });
     } catch (e) {
-      setState(() => peaks = <Map<String, dynamic>>[]);
+      if (mounted && request == _peakId) setState(() => peaks = <Map<String, dynamic>>[]);
     }
   }
 
@@ -1169,7 +1193,7 @@ class _HomePageState extends State<HomePage> {
       setState(() => status = '先选一条谱');
       return;
     }
-    var q = '/api/export?fmt=' + fmt + '&save=1';
+    var q = '/api/export?fmt=' + fmt + '&save=1' + _expectedCurve;
     q += '&palette=' + Uri.encodeComponent(_paletteArg());
     q += '&preset=' + Uri.encodeComponent(advPreset);
     q += '&tickin=' + (advTickIn ? '1' : '0');
@@ -1232,6 +1256,7 @@ class _HomePageState extends State<HomePage> {
 
   void _refreshPreview({double w = 1200, double h = 700}) {
     final mode = tab == 2 ? 'figure' : 'spectrum';
+    final request = ++_previewId;
     final q = '/api/preview?w=' +
         w.round().toString() +
         '&h=' +
@@ -1239,6 +1264,7 @@ class _HomePageState extends State<HomePage> {
         '&mode=' +
         mode +
         '&meta=1' +
+        _expectedCurve +
         _viewQuery() +
         '&t=' +
         seq.toString();
@@ -1246,12 +1272,13 @@ class _HomePageState extends State<HomePage> {
     _prev = () async {
       try {
         final m = await api.getJson(q) as Map<String, dynamic>;
+        if (!mounted || request != _previewId) return null;
         final g = PlotGeom.fromJson(m['geom'] as Map<String, dynamic>);
         geom = g;
         return Preview(base64Decode(m['png'] as String), g);
       } catch (e) {
         // 在这里吞掉：否则 future 在 FutureBuilder 挂上监听前就抛错，控制台会刷 Unhandled Exception
-        _prevErr = e.toString();
+        if (mounted && request == _previewId) _prevErr = e.toString();
         return null;
       }
     }();
@@ -1263,7 +1290,9 @@ class _HomePageState extends State<HomePage> {
       fitting = true;
       status = sel == null ? '拟合中（全谱较慢）…' : '拟合中…';
     });
-    var q = '/api/fit?n=' + fitN.toString() + '&png=1';
+    final source = active;
+    final selection = _selectionId;
+    var q = '/api/fit?n=' + fitN.toString() + '&png=1' + _expectedCurve;
     if (fitBand) q += '&band=1';
     if (fitShare) q += '&share=1';
     if (sel != null) {
@@ -1271,6 +1300,7 @@ class _HomePageState extends State<HomePage> {
     }
     try {
       final j = await api.getJson(q) as Map<String, dynamic>;
+      if (!mounted || source != active || selection != _selectionId) return;
       setState(() {
         fit = j;
         fitPng = base64Decode(j['png'] as String);
@@ -1278,6 +1308,7 @@ class _HomePageState extends State<HomePage> {
         status = '拟合完成 R² = ' + (j['r2'] as num).toStringAsFixed(4);
       });
     } catch (e) {
+      if (!mounted || source != active || selection != _selectionId) return;
       setState(() => status = '拟合失败：' + e.toString());
     } finally {
       if (mounted) setState(() => fitting = false);
@@ -1307,6 +1338,7 @@ class _HomePageState extends State<HomePage> {
     final notes = ((r['notes'] as List?) ?? <dynamic>[]).cast<String>();
     setState(() {
       files = list;
+      _clearCurveResults();
       active = r['active'] as String?;
       view = null;
       sel = null;
@@ -2755,7 +2787,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _exportCurve(String fmt) async {
     try {
-      final r = await api.getJson('/api/export?fmt=' + fmt + '&save=1')
+      final r = await api.getJson('/api/export?fmt=' + fmt + '&save=1' + _expectedCurve)
           as Map<String, dynamic>;
       setState(() => status = '已导出：' + (r['path'] ?? '').toString());
     } catch (e) {

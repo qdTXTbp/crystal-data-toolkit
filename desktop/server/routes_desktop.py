@@ -8,6 +8,7 @@ import sys
 import tempfile
 from threading import Lock
 
+from core.output import save_version
 from core import settings, curve_import
 from workbench import analysis
 from workbench.app import LABELS, csv_result, result_report
@@ -188,29 +189,12 @@ def project_analyze(body):
     return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
 
 
-def _save_version(path, content):
-    from itertools import count
-    for n in count(1):
-        candidate = path if n == 1 else path.with_stem(f"{path.stem}_v{n}")
-        try:
-            handle = candidate.open("xb")
-        except FileExistsError:
-            continue
-        try:
-            with handle:
-                handle.write(content)
-        except OSError:
-            candidate.unlink(missing_ok=True)
-            raise
-        return candidate
-
-
 def project_report(q):
     project = q.get("id", [""])[0]
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     report = folder / f"样品_{store().overview(project)['id']}_分析报告.html"
-    report = _save_version(report, result_report(store(), project))
+    report = save_version(report, result_report(store(), project))
     return {"path": str(report)}
 
 
@@ -220,7 +204,7 @@ def project_csv(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.csv"
-    output = _save_version(output, csv_result(record["data"]))
+    output = save_version(output, csv_result(record["data"]))
     return {"path": str(output)}
 
 
@@ -229,7 +213,7 @@ def project_json(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.json"
-    output = _save_version(output, pack(record).encode("utf-8"))
+    output = save_version(output, pack(record).encode("utf-8"))
     return {"path": str(output)}
 
 

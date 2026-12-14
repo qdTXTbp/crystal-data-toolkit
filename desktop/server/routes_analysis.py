@@ -18,7 +18,7 @@ def _float(q, key):
 
 
 def peaks(q):
-    path = active_spectrum()
+    path = active_spectrum(q)
     thresh = float(q.get("thresh", ["7"])[0])
     dist = float(q.get("dist", ["12"])[0])
     lo, hi = _float(q, "lo"), _float(q, "hi")
@@ -44,7 +44,7 @@ def peaks(q):
 
 def fit(q):
     """分峰拟合：区间内多峰拟合，返回参数与 ±σ，可选叠图 PNG。"""
-    path = active_spectrum()
+    path = active_spectrum(q)
     _xlabel, ser = series(path)
     _lab, xs, ys, _c = ser[0]
     lo = _float(q, "lo")
@@ -84,14 +84,15 @@ def fit(q):
                    ("拟合", res["xs"], res["fit"], "#1a5fb4")]
         for k, comp in enumerate(res["components"]):
             overlay.append(("峰%d" % (k + 1), res["xs"], comp, J.overlay_color(k + 1)))
-        tmp = os.path.join(tempfile.gettempdir(), "_webui_fit.png")
-        J.render_png(tmp, overlay, "", "Raman shift", "Intensity",
-                     plot={"baseline": "none", "smooth_window": 1,
-                           "show_grid": False, "legend_pos": "right",
-                           "annotate_peaks": False},
-                     width=1800, height=1100, band=band)
-        with open(tmp, "rb") as fh:
-            out["png"] = base64.b64encode(fh.read()).decode("ascii")
+        with tempfile.TemporaryDirectory(prefix="crystal-plot-") as directory:
+            tmp = os.path.join(directory, "_webui_fit.png")
+            J.render_png(tmp, overlay, "", _xlabel or "X", "Intensity",
+                         plot={"baseline": "none", "smooth_window": 1,
+                               "show_grid": False, "legend_pos": "right",
+                               "annotate_peaks": False},
+                         width=1800, height=1100, band=band)
+            with open(tmp, "rb") as fh:
+                out["png"] = base64.b64encode(fh.read()).decode("ascii")
     return out
 
 

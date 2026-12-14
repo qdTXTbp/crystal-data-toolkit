@@ -223,13 +223,14 @@ def preview(path, w, h, mode, xmin=None, xmax=None, meta=False, extra=None):
     if mode == "figure":
         plot.update({"show_grid": False, "show_title": False,
                      "legend_pos": "right", "show_y_ticks": True})
-    tmp = os.path.join(tempfile.gettempdir(), "_webui_preview.png")
-    # 2 倍渲染再缩回：字体是固定像素，1 倍时标题过大
-    geom = J.render_png(tmp, ser, "" if mode == "figure" else os.path.basename(path),
-                        xlabel or "Raman shift (cm-1)", "Intensity",
-                        plot=plot, width=w * 2, height=h * 2, return_geometry=True)
-    with open(tmp, "rb") as fh:
-        data = fh.read()
+    with tempfile.TemporaryDirectory(prefix="crystal-plot-") as directory:
+        tmp = os.path.join(directory, "_webui_preview.png")
+        # 2 倍渲染再缩回：字体是固定像素，1 倍时标题过大
+        geom = J.render_png(tmp, ser, "" if mode == "figure" else os.path.basename(path),
+                            xlabel or "X", "Intensity",
+                            plot=plot, width=w * 2, height=h * 2, return_geometry=True)
+        with open(tmp, "rb") as fh:
+            data = fh.read()
     if meta:
         return {"png": base64.b64encode(data).decode("ascii"), "geom": geom}
     return data
@@ -252,9 +253,12 @@ SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat",
                 ".asc", ".xy", ".tsv", ".xlsx", ".xlsm")
 
 
-def active_spectrum():
+def active_spectrum(q=None):
     """当前曲线无效时向用户报告，禁止回退到另一个样品。"""
     act = STATE.get("active")
+    expected = (q or {}).get("expected", [None])[0]
+    if expected is not None and (expected != act or not expected.lower().endswith(SPECTRUM_EXT)):
+        raise ValueError("当前曲线已切换或不是光谱，请重新选择文件。")
     if act and str(act).lower().endswith(SPECTRUM_EXT):
         return act
     for p in STATE.get("files") or []:

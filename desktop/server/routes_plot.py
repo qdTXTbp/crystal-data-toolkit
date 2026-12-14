@@ -20,7 +20,7 @@ def _float(q, key, default=None):
 
 
 def _preview(q):
-    path = active_spectrum()
+    path = active_spectrum(q)
     return preview(path, _int(q, "w", 1000), _int(q, "h", 640),
                    q.get("mode", ["spectrum"])[0],
                    xmin=_float(q, "xmin"), xmax=_float(q, "xmax"),

@@ -131,3 +131,26 @@ class ImportTests(unittest.TestCase):
                 self.assertEqual(len(set(files)), 3)
                 self.assertEqual(len({f.read_bytes() for f in files}), 1)
         self.assertEqual(hashlib.sha256(source.read_bytes()).hexdigest(), original)
+
+    def test_switching_identical_filenames_and_export(self):
+        from server import routes_analysis, routes_plot
+        paths = []
+        for i in range(2):
+            folder = self.root / str(i)
+            folder.mkdir()
+            file = folder / "sample.csv"
+            file.write_text("X,Y\n" + "".join(f"{n},{n+i+1}\n" for n in range(10)))
+            paths.append(str(file))
+        outputs = set()
+        with patch.object(routes_export, "_stamp", return_value="fixed"):
+            for i in range(20):
+                active = paths[i % 2]
+                core.STATE.update(active=active, files=paths)
+                stale = {"expected": [paths[1-i%2]], "fmt": ["csv"], "save": ["1"]}
+                for method in [routes_analysis.peaks, routes_analysis.fit, routes_plot._preview, routes_export.export]:
+                    with self.assertRaisesRegex(ValueError, "切换"):
+                        method(stale)
+                output = routes_export.export(dict(stale, expected=[active]))["path"]
+                self.assertEqual(core.series(output)[1][0][2][0], i%2 + 1)
+                outputs.add(output)
+        self.assertEqual(len(outputs), 20)

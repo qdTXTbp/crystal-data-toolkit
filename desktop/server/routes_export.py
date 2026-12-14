@@ -7,6 +7,8 @@
 """
 import csv as _csv
 import io
+from pathlib import Path
+from core.output import save_version
 import os
 import tempfile
 import time
@@ -28,13 +30,18 @@ def _stamp():
 
 
 def export(q):
-    path = active_spectrum()
+    path = active_spectrum(q)
+    with tempfile.TemporaryDirectory(prefix="crystal-export-") as directory:
+        return _export(q, path, directory)
+
+
+def _export(q, path, directory):
     fmt = str(q.get("fmt", ["png"])[0]).lower()
     if fmt == "peaks":
         xlabel, ser = series(path)
         peaks = J.analyze_peaks(ser[0][1], ser[0][2], None)
         top = max([p.get("y", 0) for p in peaks] or [1]) or 1
-        tmp = os.path.join(tempfile.gettempdir(), "_export_peaks.csv")
+        tmp = os.path.join(directory, "_export_peaks.csv")
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
             w = _csv.writer(fh)
             w.writerow(["#", "x", "y", "baseline", "prominence", "fwhm", "rel"])
@@ -47,8 +54,7 @@ def export(q):
             data = fh.read()
         base = os.path.splitext(os.path.basename(path))[0]
         out = os.path.join(_out_dir(), "%s_峰表_%s.csv" % (base, _stamp()))
-        with open(out, "wb") as fh:
-            fh.write(data)
+        out = str(save_version(Path(out), data))
         return {"path": out, "bytes": len(data), "peaks": len(peaks), "fmt": "peaks"}
     if fmt not in ("png", "svg", "pdf", "csv", "xlsx"):
         raise ValueError("不支持的格式：%s" % fmt)
@@ -66,7 +72,9 @@ def export(q):
         spectrum = SimpleNamespace(x_values=lambda: xs, channel_number=len(ser),
                                    y_data=[row[2] for row in ser])
         out = os.path.join(_out_dir(), "%s_%s.xlsx" % (base, _stamp()))
-        J._write_xlsx(out, spectrum, [xlabel or "x", *(row[0] for row in ser)], True)
+        tmp = Path(directory) / "curve.xlsx"
+        J._write_xlsx(str(tmp), spectrum, [xlabel or "x", *(row[0] for row in ser)], True)
+        out = str(save_version(Path(out), tmp.read_bytes()))
         return {"path": out, "bytes": os.path.getsize(out), "fmt": fmt}
     title = base
     plot = dict(J._plot_opts(None))
@@ -83,7 +91,7 @@ def export(q):
         if _style.get(_k):
             plot[_k] = _style[_k]
 
-    tmp = os.path.join(tempfile.gettempdir(), "_export." + fmt)
+    tmp = os.path.join(directory, "_export." + fmt)
     if fmt == "png":
         pw, ph = 1800, 1200
         pre = plot.get("preset")
@@ -94,7 +102,7 @@ def export(q):
                 # 按 300 dpi 把 mm 换成像素，上限 4000 防内存爆
                 pw = min(4000, int(round(cfg["width_mm"] / 25.4 * 300)))
                 ph = min(4000, int(round(cfg["height_mm"] / 25.4 * 300)))
-        J.render_png(tmp, ser, title, xlabel or "Raman shift (cm-1)", "Intensity",
+        J.render_png(tmp, ser, title, xlabel or "X", "Intensity",
                      plot=plot, width=pw, height=ph)
     elif fmt == "svg":
         import svgkit
@@ -108,9 +116,10 @@ def export(q):
             fh.write(svg)
     elif fmt == "pdf":
         from PIL import Image
-        J.render_png(tmp, ser, title, xlabel or "Raman shift (cm-1)", "Intensity",
+        J.render_png(tmp, ser, title, xlabel or "X", "Intensity",
                      plot=plot, width=1800, height=1200)
-        img = Image.open(tmp).convert("RGB")
+        with Image.open(tmp) as source:
+            img = source.convert("RGB")
         img.save(tmp, "PDF", resolution=300.0)
     else:  # csv
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
@@ -129,8 +138,7 @@ def export(q):
     if q.get("save", ["0"])[0] in ("1", "true", "yes"):
         name = "%s_%s.%s" % (base, _stamp(), fmt)
         out = os.path.join(_out_dir(), name)
-        with open(out, "wb") as fh:
-            fh.write(data)
+        out = str(save_version(Path(out), data))
         return {"path": out, "bytes": len(data), "fmt": fmt}
 
     if fmt != "png":
