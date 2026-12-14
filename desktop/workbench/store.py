@@ -85,7 +85,7 @@ class Projects:
             row["params"] = json.loads(row["params"])
         return item
 
-    def import_file(self, project, filename, kind, content):
+    def import_file(self, project, filename, kind, content, mapping=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -95,20 +95,38 @@ class Projects:
         asset = {"id": uuid4().hex, "project": project, "name": filename, "kind": kind,
                  "suffix": suffix, "sha256": hashlib.sha256(content).hexdigest(),
                  "size": len(content), "created": now(), "content": content}
+        asset["mapping"] = mapping
         asset["metadata"] = pack(analysis.inspect(asset))
         with self.connect() as db:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
             db.execute("""INSERT INTO assets VALUES (:id, :project, :name, :kind, :suffix, :sha256,
                           :size, :created, :metadata, :content)
                           ON CONFLICT(project, name, kind, sha256) DO NOTHING""", asset)
-            return self.require(db.execute(
-                "SELECT id, name, kind FROM assets WHERE project = ? AND name = ? AND kind = ? AND sha256 = ?",
+            stored = self.require(db.execute(
+                "SELECT id, name, kind, metadata FROM assets WHERE project = ? AND name = ? AND kind = ? AND sha256 = ?",
                 (project, filename, kind, asset["sha256"])).fetchone(), "数据")
+
+        if json.loads(stored.pop("metadata")).get("mapping") != mapping:
+            raise ValueError("同名原件已按其他列映射存档，请另存为新文件或使用新样品。")
+        return stored
+
+    def mapping_for(self, project, asset, content):
+        with self.connect() as db:
+            row = self.require(db.execute("SELECT metadata, sha256, kind FROM assets WHERE project=? AND id=?",
+                                          (project, asset)).fetchone(), "样品原件")
+        if hashlib.sha256(content).hexdigest() != row["sha256"]:
+            raise ValueError("样品快照已更改，请重新从样品库打开。")
+        if row["kind"] == "table":
+            raise ValueError("当前文件是普通表格，请选择光谱。")
+        return json.loads(row["metadata"]).get("mapping")
 
     def asset(self, project, asset):
         with self.connect() as db:
-            return self.require(db.execute(
+            item = self.require(db.execute(
                 "SELECT * FROM assets WHERE project = ? AND id = ?", (project, asset)).fetchone(), "数据")
+
+        item["mapping"] = json.loads(item["metadata"]).get("mapping")
+        return item
 
     def calculate(self, project, asset_id, operation, options):
         asset = self.asset(project, asset_id)

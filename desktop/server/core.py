@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """进程内状态 + 几个公共辅助（被 routes_* 共用）。"""
 import base64
+from pathlib import Path
+from core import curve_import
 import os
 import tempfile
 
@@ -107,9 +109,21 @@ class NotASpectrum(ValueError):
     """文件能读，但不是光谱（例如索引表 / 参数表）。"""
 
 
-def series(path, palette=None, strict=False):
+def series(path, palette=None, strict=False, *, calibration=False):
     ext = os.path.splitext(path)[1].lower()
-    if ext in SPECTRUM_EXT and ext != ".csv":
+    if ext in curve_import.TEXT:
+        file = Path(path)
+        content = file.read_bytes()
+        if not content.startswith(b"\xd0\xcf\x11\xe0"):
+            mapping = None
+            if file.parent.parent.parent == Path(J.data_root()) / "项目":
+                from .routes_desktop import store
+                mapping = store().mapping_for(file.parent.parent.name, file.parent.name, content)
+            curve = curve_import.parse(content, mapping=mapping, monotonic=not calibration)
+            xlabel, xs, channels = curve.values()
+            return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
+                            for i, (lab, ys) in enumerate(channels)]
+    elif ext in SPECTRUM_EXT:
         xlabel, rows = _series_from_spectrum(path, palette)
         if strict and not _looks_like_spectrum(rows[0][1], min_pts=3):
             raise NotASpectrum("曲线横坐标必须严格单调。")
@@ -239,19 +253,10 @@ SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat",
 
 
 def active_spectrum():
-    """取"当前这条谱"，读不出来就退到文件列表里第一条真能读的。
-
-    持久化的 active 可能是 PNG/CIF/报告（用户点过别的文件），
-    直接 series(active) 会抛「第一列不是数字」，界面看到的就是「点了没反应」。
-    """
+    """当前曲线无效时向用户报告，禁止回退到另一个样品。"""
     act = STATE.get("active")
     if act and str(act).lower().endswith(SPECTRUM_EXT):
-        try:
-            _x, ser = series(act)
-            if ser and len(ser[0][1]) >= 3:
-                return act
-        except Exception:      # noqa: BLE001
-            pass
+        return act
     for p in STATE.get("files") or []:
         if not str(p).lower().endswith(SPECTRUM_EXT):
             continue

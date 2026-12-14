@@ -36,33 +36,6 @@ def _paths(q):
     return paths
 
 
-def _active_spectrum():
-    """取"当前这条谱"。
-
-    持久化里的 active 可能是 PNG/CIF/report（用户点过别的文件），
-    直接 series(active) 就会抛"第一列不是数字"。这里退一步：
-    若 active 不是光谱，就从文件列表里挑第一条**真能读出来**的。
-    """
-    act = STATE.get("active")
-    if act and str(act).lower().endswith(SPECTRUM_EXT):
-        try:
-            _x, ser = series(act)
-            if ser and len(ser[0][1]) >= 3:
-                return act
-        except Exception:      # noqa: BLE001
-            pass
-    for p in STATE.get("files") or []:
-        if not str(p).lower().endswith(SPECTRUM_EXT):
-            continue
-        try:
-            _x, ser = series(p)
-            if ser and len(ser[0][1]) >= 3:
-                return p
-        except Exception:      # noqa: BLE001
-            continue
-    raise ValueError("没有可用的光谱：先导入一条 .jws/.csv 谱")
-
-
 def _loaded(paths, strict=False, with_skipped=False):
     """读一组光谱。
 
@@ -198,7 +171,7 @@ def tool(q):
                 "png_b64": _b64(tmp)}
 
     if name == "identify":
-        active = _active_spectrum()
+        active = active_spectrum()
         _x, ser = series(active)
         _l, xs, ys, _c = ser[0]
         res, total, verdict = J.identify_unknown((list(xs), list(ys)), None, top=8)
@@ -208,7 +181,7 @@ def tool(q):
         return {"name": name, "total": total, "verdict": verdict, "candidates": cands}
 
     if name == "pair":
-        active = _active_spectrum()
+        active = active_spectrum()
         refs = [os.path.join(J.ref_dir(), f) for f in sorted(os.listdir(J.ref_dir()))
                 if f.lower().endswith((".csv", ".txt", ".dat", ".jws"))]             if os.path.isdir(J.ref_dir()) else []
         if not refs:
@@ -270,7 +243,7 @@ def tool(q):
                 "png_b64": _b64(_render(ser, "谱段替换 %.0f–%.0f cm⁻¹" % (lo, hi), ""))}
 
     if name == "peak_search":
-        active = _active_spectrum()
+        active = active_spectrum()
         table = str(q.get("table", [""])[0])
         if not table or not os.path.isfile(table):
             raise ValueError("先给一个参考峰位表（CSV：名称,峰位1,峰位2,…）")
@@ -338,7 +311,7 @@ def tool(q):
         cal_path = str(q.get("cal", [""])[0])
         if not cal_path or not os.path.isfile(cal_path):
             raise ValueError("先给一条标定曲线（两列：浓度, 响应）")
-        label, ser = series(cal_path)
+        label, ser = series(cal_path, calibration=True)
         _l, cxs, cys, _c = ser[0]
         pts = [(float(cxs[i]), float(cys[i])) for i in range(min(len(cxs), len(cys)))]
         cal = speclib.linear_calibration(pts)

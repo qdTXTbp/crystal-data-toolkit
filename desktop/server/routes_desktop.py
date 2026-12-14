@@ -8,7 +8,8 @@ import sys
 import tempfile
 from threading import Lock
 
-from core import settings
+from core import settings, curve_import
+from workbench import analysis
 from workbench.app import LABELS, csv_result, result_report
 from workbench.store import Projects, pack
 from .core import STATE, _load_session, list_files, save_session
@@ -49,6 +50,62 @@ def project_log(q):
     return {**record, "label": LABELS.get(record["operation"], record["operation"])}
 
 
+def _read_asset(path):
+    with path.open("rb") as file:
+        content = file.read(MAX_ASSET + 1)
+    if not content or len(content) > MAX_ASSET:
+        raise ValueError("单个文件需非空且不超过 32 MiB。")
+    return content
+
+
+def _validate_axis(kind, curve):
+    label = curve.header[curve.x].casefold()
+    angle = any(word in label for word in ("2θ", "2theta", "2-theta", "2 theta", "°"))
+    wave = any(word in label for word in ("cm-1", "cm⁻¹", "cm^-1", "拉曼", "raman", "波数"))
+    if ("nm" in label or (kind == "xrd" and wave) or (kind != "xrd" and angle)
+            or (kind == "ir" and ("raman" in label or "拉曼" in label))):
+        raise curve_import.CurveError("unit", 1, curve.x+1,
+                                      "表头与所选物理量冲突，请检查数据类型和单位。")
+
+
+def project_check(body):
+    """Read-only preflight. Return editable column choices even for invalid curves."""
+    from itertools import islice
+    path = Path(body["path"])
+    kind = body["kind"]
+    if kind not in analysis.AXIS or path.suffix.lower() not in curve_import.TEXT:
+        raise ValueError("请选择文本曲线文件。")
+    content = _read_asset(path)
+    sample = list(islice(curve_import.records(content), 21))
+    if not sample or len(sample[0][1]) > 128:
+        raise ValueError("预览需要 1–128 列非空数据。")
+    first = sample[0][1]
+    mapping = body.get("mapping") or {}
+    x = mapping.get("x_column", 1)
+    if type(x) is not int or not 1 <= x <= len(first):
+        raise ValueError("横坐标列超出范围。")
+    try:
+        float(first[x-1])
+        header = [""] * len(first)
+    except ValueError:
+        header = [v.strip() for v in first]
+        sample = sample[1:]
+    selected = mapping.get("y_columns", [i+1 for i, v in enumerate(header)
+                           if i+1 != x and v.casefold() not in curve_import.NOTES])
+    choice = {"header": header, "x_column": x, "y_columns": selected}
+    result = {"name": path.name, "axis": analysis.AXIS[kind], "mapping": choice,
+              "sha256": hashlib.sha256(content).hexdigest(),
+              "rows": [[n, [value[:100] for value in row[:128]]] for n, row in sample[:20]]}
+    try:
+        curve = analysis.parse_curve(content, choice)
+        _validate_axis(kind, curve)
+        analysis.read_series({"kind": kind, "suffix": path.suffix.lower()}, curve)
+        result["quality"] = curve.metadata()
+    except ValueError as exc:
+        result["error"] = str(exc)
+    return result
+
+
 def project_add(body):
     db = store()
     project = body.get("project")
@@ -60,11 +117,16 @@ def project_add(body):
     for raw in entries:
         path = Path(raw)
         try:
-            with path.open("rb") as file:
-                content = file.read(MAX_ASSET + 1)
-            if not content or len(content) > MAX_ASSET:
-                raise ValueError("单个文件需非空且不超过 32 MiB。")
-            added.append(db.import_file(project, path.name, body.get("kind"), content))
+            content = _read_asset(path)
+            mapping = body.get("mapping")
+            if raw == body.get("checked_path") and hashlib.sha256(content).hexdigest() != body.get("sha256"):
+                raise ValueError("预览后文件已变更，请重新检查。")
+            if body.get("kind") in analysis.AXIS and path.suffix.lower() in curve_import.TEXT:
+                curve = analysis.parse_curve(content, mapping)
+                _validate_axis(body["kind"], curve)
+            else:
+                mapping = None
+            added.append(db.import_file(project, path.name, body.get("kind"), content, mapping))
         except (OSError, ValueError, LookupError) as exc:
             errors.append(f"{path.name}：{exc}")
         except Exception as exc:
@@ -185,6 +247,7 @@ ROUTES = {
     ("GET", "/api/desktop/projects"): projects,
     ("GET", "/api/desktop/project"): project_get,
     ("POST", "/api/desktop/project/create"): project_create,
+    ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,
     ("GET", "/api/desktop/project/result"): project_log,

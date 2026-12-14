@@ -1,7 +1,8 @@
 """Adapters from project data to the existing calculation engine."""
 
 import csv
-from itertools import chain, islice
+from itertools import islice
+from core import curve_import
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -16,7 +17,7 @@ KINDS = {
     "raman": "拉曼", "ir": "红外", "xrd": "粉末 XRD",
     "structure": "晶体结构", "table": "数据表",
 }
-TEXT = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv"}
+TEXT = curve_import.TEXT
 SPECTRUM = {".jws", ".spc", ".jdx", ".dx"}
 STRUCTURE = {".cif", ".cif2"}
 AXIS = {"raman": "拉曼位移 (cm⁻¹)", "ir": "波数 (cm⁻¹)", "xrd": "2θ (°)"}
@@ -52,35 +53,13 @@ def finite(value):
     return number
 
 
+def parse_curve(content, mapping=None):
+    return curve_import.parse(content, mapping=mapping, max_points=MAX_POINTS,
+                              max_channels=MAX_CHANNELS)
+
+
 def numeric_table(content, suffix):
-    rows = iter(tabular(content, suffix))
-    first = next(rows)
-    header = None
-    try:
-        float(first[0])
-    except ValueError:
-        header = first
-        first = next(rows, [])
-    length = len(first)
-    if not 2 <= length <= MAX_CHANNELS + 1:
-        raise ValueError("曲线数据需要一列横坐标和 1–32 列强度。")
-    columns = [[] for _ in first]
-    for row_number, row in enumerate(chain((first,), rows), 2 if header else 1):
-        if len(row) != length:
-            raise ValueError(f"第 {row_number} 条记录列数不一致。")
-        try:
-            points = [finite(value) for value in row]
-        except ValueError as exc:
-            raise ValueError(f"第 {row_number} 条记录有无效数值或空单元格。") from exc
-        for col, value in zip(columns, points):
-            col.append(value)
-        if len(columns[0]) > MAX_POINTS:
-            raise ValueError(f"每个通道最多 {MAX_POINTS:,} 个采样点。")
-    names = [f"通道 {i}" for i in range(1, length)]
-    if header:
-        for index, name in enumerate(header[1:length]):
-            names[index] = name.strip() or names[index]
-    return (header[0] if header else ""), columns[0], list(zip(names, columns[1:]))
+    return parse_curve(content).values()
 
 
 def with_file(asset, parser):
@@ -90,9 +69,10 @@ def with_file(asset, parser):
         return parser(str(path))
 
 
-def read_series(asset):
+def read_series(asset, curve=None):
     if asset["suffix"] in TEXT:
-        label, xs, channels = numeric_table(asset["content"], asset["suffix"])
+        curve = curve or parse_curve(asset["content"], asset.get("mapping"))
+        label, xs, channels = curve.values()
     else:
         label, series = with_file(asset, legacy.read_any_series)
         xs = list(series[0][1]) if series else []
@@ -106,9 +86,8 @@ def read_series(asset):
     ):
         raise ValueError("曲线含非有限数值。")
     if xs[0] > xs[-1]:
-        xs.reverse()
-        for _, ys in channels:
-            ys.reverse()
+        xs = xs[::-1]
+        channels = [(name, ys[::-1]) for name, ys in channels]
     if any(right <= left for left, right in zip(xs, xs[1:])):
         raise ValueError("横坐标必须严格递增或递减，且不能重复。若是索引或峰表，请按数据表导入。")
     if asset["kind"] == "xrd" and not 0 <= xs[0] < xs[-1] <= 180:
@@ -136,8 +115,10 @@ def inspect(asset):
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
     if kind in AXIS and suffix in TEXT | SPECTRUM:
-        label, xs, series = read_series(asset)
-        return {"source_axis": label, "axis": AXIS[kind],
+        curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
+        label, xs, series = read_series(asset, curve)
+        return {"quality": curve.metadata() if curve else None,
+                "mapping": asset.get("mapping"), "source_axis": label, "axis": AXIS[kind],
                 "range": [xs[0], xs[-1]], "points": len(xs),
                 "channels": [str(name) for name, _ in series]}
     raise ValueError(f"文件格式 {suffix or '（无扩展名）'} 与所选数据类型不匹配。")
