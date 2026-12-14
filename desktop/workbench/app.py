@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对"}
+LABELS = {"gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对"}
 
 
 def csv_result(data):
@@ -56,11 +56,14 @@ def result_report(store, project):
                                             for key in keys) + "</tr>" for row in rows)
         warnings = " · ".join(escape(str(v)) for v in data.get("warnings", []))
         metrics = escape(pack(data["metrics"])) if "metrics" in data else ""
+        photo = ""
+        if data.get("photo_preview"):
+            photo = '<img width="480" alt="包裹体照片" src="data:image/jpeg;base64,' + escape(data["photo_preview"]) + '">'
         sections.append(
             f"<section><h2>{LABELS[result['operation']]}</h2>"
             f"<p>{escape(sources[result['asset']])} · {escape(result['created'])} · "
             f"计算引擎 {escape(result['engine'])}</p>"
-            f"<p>{escape(data['summary'])}</p><p>{metrics}</p><p>{warnings}</p>"
+            f"<p>{escape(data['summary'])}</p><p>{metrics}</p><p>{warnings}</p>{photo}"
             f"<pre>{escape(json.dumps(params, ensure_ascii=False, indent=2))}</pre>"
             f"<table><thead><tr>{headings}</tr></thead><tbody>{row_html}</tbody></table></section>"
         )

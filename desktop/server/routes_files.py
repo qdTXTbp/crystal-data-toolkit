@@ -136,7 +136,9 @@ def pick(_q):
     Tk 在 Windows 上允许在非主线程创建独立解释器；这里每次调用自建自销。
     """
     kind = str(_q.get("kind", ["spectrum"])[0]).lower()
-    if kind == "cif":
+    if kind == "photo":
+        title, ftypes = "选择包裹体照片", [("照片","*.jpg *.jpeg *.png")]
+    elif kind == "cif":
         title = "选择 CIF 结构文件"
         ftypes = [("CIF 文件", "*.cif *.cif2"), ("所有文件", "*.*")]
     elif kind == "dir":

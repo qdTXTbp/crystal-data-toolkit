@@ -36,7 +36,9 @@ def measurement(values, kind):
     fields = ["point", "run", "instrument", "temperature_c"]
     if kind in analysis.AXIS:
         fields += ["intensity_unit"]
-    if kind in ("raman", "ir"):
+    if kind in ("raman","ir","uvvis"):
+        fields += ["direction","treatment","path_mm"]
+    if kind in ("raman", "ir","uvvis"):
         fields += ["polarization", "integration_s"]
     if kind == "raman":
         fields += ["laser_nm", "power_mw"]
@@ -47,7 +49,7 @@ def measurement(values, kind):
         raw = values.get(key)
         if raw is None or not str(raw).strip():
             record[key] = None
-        elif key in ("point", "run", "instrument", "polarization", "intensity_unit"):
+        elif key in ("point", "run", "instrument", "polarization", "intensity_unit","direction","treatment"):
             record[key] = name(raw, key, 120)
         else:
             try:
@@ -182,7 +184,12 @@ class Projects:
             previous = self.result(project, parent)
             if previous["asset"] != asset_id or previous["operation"] != operation:
                 raise ValueError("父结果与当前文件或方法不匹配。")
-        if operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
+        if operation == "gem" and asset["kind"] == "gem":
+            from .gemology import observation
+            params, data = observation(asset["content"])
+        elif operation == "absorption" and asset["kind"] in {"uvvis","ir"}:
+            params, data = analysis.spectrum_operation(asset, operation, options)
+        elif operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
             params, data = analysis.spectrum_operation(asset, operation, options)
         elif operation in {"cell", "sites"} and asset["kind"] == "structure":
             params, data = analysis.crystal_table(asset, operation)

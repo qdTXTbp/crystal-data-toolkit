@@ -63,7 +63,7 @@ def _validate_axis(kind, curve):
     label = curve.header[curve.x].casefold()
     angle = any(word in label for word in ("2θ", "2theta", "2-theta", "2 theta", "°"))
     wave = any(word in label for word in ("cm-1", "cm⁻¹", "cm^-1", "拉曼", "raman", "波数"))
-    if ("nm" in label or (kind == "xrd" and wave) or (kind != "xrd" and angle)
+    if (("nm" in label and kind != "uvvis") or (kind in ("xrd","uvvis") and wave) or (kind != "xrd" and angle)
             or (kind == "ir" and ("raman" in label or "拉曼" in label))):
         raise curve_import.CurveError("unit", 1, curve.x+1,
                                       "表头与所选物理量冲突，请检查数据类型和单位。")
@@ -156,9 +156,23 @@ def _materialize(db, project, item):
     return str(file)
 
 
+def project_observe(body):
+    from workbench.gemology import snapshot
+    from uuid import uuid4
+    db = store()
+    project = body["project"]
+    db.overview(project)
+    content = snapshot(body["fields"],body.get("photo"))
+    item = db.import_file(project, f"观察-{uuid4().hex[:12]}.json", "gem",content)
+    return db.calculate(project,item["id"],"gem",{})
+
+
 def project_open(body):
     db = store()
     project = db.overview(body.get("project"))
+    project["assets"] = [a for a in project["assets"] if a["kind"] != "gem"]
+    if not project["assets"]:
+        raise ValueError("请从分析记录查看宝石观察表。")
     with PROJECT_LOCK:
         paths = [_materialize(db, project["id"], item) for item in project["assets"]]
         eligible = [(item["id"], path) for item, path in zip(project["assets"], paths)]
@@ -271,6 +285,7 @@ ROUTES = {
     ("GET", "/api/desktop/projects"): projects,
     ("GET", "/api/desktop/project"): project_get,
     ("POST", "/api/desktop/project/create"): project_create,
+    ("POST", "/api/desktop/project/observe"): project_observe,
     ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,

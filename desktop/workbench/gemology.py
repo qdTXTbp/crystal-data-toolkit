@@ -1,0 +1,86 @@
+"""Optical observations and explicitly typed transmission measurements."""
+import base64
+import hashlib
+import io
+import json
+import math
+from pathlib import Path
+
+FIELDS = ("观察者", "测点", "测次", "折射率下限", "折射率上限", "折射率测量条件",
+          "双折射实测值", "相对密度", "密度测法", "多色性", "长波荧光", "短波荧光",
+          "包裹体描述", "处理状态", "备注")
+NUMERIC = {"折射率下限", "折射率上限", "双折射实测值", "相对密度"}
+
+
+def snapshot(values, photo=None):
+    record = {}
+    for key in FIELDS:
+        text = str(values.get(key) or "").strip()
+        if len(text) > 500:
+            raise ValueError(f"{key} 最多 500 字。")
+        if key in NUMERIC and text:
+            try:
+                value = float(text)
+            except ValueError:
+                raise ValueError(f"{key} 须为数值。") from None
+            if not math.isfinite(value) or value < 0 or (value == 0 and key != "双折射实测值"):
+                raise ValueError(f"请检查{key}数值。")
+            record[key] = value
+        else:
+            record[key] = text or None
+    low, high = record["折射率下限"], record["折射率上限"]
+    if low is not None and high is not None and low > high:
+        raise ValueError("折射率下限高于上限。")
+    if not photo and not any(v is not None for k,v in record.items() if k not in FIELDS[:3]):
+        raise ValueError("请填写至少一项观察结果。")
+    payload = {"fields":record}
+    if photo:
+        from PIL import Image
+        path = Path(photo)
+        if path.stat().st_size > 12*1024*1024:
+            raise ValueError("单张包裹体照片不得超过 12 MiB。")
+        raw = path.read_bytes()
+        with Image.open(io.BytesIO(raw)) as image:
+            if image.format not in ("JPEG","PNG") or image.width * image.height > 40000000:
+                raise ValueError("请选择 4000 万像素以下的 JPEG 或 PNG。")
+            image.verify()
+        payload["photo"] = base64.b64encode(raw).decode()
+        payload["photo_name"] = path.name
+        payload["photo_sha256"] = hashlib.sha256(raw).hexdigest()
+    return json.dumps(payload,ensure_ascii=False).encode()
+
+
+def observation(content):
+    obj = json.loads(content)
+    record = obj["fields"]
+    warnings = []
+    if (record["折射率下限"] or record["折射率上限"]) and not record["折射率测量条件"]:
+        warnings.append("折射率测量条件未记录，不推算双折射。")
+    if record["相对密度"] and not record["密度测法"]:
+        warnings.append("相对密度测量方法未记录。")
+    data = {"summary":"宝石观察记录 · "+(record["测点"] or "测点未知"), "warnings":warnings,
+            "rows":[{"项目":k,"观察值":v} for k,v in record.items()]}
+    if obj.get("photo"):
+        from PIL import Image, ImageOps
+        with Image.open(io.BytesIO(base64.b64decode(obj["photo"]))) as image:
+            image.thumbnail((1200,900))
+            out = io.BytesIO()
+            ImageOps.exif_transpose(image).convert("RGB").save(out,"JPEG",quality=90)
+        data.update(photo_preview=base64.b64encode(out.getvalue()).decode(),
+                    photo_sha256=obj["photo_sha256"])
+        data["rows"].append({"项目":"包裹体照片","观察值":obj["photo_name"]})
+    return {}, data
+
+
+def absorbance(values, unit):
+    if unit == "absorbance":
+        return list(values)
+    if unit not in ("fraction","percent"):
+        raise ValueError("请确认吸光度、透过率比例或透过率百分数。")
+    scale = 100 if unit == "percent" else 1
+    out = []
+    for index,v in enumerate(values,1):
+        if not math.isfinite(v) or not 0 < v <= scale:
+            raise ValueError(f"采样点 {index} 透过率须大于 0 且不超过 {scale}，请核对单位和参比。")
+        out.append(-math.log10(v/scale))
+    return out

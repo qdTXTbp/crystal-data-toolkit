@@ -4,12 +4,15 @@ import '../api.dart';
 import 'curve_import.dart';
 import 'peak_review.dart';
 import 'publication.dart';
+import 'gem_dialog.dart';
 
 const _kinds = {
+  'uvvis':'UV–Vis–NIR · nm',
   'raman': '拉曼 · cm⁻¹', 'ir': '红外 · cm⁻¹', 'xrd': '粉末 XRD · 2θ (°)',
   'structure': '晶体结构 · CIF', 'table': '普通表格',
 };
 const _methods = {
+  'gem':'宝石观察记录','absorption':'吸光度换算',
   'cell':'晶胞参数表', 'sites':'分数坐标及占位表',
   'peaks': '找峰', 'fit': '分峰拟合', 'simulate': 'XRD 模拟', 'compare': 'XRD 比对',
 };
@@ -79,6 +82,15 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     await _refresh(newProject['id'] as String);
   }
 
+  Future<void> _observe() async {
+    final project=id!;
+    final result=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>GemDialog(api:api,project:project,name:_project!['name'].toString()));
+    if(result==null || !mounted)return;
+    await _pick(project);
+    if(mounted)setState(()=>_result=result);
+  }
+
   Future<void> _import() async {
     final projectId = id;
     if (projectId == null) return;
@@ -86,7 +98,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     final paths = picker['paths'] as List<dynamic>? ?? [];
     if (paths.isEmpty || !mounted) return;
     Map<String, dynamic>? checked;
-    if (const {'raman', 'ir', 'xrd'}.contains(_kind)) {
+    if (const {'raman', 'ir', 'xrd','uvvis'}.contains(_kind)) {
       final textPaths = paths.whereType<String>().where((p) =>
           const ['.csv', '.tsv', '.txt', '.dat', '.asc', '.xy'].any(p.toLowerCase().endsWith));
       if (textPaths.isNotEmpty) {
@@ -177,10 +189,14 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       if (data['series'] == null)
         for (final warning in data['warnings'] as List? ?? [])
           Text('需复核 · $warning', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if(data['photo_preview']!=null)
+        Image.memory(base64Decode(data['photo_preview'] as String),height:240,fit:BoxFit.contain),
       if (data['metrics'] is Map)
         SelectableText((data['metrics'] as Map).entries.map((e) => '${e.key}: ${e.value}').join(' · ')),
-      if (data['series'] is List && (data['series'] as List).isNotEmpty)
+      if (record['operation']!='absorption' && data['series'] is List && (data['series'] as List).isNotEmpty)
         PeakReview(key: ValueKey(record['id']), data: data)
+      else if(record['operation']=='absorption')
+        PeakReview(key:ValueKey(record['id']), data:{...data,'rows':[]})
       else if (rows.isNotEmpty)
         SingleChildScrollView(scrollDirection: Axis.horizontal, child: DataTable(
           columns: [for (final key in headers) DataColumn(label: Text(key.toString()))],
@@ -228,12 +244,14 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             DropdownButton<String>(value: _kind,
               items: [for (final e in _kinds.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
               onChanged: _busy ? null : (value) { if (value != null) setState(() => _kind = value); }),
+            OutlinedButton.icon(onPressed:_busy?null:()=>_work(_observe),
+              icon:const Icon(Icons.diamond_outlined),label:const Text('宝石观察')),
             OutlinedButton.icon(onPressed: _busy ? null : () => _work(_import),
               icon: const Icon(Icons.note_add_outlined), label: const Text('导入到样品')),
             OutlinedButton(onPressed: _busy || assets.isEmpty ? null : () => _work(_open),
               child: const Text('在工作区打开')),
           ]),
-          for (final asset in assets)
+          for (final asset in assets) if(asset['kind']!='gem')
             ListTile(
               dense: true, contentPadding: EdgeInsets.zero,
               title: Text(asset['name'].toString()),
@@ -243,7 +261,9 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                 enabled: !_busy, tooltip: '分析并记录',
                 onSelected: (method) => _work(() => _analyze(asset, method)),
                 itemBuilder: (_) => [
-                  for (final method in asset['kind'] == 'structure' ? ['cell', 'sites', 'simulate', 'compare'] : ['peaks', 'fit'])
+                  for (final method in asset['kind'] == 'structure' ? ['cell', 'sites', 'simulate', 'compare'] : [
+                    if (const {'ir','uvvis'}.contains(asset['kind'])) 'absorption',
+                    'peaks','fit'])
                     PopupMenuItem(value: method, child: Text(_methods[method]!)),
                 ],
               ),
@@ -286,7 +306,7 @@ class _OptionsDialog extends StatefulWidget {
 class _OptionsDialogState extends State<_OptionsDialog> {
   final _form = GlobalKey<FormState>();
   final Map<String, TextEditingController> fields = {};
-  String? reference;
+  String? reference, unit;
   String baseline = 'none', shape = 'pseudo_voigt', background = 'const';
   int channel = 0;
 
@@ -296,6 +316,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
     final meta = widget.asset['metadata'] as Map;
     final range = meta['range'] as List?;
     final limits = switch (widget.method) {
+      'absorption' => <String,num>{},
       'fit' => {'lo': range![0], 'hi': range[1], 'max_peaks': 4, 'threshold': 7},
       'simulate' => {'lo': 5, 'hi': 90, 'wavelength': 1.5406, 'fwhm': .12},
       'compare' => {'wavelength': 1.5406, 'fwhm': .12, 'tolerance': .3},
@@ -331,6 +352,14 @@ class _OptionsDialogState extends State<_OptionsDialog> {
           DropdownButton<int>(value: channel,
             items: [for (var i = 0; i < names.length; i++) DropdownMenuItem(value: i, child: Text(names[i].toString()))],
             onChanged: (value) { if (value != null) setState(() => channel = value); }),
+        if (widget.method == 'absorption')
+          DropdownButtonFormField<String>(
+            decoration: const InputDecoration(labelText:'原始纵轴单位'),
+            items:const [
+              DropdownMenuItem(value:'absorbance',child:Text('吸光度 A')),
+              DropdownMenuItem(value:'fraction',child:Text('透过率 T（0–1）')),
+              DropdownMenuItem(value:'percent',child:Text('透过率 %T（0–100）')),
+            ],onChanged:(v)=>unit=v,validator:(v)=>v==null?'请选择原始单位':null),
         if (widget.method == 'fit') ...[
           DropdownButton<String>(value: shape, isExpanded: true,
             items: const [
@@ -363,7 +392,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
         FilledButton(onPressed: compare && reference == null ? null : () {
           if (!_form.currentState!.validate()) return;
           Navigator.pop(context, <String, dynamic>{
-            'channel': channel, if (compare) 'measured': reference,
+            'channel': channel, if(unit!=null)'unit':unit, if (compare) 'measured': reference,
             if (widget.method == 'peaks') 'baseline': baseline,
             if (widget.method == 'fit') ...{'shape':shape, 'background':background},
             for (final field in fields.entries) field.key: double.parse(field.value.text),

@@ -14,13 +14,13 @@ import structurelib
 import xrdlib
 
 KINDS = {
-    "raman": "拉曼", "ir": "红外", "xrd": "粉末 XRD",
+    "gem": "宝石观察", "uvvis": "UV–Vis–NIR", "raman": "拉曼", "ir": "红外", "xrd": "粉末 XRD",
     "structure": "晶体结构", "table": "数据表",
 }
 TEXT = curve_import.TEXT
 SPECTRUM = {".jws", ".spc", ".jdx", ".dx"}
 STRUCTURE = {".cif", ".cif2"}
-AXIS = {"raman": "拉曼位移 (cm⁻¹)", "ir": "波数 (cm⁻¹)", "xrd": "2θ (°)"}
+AXIS = {"uvvis": "波长 (nm)", "raman": "拉曼位移 (cm⁻¹)", "ir": "波数 (cm⁻¹)", "xrd": "2θ (°)"}
 MAX_POINTS = 150_000
 MAX_CHANNELS = 32
 
@@ -90,6 +90,8 @@ def read_series(asset, curve=None):
         channels = [(name, ys[::-1]) for name, ys in channels]
     if any(right <= left for left, right in zip(xs, xs[1:])):
         raise ValueError("横坐标必须严格递增或递减，且不能重复。若是索引或峰表，请按数据表导入。")
+    if asset["kind"] == "uvvis" and xs[0] <= 0:
+        raise ValueError("光谱波长应大于零。")
     if asset["kind"] == "xrd" and not 0 <= xs[0] < xs[-1] <= 180:
         raise ValueError("粉末 XRD 请导入第一列为 2θ（度）、范围在 0–180° 内的曲线。")
     return label, xs, channels
@@ -108,6 +110,9 @@ def read_structure(asset):
 
 def inspect(asset):
     kind, suffix = asset["kind"], asset["suffix"]
+    if kind == "gem" and suffix == ".json":
+        import json
+        return {"observation":json.loads(asset["content"])["fields"]}
     if kind == "structure" and suffix in STRUCTURE:
         st = read_structure(asset)
         return {"cell": st["cell"], "sites": len(st["sites"]), "space_group": st["sg_name"],
@@ -178,6 +183,14 @@ def preview(asset, options):
 def spectrum_operation(asset, operation, options):
     xs, ys, name, channel = selected_series(asset, options)
     axis = AXIS[asset["kind"]]
+    if operation == "absorption":
+        from .gemology import absorbance
+        unit = options.get("unit")
+        values = absorbance(ys, unit)
+        return {"channel":channel,"unit":unit}, {
+            "axis":axis,"ylabel":"吸光度 A","summary":f"{name} · 吸光度 · {len(xs)} 点",
+            "series":[display_series(xs,values,"吸光度")],
+            "rows":[{"x":x,"input":v,"absorbance":a} for x,v,a in zip(xs,ys,values)]}
     if operation == "peaks":
         default_distance = 0.15 if asset["kind"] == "xrd" else 12.0
         distance = number(options, "distance", min(default_distance, xs[-1] - xs[0]), 0, xs[-1] - xs[0])

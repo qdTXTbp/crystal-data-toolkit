@@ -28,8 +28,11 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
         'instrument': '仪器型号',
         'temperature_c': '温度 (°C)',
         'intensity_unit': '强度单位',
-        if (widget.kind == 'raman' || widget.kind == 'ir') ...{
-          'polarization': '偏振 / 方向',
+        if (const {'raman','ir','uvvis'}.contains(widget.kind)) ...{
+          'direction':'测量方向',
+          'treatment':'处理前 / 后',
+          'path_mm':'光程 (mm)',
+          'polarization': '偏振状态',
           'integration_s': '积分时间 (s)',
         },
         if (widget.kind == 'raman') ...{

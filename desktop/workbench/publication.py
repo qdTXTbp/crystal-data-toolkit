@@ -37,8 +37,10 @@ def style(options):
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if "absorbance" in keys:
+        names.update(x=data["axis"],input="原始读数",absorbance="吸光度 A")
     if "peak_id" in keys:
-        unit = "°" if "2θ" in data.get("axis","") else "cm⁻¹"
+        unit = "°" if "2θ" in data.get("axis","") else ("nm" if "nm" in data.get("axis","") else "cm⁻¹")
         names.update(x="峰位", y="处理强度")
         for key in ("x","center","center_err","fwhm","fwhm_err"):
             names[key] += " ("+unit+")"
@@ -140,7 +142,7 @@ def render(data, head, rows, cfg, preview=False):
                 ax.legend(loc="lower center",bbox_to_anchor=(.5,1.01),frameon=False,
                           fontsize=max(6,cfg["font"]-1),ncol=2 if width<120 else 3)
                 ax.margins(y=.08)
-            ax.set_ylabel("相对强度" if reflections else "强度")
+            ax.set_ylabel(data.get("ylabel","相对强度" if reflections else "强度"))
             if residual:
                 lower.axhline(0,lw=.5,color="#999")
                 lower.plot(residual["x"],residual["y"],color="#183850" if not cfg["mono"] else "black",lw=.7)
@@ -207,6 +209,9 @@ def build(record, project_name, options, preview=False):
     outputs.update({"caption.txt":caption.encode(),"record.json":pack(record).encode(),
                     "table.csv":csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"]),
                     "table.xlsx":workbook(head,rows,title,cfg["decimals"],caption)})
+    if data.get("photo_preview"):
+        import base64
+        outputs["inclusion-preview.jpg"]=base64.b64decode(data["photo_preview"])
     manifest={"project":record["project"],"result":record["id"],"inputs":source,
               "style":cfg,"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
     outputs["manifest.json"]=pack(manifest).encode()
