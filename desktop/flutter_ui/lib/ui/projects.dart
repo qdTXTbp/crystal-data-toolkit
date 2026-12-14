@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'peak_review.dart';
+import 'publication.dart';
 
 const _kinds = {
   'raman': '拉曼 · cm⁻¹', 'ir': '红外 · cm⁻¹', 'xrd': '粉末 XRD · 2θ (°)',
@@ -154,6 +155,12 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     });
   }
 
+  Future<void> _publish(Map<String,dynamic> record) async {
+    final file = await showDialog<String>(context:context, builder:(_) =>
+      PublicationDialog(api:api, project:id!, record:record));
+    if(mounted && file!=null) setState(()=>_notice='图表包已保存到 $file');
+  }
+
   Widget _resultView(Map<String, dynamic> record) {
     final data = record['data'] as Map<String, dynamic>;
     final trace = record['params']?['provenance'];
@@ -182,6 +189,8 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
           ])],
         )),
       Wrap(spacing: 8, children: [
+        FilledButton.tonalIcon(onPressed:_busy ? null : ()=>_work(()=>_publish(record)),
+          icon:const Icon(Icons.print_outlined), label:const Text('出版图表')),
         TextButton.icon(onPressed: _busy ? null : () => _work(() => _repeat(record)),
           icon: const Icon(Icons.replay), label: const Text('按原参数复算')),
         for (final kind in ['csv', 'json'])

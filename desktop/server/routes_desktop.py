@@ -189,6 +189,23 @@ def project_analyze(body):
     return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
 
 
+def project_publication(q):
+    from workbench.publication import build
+    project = q["id"][0]
+    db = store()
+    record = db.result(project, q["result"][0])
+    preview = q.get("preview", ["0"])[0] == "1"
+    options = {k:values[0] for k,values in q.items() if k in ("width","font","line","dpi","decimals")}
+    options.update({k:q[k][0] == "1" for k in ("legend","mono","reverse") if k in q})
+    payload = build(record, db.overview(project)["name"], options, preview)
+    if preview:
+        return payload
+    folder = Path(settings.data_root()) / "分析结果"
+    folder.mkdir(parents=True, exist_ok=True)
+    output = save_version(folder / f"图表_{record['operation']}_{record['id']}.zip", payload)
+    return {"path": str(output), "bytes": len(payload), "result": record["id"]}
+
+
 def project_report(q):
     project = q.get("id", [""])[0]
     folder = Path(settings.data_root()) / "分析结果"
@@ -259,6 +276,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/open"): project_open,
     ("GET", "/api/desktop/project/result"): project_log,
     ("POST", "/api/desktop/project/analyze"): project_analyze,
+    ("GET", "/api/desktop/project/publication"): project_publication,
     ("GET", "/api/desktop/project/report"): project_report,
     ("GET", "/api/desktop/project/csv"): project_csv,
     ("GET", "/api/desktop/project/json"): project_json,
