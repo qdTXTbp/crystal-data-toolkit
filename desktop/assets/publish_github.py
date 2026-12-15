@@ -147,7 +147,7 @@ def call(method, url, data=None, raw=None, ctype="application/json",
     headers = {"Authorization": "Bearer " + TOK,
                "Accept": "application/vnd.github+json",
                "X-GitHub-Api-Version": "2022-11-28",
-               "User-Agent": "raman-spectrum-toolkit-publish"}
+               "User-Agent": "crystal-data-toolkit-publish"}
     body = None
     if raw is not None:
         body = raw
