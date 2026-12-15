@@ -111,3 +111,15 @@ git diff --check
 - 新增 `flutter_ui/test/branding_test.dart`：资源加载与顶栏/欢迎页展示通过。Flutter 全套测试更新为 **149 项通过**；未重新跑 Python 全套（图标资源变动不触及后端逻辑，`py_compile` 通过）。
 - 已重建独立徽章测试包：`F:/new tool/_desktop_build/徽章版-20261215/晶体数据处理工具.exe`。引擎冒烟 **51/51 通过**；主程序与 `CrystalServer.exe` 资源中提取的图标均为徽章；测试包入口可启动，窗口标题为“晶体数据处理工具”。旧包 `_desktop_build/本地验证版-研究工作台`、`_desktop_build/全功能测试版-20261215` 未覆盖，仍是旧图标。
 - 仍未完成真实专业样品、洁净机/打印/DPI 和真人用户验收；未提交、未推送、未部署，未读取真实研究数据。
+
+## 2026-12-15 · v4.1 发布（最新，已推送）
+
+用户已明确授权发布、上传源码并把仓库易名为当前工具英文名 `Crystal Data Toolkit`，仓库 slug 统一为 `crystal-data-toolkit`。此前“不提交、不推送”的开发阶段约束已被这次直接授权覆盖。
+
+- GitHub：仓库已原地改名为 `https://github.com/qdTXTbp/crystal-data-toolkit`，旧 v3.0 历史合并保留；`main` 已推送提交 `174742f`（先提交 `60f71a4` 包含全部功能、测试、徽章、打包脚本与 README），标签 `v4.1` 已推送。
+- CNB：OpenAPI 不提供改名且根组规则禁止删除旧仓库；已新建活跃仓库 `https://cnb.cool/qdTXTbp/crystal-data-toolkit`，推送相同 main、全部历史标签和 v4.1 标签；旧 `qdTXTbp/raman-spectrum-toolkit` 已归档、描述改为迁移地址，旧仓库本地 git 镜像备份在 `_desktop_build/cnb-old-repo-backup.git`。旧 CNB 仓库若需彻底移除，必须在 CNB 网页端由账号用户手动删除（API 删除返回 412）。
+- Release v4.1 在双平台均已创建并上传两件附件：`CrystalDataToolkit-v4.1-windows-setup.exe`（65,311,604 字节，SHA-256 `9079db43643cc7e815541ffefa3883e9969cb0dd62d4f10460d291720655f8c0`）与 `CrystalDataToolkit-v4.1-windows-portable.zip`（91,551,637 字节，SHA-256 `64814456500ba94d31e7d73f55fb0db2f5d8e0ea4c8a0221245b9bba93f72097`）。
+  - GitHub：`https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v4.1`
+  - CNB：`https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases`
+- 安装包由 `desktop/packaging/installer.iss`（Inno Setup 6）构建，中文向导、默认用户目录安装；已在隔离目录实测静默安装、启动主窗口与卸载清理。绿色包解压后运行 `CrystalDataToolkit/晶体数据处理工具.exe`。两包均未签名，Windows 可能提示未知发布者。
+- 两平台 Release 附件 HEAD 均返回 200 且 Content-Length 与本地文件一致；CNB 资产 API 的 SHA-256 与本地完全一致；GitHub 上传状态为 uploaded。发布提交 `174742f` 包含全部代码、测试、品牌与 README，`v4.1` 标签指向该提交；本次发布记录作为其后的纯文档提交追加到 main，不移动 v4.1 标签。
