@@ -1,0 +1,204 @@
+"""Versioned methods and recoverable, one-item-at-a-time project batches."""
+import json
+from uuid import uuid4
+from . import analysis
+from .store import name, now, pack
+
+SUPPORTED={"peaks","fit","absorption","simulate","cell","sites"}
+
+
+def init(db):
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS method_templates(
+      id TEXT PRIMARY KEY, title TEXT NOT NULL, version INTEGER NOT NULL,
+      created TEXT NOT NULL, source TEXT REFERENCES results(id), spec TEXT NOT NULL,
+      UNIQUE(title, version));
+    CREATE TABLE IF NOT EXISTS analysis_jobs(
+      id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+      template TEXT NOT NULL REFERENCES method_templates(id), created TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS analysis_items(
+      job TEXT NOT NULL REFERENCES analysis_jobs(id), asset TEXT NOT NULL REFERENCES assets(id),
+      status TEXT NOT NULL, error TEXT, result TEXT REFERENCES results(id), PRIMARY KEY(job,asset));
+    """)
+
+
+def save(store,body):
+    from .publication import template_style
+    title=name(body["title"],"模板名称",80)
+    result=store.result(body["project"],body["result"])
+    if result["operation"] not in SUPPORTED:
+        raise ValueError("请从单文件分析结果创建模板。")
+    asset=store.asset(body["project"],result["asset"])
+    meta=json.loads(asset["metadata"])
+    params=result["params"]
+    params.pop("provenance",None)
+    spec=dict(kind=asset["kind"],operation=result["operation"],options=params,
+              axis=meta.get("axis"),channels=meta.get("channels"),
+              unit=meta.get("conditions",{}).get("intensity_unit"),
+              mapping=analysis.effective_mapping(meta),mapping_version=1,
+              publication=template_style(body.get("publication", {})))
+    key=uuid4().hex
+    with store.connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        version=db.execute("SELECT COALESCE(MAX(version),0)+1 FROM method_templates WHERE title=?",(title,)).fetchone()[0]
+        db.execute("INSERT INTO method_templates VALUES(?,?,?,?,?,?)",
+                   (key,title,version,now(),result["id"],pack(spec)))
+    return dict(id=key,title=title,version=version)
+
+
+def load_spec(store, db, template):
+    row = store.require(db.execute("SELECT source,spec FROM method_templates WHERE id=?",
+                                   (template,)).fetchone(), "模板")
+    spec = json.loads(row["spec"])
+    if "mapping_version" not in spec:
+        # Recover automatic selections from the original asset without rewriting history.
+        source = db.execute("""SELECT a.metadata FROM results r JOIN assets a ON a.id=r.asset
+                               WHERE r.id=?""", (row["source"],)).fetchone()
+        if not source:
+            raise ValueError("旧模板缺少来源，无法核对列映射，请重新创建模板。")
+        spec["mapping"] = analysis.effective_mapping(json.loads(source[0]))
+    from .publication import template_style
+    spec["publication"] = template_style(spec.get("publication", {}))
+    return spec
+
+
+def mismatch(spec, kind, meta):
+    if spec["kind"] != kind or spec["axis"] != meta.get("axis"):
+        return "类型或横轴单位不同"
+    if spec["unit"] != meta.get("conditions", {}).get("intensity_unit"):
+        return "强度单位不一致"
+    expected, actual = spec["mapping"], analysis.effective_mapping(meta)
+    if expected != actual:
+        if expected and actual:
+            for key, reason in (("header", "原始表头变化"), ("x_column", "横坐标列变化"),
+                                ("y_columns", "强度列或顺序变化"), ("error_columns", "强度误差列变化"),
+                                ("note_columns", "备注列变化"), ("missing_policy", "缺失值处理策略不同")):
+                if expected.get(key) != actual.get(key):
+                    return reason
+        return "列映射不同或缺少列信息"
+    if spec["channels"] != meta.get("channels"):
+        return "通道名变化"
+    if spec["operation"] == "fit":
+        lo, hi = meta["range"]
+        if spec["options"]["lo"] < lo or spec["options"]["hi"] > hi:
+            return "拟合区间超出范围"
+    return ""
+
+
+def describe(store, project, template):
+    with store.connect() as db:
+        spec = load_spec(store, db, template)
+    items = [dict(id=item["id"], name=item["name"],
+                  reason=mismatch(spec, item["kind"], item["metadata"]))
+             for item in store.overview(project)["assets"]]
+    return dict(items=items, spec=spec)
+
+
+def status(store,project,job):
+    with store.connect() as db:
+        info=store.require(db.execute("""SELECT j.*,t.title,t.version FROM analysis_jobs j
+            JOIN method_templates t ON j.template=t.id WHERE j.id=? AND j.project=?""",(job,project)).fetchone(),"任务")
+        rows=db.execute("""SELECT i.*,a.name FROM analysis_items i JOIN assets a ON i.asset=a.id
+                          WHERE i.job=? ORDER BY i.rowid""",(job,))
+        info["items"]=[dict(v) for v in rows]
+    return info
+
+
+def export_completed(store, project, job, folder):
+    """Write one result package at a time. No re-analysis or overwrite on export."""
+    from hashlib import sha256
+    from zipfile import ZipFile
+    from .publication import build
+    info = status(store, project, job)
+    if not any(item["status"] == "done" for item in info["items"]):
+        raise ValueError("尚无成功项可导出。")
+    with store.connect() as db:
+        project_name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+        spec = load_spec(store, db, info["template"])
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"批次图表_{uuid4().hex}.zip"
+    count = 0
+    archive = ZipFile(path, "x")
+    try:
+        with archive:
+            for i, item in enumerate(info["items"], 1):
+                if item["status"] != "done":
+                    continue
+                result = store.result(project, item["result"])
+                origin = result["params"]["provenance"]["batch"]
+                if (origin["job"] != job or origin["template"] != info["template"]
+                        or result["asset"] != item["asset"]):
+                    raise ValueError("批次来源不一致，请复核任务记录。")
+                payload = build(result, project_name, spec["publication"])
+                entry = f"{i:04d}.zip"
+                archive.writestr(entry, payload)
+                item.update(package=entry, sha256=sha256(payload).hexdigest())
+                count += 1
+            info.update(publication=spec["publication"], exported=count)
+            archive.writestr("batch.json", pack(info).encode("utf8"))
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    from .outputs import register
+    links = [(item["result"], item["package"]) for item in info["items"] if "package" in item]
+    output = register(store, project, "batch", path, links)
+    return dict(path=str(path), output=output, exported=count, skipped=len(info["items"])-count)
+
+
+def handle(store,body):
+    action=body["action"]
+    project=body["project"]
+    if action=="save":
+        return save(store,body)
+    if action=="list":
+        with store.connect() as db:
+            return {"templates":[dict(v) for v in db.execute("SELECT id,title,version FROM method_templates ORDER BY rowid DESC")],
+                    "jobs":[dict(v) for v in db.execute("""SELECT j.id,t.title,t.version,j.created,
+                    COUNT(*) AS total,SUM(i.status='done') AS done FROM analysis_jobs j
+                    JOIN method_templates t ON t.id=j.template JOIN analysis_items i ON i.job=j.id
+                    WHERE j.project=? GROUP BY j.id ORDER BY j.rowid DESC""",(project,))]}
+    if action in ("preview","create"):
+        preview=describe(store,project,body["template"])
+        if action=="preview":
+            return preview
+        ids=body["assets"]
+        eligible={v["id"] for v in preview["items"] if not v["reason"]}
+        if not ids or len(ids)!=len(set(ids)) or not set(ids)<=eligible:
+            raise ValueError("批次包含不兼容或重复文件，请重新预览。")
+        job=uuid4().hex
+        with store.connect() as db:
+            db.execute("INSERT INTO analysis_jobs VALUES(?,?,?,?)",(job,project,body["template"],now()))
+            db.executemany("INSERT INTO analysis_items(job,asset,status) VALUES(?,?,'pending')",[(job,v) for v in ids])
+        return status(store,project,job)
+    job=body["job"]
+    info=status(store,project,job)
+    if action=="status":
+        return info
+    if action == "cancel":
+        with store.connect() as db:
+            db.execute("UPDATE analysis_items SET status='cancelled' WHERE job=? AND status='pending'", (job,))
+    elif action=="retry":
+        with store.connect() as db:
+            db.execute("UPDATE analysis_items SET status='pending',error=NULL WHERE job=? AND status='failed'",(job,))
+    elif action=="step":
+        item=next((v for v in info["items"] if v["status"]=="pending"),None)
+        if item is None:
+            return info
+        try:
+            with store.connect() as db:
+                spec = load_spec(store, db, info["template"])
+                asset = store.require(db.execute("SELECT kind,metadata FROM assets WHERE id=? AND project=?",
+                                                 (item["asset"], project)).fetchone(), "文件")
+            reason = mismatch(spec, asset["kind"], json.loads(asset["metadata"]))
+            if reason:
+                raise ValueError(reason)
+            store.calculate(project,item["asset"],spec["operation"],spec["options"],
+                            batch={"job":job,"template":info["template"],"version":info["version"],
+                                   "publication":spec["publication"]})
+        except Exception as exc:
+            with store.connect() as db:
+                db.execute("""UPDATE analysis_items SET status='failed',error=?
+                              WHERE job=? AND asset=? AND status='pending'""",(str(exc)[:400],job,item["asset"]))
+    else:
+        raise ValueError("未知任务操作。")
+    return status(store,project,job)

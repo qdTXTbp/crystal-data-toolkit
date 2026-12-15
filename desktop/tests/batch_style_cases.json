@@ -1,0 +1,110 @@
+[
+  {
+    "id": "valid_full_a",
+    "style": {
+      "width": 85,
+      "font": 7,
+      "dpi": 300,
+      "decimals": 2,
+      "line": 0.6,
+      "mono": true,
+      "reverse": false,
+      "legend": true
+    },
+    "valid": true
+  },
+  {
+    "id": "valid_full_b",
+    "style": {
+      "width": 180,
+      "font": 10,
+      "dpi": 600,
+      "decimals": 6,
+      "line": 2,
+      "mono": false,
+      "reverse": true,
+      "legend": false
+    },
+    "valid": true
+  },
+  {
+    "id": "valid_partial",
+    "style": {
+      "width": 120,
+      "mono": false,
+      "legend": true
+    },
+    "valid": true
+  },
+  {
+    "id": "invalid_width",
+    "style": {
+      "width": 221,
+      "font": 9,
+      "dpi": 300,
+      "decimals": 3,
+      "line": 1,
+      "mono": true,
+      "reverse": false,
+      "legend": true
+    },
+    "valid": false
+  },
+  {
+    "id": "invalid_line_boolean",
+    "style": {
+      "width": 120,
+      "font": 9,
+      "dpi": 300,
+      "decimals": 3,
+      "line": true,
+      "mono": false,
+      "reverse": true,
+      "legend": false
+    },
+    "valid": false
+  },
+  {
+    "id": "invalid_decimals_fractional",
+    "style": {
+      "width": 120,
+      "font": 9,
+      "dpi": 300,
+      "decimals": 2.5,
+      "line": 1,
+      "mono": false,
+      "reverse": false,
+      "legend": true
+    },
+    "valid": false
+  },
+  {
+    "id": "invalid_mono_string",
+    "style": {
+      "width": 85,
+      "font": 8,
+      "dpi": 300,
+      "decimals": 4,
+      "line": 1.5,
+      "mono": "false",
+      "reverse": true,
+      "legend": true
+    },
+    "valid": false
+  },
+  {
+    "id": "invalid_unknown_key",
+    "style": {
+      "width": 180,
+      "font": 10,
+      "dpi": 600,
+      "decimals": 5,
+      "line": 2,
+      "mono": true,
+      "reverse": true,
+      "legend": true,
+      "color": "black"
+    },
+    "valid": false
+  }
+]

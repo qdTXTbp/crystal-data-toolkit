@@ -92,7 +92,18 @@ class Projects:
                     asset TEXT NOT NULL REFERENCES assets(id), operation TEXT NOT NULL,
                     params TEXT NOT NULL, data TEXT NOT NULL, engine TEXT NOT NULL, created TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS tutorials (
+                    project TEXT PRIMARY KEY REFERENCES projects(id),
+                    result TEXT NOT NULL REFERENCES results(id),
+                    kind TEXT NOT NULL CHECK(kind IN ('raman','xrd','gem')),
+                    step INTEGER NOT NULL CHECK(step BETWEEN 1 AND 3)
+                );
             """)
+
+            db.execute("CREATE INDEX IF NOT EXISTS assets_hash ON assets(sha256,suffix)")
+            from . import batches, outputs
+            batches.init(db)
+            outputs.init(db)
 
     @contextmanager
     def connect(self):
@@ -142,7 +153,8 @@ class Projects:
                  "size": len(content), "created": now(), "content": content}
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
-        asset["metadata"] = pack(dict(analysis.inspect(asset), conditions=conditions))
+        metadata = dict(analysis.inspect(asset), conditions=conditions)
+        asset["metadata"] = pack(metadata)
         with self.connect() as db:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
             db.execute("""INSERT INTO assets VALUES (:id, :project, :name, :kind, :suffix, :sha256,
@@ -155,7 +167,7 @@ class Projects:
         previous = json.loads(stored.pop("metadata"))
         if conditions and previous.get("conditions") != conditions:
             raise ValueError("同名原件已有不同的测量条件，请使用独立测次文件名。")
-        if previous.get("mapping") != mapping:
+        if analysis.effective_mapping(previous) != analysis.effective_mapping(metadata):
             raise ValueError("同名原件已按其他列映射存档，请另存为新文件或使用新样品。")
         return stored
 
@@ -177,19 +189,26 @@ class Projects:
         item["mapping"] = json.loads(item["metadata"]).get("mapping")
         return item
 
-    def calculate(self, project, asset_id, operation, options, parent=None):
+    def calculate(self, project, asset_id, operation, options, parent=None, batch=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
+        previous = None
         if parent:
             previous = self.result(project, parent)
-            if previous["asset"] != asset_id or previous["operation"] != operation:
+            derived = ({previous["operation"],operation} == {"peaks","baselines"} or
+                       (operation == "difference" and
+                        previous["operation"] in {"compare", "difference"}))
+            if previous["asset"] != asset_id or (previous["operation"] != operation and not derived):
                 raise ValueError("父结果与当前文件或方法不匹配。")
-        if operation == "gem" and asset["kind"] == "gem":
+        if operation == "contrast":
+            from .comparison import compare
+            params, data = compare(self, asset, options, inputs, input_record)
+        elif operation == "gem" and asset["kind"] == "gem":
             from .gemology import observation
             params, data = observation(asset["content"])
         elif operation == "absorption" and asset["kind"] in {"uvvis","ir"}:
             params, data = analysis.spectrum_operation(asset, operation, options)
-        elif operation in {"peaks", "fit"} and asset["kind"] in analysis.AXIS:
+        elif operation in {"peaks", "fit", "baselines"} and asset["kind"] in analysis.AXIS:
             params, data = analysis.spectrum_operation(asset, operation, options)
         elif operation in {"cell", "sites"} and asset["kind"] == "structure":
             params, data = analysis.crystal_table(asset, operation)
@@ -201,6 +220,26 @@ class Projects:
                 if measured["kind"] != "xrd":
                     raise ValueError("请选择同项目下的粉末 XRD 实测数据。")
             params, data = analysis.diffraction(asset, options, measured)
+        elif operation == "difference" and asset["kind"] == "structure":
+            if not previous or previous["operation"] not in {"compare", "difference"}:
+                raise ValueError("XRD 差值图必须从已保存的实测与模拟比对结果生成。")
+            source = previous
+            seen = set()
+            while source and source["operation"] != "compare":
+                if source["id"] in seen or source["operation"] != "difference":
+                    source = None
+                    break
+                seen.add(source["id"])
+                origin = source["params"].get("provenance", {}).get("parent")
+                source = self.result(project, origin) if origin else None
+            if (not source or source["operation"] != "compare" or
+                    source["asset"] != asset_id):
+                raise ValueError("父结果不是当前结构的 XRD 比对记录。")
+            measured = self.asset(project, source["params"].get("measured"))
+            if measured["kind"] != "xrd":
+                raise ValueError("父比对缺少同项目下的粉末 XRD 实测数据。")
+            inputs.append(input_record(measured))
+            params, data = analysis.diffraction_difference(asset, options, measured, source)
         else:
             raise ValueError("该操作不适用于所选数据。")
         params["provenance"] = {
@@ -208,6 +247,16 @@ class Projects:
             "revision": "desktop-2", "reference_library": None,
             "output_sha256": hashlib.sha256(pack(data).encode("utf-8")).hexdigest(),
         }
+        if parent:
+            old = previous["params"]
+            trace = params["provenance"]
+            trace["parent_method"] = previous["operation"]
+            trace["parent_version"] = old.get("provenance", {}).get("version")
+            trace["changes"] = {k:[old.get(k), params.get(k)]
+                                for k in sorted((old.keys() | params.keys()) - {"provenance"})
+                                if old.get(k) != params.get(k)}
+        if batch:
+            params["provenance"]["batch"] = batch
         result = {"id": uuid4().hex, "project": project, "asset": asset_id, "operation": operation,
                   "params": pack(params), "data": pack(data),
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
@@ -218,6 +267,12 @@ class Projects:
                 (project, asset_id, operation)).fetchone()[0]
             result["params"] = pack(params)
             db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
+            if batch:
+                saved=db.execute("""UPDATE analysis_items SET status='done',result=?,error=NULL
+                                    WHERE job=? AND asset=? AND status='pending'""",
+                                 (result["id"],batch["job"],asset_id))
+                if saved.rowcount!=1:
+                    raise ValueError("此任务项已由其他窗口处理。")
         return self.unpack_result(result)
 
     @staticmethod

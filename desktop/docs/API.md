@@ -270,3 +270,45 @@ POST /api/batch/cancel 置取消标志，当前文件跑完后停（不会硬杀
 以及 /api/preview?palette=%2300aeef,%23facc15 的自定义配色。
 
 字段：z / symbol / name / period / group / row(main|f) / fx / category / color(#rrggbb)。
+
+### 拉曼参考峰位证据
+
+`POST /api/desktop/project/reference` 接收 `project`、`result`（拉曼 peaks 或 fit 记录 ID）、`query`（本地矿物名或编号子串）和可选 `tolerance`（默认 3，允许 0.01–50 cm⁻¹）。首次使用可能建立本地 RRUFF 峰索引。
+
+响应含 `window`、`conditions`、`channel`、`warnings`、`tolerance`、`total` 和前 20 条 `candidates`。每条的 `pairs` 按 [实测峰位, 参考峰位] 排列，`unmatched` 为未配对的实测峰，`error` 为绝对偏差之和。只统计采集或拟合区间内有参考峰的条目，允许零命中。按命中数降序、总绝对偏差升序排列。激光波长比较仅作提示，不参与排序。结果依赖当前本地索引，不写入样品记录。
+
+### 批量分析与图表包
+
+`POST /api/desktop/project/batch` 使用 project 和 action。save 接受 result、title 和可选 publication，后者保存 width、dpi、font、line、decimals、mono、reverse、legend，可附加 family、footnote。preview 接受 template，返回 spec 与逐文件兼容性。create 另需 assets 数组。status、step、retry、cancel、export 均使用 job。暂停时停止发送 step，cancel 仅取消 pending 项。export 将当前成功项打包至本地分析结果目录，返回 path、exported、skipped。导出不重新计算，不修改任务状态。
+
+### 导出记录
+
+`POST /api/desktop/project/outputs` 接收 project 和 action。list 返回当前样品导出记录及各自关联的 results。verify 另需 output，可传关联 result 读取已核验图表包中的原始 PNG（image 为 Base64）。status 取 verified、changed 或 missing。文件路径由当前数据目录和归档文件名确定。预览不会登记导出记录。
+
+### 归档原件预览
+
+`POST /api/desktop/project/source` 接收 project、asset 和可选 offset（非负记录偏移）。文本与仪器曲线返回 rows、more、note，每页 50 条，最多显示 128 列，每格预览 512 字符。CIF 返回 cell 和 sites，宝石记录返回 fields。响应包含 project、asset、sha256。
+
+### 工作区归档及导入质检
+
+`POST /api/desktop/project/identity` 传 path，返回已载入文件的 sha256、links 和可选 origin。归档使用 project/import 的单个 paths 条目和 workspace_sha256。导入检查 project/check 可返回 issue。向 project/issues 提交相同的 path、kind、mapping 和预览 sha256，复核后导出 CSV 并返回 path 与 count。
+
+### 出版版式与预览
+
+`GET /api/desktop/project/publication` 使用 id 和 result。preview=1 返回 PNG 预览，否则生成图表包。桌面端和批次模板允许 70–220 mm 整数版宽，保留 85、120、180 mm 快选。family 取 sans 或 serif，font 为点数。footnote 为最多 160 个字符的单行可打印文本，省略沿用批次脚注，显式传空值清除。无脚注或使用默认 sans 时清单可省略相应字段。预览刻度不写入图件。
+
+### 项目分峰区间
+
+`POST /api/desktop/project/fit-source` 接受 project、asset 和从 0 开始的 channel。返回通道索引 channel、横轴 axis、完整升序横坐标 samples 和用于显示的 series。仅对光谱及衍射数据开放，读取不生成结果。计数使用 samples 的闭区间，不能按抽稀后的预览点计数。提交仍调用 project/analyze，operation 为 fit，调整已存版本时传 parent。新拟合省略 distance 时由引擎据区间确定默认峰距。
+
+### XRD 显式差值图
+
+先在已保存的 `compare` 结果上调用 `POST /api/desktop/project/analyze`：传 `project`、`asset`（同一结构记录）、`parent`（比对结果 ID）、`operation: "difference"`，并显式给出 `options.grid`（`measured` 或 `uniform`）、`options.scale_mode`（`none`、`least_squares` 或 `manual`）和 `options.background`（`none` 或 `linear_endpoints`）。`grid=uniform` 另需 `grid_step`（0.005–5°，最多 20,000 点）；`scale_mode=manual` 另需正的 `intensity_scale`（10⁻⁶–10⁶）。三项均无后端默认值，缺项或非法值会拒绝且不新增结果。
+
+计算顺序固定为：对齐到所选网格 → 按策略扣背景（两端点线性背景分别作用于实测与对齐模拟）→ 应用强度比例 → 实测减模拟。响应为新 `difference` 记录，`data.series` 是用于绘图的实测与模拟曲线，`data.residual` 是差值面板，`data.rows` 保留原比对反射表及 hkl 刻线，`data.difference` 记录 grid、grid_step、scale_mode、intensity_scale、background、实际点数与范围、alignment_shift、alignment_scale、source_result 和限制提示。差值是目视比较工具，不是精修、相含量或定量结果。
+
+原 `compare` 记录不改动；`params.provenance.parent` 指向本次直接父结果，`data.difference.source_result` 指向原始 compare。也允许以较早的 difference 为 `parent` 复算/派生，后端沿父链解析到原始 compare，旧结果仍保留。`compare` 的参数现在记录 `alignment_shift` 与 `alignment_scale`，出版图注把 `data.metrics` 一并写入。difference 可照常出版和导出；出版图同时绘制主图、hkl 刻线和差值面板。
+
+### 教学进度与备份
+
+`POST /api/desktop/project/tutorial` 的 kind 可为 raman、xrd、gem。action 默认 create，新建独立示例。start 继续同类最近创建的示例，无记录才新建。step 使用 project 和整数 step（1 核对原件、2 复核结果、3 出版图表）。响应包括 project、result、asset、kind、step、exported。教学项目的 `GET /api/desktop/project?id=...` 也在 tutorial 中返回此对象。exported 表示该结果有单份出版包的导出记录，不代表文件仍存在。备份格式 3 增加 tutorials 表，仍能读取格式 1 和 2。旧版示例保留原记录，不凭项目名推断进度。

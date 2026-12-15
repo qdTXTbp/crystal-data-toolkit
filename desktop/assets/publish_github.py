@@ -27,7 +27,7 @@ import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OWNER = "qdTXTbp"
-REPO = "raman-spectrum-toolkit"
+REPO = "crystal-data-toolkit"
 API = "https://api.github.com"
 
 DESC = ("Crystal Data Toolkit: convert JASCO .jws / CSV / SPC / JCAMP-DX spectra to CSV, "

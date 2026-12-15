@@ -1,0 +1,120 @@
+[
+  {
+    "id": "auto",
+    "csv": "X,A,备注,B\n1,3,t,4\n2,4,u,6\n3,5,v,9\n",
+    "mapping": null,
+    "compatible": true
+  },
+  {
+    "id": "explicit_equivalent",
+    "csv": "X,A,备注,B\n1,2,t,5\n2,4,u,7\n3,6,v,9\n",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        2,
+        4
+      ]
+    },
+    "compatible": true
+  },
+  {
+    "id": "explicit_default",
+    "csv": "X,A,备注,B\n4,1,t,10\n5,2,u,11\n6,3,v,12\n",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        2,
+        4
+      ],
+      "missing_policy": "reject"
+    },
+    "compatible": true
+  },
+  {
+    "id": "strength_order_changed",
+    "csv": "X,A,备注,B\n10,2,alpha,7\n20,4,beta,8\n30,6,gamma,9\n",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        4,
+        2
+      ]
+    },
+    "compatible": false
+  },
+  {
+    "id": "remark_moved",
+    "csv": "X,备注,A,B\n1,t,3,4\n2,u,4,6\n3,v,5,9\n",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        3,
+        4
+      ]
+    },
+    "compatible": false
+  },
+  {
+    "id": "missing_policy_interpolate",
+    "csv": "X,A,备注,B\n1,3,t,4\n2,,u,6\n3,5,v,9\n",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        2,
+        4
+      ],
+      "missing_policy": "interpolate"
+    },
+    "compatible": false
+  },
+  {
+    "id": "auto_desc_ok",
+    "csv": "X,A,备注,B\n30,9,批次甲,11\n20,8,批次乙,10\n10,7,批次丙,9",
+    "mapping": null,
+    "compatible": true
+  },
+  {
+    "id": "auto_header_space_ok",
+    "csv": " X , A , 备注 , B \n1,5,甲,6\n2,6,乙,7\n3,7,丙,8",
+    "mapping": null,
+    "compatible": true
+  },
+  {
+    "id": "auto_note_renamed_bad",
+    "csv": "X,A,Note,B\n1,5,甲,6\n2,6,乙,7\n3,7,丙,8",
+    "mapping": null,
+    "compatible": false
+  },
+  {
+    "id": "auto_x_renamed_bad",
+    "csv": "Shift,A,备注,B\n1,5,甲,6\n2,6,乙,7\n3,7,丙,8",
+    "mapping": null,
+    "compatible": false
+  },
+  {
+    "id": "explicit_mask_bad",
+    "csv": "X,A,备注,B\n1,5,甲,6\n2,,乙,7\n3,7,丙,8\n4,9,丁,10",
+    "mapping": {
+      "x_column": 1,
+      "y_columns": [
+        2,
+        4
+      ],
+      "missing_policy": "mask"
+    },
+    "compatible": false
+  },
+  {
+    "id": "explicit_swapped_bad",
+    "csv": "X,A,备注,B\n101,1,甲,11\n102,2,乙,12\n103,3,丙,13",
+    "mapping": {
+      "x_column": 2,
+      "y_columns": [
+        1,
+        4
+      ],
+      "missing_policy": "reject"
+    },
+    "compatible": false
+  }
+]

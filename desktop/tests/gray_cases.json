@@ -1,0 +1,8 @@
+[
+  {"sample":"Synthetic-Quartz-Point-01","point":"P1","polarization":"VV","peak":120,"height":62,"offset":0},
+  {"sample":"Synthetic-Quartz-Point-02","point":"P1","polarization":"VH","peak":122,"height":68,"offset":8},
+  {"sample":"Synthetic-Quartz-Point-03","point":"P2","polarization":"VV","peak":150,"height":74,"offset":16},
+  {"sample":"Synthetic-Quartz-Point-04","point":"P2","polarization":"VH","peak":152,"height":80,"offset":24},
+  {"sample":"Synthetic-Quartz-Point-05","point":"P3","polarization":"VV","peak":180,"height":86,"offset":32},
+  {"sample":"Synthetic-Quartz-Point-06","point":"P3","polarization":"VH","peak":182,"height":92,"offset":40}
+]

@@ -40,9 +40,10 @@ def run(exe, cif_name, reference):
                 base = "http://127.0.0.1:" + line.split()[1]
                 checks = []
 
-                def check(title, condition):
+                def check(title, condition, detail=""):
                     checks.append(bool(condition))
-                    print(("[OK]   " if condition else "[FAIL] ") + title, flush=True)
+                    print(("[OK]   " if condition else "[FAIL] ") + title +
+                          ("" if condition or not detail else " " + str(detail)), flush=True)
 
                 def read(route, body=None, *, raw=False, token=True):
                     path = request.Request(base + route,
@@ -143,8 +144,50 @@ def run(exe, cif_name, reference):
                     "options": {"measured": xrd},
                 })
                 check("模拟与输入 XRD 比对入档", compared["data"]["metrics"]["r"] > .9)
+                difference = read("/api/desktop/project/analyze", {
+                    "project": project, "asset": cif_asset, "parent": compared["id"],
+                    "operation": "difference",
+                    "options": {"grid": "measured", "scale_mode": "least_squares",
+                                "background": "none"}})
+                check("XRD 显式差值入档",
+                      difference["data"]["difference"]["source_result"] == compared["id"] and
+                      difference["data"]["residual"]["label"] == "差值 · 实测 − 模拟")
                 molecule = read("/api/molecule/geometry?smiles=CCO")
                 check("RDKit 三维分子", len(molecule["atoms"]) >= 3 and bool(molecule["bonds"]))
+                check("分量及残差", len(fit["data"]["series"]) == 3 and len(fit["data"]["residual"]["x"]) > 10)
+                for method in ["cell", "sites"]:
+                    tab = read("/api/desktop/project/analyze", {
+                        "project": project, "asset": cif_asset, "operation": method})
+                    check("晶体表格 " + method, bool(tab["data"]["rows"]))
+                publish = "/api/desktop/project/publication?" + parse.urlencode({"id":project,"result":fit["id"]})
+                check("出版图预览", read(publish+"&preview=1",raw=True).startswith(b"\x89PNG"))
+                from zipfile import ZipFile
+                package=read(publish)
+                with ZipFile(package["path"]) as bundle:
+                    required={"figure.png","figure.svg","figure.pdf","report.html",
+                              "caption.txt","record.json","table.csv","table.tex",
+                              "table.xlsx","manifest.json"}
+                    missing=required-set(bundle.namelist())
+                    check("图表包必要附件齐全",not missing and bundle.testzip() is None,missing)
+                contrast = read("/api/desktop/project/analyze", {"project":project,"operation":"contrast",
+                    "asset":asset,"options":{"items":[{"id":a["id"],"project":project} for a in imported["added"]],
+                                              "normalize":True,"facets":True}})
+                check("四谱分面对照",len(contrast["data"]["series"])==4)
+                for demo in ("gem","xrd","raman"):
+                    guided=read("/api/desktop/project/tutorial",{"kind":demo})
+                    check("教学样品 "+demo,bool(guided["result"]))
+                batch="/api/desktop/project/batch"
+                template=read(batch,{"action":"save","project":project,"title":"教学找峰","result":result["id"]})
+                job=read(batch,{"action":"create","project":project,"template":template["id"],"assets":[asset]})
+                done=read(batch,{"action":"step","project":project,"job":job["id"]})
+                check("批处理结果入档",done["items"][0]["status"]=="done")
+                backups="/api/desktop/project/archive"
+                backup=read(backups,{"action":"backup"})
+                restored=read(backups,{"action":"restore","path":backup["path"]})
+                check("备份恢复记录校验",backup["counts"]==restored["counts"] and
+                      (Path(restored["path"])/"项目"/"projects.sqlite3").exists())
+                diag=read(backups,{"action":"diagnostics"})
+                check("诊断不含样品名","发布版冒烟" not in Path(diag["path"]).read_text(encoding="utf8"))
                 print(f"发布版冒烟：{sum(checks)}/{len(checks)} 通过")
                 return 0 if all(checks) else 1
             finally:

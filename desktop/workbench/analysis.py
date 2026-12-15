@@ -108,6 +108,17 @@ def read_structure(asset):
     return structure
 
 
+def effective_mapping(meta):
+    """Compare parsed column identities independently of how the user selected them."""
+    quality = meta.get("quality")
+    if not quality:
+        return meta.get("mapping")
+    return dict(header=quality["header"], x_column=quality["x_column"],
+                y_columns=[channel["column"] for channel in quality["channels"]],
+                **{key:quality[key] for key in ("error_columns","note_columns") if quality.get(key)},
+                missing_policy=quality.get("missing_policy", "reject"))
+
+
 def inspect(asset):
     kind, suffix = asset["kind"], asset["suffix"]
     if kind == "gem" and suffix == ".json":
@@ -161,8 +172,8 @@ def whole(options, key, default, lo, hi):
     return int(value)
 
 
-def selected_series(asset, options):
-    _, xs, series = read_series(asset)
+def selected_series(asset, options, curve=None):
+    _, xs, series = read_series(asset, curve)
     channel = whole(options, "channel", 0, 0, len(series) - 1)
     name, ys = series[channel]
     return xs, ys, name, channel
@@ -180,8 +191,86 @@ def preview(asset, options):
     return {"axis": AXIS[asset["kind"]], "series": [display_series(xs, ys, name)]}
 
 
+def peak_result(asset, options, curve, xs, ys, channel, axis):
+    default_distance = 0.15 if asset["kind"] == "xrd" else 12.0
+    distance = number(options, "distance", min(default_distance, xs[-1] - xs[0]), 0, xs[-1] - xs[0])
+    threshold = number(options, "threshold", 7, 0, 100)
+    baseline = options.get("baseline", "none")
+    baseline_functions = {"linear": legacy._baseline_linear, "asls": speclib.asls_baseline,
+                          "snip": xrdlib.snip_background}
+    if baseline != "none" and baseline not in baseline_functions:
+        raise ValueError("基线方法不可用。")
+    processed = ys
+    if baseline != "none":
+        if baseline == "asls" and len(ys) < 5:
+            raise ValueError("AsLS 基线至少需要 5 个采样点。")
+        if baseline == "snip" and len(ys) < 8:
+            raise ValueError("SNIP 基线至少需要 8 个采样点。")
+        values = baseline_functions[baseline](ys)
+        processed = [value - base for value, base in zip(ys, values)]
+    plot = {"peak_min_dist": distance, "peak_thresh_pct": threshold}
+    found = legacy.analyze_peaks(xs, processed, plot, processed=True)
+    curves = [display_series(xs, ys, "原始")]
+    if baseline != "none":
+        curves.append(display_series(xs, processed, "扣背景后"))
+    import bisect
+    scale = max(map(abs, processed), default=0)
+    rows = []
+    for index, peak in enumerate(sorted(found, key=lambda v: v["x"]), 1):
+        pos = bisect.bisect_left(xs, peak["x"])
+        pos = min(range(max(0, pos-1), min(len(xs), pos+1)), key=lambda i: abs(xs[i]-peak["x"]))
+        rows.append(dict(peak_id=index, x=peak["x"], raw_y=ys[pos], y=processed[pos],
+                         fwhm=peak.get("fwhm"), prominence=peak["prominence"],
+                         normalized_y=processed[pos] / scale if scale else None))
+        if curve and curve.auxiliary:
+            source = len(xs)-1-pos if curve.xs[0] > curve.xs[-1] else pos
+            error = curve.error_columns.get(str(curve.ys[channel]+1))
+            if error:
+                rows[-1]["raw_y_error"] = curve.auxiliary[error][source]
+            for col in curve.note_columns:
+                rows[-1][f"备注列{col}"] = curve.auxiliary[col][source]
+    return {"channel": channel, "baseline": baseline, "distance": distance, "threshold": threshold}, {
+        "axis": axis, "series": curves, "rows": rows,
+        "normalization": {"divisor": scale, "method": "全谱处理强度的最大绝对值"},
+        "summary": f"检出 {len(rows)} 个峰 · 归一化按全谱处理强度的最大绝对值计算"}
+
+
+BASELINES = {"none":"原始谱", "linear":"线性基线", "asls":"AsLS", "snip":"SNIP"}
+
+
+def baseline_comparison(asset, options, curve, xs, ys, channel, axis):
+    from . import spectral_views
+    rows, series, warnings, counts = [], [], [], {}
+    params = {}
+    if min(ys) < 0 and len(ys) >= 8:
+        warnings.append("SNIP 估计背景时按零处理负值，扣除时仍使用原始强度。")
+    for key, label in BASELINES.items():
+        if key == "snip" and len(xs) < 8:
+            warnings.append("采样点不足 8 个，已跳过 SNIP。")
+            continue
+        if key == "asls" and len(xs) < 5:
+            warnings.append("采样点不足 5 个，已跳过 AsLS。")
+            continue
+        settings, data = peak_result(asset, dict(options, baseline=key), curve, xs, ys, channel, axis)
+        params = {k:v for k,v in settings.items() if k != "baseline"}
+        line = data["series"][-1]
+        line.update(label=label, sample=label, number=len(series)+1, style=spectral_views.symbol(len(series)))
+        series.append(line)
+        counts[key] = len(data["rows"])
+        for peak in data["rows"]:
+            rows.append({"基线":label, **peak})
+    summary = " · ".join(f"{BASELINES[k]} {n} 峰" for k,n in counts.items())
+    return params, dict(axis=axis, series=series, rows=rows, baseline_counts=counts,
+                        warnings=warnings, facets=False, comparison=True,
+                        ylabel="强度", spectral_view=spectral_views.layout(series, {}),
+                        summary=summary+"。峰号按方法独立编号，归一化以各自全谱最大绝对强度为分母。")
+
+
 def spectrum_operation(asset, operation, options):
-    xs, ys, name, channel = selected_series(asset, options)
+    curve = None
+    if operation in ("peaks", "baselines") and asset["suffix"] in TEXT:
+        curve = parse_curve(asset["content"], asset.get("mapping"))
+    xs, ys, name, channel = selected_series(asset, options, curve)
     axis = AXIS[asset["kind"]]
     if operation == "absorption":
         from .gemology import absorbance
@@ -192,34 +281,9 @@ def spectrum_operation(asset, operation, options):
             "series":[display_series(xs,values,"吸光度")],
             "rows":[{"x":x,"input":v,"absorbance":a} for x,v,a in zip(xs,ys,values)]}
     if operation == "peaks":
-        default_distance = 0.15 if asset["kind"] == "xrd" else 12.0
-        distance = number(options, "distance", min(default_distance, xs[-1] - xs[0]), 0, xs[-1] - xs[0])
-        threshold = number(options, "threshold", 7, 0, 100)
-        baseline = options.get("baseline", "none")
-        baseline_functions = {"linear": legacy._baseline_linear, "asls": speclib.asls_baseline,
-                              "snip": xrdlib.snip_background}
-        if baseline != "none" and baseline not in baseline_functions:
-            raise ValueError("基线方法不可用。")
-        processed = ys
-        if baseline != "none":
-            if baseline == "asls" and len(ys) < 5:
-                raise ValueError("AsLS 基线至少需要 5 个采样点。")
-            values = baseline_functions[baseline](ys)
-            processed = [value - base for value, base in zip(ys, values)]
-        plot = {"peak_min_dist": distance, "peak_thresh_pct": threshold}
-        found = legacy.analyze_peaks(xs, processed, plot, processed=True)
-        curves = [display_series(xs, ys, "原始")]
-        if baseline != "none":
-            curves.append(display_series(xs, processed, "扣背景后"))
-        import bisect
-        rows = []
-        for index, peak in enumerate(sorted(found, key=lambda v: v["x"]), 1):
-            pos = bisect.bisect_left(xs, peak["x"])
-            pos = min(range(max(0, pos-1), min(len(xs), pos+1)), key=lambda i: abs(xs[i]-peak["x"]))
-            rows.append(dict(peak_id=index, x=peak["x"], raw_y=ys[pos], y=processed[pos],
-                             fwhm=peak.get("fwhm"), prominence=peak["prominence"]))
-        return {"channel": channel, "baseline": baseline, "distance": distance, "threshold": threshold}, {
-            "axis": axis, "series": curves, "rows": rows, "summary": f"检出 {len(rows)} 个峰"}
+        return peak_result(asset, options, curve, xs, ys, channel, axis)
+    if operation == "baselines":
+        return baseline_comparison(asset, options, curve, xs, ys, channel, axis)
     if operation == "fit":
         lo = number(options, "lo", xs[0], xs[0], xs[-1])
         hi = number(options, "hi", xs[-1], xs[0], xs[-1])
@@ -284,8 +348,8 @@ def spectrum_operation(asset, operation, options):
     raise ValueError("此操作不适用于曲线。")
 
 
-def crystal_table(asset, operation):
-    st = read_structure(asset)
+def crystal_table(asset, operation, structure=None):
+    st = structure if structure is not None else read_structure(asset)
     volume = structurelib.cell_volume(st["cell"])
     if operation == "cell":
         row = dict(zip(("a_Å", "b_Å", "c_Å", "α_deg", "β_deg", "γ_deg"), st["cell_raw"]))
@@ -342,6 +406,7 @@ def diffraction(asset, options, measured=None):
     compact = dict(sim, two_theta=sx[::sim_step], intensity=sy[::sim_step])
     match = structurelib.match_powder(compact, {"two_theta": mx, "intensity": my}, tol=tolerance)
     aligned = [x * match["scale"] + match["shift"] for x in sx]
+    params.update(alignment_shift=match["shift"], alignment_scale=match["scale"])
     curves = [display_series(mx, my, "实测 · 归一化"), display_series(sx, sy, "模拟 · 未校正"),
               display_series(aligned, sy, "模拟 · 对齐后")]
     metrics = {key: match[key] for key in ("r", "shift", "scale", "recall", "precision", "hit", "total", "mean_delta")}
@@ -350,3 +415,154 @@ def diffraction(asset, options, measured=None):
         row["status"] = "命中" if row["obs"] is not None else "未匹配"
     return params, {"axis": axis, "series": curves, "rows": match["matches"], "warnings": st["warnings"],
                     "metrics": metrics, "summary": "峰位比对结果（候选物相参考）"}
+
+
+def _interp_sorted(xs, ys, x):
+    """Linear interpolation on a strictly increasing table; no extrapolation."""
+    import bisect
+    if x < xs[0] or x > xs[-1]:
+        return None
+    right = bisect.bisect_left(xs, x)
+    if right < len(xs) and xs[right] == x:
+        return ys[right]
+    left = right - 1
+    if left < 0 or right >= len(xs):
+        return None
+    span = xs[right] - xs[left]
+    return ys[left] + (ys[right] - ys[left]) * (x - xs[left]) / span
+
+
+def diffraction_difference(asset, options, measured, previous):
+    """Difference on an explicitly chosen grid, scale and background policy.
+
+    This is a display aid derived from a saved compare result. It deliberately
+    reports no fit statistics or quantitative labels and never replaces the
+    parent comparison.
+    """
+    grid = options.get("grid")
+    if grid not in ("measured", "uniform"):
+        raise ValueError("请明确选择差值网格：实测采样网格或均匀网格。")
+    scale_mode = options.get("scale_mode")
+    if scale_mode not in ("none", "least_squares", "manual"):
+        raise ValueError("请明确选择强度比例：不缩放、最小二乘或手动比例。")
+    background = options.get("background")
+    if background not in ("none", "linear_endpoints"):
+        raise ValueError("请明确选择背景策略：不扣背景或两端点线性背景。")
+
+    before = previous.get("params") or {}
+    metrics = (previous.get("data") or {}).get("metrics") or {}
+    if "shift" not in metrics or "scale" not in metrics:
+        raise ValueError("父 XRD 比对结果缺少对齐参数，无法生成差值图。")
+    align_shift = finite(metrics["shift"])
+    align_scale = finite(metrics["scale"])
+    lo = number(before, "lo", 5, 1, 175)
+    hi = number(before, "hi", 90, 1, 175)
+    if hi - lo < 2:
+        raise ValueError("衍射差值至少需要 2° 的角度区间。")
+    wavelength = number(before, "wavelength", 1.5406, 0.5, 3)
+    fwhm = number(before, "fwhm", 0.12, 0.02, 5)
+    mx, my, _, channel = selected_series(measured, before)
+    points = [(x, y) for x, y in zip(mx, my) if lo <= x <= hi]
+    if len(points) < 30 or max(y for _, y in points) <= 0:
+        raise ValueError("比对区间至少需要 30 个采样点，且最大强度必须为正数。")
+    mx, my = map(list, zip(*points))
+    top = max(my)
+    my = [y * 100.0 / top for y in my]
+
+    st = read_structure(asset)
+    model = structurelib.build_model(st, max_images=0, merge_disorder=False)
+    sim = structurelib.powder_pattern(model, wavelength=wavelength, two_theta=(lo, hi), fwhm=fwhm)
+    sx, sy = sim["two_theta"], sim["intensity"]
+    aligned_sx = [x * align_scale + align_shift for x in sx]
+
+    step = None
+    if grid == "measured":
+        candidate_x = list(mx)
+        grid_text = "实测采样网格"
+    else:
+        if options.get("grid_step") is None:
+            raise ValueError("请明确填写均匀网格间距。")
+        step = number(options, "grid_step", 0, 0.005, 5)
+        count = int(math.floor((hi - lo) / step + 1e-9)) + 1
+        if count > 20000:
+            raise ValueError("均匀网格超过 20,000 点，请增大网格间距。")
+        candidate_x = [lo + i * step for i in range(count)]
+        grid_text = f"均匀网格 {step:g}°"
+
+    if grid == "measured":
+        measured_i = my
+        raw_i = [_interp_sorted(aligned_sx, sy, x) for x in candidate_x]
+    else:
+        measured_i = [_interp_sorted(mx, my, x) for x in candidate_x]
+        raw_i = [_interp_sorted(aligned_sx, sy, x) for x in candidate_x]
+    kept = [(x, a, b) for x, a, b in zip(candidate_x, measured_i, raw_i)
+            if a is not None and b is not None]
+    if len(kept) < 30:
+        raise ValueError("对齐后的模拟与实测重合点少于 30 个，请核对峰位对齐或改用实测采样网格。")
+    eval_x, m_values, s_values = map(list, zip(*kept))
+
+    if background == "linear_endpoints":
+        span = eval_x[-1] - eval_x[0]
+        if span <= 0:
+            raise ValueError("差值网格范围无效。")
+
+        def dechord(values):
+            first, last = values[0], values[-1]
+            return [v - (first + (last - first) * (x - eval_x[0]) / span)
+                    for x, v in zip(eval_x, values)]
+
+        m_values = dechord(m_values)
+        s_values = dechord(s_values)
+        background_text = "两端点分别线性扣背景"
+    else:
+        background_text = "不扣背景"
+
+    if scale_mode == "manual":
+        if options.get("intensity_scale") is None:
+            raise ValueError("请明确填写手动强度比例。")
+        intensity_scale = number(options, "intensity_scale", 0, 1e-6, 1e6)
+    elif scale_mode == "none":
+        intensity_scale = 1.0
+    else:
+        denominator = sum(value * value for value in s_values)
+        if denominator <= 1e-15:
+            raise ValueError("模拟曲线在处理后近似为零，无法估计强度比例。")
+        numerator = sum(a * b for a, b in zip(m_values, s_values))
+        intensity_scale = numerator / denominator
+        if not math.isfinite(intensity_scale) or intensity_scale <= 0:
+            raise ValueError("最小二乘强度比例不是正数，请检查比对或改用手动比例。")
+    scaled = [value * intensity_scale for value in s_values]
+    difference = [a - b for a, b in zip(m_values, scaled)]
+
+    scale_text = ("不缩放 1:1" if scale_mode == "none" else
+                  (f"手动比例 {intensity_scale:.4g}" if scale_mode == "manual" else
+                   f"最小二乘比例 {intensity_scale:.4g}"))
+    bg_suffix = " · 扣端点线性背景" if background == "linear_endpoints" else ""
+    curves = [display_series(eval_x, m_values, "实测 · 归一化" + bg_suffix),
+              display_series(eval_x, scaled, "模拟 · 对齐缩放" + bg_suffix)]
+    residual = display_series(eval_x, difference, "差值 · 实测 − 模拟")
+    residual["axis_label"] = "差值"
+    warnings = list(st["warnings"])
+    warnings.append("差值仅用于目视比较，不是精修、相含量或定量结果。")
+    if background == "linear_endpoints":
+        warnings.append("背景按所选区间首末两点分别线性估计；端点落在峰上时会改变差值。")
+    params = {
+        "channel": channel, "lo": lo, "hi": hi, "wavelength": wavelength, "fwhm": fwhm,
+        "measured": measured["id"], "tolerance": before.get("tolerance"),
+        "grid": grid, "grid_step": step, "scale_mode": scale_mode,
+        "intensity_scale": intensity_scale, "background": background,
+        "alignment_shift": align_shift, "alignment_scale": align_scale,
+    }
+    info = {
+        "grid": grid, "grid_step": step, "scale_mode": scale_mode,
+        "intensity_scale": intensity_scale, "background": background,
+        "points": len(eval_x), "lo": eval_x[0], "hi": eval_x[-1],
+        "alignment_shift": align_shift, "alignment_scale": align_scale,
+        "source_result": previous.get("id"),
+        "note": "差值仅用于目视比较，不是精修、相含量或定量结果。",
+    }
+    summary = (f"XRD 差值图：{grid_text} · {scale_text} · {background_text} · "
+               f"{len(eval_x)} 点。差值仅用于目视比较，不是精修、相含量或定量结果。")
+    return params, {"axis": AXIS["xrd"], "ylabel": "归一化强度", "series": curves,
+                    "residual": residual, "rows": list((previous.get("data") or {}).get("rows", [])),
+                    "warnings": warnings, "difference": info, "summary": summary}

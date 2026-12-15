@@ -1,0 +1,8 @@
+[
+  {"id":"exact_tolerance","obs":[100,110],"ref":[102,111],"tol":2,"pairs":[[100,102],[110,111]],"unmatched":[]},
+  {"id":"all_outside","obs":[100,200],"ref":[110,220],"tol":5,"pairs":[],"unmatched":[100,200]},
+  {"id":"two_obs_one_ref","obs":[100,104],"ref":[103],"tol":3,"pairs":[[104,103]],"unmatched":[100]},
+  {"id":"greedy_nearest_loses","obs":[100,104],"ref":[98,101],"tol":3,"pairs":[[100,98],[104,101]],"unmatched":[]},
+  {"id":"extra_ref","obs":[100,200],"ref":[101,202,300],"tol":2,"pairs":[[100,101],[200,202]],"unmatched":[]},
+  {"id":"mixed_unmatched","obs":[100,150,205,300],"ref":[101,160,208,400],"tol":4,"pairs":[[100,101],[205,208]],"unmatched":[150,300]}
+]

@@ -31,8 +31,8 @@ button{font-family:inherit}
 /* ===== 顶栏 ===== */
 .top{height:44px;flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:0 12px;
 background:var(--panel);border-bottom:1px solid var(--line)}
-.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,var(--accent),var(--teal));
-display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700}
+.logo{width:24px;height:24px;border-radius:6px;background:#fff;object-fit:contain;
+display:block;border:1px solid var(--line2)}
 .brand{font-size:12.5px;font-weight:600}
 .proj{font-size:11px;color:var(--dim);padding-left:12px;border-left:1px solid var(--line2)}
 .proj b{color:var(--text);font-weight:500}
@@ -254,7 +254,7 @@ padding:13px 16px;border-bottom:1px solid var(--line);font-family:inherit}
 
 
 <header class="top">
-  <div class="logo">晶</div>
+  <img class="logo" src="assets/icon.png" alt="晶体数据处理工具">
   <div class="brand">晶体数据处理工具</div>
   <div class="proj">项目 <b>尖晶石合成 · 1204</b>　·　尖晶石-01.csv</div>
   <div class="sp"></div>
@@ -1011,4 +1011,3 @@ if((location.hash||'').replace('#','')==='mol'){ setWS('plot'); document.querySe
 <script src="app-v5-live.js"></script>
 </body>
 </html>
-

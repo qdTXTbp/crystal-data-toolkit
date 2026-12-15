@@ -191,7 +191,46 @@ class _HomePageState extends State<HomePage> {
   bool _booting = false;
   bool _apiReady = false;
   bool _autoLaunch = false;
-  String? _projectName;
+  String? _structurePath;
+  String? get _workspacePath => tab == 1 ? _structurePath : active;
+  final _archiveLabels = <String,String>{};
+  final _archiveRequests = <String,int>{};
+  int _archiveSequence = 0;
+
+  Future<void> _checkArchive(String? path) async {
+    if(path==null || !mounted)return;
+    final request=++_archiveSequence;
+    _archiveRequests[path]=request;
+    _archiveLabels.removeWhere((key,_)=>key!=active && key!=_structurePath);
+    _archiveLabels.remove(path);
+    String label;
+    try {
+      final data=await api.postJson('/api/desktop/project/identity', {'path':path});
+      final links=data['links'] as List;
+      final origin=links.where((e)=>e['id']==data['origin']).firstOrNull;
+      label=origin!=null ? '样品 · ${origin["sample"]}'
+          : links.isEmpty ? '未归档'
+          : links.length==1 ? '已归档 · ${links.first["sample"]}' : '已有 ${links.length} 条同内容记录';
+    } catch (_) {
+      label='归档状态未知';
+    }
+    if(!mounted || _archiveRequests[path]!=request)return;
+    _archiveRequests.remove(path);
+    if(path==active || path==_structurePath)setState(()=>_archiveLabels[path]=label);
+  }
+
+  Future<void> _archiveCurrent() async {
+    final path=_workspacePath;
+    if(path==null)return;
+    try {
+      final source=await api.postJson('/api/desktop/project/identity',{'path':path}) as Map<String,dynamic>;
+      if(!mounted || path!=_workspacePath)return;
+      await _projectDialog(source);
+    }catch(e){
+      if(mounted)_fail('无法归档工作区文件 · $e');
+    }
+  }
+
   String _fileFilter = '';
   bool _showFiles = true;
   bool _showInspector = true;
@@ -481,7 +520,9 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadState() async {
     try {
+      final selection=++_selectionId;
       final j = await api.getJson('/api/state') as Map<String, dynamic>;
+      if(!mounted || selection!=_selectionId)return;
       final list = (j['files'] as List? ?? <dynamic>[])
           .map((e) => FileItem.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -489,6 +530,7 @@ class _HomePageState extends State<HomePage> {
         files = list;
         _clearCurveResults();
         active = j['active'] as String?;
+        unawaited(_checkArchive(active));
         view = null;
         sel = null;
         picked = null;
@@ -499,7 +541,10 @@ class _HomePageState extends State<HomePage> {
       if (active != null) await loadPeaks();
       try {
         final c = await api.getJson('/api/cif') as Map<String, dynamic>;
+        if(!mounted || selection!=_selectionId)return;
+        _structurePath=c['path'] as String?;
         cifName = c['name'] as String?;
+        if (_structurePath!=active) unawaited(_checkArchive(_structurePath));
       } catch (_) {}
       setState(() => status = files.isEmpty ? '还没有载入文件' : '已载入 ' + files.length.toString() + ' 个文件');
     } catch (e) {
@@ -519,6 +564,8 @@ class _HomePageState extends State<HomePage> {
         setState(() {
           _clearCurveResults();
           active = f.path;
+          _structurePath=f.path;
+          unawaited(_checkArchive(f.path));
           cifName = (r['name'] as String?) ?? f.name;
           xrdView = false;
           cmpView = false;
@@ -546,6 +593,7 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         _clearCurveResults();
         active = f.path;
+        unawaited(_checkArchive(f.path));
         tab = 0;
         view = null;
         sel = null;
@@ -1162,6 +1210,8 @@ class _HomePageState extends State<HomePage> {
       final r = await api.postJson('/api/cif', {'path': paths.first})
           as Map<String, dynamic>;
       setState(() {
+        _structurePath=paths.first;
+        unawaited(_checkArchive(_structurePath));
         cifName = (r['name'] as String?) ?? paths.first.split(RegExp(r'[\\/]')).last;
         xrdView = false;
         _alt = null;
@@ -1343,6 +1393,7 @@ class _HomePageState extends State<HomePage> {
       files = list;
       _clearCurveResults();
       active = r['active'] as String?;
+      unawaited(_checkArchive(active));
       view = null;
       sel = null;
       picked = null;
@@ -1479,8 +1530,10 @@ class _HomePageState extends State<HomePage> {
               body: SafeArea(
                 child: !_apiReady
                   ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      const Icon(Icons.hexagon_outlined, size: 42),
-                      const SizedBox(height: 10),
+                      Image.asset('assets/logo.png', key: const Key('loading-logo'),
+                          width: 88, height: 88, fit: BoxFit.contain,
+                          semanticLabel: '晶体数据处理工具标志'),
+                      const SizedBox(height: 8),
                       Text(serverDown ? '分析引擎启动失败' : '正在加载晶体数据处理工具',
                         style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 10),
@@ -1519,14 +1572,17 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _topBar(bool compact) {
-    final filename = active?.split(RegExp(r'[\\/]')).last;
+    final path=_workspacePath;
+    final archive=path==null ? null : _archiveLabels[path]??'核对归档中';
+    final filename = path?.split(RegExp(r'[\\/]')).last;
     return DesktopHeader(
       tok: tok, compact: compact,
-      subtitle: [_projectName, filename].whereType<String>().join(' / ').isEmpty
-        ? '光谱、衍射与结构' : [_projectName, filename].whereType<String>().join(' / '),
+      subtitle: [archive, filename].whereType<String>().join(' / ').isEmpty
+        ? '光谱、衍射与结构' : [archive, filename].whereType<String>().join(' / '),
       importFiles: DesktopAction('导入数据', Icons.note_add_outlined, addFiles),
       commands: DesktopAction('搜索工具', Icons.search, openPalette),
       menu: [
+        if(path!=null) DesktopAction('归档当前文件 / 查看来源', Icons.inventory_2_outlined, _archiveCurrent),
         DesktopAction('样品与分析记录', Icons.science_outlined, _showProjects),
         DesktopAction('导入文件夹或数据包', Icons.create_new_folder_outlined, addFolder),
         DesktopAction('数据目录', Icons.storage_outlined, _chooseDataRoot),
@@ -1599,12 +1655,17 @@ class _HomePageState extends State<HomePage> {
     _refreshAlt(box.width, box.height);
   }
 
-  Future<void> _showProjects() async {
+  Future<void> _showProjects() => _projectDialog(null);
+
+  Future<void> _projectDialog(Map<String,dynamic>? source, {String? tutorialKind}) async {
     final reply = await showDialog<Map<String, dynamic>>(
-      context: context, builder: (_) => ProjectsDialog(api: api),
+      context: context, builder: (_) => ProjectsDialog(api: api, workspace:source, tutorialKind:tutorialKind),
     );
-    if (!mounted || reply == null) return;
-    setState(() => _projectName = reply['name'] as String?);
+    if (!mounted) return;
+    if(reply==null){
+      unawaited(_checkArchive(_workspacePath));
+      return;
+    }
     await loadState();
     if (!mounted) return;
     final file = files.where((item) => item.path == reply['active']).firstOrNull;
@@ -1639,7 +1700,7 @@ class _HomePageState extends State<HomePage> {
       if (paths.isEmpty || !mounted) return;
       final response = await api.postJson('/api/desktop/data', {'path': paths.first}) as Map<String, dynamic>;
       if (!mounted) return;
-      setState(() { _projectName = null; _geom3 = null; structPng = null; cifName = null; });
+      setState(() { _archiveLabels.clear(); _archiveRequests.clear(); _structurePath=null; _geom3 = null; structPng = null; cifName = null; });
       await loadState();
       _notify('当前数据目录 ' + response['path'].toString());
     } catch (e) { _fail('无法切换数据目录：$e'); }
@@ -3223,11 +3284,19 @@ class _HomePageState extends State<HomePage> {
     }
     if (active == null) {
       return Center(
-        child: Text(
-          '还没有载入光谱\n① 点右上「添加文件」  ② 在左侧选中一条谱',
-          textAlign: TextAlign.center,
-          style: TextStyle(fontSize: 12, color: tok.dim2, height: 1.9),
-        ),
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text('还没有载入光谱\n① 点右上「添加文件」  ② 在左侧选中一条谱',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 12, color: tok.dim2, height: 1.9)),
+          const SizedBox(height: 18),
+          const Text('合成数据教学 · 开始或继续'),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
+            for (final entry in tutorialTitles.entries)
+              OutlinedButton(
+                onPressed: () => _projectDialog(null, tutorialKind: entry.key),
+                child: Text(entry.value)),
+          ]),
+        ])),
       );
     }
     return Padding(
@@ -3468,6 +3537,10 @@ class _HomePageState extends State<HomePage> {
   List<Map<String, Object>> _commands() {
     return [
       {'t': '样品与分析记录', 'r': _showProjects},
+      {'t': '科研术语卡 · 归一化 峰面积 拟合误差 匹配分数 离线说明', 'r': () => showResearchTerms(context)},
+      for (final entry in tutorialTitles.entries)
+        {'t': '教学示例 · ${entry.value} · ${const {"raman":"拉曼光谱 寻峰 峰表","xrd":"晶体 衍射 粉末比对 合成谱","gem":"宝石学 相对密度 观察统计"}[entry.key]}',
+         'r': () => _projectDialog(null, tutorialKind:entry.key)},
       {'t': '经典专业工具', 'r': _launchLegacy},
       {'t': '数据目录', 'r': _chooseDataRoot},
       {'t': '绘图工作台', 'r': _openWorkbench},
@@ -3938,7 +4011,10 @@ class _HomePageState extends State<HomePage> {
                 Text('检查器 · ' + inspectorTitle(tab),
                     style: TextStyle(fontSize: 12.5, color: tok.text, fontWeight: FontWeight.w600)),
                 const SizedBox(height: 2),
-                Text('当前对象：' + (active == null ? '无' : '已选中'),
+                if(_workspacePath!=null)
+                  TextButton.icon(onPressed:_archiveCurrent,icon:const Icon(Icons.inventory_2_outlined,size:15),
+                    label:Text(_archiveLabels[_workspacePath]=='未归档'?'未归档 · 保存到样品':'归档与来源'))
+                else Text('当前对象：无',
                     style: TextStyle(fontSize: 10.5, color: tok.dim2)),
               ],
             ),

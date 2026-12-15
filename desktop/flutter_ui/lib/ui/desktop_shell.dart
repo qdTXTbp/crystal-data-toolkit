@@ -30,9 +30,13 @@ class DesktopHeader extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 20, vertical: 7),
           child: Row(children: [
             Container(
-              width: 32, height: 32,
-              decoration: BoxDecoration(color: tok.accent, borderRadius: BorderRadius.circular(8)),
-              child: Icon(Icons.hexagon_outlined, size: 19, color: Theme.of(context).colorScheme.onPrimary),
+              width: compact ? 30 : 34, height: compact ? 30 : 34,
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                color: Colors.white, borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: tok.line)),
+              child: Image.asset('assets/logo.png', key: const Key('header-logo'),
+                  fit: BoxFit.contain, semanticLabel: '晶体数据处理工具标志'),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -127,6 +131,10 @@ class DesktopWelcome extends StatelessWidget {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 590),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Image.asset('assets/logo.png', key: const Key('welcome-logo'),
+                  width: 80, height: 80, fit: BoxFit.contain,
+                  semanticLabel: '晶体数据处理工具标志'),
+              const SizedBox(height: 12),
               Text('科研工作台', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w700, color: tok.text)),
               const SizedBox(height: 6),
               Text('打开谱图、晶体结构或数据表，开始处理和制图。', style: TextStyle(fontSize: 13, color: tok.dim)),

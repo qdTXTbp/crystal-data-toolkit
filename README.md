@@ -1,6 +1,14 @@
-# 晶体数据处理工具 · Windows 桌面版
+<p align="center"><img src="desktop/assets/logo.png" width="180" alt="晶体数据处理工具 Logo"></p>
 
-双击 [晶体数据处理工具.exe](DesktopRelease/晶体数据处理工具.exe)。应用在 Windows 独立窗口运行，自带分析运行环境。移动应用时请移动整个 `DesktopRelease` 文件夹。也可以从上一级运行 `Start.cmd`。
+# 晶体数据处理工具 · Crystal Data Toolkit
+
+Windows 桌面版：在同一套样品记录中完成光谱导入、寻峰与拟合、CIF/粉末 XRD、宝石观察、跨样品对照和出版级图表导出。
+
+## 下载与安装
+
+- **安装包**：从 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 下载 `CrystalDataToolkit-v4.1-windows-setup.exe`，按向导安装。默认安装到当前用户目录，无需管理员权限，并创建开始菜单与桌面快捷方式。
+- **绿色压缩包**：下载 `CrystalDataToolkit-v4.1-windows-portable.zip`，解压到任意目录，双击文件夹中的 `晶体数据处理工具.exe`。
+- 两种方式都自带分析运行环境，不需要另装 Python 或 Flutter。请保留完整目录结构，不要只复制 exe。
 
 ## 常用操作
 
@@ -15,7 +23,7 @@
 
 ## 老数据
 
-发布目录默认使用自己的「工具数据」，包括已拷贝的参考谱和本地结构/数据包。要继续原来的会话，请在菜单「数据目录」选择旧的 `F:\csv\工具数据`。切换后会读取所选目录的会话，并向该目录写入新导出。旧的仪器数据文件可直接重新导入。上一版样品库 `data/projects.sqlite3` 已随发布复制至 `DesktopRelease/工具数据/项目/projects.sqlite3`。不同数据目录的样品库分别保存。
+绿色版默认使用自身的「工具数据」。要继续原来的会话，请在菜单「数据目录」选择旧的数据目录。切换后会读取所选目录的会话，并向该目录写入新导出；旧的仪器数据文件可直接重新导入。不同数据目录的样品库分别保存。
 
 主界面、光谱和 CIF 三维视图由 Flutter 桌面控件绘制。可选 CrystalWalk 在应用内独立对话框显示，需要系统的 WebView2 运行时。打开网站、检索 ROD 或下载数据库由用户主动发起。
 

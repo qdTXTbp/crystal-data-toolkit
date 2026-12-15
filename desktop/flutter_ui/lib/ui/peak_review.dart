@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 
 const _colors = [
   Color(0xff2676c9),
@@ -23,6 +24,8 @@ const _names = {
   'x': '峰位',
   'center': '峰位',
   'raw_y': '原始强度',
+  'raw_y_error': '原始强度误差',
+  'normalized_y': '归一化强度',
   'y': '处理强度',
   'height': '峰高',
   'fwhm': '半高宽',
@@ -206,9 +209,55 @@ class _PeakReviewState extends State<PeakReview> {
   }
 }
 
+class FitSourcePlot extends StatefulWidget {
+  const FitSourcePlot(
+      {super.key,
+      required this.source,
+      required this.window,
+      required this.select});
+  final Map source;
+  final (double, double)? window;
+  final void Function(double, double) select;
+  @override
+  State<FitSourcePlot> createState() => _FitSourcePlotState();
+}
+
+class _FitSourcePlotState extends State<FitSourcePlot> {
+  double anchor = 0;
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final plot = _SpectrumPainter(
+        widget.source['series'],
+        null,
+        null,
+        colors.onSurface,
+        colors.outlineVariant,
+        widget.source['axis'],
+        const [],
+        widget.window);
+    return LayoutBuilder(builder: (ctx, box) {
+      double x(double dx) =>
+          plot.toValue(dx, box.maxWidth).clamp(plot.lo, plot.hi).toDouble();
+      return GestureDetector(
+          key: const Key('fit-range-plot'),
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: (d) => anchor = x(d.localPosition.dx),
+          onHorizontalDragUpdate: (d) {
+            final end = x(d.localPosition.dx);
+            widget.select(math.min(anchor, end), math.max(anchor, end));
+          },
+          child: CustomPaint(painter: plot, size: Size(box.maxWidth, 204)));
+    });
+  }
+}
+
 class _SpectrumPainter extends CustomPainter {
   _SpectrumPainter(this.curves, this.residual, this.selected, this.ink,
-      this.grid, this.axis, this.reflections);
+      this.grid, this.axis, this.reflections,
+      [this.window]);
+  final (double, double)? window;
   final List reflections;
   final List curves;
   final Map? residual;
@@ -216,8 +265,12 @@ class _SpectrumPainter extends CustomPainter {
   final Color ink, grid;
   final String axis;
   static const left = 65.0, right = 24.0;
-  double get lo => (curves.first['x'].first as num).toDouble();
-  double get hi => (curves.first['x'].last as num).toDouble();
+  double get lo => curves
+      .map<double>((v) => (v['x'].first as num).toDouble())
+      .reduce(math.min);
+  double get hi => curves
+      .map<double>((v) => (v['x'].last as num).toDouble())
+      .reduce(math.max);
   double toValue(double pixel, double width) =>
       lo + (pixel - left) / (width - left - right) * (hi - lo);
   @override
@@ -265,6 +318,19 @@ class _SpectrumPainter extends CustomPainter {
       }
       canvas.save();
       canvas.clipRect(Rect.fromLTRB(left, top - 1, left + width, bottom + 1));
+      if (window != null) {
+        final (start, end) = window!;
+        canvas.drawRect(Rect.fromLTRB(px(start), top, px(end), bottom),
+            Paint()..color = const Color(0x332676c9));
+        for (final x in [start, end]) {
+          canvas.drawLine(
+              Offset(px(x), top),
+              Offset(px(x), bottom),
+              Paint()
+                ..color = _colors[0]
+                ..strokeWidth = 1.5);
+        }
+      }
       for (var i = lines.length - 1; i >= 0; i--) {
         final xs = lines[i]['x'] as List, ys = lines[i]['y'] as List;
         final path = Path()..moveTo(px(xs.first), py(ys.first));
@@ -290,23 +356,25 @@ class _SpectrumPainter extends CustomPainter {
     }
 
     panel(curves, 12, 156, false);
+    final both = reflections.isNotEmpty && residual != null;
     if (reflections.isNotEmpty) {
-      label('hkl', left - 6, 166, anchor: 1);
+      label('hkl', left - 6, both ? 163 : 166, anchor: 1);
       for (final row in reflections) {
         final pos = _position(row);
         if (pos < lo || pos > hi) continue;
         final x = px(pos);
         canvas.drawLine(
-            Offset(x, 163),
-            Offset(x, 180),
+            Offset(x, both ? 160 : 163),
+            Offset(x, both ? 176 : 180),
             Paint()
               ..color = pos == selected ? ink : _colors[2]
               ..strokeWidth = pos == selected ? 2.5 : 1.0);
       }
     }
     if (residual != null) {
-      label('残差 · 实测 − 拟合', left, 162);
-      panel([residual], 184, 235, true);
+      label((residual!['label'] ?? '残差 · 实测 − 拟合').toString(), left,
+          both ? 180 : 162);
+      panel([residual], both ? 196 : 184, 235, true);
     }
     final ticks = math.max(1, (width / 90).floor());
     for (var i = 0; i <= ticks; i++) {
@@ -318,6 +386,8 @@ class _SpectrumPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SpectrumPainter old) =>
+      window != old.window ||
+      residual != old.residual ||
       selected != old.selected ||
       curves != old.curves ||
       ink != old.ink ||

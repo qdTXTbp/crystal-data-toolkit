@@ -1,0 +1,144 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../api.dart';
+
+const outputPath = '/api/desktop/project/outputs';
+
+class OutputHistory extends StatefulWidget {
+  const OutputHistory(
+      {super.key,
+      required this.api,
+      required this.project,
+      required this.items,
+      required this.methods});
+  final Api api;
+  final String project;
+  final List items;
+  final Map<String, String> methods;
+  @override
+  State<OutputHistory> createState() => _OutputHistoryState();
+}
+
+class _OutputHistoryState extends State<OutputHistory> {
+  bool busy = false;
+  static const kinds = {
+    'publication': '图表包',
+    'batch': '批次图表包',
+    'report': '样品报告',
+    'csv': 'CSV',
+    'json': 'JSON'
+  };
+
+  Future<void> verify(Map item, [String? result]) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final data = await widget.api.postJson(outputPath, {
+        'action': 'verify',
+        'project': widget.project,
+        'output': item['id'],
+        if (result != null) 'result': result
+      });
+      if (!mounted) return;
+      const messages = {
+        'verified': '文件校验一致',
+        'changed': '文件内容已变更，未加载预览',
+        'missing': '当前数据目录找不到该文件'
+      };
+      await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+                  title: Text(messages[data['status']] ?? '未核验'),
+                  content: SizedBox(
+                      width: 680,
+                      child: SingleChildScrollView(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                            if (data['image'] != null)
+                              SizedBox(
+                                  height: 360,
+                                  child: InteractiveViewer(
+                                      maxScale: 6,
+                                      child: Image.memory(
+                                          base64Decode(data['image']),
+                                          fit: BoxFit.contain))),
+                            SelectableText(data['path']),
+                            const SizedBox(height: 10),
+                            SelectableText('导出时 SHA-256\n${item["sha256"]}'),
+                            if (data['status'] == 'changed')
+                              SelectableText('当前 SHA-256\n${data["actual"]}')
+                          ]))),
+                  actions: [
+                    TextButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: const Text('关闭'))
+                  ]));
+    } catch (e) {
+      if (mounted)
+        await showDialog<void>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                    title: const Text('无法核验文件'),
+                    content: SelectableText(e.toString()),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('关闭'))
+                    ]));
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget entry(Map item) {
+    final graph = ['publication', 'batch'].contains(item['kind']);
+    return ExpansionTile(
+        title: Text('${kinds[item["kind"]]} · ${item["created"]}'),
+        subtitle: Text('${item["filename"]} · ${item["results"].length} 条记录'),
+        children: [
+          Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                  onPressed: busy ? null : () => verify(item),
+                  icon: const Icon(Icons.fact_check_outlined),
+                  label: const Text('核验文件与路径'))),
+          for (final link in item['results'])
+            ListTile(
+                title: Text(
+                    '${widget.methods[link["operation"]] ?? link["operation"]} · v${link["version"] ?? "?"} · ${link["source"]}'),
+                subtitle: Text('查看分析结果 · ${link["result"]}'),
+                onTap:
+                    busy ? null : () => Navigator.pop(context, link['result']),
+                trailing: graph
+                    ? TextButton(
+                        onPressed:
+                            busy ? null : () => verify(item, link['result']),
+                        child: const Text('核验并看原图'))
+                    : null)
+        ]);
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+          title: const Text('导出历史与来源'),
+          content: SizedBox(
+              width: 720,
+              height: 480,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('仅记录启用此功能后的导出。备份保留记录，导出文件需单独保存。'),
+                    if (busy) const LinearProgressIndicator(),
+                    if (widget.items.isEmpty) const Text('当前样品尚无导出记录。'),
+                    Expanded(
+                        child: ListView.builder(
+                            itemCount: widget.items.length,
+                            itemBuilder: (_, i) => entry(widget.items[i])))
+                  ])),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('关闭'))
+          ]);
+}

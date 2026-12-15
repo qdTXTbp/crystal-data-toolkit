@@ -20,8 +20,8 @@ body{display:flex;flex-direction:column;background:var(--bg);color:var(--text);
 font-family:var(--font);font-size:12px;overflow:hidden}
 .top{height:44px;flex:0 0 auto;display:flex;align-items:center;gap:12px;padding:0 12px;
 background:var(--panel);border-bottom:1px solid var(--line)}
-.logo{width:22px;height:22px;border-radius:6px;background:linear-gradient(135deg,#1a5fb4,#0b6b74);
-color:#fff;display:grid;place-items:center;font-size:11px;font-weight:700}
+.logo{width:24px;height:24px;border-radius:6px;background:#fff;object-fit:contain;
+display:block;border:1px solid var(--line2)}
 .brand{font-weight:600;font-size:12.5px}
 .sp{flex:1}
 button{font-family:inherit}
@@ -107,7 +107,7 @@ background:var(--panel2);border-top:1px solid var(--line);font-size:9.5px;color:
 </head>
 <body data-theme="light">
 <div class="top">
-  <div class="logo">晶</div>
+  <img class="logo" src="assets/icon.png" alt="晶体数据处理工具">
   <div class="brand">晶体数据处理工具</div>
   <div style="color:var(--dim2);font-size:11px" id="proj">未载入文件</div>
   <div class="sp"></div>

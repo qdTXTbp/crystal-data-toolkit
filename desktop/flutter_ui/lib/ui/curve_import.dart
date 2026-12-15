@@ -1,3 +1,4 @@
+import 'preset_buttons.dart';
 import 'package:flutter/material.dart';
 import '../api.dart';
 
@@ -28,10 +29,10 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
         'instrument': '仪器型号',
         'temperature_c': '温度 (°C)',
         'intensity_unit': '强度单位',
-        if (const {'raman','ir','uvvis'}.contains(widget.kind)) ...{
-          'direction':'测量方向',
-          'treatment':'处理前 / 后',
-          'path_mm':'光程 (mm)',
+        if (const {'raman', 'ir', 'uvvis'}.contains(widget.kind)) ...{
+          'direction': '测量方向',
+          'treatment': '处理前 / 后',
+          'path_mm': '光程 (mm)',
           'polarization': '偏振状态',
           'integration_s': '积分时间 (s)',
         },
@@ -42,6 +43,17 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
         if (widget.kind == 'xrd') 'wavelength_angstrom': '衍射波长 (Å)',
       };
   String? error;
+  String policy = 'reject';
+  final errors = <String, int>{};
+  final notes = <int>[];
+
+  String role(int col) {
+    if (notes.contains(col)) return 'note';
+    for (final entry in errors.entries) {
+      if (entry.value == col) return entry.key;
+    }
+    return 'skip';
+  }
 
   @override
   void initState() {
@@ -50,6 +62,14 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
   }
 
   Future<void> check([int? x, List<int>? ys]) async {
+    if (ys == null) {
+      errors.clear();
+      notes.clear();
+    } else {
+      errors.removeWhere((key, col) =>
+          !ys.contains(int.parse(key)) || ys.contains(col) || col == x);
+      notes.removeWhere((col) => col == x || ys.contains(col));
+    }
     setState(() {
       checking = true;
       error = null;
@@ -59,7 +79,13 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
         'path': widget.path,
         'kind': widget.kind,
         if (x != null)
-          'mapping': {'x_column': x, if (ys != null) 'y_columns': ys},
+          'mapping': {
+            'x_column': x,
+            if (ys != null) 'y_columns': ys,
+            if (errors.isNotEmpty) 'error_columns': Map.of(errors),
+            if (notes.isNotEmpty) 'note_columns': List.of(notes),
+            'missing_policy': policy
+          },
       }) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
@@ -77,6 +103,35 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
     }
   }
 
+  Future<void> exportIssues() async {
+    final current = data!;
+    setState(() => checking = true);
+    String message;
+    try {
+      final saved = await widget.api.postJson('/api/desktop/project/issues', {
+        'path': widget.path,
+        'kind': widget.kind,
+        'mapping': current['mapping'],
+        'sha256': current['sha256']
+      });
+      message = '已导出 ${saved["count"]} 条记录\n${saved["path"]}';
+    } catch (e) {
+      message = e.toString();
+    }
+    if (!mounted) return;
+    setState(() => checking = false);
+    await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: const Text('导入质检清单'),
+                content: SelectableText(message),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('关闭'))
+                ]));
+  }
+
   @override
   Widget build(BuildContext context) {
     final choice = data?['mapping'] as Map?;
@@ -84,6 +139,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
     final x = choice?['x_column'] as int? ?? 1;
     final ys = (choice?['y_columns'] as List? ?? []).cast<int>();
     final rows = data?['rows'] as List? ?? [];
+    final issue = data?['issue'] as Map?;
     final quality = data?['quality'] as Map?;
     final theme = Theme.of(context);
     String label(int i) =>
@@ -99,7 +155,35 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (checking) const LinearProgressIndicator(),
-              if (data != null) ...[
+              if (!checking && choice != null)
+                PresetButtons(
+                    api: widget.api,
+                    domain: 'instrument',
+                    value: quality == null
+                        ? null
+                        : {'kind': widget.kind, 'mapping': choice},
+                    apply: (v) {
+                      final m = v['mapping'] as Map;
+                      final saved = (m['header'] as List).cast<String>();
+                      if (v['kind'] != widget.kind ||
+                          saved.length != headers.length ||
+                          List.generate(headers.length, (i) => i)
+                              .any((i) => saved[i] != headers[i])) {
+                        throw const FormatException('数据类型或表头已变化，请重新确认仪器列映射。');
+                      }
+                      errors
+                        ..clear()
+                        ..addAll((m['error_columns'] as Map? ?? {})
+                            .cast<String, int>());
+                      notes
+                        ..clear()
+                        ..addAll(
+                            (m['note_columns'] as List? ?? []).cast<int>());
+                      policy = 'reject';
+                      check(
+                          m['x_column'], (m['y_columns'] as List).cast<int>());
+                    }),
+              if (choice != null) ...[
                 Text(data!['name'].toString(),
                     style: theme.textTheme.titleMedium),
                 if (widget.count > 1)
@@ -127,7 +211,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                         },
                 ),
                 const SizedBox(height: 12),
-                const Text('强度通道 · 取消勾选可排除备注、误差或无效列'),
+                const Text('强度通道 · 取消勾选后可指定为误差或备注列'),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (var i = 1; i <= headers.length; i++)
                     if (i != x)
@@ -146,10 +230,98 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                                   check(x, next..sort());
                                 }),
                 ]),
+                if (headers.length > ys.length + 1)
+                  ExpansionTile(
+                      title:
+                          Text('误差与备注 · 已指定 ${errors.length + notes.length} 列'),
+                      subtitle: const Text('误差为原始强度的非负不确定度，仅随峰表记录，不参与拟合加权。'),
+                      children: [
+                        for (var i = 1; i <= headers.length; i++)
+                          if (i != x && !ys.contains(i))
+                            DropdownButtonFormField<String>(
+                                key: ValueKey('role-$i-${role(i)}'),
+                                initialValue: role(i),
+                                isExpanded: true,
+                                decoration:
+                                    InputDecoration(labelText: label(i)),
+                                items: [
+                                  const DropdownMenuItem(
+                                      value: 'skip', child: Text('忽略')),
+                                  const DropdownMenuItem(
+                                      value: 'note', child: Text('备注')),
+                                  for (final y in ys)
+                                    if (!errors.containsKey('$y') ||
+                                        errors['$y'] == i)
+                                      DropdownMenuItem(
+                                          value: '$y',
+                                          child: Text('误差 · ${label(y)}')),
+                                ],
+                                onChanged: checking
+                                    ? null
+                                    : (v) {
+                                        if (v == null) return;
+                                        errors
+                                            .removeWhere((_, col) => col == i);
+                                        notes.remove(i);
+                                        if (v == 'note') {
+                                          notes
+                                            ..add(i)
+                                            ..sort();
+                                        } else if (v != 'skip') {
+                                          errors[v] = i;
+                                        }
+                                        check(x, ys);
+                                      })
+                      ]),
               ],
+              if (choice != null)
+                DropdownButton<String>(
+                    value: policy,
+                    isExpanded: true,
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'reject', child: Text('空值 · 阻止导入')),
+                      DropdownMenuItem(
+                          value: 'mask', child: Text('空值 · 删除所选通道任一缺失的整行')),
+                      DropdownMenuItem(
+                          value: 'interpolate',
+                          child: Text('空值 · 按横坐标线性插值，不外推')),
+                    ],
+                    onChanged: checking
+                        ? null
+                        : (v) {
+                            policy = v!;
+                            check(x, ys);
+                          }),
+              if (quality != null &&
+                  (quality['corrections'] as List? ?? []).isNotEmpty)
+                Text("缺失 ${quality['corrections'].length} 处 · 位置已记录，保留原始文件"),
               if (error != null)
                 SelectableText(error!,
                     style: TextStyle(color: theme.colorScheme.error)),
+              if (issue != null) ...[
+                SelectableText('${data!["name"]} · ${issue["hint"]}'),
+                if ((issue["cells"] as List? ?? []).isNotEmpty)
+                  ExpansionTile(
+                      key: ValueKey((issue["line"], issue["column"])),
+                      title: Text(
+                          '定位原行 ${issue["line"]} · 第 ${issue["column"]} 列'),
+                      children: [
+                        for (final cell in issue["cells"])
+                          ListTile(
+                              dense: true,
+                              selected: cell[0] == issue["column"],
+                              title: SelectableText(
+                                  '第 ${cell[0]} 列 · ${cell[1] == "" ? "（空值）" : cell[1]}')),
+                      ]),
+                const Text('显示首个阻止导入的问题。修正后重新检查。')
+              ],
+              if (issue != null ||
+                  (quality?["corrections"] as List? ?? []).isNotEmpty)
+                OutlinedButton.icon(
+                    onPressed: checking ? null : exportIssues,
+                    icon: const Icon(Icons.download_outlined),
+                    label: const Text('导出质检清单')),
               if (!checking && quality != null)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),
@@ -198,7 +370,11 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                                       ? 'X  '
                                       : ys.contains(i)
                                           ? 'Y  '
-                                          : '—  ') +
+                                          : notes.contains(i)
+                                              ? '备注  '
+                                              : errors.containsValue(i)
+                                                  ? '误差  '
+                                                  : '—  ') +
                                   label(i))),
                       ],
                       rows: [
@@ -221,8 +397,10 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(context), child: const Text('取消')),
-        if (data == null && !checking)
-          TextButton(onPressed: check, child: const Text('重试')),
+        if ((data == null || issue != null) && !checking)
+          TextButton(
+              onPressed: choice == null ? check : () => check(x, ys),
+              child: const Text('重试')),
         FilledButton(
             onPressed: checking || quality == null || error != null
                 ? null

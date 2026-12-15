@@ -14,12 +14,13 @@ import webbrowser
 
 from . import analysis
 from .store import Projects, pack
+from .result_tables import report_tables
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对"}
+LABELS = {"baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
 
 
 def csv_result(data):
@@ -34,8 +35,8 @@ def csv_result(data):
     return output.getvalue().encode("utf-8-sig")
 
 
-def result_report(store, project):
-    overview = store.overview(project)
+def result_report(store, project, overview=None):
+    overview = overview or store.overview(project)
     title = escape(overview["name"])
     sources = {asset["id"]: asset["name"] for asset in overview["assets"]}
     assets = "".join(
@@ -49,11 +50,9 @@ def result_report(store, project):
         if "measured" in params:
             params["measured"] = sources.get(params["measured"], params["measured"])
         data = result["data"]
-        rows = data.get("rows", [])
-        keys = list(dict.fromkeys(key for row in rows for key in row))
-        headings = "".join(f"<th>{escape(key)}</th>" for key in keys)
-        row_html = "".join("<tr>" + "".join(f"<td>{escape(str(row.get(key, '')))}</td>"
-                                            for key in keys) + "</tr>" for row in rows)
+        batch = params.get("provenance", {}).get("batch", {})
+        digits = batch.get("publication", {}).get("decimals", 4)
+        tables = report_tables(data, digits)
         warnings = " · ".join(escape(str(v)) for v in data.get("warnings", []))
         metrics = escape(pack(data["metrics"])) if "metrics" in data else ""
         photo = ""
@@ -65,7 +64,7 @@ def result_report(store, project):
             f"计算引擎 {escape(result['engine'])}</p>"
             f"<p>{escape(data['summary'])}</p><p>{metrics}</p><p>{warnings}</p>{photo}"
             f"<pre>{escape(json.dumps(params, ensure_ascii=False, indent=2))}</pre>"
-            f"<table><thead><tr>{headings}</tr></thead><tbody>{row_html}</tbody></table></section>"
+            f"{tables}</section>"
         )
     return ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
             f"<title>{title} · 分析报告</title>"

@@ -1,0 +1,311 @@
+import 'package:flutter/material.dart';
+import '../api.dart';
+import 'peak_review.dart';
+
+class FitDialog extends StatefulWidget {
+  const FitDialog(
+      {super.key,
+      required this.api,
+      required this.project,
+      required this.asset,
+      this.parent});
+  final Api api;
+  final String project;
+  final Map<String, dynamic> asset;
+  final Map<String, dynamic>? parent;
+  @override
+  State<FitDialog> createState() => _FitDialogState();
+}
+
+// First index >= value, or > value when locating the inclusive upper boundary.
+int _bound(List xs, double value, {bool upper = false}) {
+  int lo = 0, hi = xs.length;
+  while (lo < hi) {
+    final mid = (lo + hi) ~/ 2;
+    if (xs[mid] < value || (upper && xs[mid] == value)) {
+      lo = mid + 1;
+    } else {
+      hi = mid;
+    }
+  }
+  return lo;
+}
+
+class _FitDialogState extends State<FitDialog> {
+  static const labels = {
+    'lo': '起点',
+    'hi': '终点',
+    'distance': '最小峰距',
+    'max_peaks': '最大峰数',
+    'threshold': '峰高阈值 (%)'
+  };
+  final fields = <String, TextEditingController>{};
+  late final Map old = widget.parent?['params'] ?? {};
+  late final Map meta = widget.asset['metadata'];
+  late final List range = meta['range'];
+  late int channel = old['channel'] ?? 0;
+  late String shape = old['shape'] ?? 'pseudo_voigt',
+      background = old['background'] ?? 'const';
+  Map? source;
+  String? error;
+  bool saving = false;
+  @override
+  void initState() {
+    super.initState();
+    final defaults = {
+      'lo': range.first,
+      'hi': range.last,
+      'max_peaks': 4,
+      'threshold': 7,
+      'distance': ''
+    };
+    for (final key in labels.keys) {
+      fields[key] =
+          TextEditingController(text: (old[key] ?? defaults[key]).toString());
+    }
+    load();
+  }
+
+  @override
+  void dispose() {
+    for (final controller in fields.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    final requested = channel;
+    setState(() {
+      source = null;
+      error = null;
+    });
+    try {
+      final data = await widget.api.postJson(
+          '/api/desktop/project/fit-source', {
+        'project': widget.project,
+        'asset': widget.asset['id'],
+        'channel': requested
+      }) as Map;
+      if (mounted && requested == channel) setState(() => source = data);
+    } catch (e) {
+      if (mounted && requested == channel) setState(() => error = e.toString());
+    }
+  }
+
+  void select(double start, double end) {
+    final xs = source!['samples'] as List;
+    num nearest(double value) {
+      final i = _bound(xs, value);
+      if (i == xs.length) return xs.last;
+      return i > 0 && value - xs[i - 1] < xs[i] - value ? xs[i - 1] : xs[i];
+    }
+
+    setState(() {
+      fields['lo']!.text = nearest(start).toString();
+      fields['hi']!.text = nearest(end).toString();
+      error = null;
+    });
+  }
+
+  Future<void> save(Map<String, dynamic> options) async {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      saving = true;
+      error = null;
+    });
+    try {
+      final reply = await widget.api.postJson('/api/desktop/project/analyze', {
+        'project': widget.project,
+        'asset': widget.asset['id'],
+        'operation': 'fit',
+        if (widget.parent != null) 'parent': widget.parent!['id'],
+        'options': options
+      }) as Map<String, dynamic>;
+      if (mounted) Navigator.pop(context, reply);
+    } catch (e) {
+      if (mounted)
+        setState(() {
+          saving = false;
+          error = e.toString();
+        });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final channels = meta['channels'] as List;
+    final values = {
+      for (final e in fields.entries) e.key: double.tryParse(e.value.text)
+    };
+    // An omitted distance on a new fit lets the engine cap its default at hi-lo.
+    final automatic =
+        widget.parent == null && fields['distance']!.text.trim().isEmpty;
+    if (automatic) values.remove('distance');
+    final options = <String, dynamic>{
+      ...values,
+      'channel': channel,
+      'shape': shape,
+      'background': background
+    };
+    final dirty = widget.parent != null &&
+        options.entries.any((e) => old[e.key] != e.value);
+    final lo = values['lo'], hi = values['hi'];
+    final xs = source?['samples'] as List?;
+    final valid = lo != null &&
+        hi != null &&
+        lo >= range.first &&
+        hi <= range.last &&
+        lo < hi;
+    final count =
+        valid && xs != null ? _bound(xs, hi, upper: true) - _bound(xs, lo) : 0;
+    String? issue;
+    if (!valid) {
+      issue = '起点须小于终点，且在 ${range.first}–${range.last} 内。';
+    } else if (xs != null && (count < 10 || count > 5000)) {
+      issue = '拟合需要 10–5,000 个采样点，请调整区间。';
+    } else if (values.values.any((v) => v == null || !v.isFinite)) {
+      issue = '请输入有效数字。';
+    } else if (!automatic &&
+        (values['distance']! < 0 || values['distance']! > hi - lo)) {
+      issue = '最小峰距须在 0 与区间宽度之间。';
+    } else if (values['max_peaks']! < 1 ||
+        values['max_peaks']! > 8 ||
+        values['max_peaks']! % 1 != 0) {
+      issue = '最大峰数须为 1–8 的整数。';
+    } else if (values['threshold']! < 0 || values['threshold']! > 100) {
+      issue = '峰高阈值须在 0–100% 之间。';
+    }
+    final warning = TextStyle(color: Theme.of(context).colorScheme.error);
+    return PopScope(
+        canPop: !saving,
+        child: AlertDialog(
+            title: Text(dirty ? '分峰拟合 · 待重算' : '分峰拟合'),
+            content: SizedBox(
+                width: 680,
+                child: SingleChildScrollView(
+                    child: AbsorbPointer(
+                        absorbing: saving,
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (widget.parent != null)
+                                Text(
+                                    '原结果 v${old["provenance"]?["version"] ?? "?"} · ${old["lo"]}–${old["hi"]} · ${widget.parent!["data"]["summary"]}'),
+                              if (dirty)
+                                Text('原峰表和残差仅适用于原参数。重算将保存新版本。', style: warning),
+                              if (channels.length > 1)
+                                DropdownButton<int>(
+                                    isExpanded: true,
+                                    value: channel,
+                                    items: [
+                                      for (var i = 0; i < channels.length; i++)
+                                        DropdownMenuItem(
+                                            value: i, child: Text(channels[i]))
+                                    ],
+                                    onChanged: (v) {
+                                      if (v != null && v != channel) {
+                                        channel = v;
+                                        load();
+                                      }
+                                    }),
+                              if (source != null) ...[
+                                Text('原谱 · 横向拖选区间，边界吸附至最近采样点'),
+                                FitSourcePlot(
+                                    source: source!,
+                                    window: valid ? (lo, hi) : null,
+                                    select: select),
+                                Wrap(
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      Text('区间内 $count / ${xs!.length} 点'),
+                                      TextButton(
+                                          onPressed: () => select(
+                                              xs.first.toDouble(),
+                                              xs.last.toDouble()),
+                                          child: const Text('全谱')),
+                                      if (widget.parent != null)
+                                        TextButton(
+                                            onPressed: () => setState(() {
+                                                  fields['lo']!.text =
+                                                      old['lo'].toString();
+                                                  fields['hi']!.text =
+                                                      old['hi'].toString();
+                                                  error = null;
+                                                }),
+                                            child: const Text('恢复原区间')),
+                                    ]),
+                              ] else if (error == null)
+                                const LinearProgressIndicator()
+                              else
+                                TextButton(
+                                    onPressed: load,
+                                    child: const Text('重新加载原谱')),
+                              Wrap(spacing: 12, runSpacing: 12, children: [
+                                for (final e in fields.entries)
+                                  SizedBox(
+                                      width: 118,
+                                      child: TextField(
+                                          controller: e.value,
+                                          decoration: InputDecoration(
+                                              labelText: labels[e.key],
+                                              hintText: e.key == 'distance' &&
+                                                      widget.parent == null
+                                                  ? '自动'
+                                                  : null),
+                                          onChanged: (_) =>
+                                              setState(() => error = null))),
+                              ]),
+                              Wrap(spacing: 16, children: [
+                                DropdownButton<String>(
+                                    value: shape,
+                                    items: const [
+                                      DropdownMenuItem(
+                                          value: 'pseudo_voigt',
+                                          child: Text('伪 Voigt · 自由混合')),
+                                      DropdownMenuItem(
+                                          value: 'gaussian',
+                                          child: Text('高斯峰')),
+                                      DropdownMenuItem(
+                                          value: 'lorentzian',
+                                          child: Text('洛伦兹峰'))
+                                    ],
+                                    onChanged: (v) => setState(() {
+                                          shape = v!;
+                                          error = null;
+                                        })),
+                                DropdownButton<String>(
+                                    value: background,
+                                    items: const [
+                                      DropdownMenuItem(
+                                          value: 'const', child: Text('常数背景')),
+                                      DropdownMenuItem(
+                                          value: 'linear', child: Text('线性背景')),
+                                      DropdownMenuItem(
+                                          value: 'none', child: Text('无背景项'))
+                                    ],
+                                    onChanged: (v) => setState(() {
+                                          background = v!;
+                                          error = null;
+                                        })),
+                              ]),
+                            ])))),
+            actions: [
+              if (error != null || issue != null)
+                Text(error ?? issue!, style: warning),
+              TextButton(
+                  onPressed: saving ? null : () => Navigator.pop(context),
+                  child: const Text('取消')),
+              FilledButton(
+                  onPressed: saving || source == null || issue != null
+                      ? null
+                      : () => save(options),
+                  child: Text(saving
+                      ? '正在拟合…'
+                      : dirty
+                          ? '重算并保存新版本'
+                          : '分析并保存'))
+            ]));
+  }
+}

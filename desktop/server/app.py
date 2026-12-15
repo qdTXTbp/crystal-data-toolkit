@@ -89,7 +89,12 @@ class Handler(SimpleHTTPRequestHandler):
         if fn is not None:
             if not self._allow_api():
                 return
-            return self._run(fn, parse_qs(u.query))
+            params = parse_qs(u.query)
+            if u.path == "/api/desktop/project/publication" and "footnote" not in params:
+                # Explicitly clearing an inherited batch note differs from omitting it.
+                if "footnote" in parse_qs(u.query, keep_blank_values=True):
+                    params["footnote"] = [""]
+            return self._run(fn, params)
         return super().do_GET()
 
     def do_POST(self):
