@@ -311,7 +311,7 @@ class Projects:
             params,data,inputs=calculate(self,asset,options,previous)
         elif operation=="colorimetry":
             from .colorimetry import calculate
-            params,data=calculate(asset,options)
+            params,data=calculate(asset,options,db=self)
         elif operation=="absorption_bands":
             from .absorption_bands import calculate
             params,data=calculate(self,asset,previous,options)
@@ -388,7 +388,7 @@ class Projects:
             from .gemology import observation
             params, data = observation(asset["content"])
         elif operation == "absorption" and asset["kind"] in {"uvvis","ir"}:
-            params, data = analysis.spectrum_operation(asset, operation, options)
+            params, data = analysis.spectrum_operation(asset, operation, options, db=self)
         elif operation in {"peaks", "fit", "baselines"} and asset["kind"] in analysis.AXIS:
             if operation=="fit" and workflow and previous and previous["operation"]=="peaks":
                 from .workflow_peak_review import fit

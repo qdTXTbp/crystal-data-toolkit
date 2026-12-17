@@ -11,10 +11,10 @@ def check_template(options):
     cie.check_settings(options)
 
 
-def preflight(meta, channel, options):
+def preflight(meta, channel, options, *, archived=False):
     label = meta["channels"][channel]
     conditions = meta.get("conditions", {})
-    cie.check_units(meta.get("source_axis"), label, conditions.get("intensity_unit"), options["unit"])
+    cie.check_units(meta.get("source_axis"), label, conditions.get("intensity_unit"), options["unit"], archived=archived)
     lo, hi = cie.RANGES[options["range"]]
     start, end = meta["range"]
     if start > lo or end < hi:
@@ -25,9 +25,9 @@ def preflight(meta, channel, options):
     return label, recorded
 
 
-def prepare(run, meta, options, revision):
+def prepare(run, meta, options, revision, *, archived=False):
     channel = run["flow"]["spec"]["channel"]
-    label, path = preflight(meta, channel, options)
+    label, path = preflight(meta, channel, options, archived=archived)
     review = dict(options, channel=channel, channel_label=label, path_mm=path,
                   source_sha256=run["state"]["sha256"], revision=revision)
     # The same bytes can be measured in two different specimens. Never accept
@@ -44,7 +44,7 @@ def verify_pending(run, meta):
     if (not isinstance(review, dict) or not node or node["op"] != cie.OP or
             state.get("peak_review") or state.get("error") or
             type(review.get("revision")) is not int or not 1 <= review["revision"] < run["revision"] or
-            review != prepare(run, meta, node["options"], review["revision"])):
+            review != prepare(run, meta, node["options"], review["revision"], archived=True)):
         raise ValueError("待复核色度条件与当前原件、任务或模板不一致。")
 
 

@@ -106,11 +106,29 @@ def version(manifest):
     return ".".join(map(str, parts[:3 if parts[2] else 2])), ".".join(map(str, parts))
 
 
+VERIFICATION_FILES = (PACKAGE/"verify_offline.ps1", ROOT/"docs"/"干净机核验.md")
+
+
+def stage_verification(out):
+    """Keep the evaluator outside the app being checked and the two-entry update manifest."""
+    files = []
+    for source in VERIFICATION_FILES:
+        target = out/source.name
+        with source.open("rb") as src, target.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        files.append(target)
+    lines = []
+    for path in [out/"SHA256SUMS.txt", *files]:
+        with path.open("rb") as stream:
+            lines.append(f"{hashlib.file_digest(stream,'sha256').hexdigest()}  {path.name}")
+    return lines
+
+
 def preflight(flutter, compiler):
     root = subprocess.check_output(["git","rev-parse","--show-toplevel"], cwd=ROOT, text=True).strip()
     if Path(root).resolve() != ROOT.parent:
         raise ValueError("源码位置与 Git 根不一致。")
-    for file in (flutter, compiler, PACKAGE/"installer.iss", PACKAGE/"server.spec",
+    for file in (flutter, compiler, *VERIFICATION_FILES, PACKAGE/"installer.iss", PACKAGE/"server.spec",
                  PACKAGE/"publish_desktop.ps1", PACKAGE/"ChineseSimplified.isl", *GUIDES,
                  ROOT/"assets/icon.ico", ROOT/"LICENSE", ROOT/"assets/crystalwalk/index.html",
                  ROOT/"assets/3Dmol-min.js",
@@ -275,6 +293,8 @@ def build(flutter, compiler, current, numeric):
     with (out/"SHA256SUMS.txt").open("x",encoding="utf-8") as manifest:
         manifest.write("\n".join(lines)+"\n")
     print("\n".join(lines))
+    print("请通过独立可信渠道传递以下核验摘要")
+    print("\n".join(stage_verification(out)))
 
 
 if __name__=="__main__":

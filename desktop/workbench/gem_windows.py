@@ -42,6 +42,8 @@ def parse(options, kinds, paired):
 
 def check_axis(asset):
     label = json.loads(asset["metadata"]).get("source_axis") or ""
+    if "content" in asset.keys() and asset["suffix"] not in analysis.TEXT:
+        label = analysis.instrument_axis(asset) or label
     analysis.validate_axis(asset["kind"], label, 1)
     text = unicodedata.normalize("NFKC", label).lower().replace("−", "-")
     if re.search(r"(?<![a-z])(?:μm|um|mm|å|angstroms?|ev|thz|hz)(?![a-z])|微米|毫米", text):

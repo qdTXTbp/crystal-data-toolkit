@@ -414,8 +414,9 @@ def gem_report_preview(body):
 def colorimetry_preview(body):
     import base64
     from workbench import colorimetry, publication
-    asset=store().asset(body["project"],body["asset"])
-    params,data=colorimetry.calculate(asset,body.get("options"))
+    db=store()
+    asset=db.asset(body["project"],body["asset"])
+    params,data=colorimetry.calculate(asset,body.get("options"),db=db)
     image=publication.render(data,[],[],publication.style({"width":128}),preview=True)["figure.png"]
     del data["colorimetry"]
     return dict(params=params,data=data,plot=base64.b64encode(image).decode("ascii"))

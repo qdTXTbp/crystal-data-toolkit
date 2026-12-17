@@ -5,6 +5,8 @@ from itertools import islice
 from core import curve_import
 from . import instruments
 import math
+import re
+import struct
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -62,7 +64,9 @@ def validate_axis(kind,title,column):
     label = title.casefold()
     angle = any(word in label for word in ("2θ", "2theta", "2-theta", "2 theta", "°"))
     wave = any(word in label for word in ("cm-1", "cm⁻¹", "cm^-1", "拉曼", "raman", "波数"))
-    if (("nm" in label and kind != "uvvis") or (kind in ("xrd","uvvis") and wave) or (kind != "xrd" and angle)
+    wave = wave or bool(re.search(r"(?<!\d)1\s*/\s*cm\b|\bwavenumbers?\b", label))
+    wavelength = "nm" in label or bool(re.search(r"\bnanomet(?:er|re)s?\b|纳米", label))
+    if ((wavelength and kind != "uvvis") or (kind in ("xrd","uvvis") and wave) or (kind != "xrd" and angle)
             or (kind == "ir" and ("raman" in label or "拉曼" in label))):
         raise curve_import.CurveError("unit", 1, column,
                                       "表头与所选物理量冲突，请检查数据类型和单位。")
@@ -87,6 +91,76 @@ def with_file(asset, parser):
 def read_series(asset, curve=None):
     read = instruments.reader(asset["suffix"])
     return normalize_series(asset["kind"], *read(asset,curve))
+
+
+# The legacy reader exposes display names rather than the instrument's units.
+# Read the original declarations separately so that archived channel names,
+# hashes and user-entered conditions remain untouched.
+_JCAMP_UNIT = re.compile(rb"(?:^|[\r\n])[ \t]*##[ \t]*([XY])[ \t_-]*UNITS[ \t]*=([^\r\n]*)", re.I)
+_SPC_SIGNAL = {
+    1: "INTERFEROGRAM", 2: "ABSORBANCE", 3: "KUBELKA-MUNK", 4: "COUNTS",
+    5: "VOLTS", 10: "LOG(1/R)", 11: "PERCENT", 12: "INTENSITY",
+    13: "RELATIVE INTENSITY", 128: "TRANSMISSION", 129: "REFLECTANCE", 130: "SINGLE BEAM", 131: "EMISSION",
+}
+
+
+def _jcamp_unit(content, axis):
+    values = {}
+    for match in _JCAMP_UNIT.finditer(content.removeprefix(b"\xef\xbb\xbf")):
+        if match[1].upper() != axis:
+            continue
+        unit = match[2].split(b"$$", 1)[0].decode("utf-8", "replace").strip()
+        if unit.startswith("<") and unit.endswith(">"):
+            unit = unit[1:-1].strip()
+        if unit.casefold() not in ("", "?", "unknown", "n/a"):
+            values.setdefault(unit.casefold(), unit)
+    if len(values) > 1:
+        raise ValueError(f"JCAMP-DX 的 {axis.decode()}UNITS 声明不一致，请拆分光谱后导入。")
+    return next(iter(values.values()), "")
+
+
+def instrument_axis(asset):
+    """Recover a JCAMP axis even if an older project stored a generic label."""
+    if "content" in asset.keys() and asset["suffix"].lower() in (".dx", ".jdx"):
+        return _jcamp_unit(asset["content"] or b"", b"X")
+    return ""
+
+
+def instrument_signal(asset, channel):
+    """Explicit instrument signal for a zero-based channel, never inferred from values."""
+    if type(channel) is not int or channel < 0 or "content" not in asset.keys():
+        return ""
+    suffix = asset["suffix"].lower()
+    content = asset["content"] or b""
+    if suffix == ".jws" and channel < 3:
+        # DataInfo carries up to three channel type codes. Do not decode a
+        # second copy of the Y-Data stream just to recover a multichannel label.
+        try:
+            cf = legacy.CompoundFile(content)
+            entry = next((e for e in cf.children(cf.root)
+                          if e.obj_type == 2 and e.name == "DataInfo"), None)
+            if entry is None:
+                return ""
+            info = cf.read_stream(entry)
+            if len(info) < 56 + 4 * channel or channel >= struct.unpack_from("<I", info, 12)[0]:
+                return ""
+            code = struct.unpack_from("<I", info, 52 + 4 * channel)[0]
+            return legacy._DATA_TYPES.get(code, "")
+        except (legacy.JwsError, struct.error, IndexError, OverflowError):
+            return ""
+    if channel != 0:
+        return ""
+    if suffix in (".jdx", ".dx"):
+        return _jcamp_unit(content, b"Y")
+    if suffix == ".spc" and len(content) >= 544 and content[1] == 0x4B:
+        # Galactic SPC new little-endian header. TALABS overrides FYTYPE
+        # with the second NUL-separated label in FCATXT, when supplied.
+        if content[0] & 0x20:
+            labels = content[218:248].split(b"\0")
+            if len(labels) > 1 and labels[1].strip():
+                return labels[1].decode("utf-8", "replace").strip()
+        return _SPC_SIGNAL.get(content[29], "")
+    return ""
 
 
 def normalize_series(kind,label,xs,channels):
@@ -151,6 +225,7 @@ def inspect(asset):
                 return large.metadata(asset.get("mapping"))
         curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
         label, xs, series = read_series(asset, curve)
+        label = instrument_axis(asset) or label
         if suffix==".xlsx":
             validate_axis(kind,label,1)
         return {"quality": curve.metadata() if curve else None,
@@ -295,7 +370,7 @@ def baseline_comparison(asset, options, curve, xs, ys, channel, axis):
                         summary=summary+"。峰号按方法独立编号，归一化以各自全谱最大绝对强度为分母。")
 
 
-def spectrum_operation(asset, operation, options, prepared=None):
+def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
     curve = None
     if prepared is None and operation in ("peaks", "baselines") and asset["suffix"] in TEXT:
         curve = parse_curve(asset["content"], asset.get("mapping"))
@@ -304,6 +379,8 @@ def spectrum_operation(asset, operation, options, prepared=None):
     if operation == "absorption":
         from .gemology import absorbance
         unit = options.get("unit")
+        from .optical_units import check_measurement
+        check_measurement(asset, channel, name, unit, db)
         values = absorbance(ys, unit)
         return {"channel":channel,"unit":unit}, {
             "axis":axis,"ylabel":"吸光度 A","summary":f"{name} · 吸光度 · {len(xs)} 点",

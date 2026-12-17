@@ -2,6 +2,29 @@ import 'preset_buttons.dart';
 import 'package:flutter/material.dart';
 import '../api.dart';
 
+const reflectionWarning = '%R 仅用于反射率数据，不能用于透射吸光度换算或 CIE 透射色度计算。';
+
+final _reflectionLabel = RegExp(
+    r'(?:^|[^a-z])(?:%\s*r|r[\s(/（]*%|reflect(?:ance|ivity|ion)|spec_?r)(?![a-z])|反射',
+    caseSensitive: false);
+
+bool _reflection(Object? value) =>
+    _reflectionLabel.hasMatch((value ?? '').toString().replaceAll('％', '%'));
+
+/// A shared declaration applies to every channel. A single labelled channel
+/// in a mixed file only blocks calculation when that channel is selected.
+bool isReflectanceSource(Map? asset, {int? channel}) {
+  if (!const {'uvvis', 'ir'}.contains(asset?['kind'])) return false;
+  final meta = asset?['metadata'];
+  final declared = meta?['conditions']?['intensity_unit'];
+  if (_reflection(declared) || declared?.toString().trim().toLowerCase() == 'r') return true;
+  final names = meta?['channels'] as List? ?? const [];
+  if (channel != null) {
+    return channel >= 0 && channel < names.length && _reflection(names[channel]);
+  }
+  return names.isNotEmpty && names.every(_reflection);
+}
+
 /// Read-only until the user accepts the checked column mapping.
 class CurveImportDialog extends StatefulWidget {
   const CurveImportDialog(
@@ -23,6 +46,76 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
   Map<String, dynamic>? data;
   bool checking = true;
   final conditions = <String, String>{};
+  final _intensity = TextEditingController();
+  int? _shortcutColumn;
+  String _beforeShortcut = '';
+  static const _units = {
+    '%R': '%R · 反射率百分数',
+    '%T': '%T · 透过率百分数',
+    'fraction': 'fraction · 透过率比例（0–1）',
+    'A': 'A · 吸光度',
+  };
+
+  @override
+  void dispose() {
+    _intensity.dispose();
+    super.dispose();
+  }
+
+  void _setUnit(String text, {int? shortcut}) {
+    if (shortcut != null && _shortcutColumn == null) {
+      _beforeShortcut = _intensity.text;
+    }
+    _shortcutColumn = shortcut;
+    if (_intensity.text != text) {
+      _intensity.value = TextEditingValue(
+          text: text, selection: TextSelection.collapsed(offset: text.length));
+    }
+    if (text.trim().isEmpty) {
+      conditions.remove('intensity_unit');
+    } else {
+      conditions['intensity_unit'] = text.trim();
+    }
+  }
+
+  Widget _opticalUnit(List<int> ys) {
+    final unit = conditions['intensity_unit'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      TextFormField(
+          controller: _intensity,
+          key: const ValueKey('intensity_unit'),
+          onChanged: (value) => setState(() => _setUnit(value)),
+          decoration: InputDecoration(
+            labelText: '强度单位（选填，可手填）',
+            border: const OutlineInputBorder(),
+            suffixIcon: IconButton(
+                tooltip: '清空强度单位',
+                onPressed: _intensity.text.isEmpty
+                    ? null
+                    : () => setState(() => _setUnit('')),
+                icon: const Icon(Icons.clear)),
+          )),
+      if (ys.length == 1)
+        Wrap(spacing: 6, children: [
+          for (final entry in _units.entries)
+            ChoiceChip(
+                label: Text(entry.value),
+                selected: unit == entry.key,
+                onSelected: (on) => setState(() => on
+                    ? _setUnit(entry.key, shortcut: ys.single)
+                    : _setUnit(''))),
+        ])
+      else
+        const Text('多通道共用一个单位，请留空或手填。不同单位请分次选择通道导入。'),
+      if (widget.count > 1)
+        const Text('强度单位将应用于本批次全部文件，单位不同请分批导入。'),
+      Text('按仪器记录核对，未知请留空。$reflectionWarning',
+          style: _reflection(unit)
+              ? TextStyle(color: Theme.of(context).colorScheme.primary)
+              : null),
+    ]);
+  }
+
   Map<String, String> get fields => {
         'point': '测点编号',
         'run': '测次',
@@ -89,6 +182,11 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
       }) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() {
+        final columns = reply['mapping']?['y_columns'] as List? ?? const [];
+        if (_shortcutColumn != null &&
+            (columns.length != 1 || columns.single != _shortcutColumn)) {
+          _setUnit(_beforeShortcut);
+        }
         data = reply;
         error = reply['error'] as String?;
       });
@@ -142,6 +240,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
     final issue = data?['issue'] as Map?;
     final quality = data?['quality'] as Map?;
     final theme = Theme.of(context);
+    final optical = const {'uvvis', 'ir'}.contains(widget.kind);
     String label(int i) =>
         '第 $i 列 · ' + (headers[i - 1].isEmpty ? '未命名' : headers[i - 1]);
     return AlertDialog(
@@ -334,13 +433,15 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                                 : '升序采集'),
                         style: theme.textTheme.titleSmall
                             ?.copyWith(color: theme.colorScheme.primary))),
+              if (optical && choice != null && !checking) _opticalUnit(ys),
               ExpansionTile(
                 title: const Text('测量条件 · 空白表示未知'),
                 subtitle:
                     widget.count > 1 ? const Text('这些条件将应用于本批次全部曲线') : null,
                 children: [
                   Wrap(spacing: 12, runSpacing: 12, children: [
-                    for (final entry in fields.entries)
+                    for (final entry in fields.entries
+                        .where((e) => !optical || e.key != 'intensity_unit'))
                       SizedBox(
                           width: 205,
                           child: TextFormField(

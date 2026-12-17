@@ -82,6 +82,15 @@ def mismatch(spec, kind, meta):
         return "列映射不同或缺少列信息"
     if spec["channels"] != meta.get("channels"):
         return "通道名变化"
+    if spec["operation"] == "absorption":
+        from .optical_units import check_signal
+        channel = spec["options"].get("channel", 0)
+        if type(channel) is not int or not 0 <= channel < len(meta["channels"]):
+            return "所选通道无效"
+        try:
+            check_signal(meta["channels"][channel], spec["unit"], spec["options"].get("unit"))
+        except ValueError as exc:
+            return str(exc)
     if spec["operation"] == "fit":
         lo, hi = meta["range"]
         if spec["options"]["lo"] < lo or spec["options"]["hi"] > hi:

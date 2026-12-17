@@ -1,0 +1,20 @@
+[
+  ["R (%)","","percent",false],
+  ["% R","%","percent",false],
+  ["R / %","%","percent",false],
+  ["Reflectivity 0–1","","fraction",false],
+  ["Reflectance （％）","%","percent",false],
+  ["反射率 (%)","%","percent",false],
+  ["T 0–1","","percent",false],
+  ["T fraction 0–1","","percent",false],
+  ["T 0–100","","fraction",false],
+  ["T 0–100 (%)","%","fraction",false],
+  ["Transmittance (%)","%","absorbance",false],
+  ["Absorbance (A)","A","percent",false],
+  ["Sample B","","percent",true],
+  ["Channel A (%T)","%","percent",true],
+  ["Absorbance (A)","A","absorbance",true],
+  ["%T","%","percent",true],
+  ["T","","fraction",true],
+  ["透射率 (%)","%","percent",true]
+]

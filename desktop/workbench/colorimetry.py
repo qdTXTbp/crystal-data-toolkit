@@ -57,27 +57,16 @@ def xy(xyz):
     return [xyz[0]/total,xyz[1]/total] if total>0 else [None,None]
 
 
-def check_units(axis,channel,declared,unit):
+def check_units(axis,channel,declared,unit,*,archived=False):
     """Reject explicit conflicts without assuming bare channel IDs are units."""
     def normalize(text):
         return unicodedata.normalize("NFKC",str(text or "")).lower().replace("–","-").replace("−","-")
     axis=normalize(axis)
     if re.search(r"(?<![a-z])(?:wavenumbers?|μm|um|mm|å|angstroms?|ev|thz|hz|cm\s*\^?\s*-1)(?![a-z])|微米|毫米|波数",axis):
         raise ValueError("色度积分要求波长为 nm，请先转换横坐标单位。")
-    for raw,is_unit in ((declared,True),(channel,False)):
-        text=normalize(raw).strip()
-        compact="".join(text.split())
-        if ((is_unit and text=="a") or
-                re.search(r"(?<![a-z])(?:abs(?:orbance)?|o\.?d\.?|reflectance|%r|r%|counts?)(?![a-z])"
-                          r"|吸光度|反射率|光密度|计数",text)):
-            raise ValueError("所选通道或记录的纵轴单位不是透过率。")
-        transmission=re.search(r"(?<![a-z])t(?![a-z])|透过|transmittance",text)
-        percent=(compact in ("%","percent","透过率百分数","0-100") or
-                 (transmission and ("%" in text or "0-100" in compact)))
-        fraction=(compact in ("fraction","0-1") or
-                  (transmission and re.search(r"(?<![0-9])0-1(?![0-9])",compact)))
-        if (percent and unit!="percent") or (fraction and unit!="fraction"):
-            raise ValueError("所选通道或记录的透过率单位与选项不符。")
+    if not archived:
+        from .optical_units import check_signal
+        check_signal(channel, declared, unit)
 
 
 def measured_series(asset,options,meta,unit):
@@ -92,7 +81,7 @@ def measured_series(asset,options,meta,unit):
         xs,ys,label=large.select(channel)
     else:
         xs,ys,label,channel=analysis.selected_series(asset,options,curve)
-    axis=curve.header[curve.x] if curve else meta.get("source_axis")
+    axis=curve.header[curve.x] if curve else analysis.instrument_axis(asset) or meta.get("source_axis")
     check_units(axis,label,meta.get("conditions",{}).get("intensity_unit"),unit)
     missing=set()
     if curve and curve.policy=="interpolate":
@@ -124,7 +113,7 @@ def optical_path(value,recorded):
     return path
 
 
-def calculate(asset,options):
+def calculate(asset,options,*,db=None):
     if asset["kind"]!="uvvis" or not isinstance(options,dict):
         raise ValueError("请选择 UV–Vis–NIR 透过率原件。")
     input_record(asset)
@@ -134,6 +123,8 @@ def calculate(asset,options):
     if options.get("confirmed") is not True:
         raise ValueError("请核对参比、透过率、波长单位与成像条件，排除发光贡献。")
     xs,ys,channel,missing=measured_series(asset,options,meta,unit)
+    from .optical_units import check_measurement
+    check_measurement(asset, channel, None, unit, db)
     lo,hi=RANGES[mode]
     if xs[0]>lo or xs[-1]<hi:
         raise ValueError(f"透过谱需覆盖 {lo}–{hi} nm，不外推未测波段。")

@@ -37,6 +37,22 @@ class Packaging(unittest.TestCase):
         self.manifest.write_text("version: 5.0.0\n",encoding="utf8")
         self.version=("5.0","5.0.0.0")
 
+    def test_verification_files_are_separate_from_release_manifest(self):
+        manifest = self.out/"SHA256SUMS.txt"
+        original = b"first\nsecond\n"
+        manifest.write_bytes(original)
+        checks = candidate.stage_verification(self.out)
+        self.assertEqual(manifest.read_bytes(), original)
+        self.assertEqual(len(checks), 3)
+        for check, source in zip(checks, (manifest, *candidate.VERIFICATION_FILES), strict=True):
+            digest, name = check.split("  ")
+            self.assertEqual(name, source.name)
+            self.assertEqual((self.out/name).read_bytes(), source.read_bytes())
+            self.assertEqual(digest, hashlib.sha256(source.read_bytes()).hexdigest())
+            self.assertFalse((self.app/name).exists())
+        with self.assertRaises(FileExistsError):
+            candidate.stage_verification(self.out)
+
     def test_isolation(self):
         self.assertEqual(candidate.version(self.manifest),self.version)
         candidate.payload_files(self.app,self.version)

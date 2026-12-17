@@ -1039,6 +1039,9 @@ class ProjectsState extends State<ProjectsDialog> {
   Future<void> _analyze(Map<String, dynamic> asset, String method,
       {Map<String, dynamic>? parent}) async {
     final projectId = id!;
+    if (method == 'absorption' && isReflectanceSource(asset)) {
+      throw const FormatException(reflectionWarning);
+    }
     if (method == 'fit') {
       final result = await _toolDialog<Map<String, dynamic>>(
           context: context,
@@ -1258,6 +1261,7 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _colorimetry(Map asset, [Map? previous]) async {
+    if (isReflectanceSource(asset)) throw const FormatException(reflectionWarning);
     final project=id!;
     final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
       builder:(_)=>ColorimetryDialog(api:api,project:project,asset:asset,previous:previous));
@@ -1928,8 +1932,11 @@ class ProjectsState extends State<ProjectsDialog> {
                           if(active?['kind']=='table')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
+                          if (isReflectanceSource(active))
+                            const Text(reflectionWarning),
                           if(active?['kind']=='uvvis')
-                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_colorimetry(active!)),
+                            OutlinedButton.icon(onPressed:_busy || isReflectanceSource(active)
+                                ? null : ()=>_work(()=>_colorimetry(active!)),
                               icon:const Icon(Icons.palette_outlined),label:const Text('CIE 透射色度')),
                           if(active?['kind']=='xrd')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_gsas(active!)),
@@ -2001,6 +2008,8 @@ class ProjectsState extends State<ProjectsDialog> {
                                               ])
                                       PopupMenuItem(
                                           value: method,
+                                          enabled: method != 'absorption' ||
+                                              !isReflectanceSource(asset),
                                           child: Text(_methods[method]!)),
                                   ],
                                 ),
@@ -2353,7 +2362,9 @@ class _OptionsDialogState extends State<_OptionsDialog> {
                         value: 'percent', child: Text('透过率 %T（0–100）')),
                   ],
                   onChanged: (v) => unit = v,
-                  validator: (v) => v == null ? '请选择原始单位' : null),
+                  validator: (v) => isReflectanceSource(widget.asset, channel: channel)
+                      ? '反射率通道不可换算吸光度'
+                      : v == null ? '请选择原始单位' : null),
             if (widget.method == 'peaks' && widget.previous?['preparation']==null)
               DropdownButton<String>(
                   value: baseline,

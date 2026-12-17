@@ -31,7 +31,7 @@ def conditions(meta):
     return " · ".join(entries)
 
 
-def describe(asset, flow, reference=None):
+def describe(asset, flow, reference=None, *, archived=False):
     """Compare the actual imported columns, never the file name or display curve."""
     meta=json.loads(asset["metadata"])
     spec=flow["spec"]
@@ -65,14 +65,14 @@ def describe(asset, flow, reference=None):
             if node["op"]=="colorimetry":
                 from .workflow_color import preflight
                 try:
-                    preflight(meta,channel,opts)
+                    preflight(meta,channel,opts,archived=archived)
                 except ValueError as exc:
                     reason=str(exc)
                     break
             if node["op"]=="absorption":
                 from .absorption_bands import workflow_input
                 try:
-                    workflow_input(asset,meta,channel,opts["unit"])
+                    workflow_input(asset,meta,channel,opts["unit"],archived=archived)
                 except ValueError as exc:
                     reason=str(exc)
                     break
@@ -201,7 +201,8 @@ def member(db,group,key):
 
 def overview(db,group,run,ref=None):
     row=metadata(db,run["project"],run["asset"])
-    item,signature=describe(row,group["flow"],ref)
+    # Recovery verifies identity and template shape. New calculations recheck signal units.
+    item,signature=describe(row,group["flow"],ref,archived=True)
     state=run["state"]
     if item["reason"] or row["sha256"]!=state["sha256"]:
         raise ValueError("多样品原件已变化，请重新核对。")

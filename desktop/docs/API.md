@@ -849,3 +849,9 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 ## 集中验证 · 单相 XRD 对齐
 
 原 `/api/desktop/project/analyze` 的 compare 结果参数新增 simulated_points 与 alignment_points，分别是完整模拟谱点数和最佳对齐时落在实测范围内的模拟点数。原 alignment_shift、alignment_scale 和逐条反射字段保留。旧结果可能没有新增字段，按历史记录读取。重算时使用完整模拟网格，显示曲线的点数不代表计算分辨率。
+
+## 透射光谱输入检查与历史兼容
+
+- 原件导入的 conditions.intensity_unit 为整件原件的可选声明。%T 代表百分透过率，fraction 代表比例，A 代表已测吸光度，%R 代表百分反射率。仅知道镜面反射时可填 specular reflectance。混合通道应保留分列表头，不声明不适用于全部通道的单位。
+- absorption 的 options.unit 保持 percent、fraction 或 absorbance，colorimetry 仅接受前两者。直接分析、预览、历史重算、吸收带上游结果、新工作流与批处理在计算前核对通道和原件，旧模板在能取得原始标签时可提前提示。相互矛盾的单位或明确的反射、计数等信号抛出 ValueError。原始文件缺少声明时仍需人工选择，绝不按数值分布推断信号。
+- 对可识别的仪器文件复查 JCAMP-DX 轴与信号单位、SPC 类型或标签、JWS 通道类型。对于 spectrum_window 的安全 CSV 表头，按通道顺序回查原谱，复核区间、版本、校验值及 CSV 字节。插件派生信号无可验证实测来源时拒绝转换。保留旧备份与待复核令牌读取，旧记录不自动覆盖，需要重新计算时重新校验。

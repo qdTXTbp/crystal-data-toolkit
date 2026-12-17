@@ -47,7 +47,7 @@ def stage(dest):
     trees = ('assets', 'core', 'docs', 'server', 'workbench', 'vendor', 'webui',
              'packaging', 'third-party', '示例数据', 'flutter_ui/lib', 'flutter_ui/test',
              'flutter_ui/windows/runner',
-             'tests/crystal_refs', 'tests/cordierite_refs', 'tests/cie_reference', 'tests/nist_gauss')
+             'tests/crystal_refs', 'tests/cordierite_refs', 'tests/cie_reference', 'tests/nist_gauss', 'tests/gem_reference')
     files = set()
     for pattern in ('*.py', '*.ps1', '*.txt', 'LICENSE', 'tests/*.py', 'tests/*.json',
                     'tests/*.csv', 'flutter_ui/pubspec.yaml', 'flutter_ui/windows/CMakeLists.txt',

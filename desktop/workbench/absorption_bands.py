@@ -29,28 +29,15 @@ def workflow_options(kind, options):
         seen.add((lo, hi))
 
 
-def workflow_input(asset, meta, channel, unit):
+def workflow_input(asset, meta, channel, unit, *, archived=False):
     """Block incompatible declarations and altered values before batch conversion."""
-    import re
-    import unicodedata
-    from .colorimetry import check_units
+    from .optical_units import check_signal
     from .gem_windows import check_axis
     if meta.get("large"):
         raise ValueError("大谱图请先派生覆盖吸收窗的完整实测区间。")
     check_axis(asset)
-    label = meta["channels"][channel]
-    declared = meta.get("conditions", {}).get("intensity_unit")
-    if unit != "absorbance":
-        check_units("", label, declared, unit)
-    for raw in (label, declared):
-        text = unicodedata.normalize("NFKC", str(raw or "")).lower()
-        if re.search(r"(?<![a-z])(?:reflectance|%r|r%|counts?)(?![a-z])|反射率|计数", text):
-            raise ValueError("吸光度换算不能使用反射率或计数。")
-        if "%" in text and unit != "percent":
-            raise ValueError("检测到百分号，请核对透过率单位。")
-        if unit == "absorbance" and re.search(
-                r"(?<![a-z])(?:t|transmission|transmittance|percent|fraction)(?![a-z])|%|透过|0\s*[-–]\s*(?:100|1)\b", text):
-            raise ValueError("所选通道已标记透过率，不能作为吸光度直接读取。")
+    if not archived:
+        check_signal(meta["channels"][channel], meta.get("conditions", {}).get("intensity_unit"), unit)
     quality = meta.get("quality") or {}
     if quality.get("corrections"):
         column = quality["channels"][channel]["column"]
@@ -71,6 +58,13 @@ def source(db,asset,parent):
             trace["inputs"][0]!=input_record(asset) or checksum!=trace["output_sha256"] or
             parent["operation"]==OP and parent["params"]["source_sha256"]!=checksum):
         raise ValueError("吸光度版本或原件校验失败，请检查数据。")
+    from .optical_units import check_measurement
+    import json
+    labels = json.loads(asset["metadata"])["channels"]
+    channel = original["params"]["channel"]
+    if type(channel) is not int or not 0 <= channel < len(labels):
+        raise ValueError("吸光度记录的通道已失效。")
+    check_measurement(asset, channel, labels[channel], original["params"]["unit"], db)
     return original
 
 
