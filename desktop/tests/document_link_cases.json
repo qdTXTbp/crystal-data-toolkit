@@ -1,0 +1,14 @@
+[
+ ["index.md","samples/guide.md#start","samples/guide.md"],
+ ["index.md","samples/%E7%94%B2.json","samples/甲.json"],
+ ["index.md","./test%20file.md","test file.md"],
+ ["samples/guide.md","./%E7%94%B2.json#meta","samples/甲.json"],
+ ["samples/guide.md","../index.md","index.md"],
+ ["index.md","../tests/alpha.py#L10","source"],
+ ["samples/guide.md","../../docs/dev.md","source"],
+ ["index.md","C:/Windows/win.ini",null],
+ ["index.md","\\\\server\\share\\doc.md",null],
+ ["index.md","/samples/guide.md",null],
+ ["index.md","samples\\guide.md",null],
+ ["samples/guide.md","../../../\u0000secret.md",null]
+]

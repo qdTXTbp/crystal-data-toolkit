@@ -62,11 +62,15 @@ class VerifyOffline(unittest.TestCase):
         self.scratch.mkdir()
         self.manifest = self.root/"SHA256SUMS.txt"
         self.portable = self.root/(PREFIX+"portable.zip")
+        self.setup_exe = self.root/(PREFIX+"setup.exe")
+        self.require_installer = False
         self.report = self.root/"本地 核验.json"
         self.files = {name:b"not executable" for name in (
             SERVER,"data/app.so","flutter_windows.dll","WebView2Loader.dll",
             "webview_windows_plugin.dll","msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll",
             "data/icudtl.dat","data/flutter_assets/AssetManifest.bin","data/flutter_assets/assets/logo.png",
+            "CrystalServer/_internal/webui/index.html","CrystalServer/_internal/webui/app-v5-live.js",
+            "CrystalServer/_internal/assets/icon_64.b64","CrystalServer/_internal/assets/3Dmol-min.js",
             "CrystalServer/_internal/base_library.zip","CrystalServer/_internal/_sqlite3.pyd")}
         self.files.update({RUNNER:version_fixture(), PUBSPEC:b"name: crystal_ui\nversion: 5.0.0\n",
                            SAMPLE:(ROOT/SAMPLE).read_bytes()})
@@ -83,14 +87,17 @@ class VerifyOffline(unittest.TestCase):
                 bundle.writestr("CrystalDataToolkit/"+key,data)
             if extra:
                 bundle.writestr(extra,b"unexpected")
+        setup_hash = sha(self.setup_exe.read_bytes()) if self.setup_exe.is_file() else "a"*64
         self.manifest.write_text(f"{sha(self.portable.read_bytes())}  {self.portable.name}\n"
-                                 f"{'a'*64}  {PREFIX}setup.exe\n",encoding="ascii")
+                                 f"{setup_hash}  {PREFIX}setup.exe\n",encoding="ascii")
         self.trusted = sha(self.manifest.read_bytes())
 
     def invoke(self, *, static=True):
         args = [PS,"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-File",self.script,
                 "-AppDir",self.app,"-Manifest",self.manifest,"-TrustedManifestSHA256",self.trusted,
                 "-Report",self.report]
+        if self.require_installer:
+            args.append("-RequireInstaller")
         if static:
             args.append("-CheckOnly")
         env = dict(os.environ,TEMP=str(self.scratch),TMP=str(self.scratch),
@@ -118,10 +125,93 @@ class VerifyOffline(unittest.TestCase):
         self.assertTrue(SCRIPT.read_bytes().startswith(b"\xef\xbb\xbf"))
         data = self.check()
         self.assertEqual(data["mode"],"static")
+        self.assertFalse(data["installer_checked"])
+        self.assertNotIn("installer_sha256", data)
         self.assertTrue(data["powershell"].startswith("5.1."))
         self.assertEqual(data["files"],len(self.files))
         self.assertEqual(data["engine_sha256"],sha(self.files[SERVER]))
         self.assertEqual(data["version"],"5.0.0")
+
+    def test_candidate_requires_external_source_copies_and_both_artifacts(self):
+        import sys
+        from unittest.mock import patch
+        with patch.object(sys, "path", [str(ROOT/"packaging"), *sys.path]):
+            import verify_candidate as candidate
+
+        self.setup_exe.write_bytes(version_fixture())
+        self.fixture()
+        self.assertEqual(candidate.verify_manifest(self.root), (self.portable, self.setup_exe))
+        self.assertEqual(candidate.verify_manifest(self.root, with_digest=True)[2], self.trusted)
+        with self.assertRaises(FileNotFoundError):
+            candidate.verify_sidecars(self.root)
+        for source in candidate.build_windows.VERIFICATION_FILES:
+            (self.root/source.name).write_bytes(source.read_bytes())
+        candidate.verify_sidecars(self.root)
+        for name in ("verify_offline.ps1", "干净机核验.md"):
+            target = self.root/name
+            data = target.read_bytes()
+            target.write_bytes(data[:-1]+bytes([data[-1]^1]))
+            with self.assertRaisesRegex(ValueError, "包外核验材料"):
+                candidate.verify_sidecars(self.root)
+            target.write_bytes(data)
+        # Exercise the production candidate gate with a synthetic ZIP, an
+        # inert PE envelope and the source verifier. Never call smoke_frozen.
+        candidate.verify_offline_static(self.root, self.app, self.trusted)
+        report = self.root/"offline-static.json"
+        result = json.loads(report.read_bytes())
+        self.assertEqual(result["started"], 0)
+        self.assertTrue(result["installer_checked"])
+        report.unlink()
+        self.setup_exe.unlink()
+        with self.assertRaises(FileNotFoundError):
+            candidate.verify_manifest(self.root)
+        with self.assertRaises(subprocess.CalledProcessError):
+            candidate.verify_offline_static(self.root, self.app, self.trusted)
+        self.assertEqual(json.loads(report.read_bytes())["failure"], "installer-file")
+
+    def test_optional_setup_present_and_authenticated(self):
+        self.setup_exe.write_bytes(version_fixture())
+        self.fixture()
+        result = self.check()
+        self.assertTrue(result["installer_checked"])
+        self.assertEqual(result["installer_version"], "5.0.0.0")
+        self.assertEqual(result["installer_sha256"], sha(self.setup_exe.read_bytes()))
+        self.assertIn("installer-sha256", result["checks"])
+        self.setup_exe.write_bytes(version_fixture(4))
+        self.check("installer-sha256", static=False)
+        self.fixture()
+        self.check("installer-version", static=False)
+        self.setup_exe.unlink()
+        self.require_installer = True
+        self.check("installer-file", static=False)
+
+    def test_packaged_webui_must_be_current(self):
+        for name in ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64"):
+            key = "CrystalServer/_internal/"+name
+            data = self.files.pop(key)
+            (self.app/key).unlink()
+            self.fixture()
+            self.check("required-files", static=False)
+            self.files[key] = data
+        for key in ("CrystalServer/_internal/webui/index-legacy.html",
+                    "CrystalServer/_internal/webui/APP.JS",
+                    "CrystalServer/_internal/assets/publish_github.py",
+                    "CrystalServer/_internal/assets/crystalwalk/run_windows_chrome.bat",
+                    "assets/crystalwalk/run_windows_chrome.bat"):
+            with self.subTest(key=key):
+                self.files[key] = b"legacy"
+                self.fixture()
+                self.check("archive-paths", static=False)
+                del self.files[key]
+                (self.app/key).unlink()
+                # Do not let empty directories from this negative case mask
+                # the next result by failing a different inventory check.
+                folder = (self.app/key).parent
+                while folder != self.app and not any(folder.iterdir()):
+                    folder.rmdir()
+                    folder = folder.parent
+        self.fixture()
+        self.check()
 
     def test_wrong_trust_or_attachment_never_reaches_launch(self):
         trusted = self.trusted

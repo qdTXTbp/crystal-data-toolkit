@@ -635,3 +635,15 @@ GitHub 和 CNB 的 dev/v5.0 已核对到 80ad59ffbe3f2abd4e11bfeaf15e3e61917141e
 - DeepSeek 任务 xt50-fit28，Cospan Job dsh-261217174658-33ef29，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅提供虚拟不等距网格规则，16 项 JSON 用例逐点计数通过，纳入 tests/fit_window_cases.json。并行 Flutter 代理创建的 workspace_integrity_test.dart 触发工作树提示，已核对。
 - 27 个模块 153 项 Python 测试，6 个文件 11 项 Flutter 测试通过。没有整机断电或实际满盘测试。切勿按文件名批量删除旧库 .partial 或 .restoring-*，可能含未恢复的用户记录。
 - 继续集中验证与修复，剩余真实仪器与 GSAS-II、独立盲样、系统剪贴板与实机性能、印刷版手册冻结及全量回归。通过后再进入构建与交付，在独立 Windows 10/11 环境核验安装、升级、离线、卸载保留数据。
+
+### 图上选峰与数据保护同步回执
+
+GitHub 和 CNB 的 dev/v5.0 已核对为 08151256aee2e7b6b40059b87358dcd4b3cf093a。GitHub 树 c7cba74688b744aa0233163a27c24108d44d8535、README 与本地一致。构建依赖预检通过，未生成新包。已移走三个回归目录下共 6 个与示例原件哈希相同的测试副本，保留日志。上传中转文件已清理。主分支、v4.1、真实暂存区不变。四张历史图片未删除或上传。回执本地留存，随下次实质修改同步。
+
+## 2026-12-18　合并集中验证与修复
+
+从 dev/v5.0 的 08151256 接手。科研表格 TSV、新版手册和经典说明、更新来源复验、候选包与独立离线检查均已接入。开发树全量回归 542 项 Python 单测、81 个脚本、390 项 Flutter 通过。3 个初次失败模块已修复复跑，计数与未测项见[验证报告](验证报告-v5.0.md)末节。印刷版已更新到资料版本 29，分 63 页，更新方法见[实施记录](升级实施记录.md)末节。
+
+DeepSeek 任务 xt50-doc29，Cospan Job dsh-261217180637-acc1b4，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅提供虚构链接规则，12 条 JSON 样例均已核对，5 条离线、2 条源码、5 条拒绝，纳入 tests/document_link_cases.json。另补 9 条异常路径。
+
+剩余工作按集中验证与构建交付归并，说明书、回归记录、源码同步和临时文件清理随阶段处理。专业实测与干净机证据尚不齐全，实验性标记保留。避免使用旧版入口、清理未知备份或在已有产物目录覆盖构建。

@@ -19,8 +19,9 @@
 界面自带光谱预览：选中文件即可看图；可在图上左键补标峰、右键删除。
 
 用法：
-    双击 “启动晶体数据处理工具.bat”        打开图形界面
-    python jws2csv.py                  打开图形界面
+    Windows 工作台请双击发行目录中的“晶体数据处理工具.exe”。
+    离线手册见 docs/说明书与实操课程.html 或 docs/说明书与实操课程.pdf。
+    以下命令供已安装依赖的开发者在源码 desktop 目录使用。
     python jws2csv.py a.jws 某文件夹    命令行批量转换（文件夹递归查找光谱文件）
     python jws2csv.py --png a.jws      导出 PNG 图片
     python jws2csv.py --xlsx a.jws     导出带图表的 Excel
@@ -5726,7 +5727,9 @@ def _print_usage():
     """命令行用法（双语）。"""
     for line in (
             "用法：",
-            "    双击“启动晶体数据处理工具.bat”或直接运行（不带参数）= 打开图形界面",
+            "    Windows    晶体数据处理工具.exe  |  docs/说明书与实操课程.html",
+            ("    Source CLI (desktop folder, Python and dependencies required)"
+             if ui_lang().startswith("en") else "    源码命令行（在 desktop 目录运行，需 Python 和项目依赖）"),
             "    jws2csv.py 文件/文件夹 [--xlsx --png --csv --peaks]    批量转换",
             "    jws2csv.py --identify 文件           未知光谱全库鉴定",
             "    jws2csv.py --pair 文件               与本地库自动配对",
@@ -5748,7 +5751,7 @@ def _print_usage():
             "    jws2csv.py --manual [路径]           打印 / 导出说明书",
             "    jws2csv.py --lang en|zh              切换界面语言",
             "    更多参数见说明书第 16 章（命令行速查）"):
-        print(T(line))
+        print(T(line).replace("    jws2csv.py ", "    python jws2csv.py ", 1))
     return 0
 
 
@@ -16570,29 +16573,25 @@ _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
 
-_MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  使用说明书
+_MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  经典工具使用说明书
 （JASCO .jws 光谱转换 · 拉曼峰分析 · 矿物鉴定）
 """ + _MANUAL_MARKER + """
 ============================================================
 
-一句话介绍：
-  把 JASCO 光谱仪 .jws 等光谱文件转成能看的图和数据，
-  并内置拉曼光谱的常用处理、分析、比对与数据库功能。
+Windows 5.0 入口
+  双击发行目录中的“晶体数据处理工具.exe”。安装版也可从开始菜单打开。
+  首次打开时选择语言、引导路线和可选组件。以后可从【工具与设置】
+  →【语言与可选组件】重新打开设置。已安装的桌面版无需另装 Python。
 
-本说明书怎么看：
-  · 新手：先看第 1 章，5 分钟就能出第一张图。
-  · 会用了：直接跳到第 17 章“常见任务速查”，按任务找步骤。
-  · 界面里也能看：菜单【帮助】→【使用说明（完整手册）】，
-    左侧点章节即可跳转，可搜索关键词。
-  · 本文件是纯文本，用记事本 / VS Code 打开都行。
+  新用户请从【学习中心】开始。当前工作台的完整操作和课程见
+  docs/说明书与实操课程.html，打印版见 docs/说明书与实操课程.pdf。
 
-语言（中英双语）：
-  界面、命令行输出、分析报告与图注都支持中文 / 英文；
-  在菜单【设置】→【语言】里切换，或命令行加 --lang en|zh。
-  首次启动跟随 Windows 显示语言，之后记住你的选择；
-  说明书中英各一份（使用说明.txt / User_Guide.txt）。
-  注意：磁盘上的数据文件夹名（工具数据 / 参考谱库 / RRUFF数据包 / 分析结果）
-  保持中文，这样两种语言下数据可以互通。
+本书的适用范围
+  这是经典光谱工具和源码命令行的参考资料。第 1 章介绍当前入口。
+  第 2 章起保留经典界面的菜单、参数和快捷键，可能与 5.0 不同。
+  可在当前工具页按 Ctrl+K 搜索功能，具体步骤以工作台手册为准。
+  选择【学习中心】→【使用说明书】→【经典工具完整说明书】可查阅本书。
+  中文版为使用说明.txt，英文版为 User_Guide.txt。源码命令见第 16 章。
 
 目录
 ------------------------------------------------------------
@@ -16601,31 +16600,25 @@ _MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  使用说明
 
 
 _MANUAL_SECTIONS = [
-    ("1. 五分钟上手", """【第 1 步】双击 CrystalDataToolkit.exe 打开界面（也可双击
-          “启动晶体数据处理工具.bat”，它会自动找 Python）。
+    ("1. 五分钟上手", """【第 1 步】双击“晶体数据处理工具.exe”，完成首次设置。
+          初次练习可先打开【学习中心】，使用合成样品。
 
-【第 2 步】点左侧【添加文件】选 .jws 文件；文件多就点【添加文件夹】
-          一次性递归添加。选中文件后，右侧立即显示光谱图。
+【第 2 步】如果要保留样品、测点和分析历史，请在【科研工作台】
+          新建或选择样品，按 Ctrl+O 导入原件，核对数据类型和单位。
 
-【第 3 步】在【② 输出位置】里勾选需要的“输出内容”：
-          Excel（含图表）  最省事，双击用 WPS/Excel 打开就有图
-          PNG 图片         出图片，文件名与源文件一致
-          CSV（纯数据）    只要数字
-          峰列表           峰位、强度、相对强度、FWHM、突出度
-          峰拟合           高斯 / 洛伦兹 / 伪Voigt 拟合结果
+【第 3 步】要单独转换光谱，切换到顶部【数据】页，按 Ctrl+K
+          搜索【添加文件】或【添加文件夹 / 数据包】，选择 .jws 等文件。
 
-【第 4 步】点【开始转换】。左下“运行日志”会逐条显示结果，
-          完成后弹提示。
+【第 4 步】从文件列表选择一条光谱，核对文件名、横轴和预览曲线。
+          独立工具当前文件可能与科研工作台的活动样品不同。
 
-【第 5 步】要和标准谱对比：
-          菜单【数据库】→【RRUFF 数据源：拉曼/红外/XRD/成分…】
-          → 输入矿物名（如 Zircon）→【按矿物批量抓取】
-          → 回主界面菜单【分析工具】→【自动配对（本地数据库）】。
+【第 5 步】在【数据】页按 Ctrl+K 搜索【导出 PNG】、【导出 CSV】
+          或【导出 Excel（带图表）】。要处理一批文件，可搜【开始批处理】。
+          CSV 只保存文本数据。需要内嵌图表时请选择 Excel。"""),
 
-【常见疑问】为什么 CSV 打开没有图？
-          CSV 只能存数字。要图请勾选“Excel（含图表）”或“PNG 图片”。"""),
+    ("2. 界面总览", """以下为经典工具布局。5.0 的页面导航和快捷键见 docs/说明书与实操课程.html。
 
-    ("2. 界面总览", """窗口分三块：顶部工具栏、左边操作、右边看图。
+窗口分三块：顶部工具栏、左边操作、右边看图。
 
 顶部工具栏（v2.8 新增，最常用的动作用一次点击）
   添加文件(Ctrl+O)  添加文件夹(Ctrl+Shift+O) │ 开始转换(F5) │ 保存为 PNG(Ctrl+S)
@@ -16717,20 +16710,19 @@ _MANUAL_SECTIONS = [
       工具自身的分析输出（聚类、成像、报告等）统一进“工具数据”
       文件夹，不会污染样品目录（见下一章）。"""),
 
-    ("5. 数据文件夹与容量管理", """所有工具自己下载/生成的数据，只写在一个地方：
+    ("5. 数据文件夹与容量管理", """Windows 发行目录与常用数据子目录示意
+  晶体数据处理工具/
+  ├─ 晶体数据处理工具.exe
+  ├─ docs/说明书与实操课程.html
+  ├─ docs/说明书与实操课程.pdf
+  ├─ 使用说明.txt / User_Guide.txt   ← 经典工具参考资料
+  └─ 工具数据/                       ← 实际位置以【工具与设置】→【数据目录】为准
+      ├─ 参考谱库/          ROD 下载 + RRUFF 导出的拉曼参考谱
+      │   └─ IR / XRD/      其他模态参考谱单独存放，不混用
+      ├─ RRUFF数据包/       数据包 zip、检索索引与特征索引（可清理）
+      └─ 分析结果/          峰拟合、配对、聚类、成像、报告等输出
 
-  晶体数据处理工具（Crystal Data Toolkit）/
-  ├─ CrystalDataToolkit.exe
-  ├─ 使用说明.txt / User_Guide.txt   ← 中英两份说明书
-  ├─ assets/icon.png                 ← 应用图标
-  ├─ 工具数据/
-  │   ├─ 参考谱库/          ROD 下载 + RRUFF 导出的拉曼参考谱
-  │   │   └─ IR / XRD/      其他模态参考谱单独存放，不混用
-  │   ├─ RRUFF数据包/       数据包 zip、检索索引与特征索引（可清理）
-  │   └─ 分析结果/          峰拟合、配对、聚类、成像、报告等输出
-  └─ 源码/                  可删除
-
-管理入口：菜单【设置】→【数据文件夹…】
+经典工具的管理入口：菜单【设置】→【数据文件夹…】
   · 查看根目录、每个子目录的文件数与占用、磁盘可用空间
   · 打开 / 清空任一子目录（清空前有确认）
   · 更改位置…：把数据文件夹换到别的盘，可选一并搬移已有数据
@@ -17185,8 +17177,11 @@ _MANUAL_SECTIONS = [
 
 改完点【应用】只看效果（不关窗），点【确定】保存并关窗。"""),
 
-    ("16. 命令行速查", """图形界面够用，但批量/自动化时命令行更快。
-（把 CrystalDataToolkit.exe 换成 python jws2csv.py 效果一样）
+    ("16. 命令行速查", """本章供使用源码的开发者批量转换和自动化处理。
+请在已安装 Python 和项目依赖的源码 desktop 目录中运行。
+  python jws2csv.py --help
+  python jws2csv.py --png sample.jws
+下列参数均接在 python jws2csv.py 后。发行版用户请在【数据】页使用批处理。
 
 基本转换
   --all 文件.jws                导出 CSV+Excel+PNG+峰列表+峰拟合
@@ -17374,11 +17369,9 @@ Q12 “可能的候选”和“可信候选”差别在哪？
     无论哪一档，最终都建议用【用候选做配对报告】看峰位对照表人工确认。
 
 Q13 能把界面换成英文吗？
-    能。菜单【设置】→【语言】里选中 English，或命令行加 --lang en。
-    界面、日志、命令行输出、分析报告、图注和说明书都会一起切换；
-    说明书同时提供英文版（User_Guide.txt），工具内的【使用说明】窗口
-    右上角也有“English / 中文”按钮可即时切换。
-    只有磁盘上的数据文件夹名保持中文，保证两种语言下数据互通。"""),
+    首次打开工作台可选 English。以后可在【工具与设置】→【语言与可选组件】
+    中切换。经典工具英文参考见 User_Guide.txt。源码命令行可加 --lang en。
+    磁盘上的数据文件夹名保持中文，保证两种语言下数据互通。"""),
 
     ("19. 与 RRUFF 工具的关系", """RRUFF 官网“Tools”页面列出的工具，本工具的实现情况：
 
@@ -17486,56 +17479,47 @@ Q13 能把界面换成英文吗？
 ]
 
 
-_MANUAL_HEAD_EN = """Crystal Data Toolkit  User Guide
+_MANUAL_HEAD_EN = """Crystal Data Toolkit  User Guide · Classic Tool Reference
 (JASCO .jws conversion - Raman peak analysis - mineral identification)
 """ + _MANUAL_MARKER_EN + """
 ============================================================
 
-In one sentence:
-  Turns JASCO .jws and other spectrum files into readable charts and data,
-  finds and labels peaks, fits them, assigns them to minerals, searches the
-  ROD / RRUFF reference libraries (including identifying spectra whose
-  mineral is unknown), and writes batch conversions and analysis reports.
+Windows 5.0
+  Open 晶体数据处理工具.exe in the extracted application folder, or use
+  the Start menu after installation. Choose your language, introduction
+  and optional components on first launch. To return to setup, open
+  [Tools and settings] -> [Language and components].
 
-How to start (the 30-second version)
-  1. Launch the tool: CrystalDataToolkit.exe  (or run jws2csv.py with no arguments)
-  2. Click [Add files] and choose your .jws file(s), or run the batch entry
-  3. Look at the chart on the right; peaks are labelled automatically
-  4. Click [Start conversion] and choose Excel / PNG / CSV as needed
-  5. Do not know what the sample is? Use
-     [Analysis -> Unknown-spectrum search (whole-library identification)...]
+  Begin with [Learning center]. See the current workspace manual and courses
+  in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
 
-Marking conventions in this guide
-  [Button]      a button or menu item in the interface
-  ->            menu path, e.g. [Settings -> Advanced settings...]
-  Values such   recommended values are given directly, e.g. "order 5, 20 iterations"
-
-Language
-  The interface, command line and this guide are bilingual (Chinese / English).
-  Switch at [Settings -> Language]; the CLI accepts --lang en|zh.
-  The first launch follows your Windows display language and remembers your choice.
-  Folder names on disk (工具数据 / 参考谱库 / RRUFF数据包 / 分析结果) stay in
-  Chinese so that data folders remain portable between the two modes.
+About this reference
+  Chapter 1 shows where to start in the current app. From Chapter 2 onward,
+  classic tool names, menus and shortcuts may differ from version 5.0.
+  Press Ctrl+K on the relevant tool page to search for a command.
+  [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
+  Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
+  covers command-line tools for developers working from source.
 """
 
 
 _MANUAL_SECTIONS_EN = [
-    ("1. Five-minute start", """[Step 1] Launch CrystalDataToolkit.exe (or run jws2csv.py) to open the window.
-[Step 2] Click [Add files] and choose the .jws you exported from the
-  spectrometer; add a whole folder with [Add folder] if you like
-  (searched recursively for .jws / .csv / .spc / .jdx / .txt / .xlsx).
-[Step 3] Click a file in the left list: the right side draws it at once and
-  labels the detected peaks with their wavenumbers.
-[Step 4] Choose "What to output" (Excel with chart / PNG / CSV / peak list /
-  peak fit / JCAMP-DX), pick an output location, then [Start conversion].
-[Step 5] The log below shows the result, and [Open the output folder] takes
-  you to the files.
+    ("1. Five-minute start", """[Step 1] Open 晶体数据处理工具.exe and finish setup. Use a synthetic sample
+  from [Learning center] to practise without touching your research data.
+[Step 2] To keep sample records and analysis history, create or select a sample
+  in [Research workspace]. Press Ctrl+O to import the original file, then
+  check the data type and units.
+[Step 3] For standalone conversion, open [Data] and press Ctrl+K. Choose
+  [Add files] or [Add folder / package] and select your .jws files.
+[Step 4] Select a spectrum in the file list and check its name, axis and
+  preview. The standalone tool and the active sample can use different files.
+[Step 5] On [Data], press Ctrl+K and search for PNG, CSV or Excel to export.
+  Choose Excel for an embedded chart or CSV for plain data. For a batch,
+  search for Start batch.
 
-Why does the CSV I double-clicked in WPS show only numbers, no chart?
-  A CSV file is plain text: it can hold numbers but not a chart. Please choose
-  "Excel (with chart)" (or PNG) as the output, then the chart is embedded.
-  Excel output needs the openpyxl component, PNG needs Pillow; if a component
-  is missing the tool tells you how to install it (pip install openpyxl).
+Classic peak controls
+  The following notes describe the classic interface. Check the current
+  workspace manual for mouse controls and shortcuts.
 
 Peaks were missed
   Left-click on the chart adds a peak manually (blue square). Manual peaks are
@@ -17551,7 +17535,9 @@ Peaks were detected that should not be there
   anything. [Restore auto peaks] (also under [Settings]) brings them all back,
   and the list is per file, so nothing is unrecoverable."""),
 
-    ("2. Interface overview", """The window has three parts: a toolbar on top, operations on the left, charts on
+    ("2. Interface overview", """Classic layout. For the 5.0 workspace, open docs/说明书与实操课程.html.
+
+The window has three parts: a toolbar on top, operations on the left, charts on
 the right.
 
 Top toolbar (new in v2.8: the most common actions are one click away)
@@ -17655,26 +17641,21 @@ File naming
 Tip: peak positions and FWHMs are detected automatically. Please check them
 manually before publication."""),
 
-    ("5. Data folder and size management", """Every file the tool downloads or produces lives in ONE place:
+    ("5. Data folder and size management", """Example application folder and selected data folders
+  <tool folder>/晶体数据处理工具.exe
+               docs/说明书与实操课程.html
+               docs/说明书与实操课程.pdf
+               User_Guide.txt / 使用说明.txt   (classic reference)
+               工具数据/
+      ├─ 参考谱库/       local reference spectra
+      ├─ RRUFF数据包/    downloaded packages and search indexes
+      └─ 分析结果/       analysis outputs and reports
 
-  <tool folder>/CrystalDataToolkit.exe
-              User_Guide.txt / 使用说明.txt   (this guide, in EN / ZH)
-              assets/icon.png                 (app icon)
-              <tool folder>/工具数据/
-      ├─ 参考谱库/       reference spectra downloaded from ROD or exported
-      │                  from RRUFF (plain CSV, usable offline)
-      ├─ RRUFF数据包/    downloaded package zips, search index and feature index
-      └─ 分析结果/       peak fits, pairing reports, matrices, imaging, reports
+  Check [Tools and settings] -> [Data directory] for the actual data location.
+  The data folder can be outside the application folder.
 
-If the tool folder is not writable (for example C:\\Program Files, or a
-read-only USB stick) the tool automatically uses
-  %LOCALAPPDATA%\\晶体数据处理工具\\工具数据
-so it never fails and never writes anywhere else.
-
-Managing it
-  [Settings -> Data folder...] shows the location, the file count and the size
-  of each subfolder, lets you open or clear a folder individually, and lets you
-  move the whole data folder elsewhere (optionally moving the existing data).
+Classic data folder controls
+  [Settings -> Data folder...] shows the location, file counts and sizes.
   Size limit: the default is 2 GB; before every download the free disk space is
   checked and you are warned if the limit would be exceeded. Cleaning up
   packages also deletes their index and feature index.
@@ -18138,17 +18119,20 @@ Analysis report
   "Also apply to exported data" decides whether preprocessing is written into
   the CSV/Excel, or only used for the chart and peak detection."""),
 
-    ("16. Command-line quick reference", """The GUI is usually enough, but the command line is faster for batches and
-automation. Run  jws2csv.py --help  for a short summary.
+    ("16. Command-line quick reference", """These commands require the source tree, Python and the project dependencies.
+Run them from the desktop directory in the source tree. For the packaged
+Windows application, use the batch tools on [Data].
 
 Conversion
-  jws2csv.py sample.jws                 convert using the defaults
-  jws2csv.py folder --png --peaks       whole folder, PNG + peak list
-  jws2csv.py --xlsx --out D:\\out a.jws  Excel with chart into a folder
-  jws2csv.py --skip-existing            never overwrite existing CSV
-  jws2csv.py --waterfall folder         stacked waterfall chart
-  jws2csv.py --overlay folder           overlaid chart, one colour per dataset
-                                        (batch mode, no preview)
+  python jws2csv.py --help                   show available options
+  python jws2csv.py sample.jws               convert using the defaults
+  python jws2csv.py folder --png --peaks     convert a folder to PNG and peak lists
+  python jws2csv.py --xlsx --out D:\\out a.jws  export Excel with a chart
+  python jws2csv.py --skip-existing folder   skip existing output files
+  python jws2csv.py --waterfall folder       stack spectra
+  python jws2csv.py --overlay folder         overlay spectra
+
+Append the following options to python jws2csv.py.
 
 Processing (same names as the advanced settings)
   --despike --baseline iterative --order 5 --iters 20
@@ -18198,7 +18182,8 @@ Data and documentation
     ("17. Common tasks", """I want to do this -> how
 
 Convert a whole batch of .jws to Excel charts
-  -> [File -> Batch a folder...], or jws2csv.py folder --xlsx --png --peaks
+  -> On [Data], press Ctrl+K and search for Start batch.
+  -> From source, run python jws2csv.py folder --xlsx --png --peaks
 
 Check whether my sample is zircon
   -> [Database -> RRUFF data sources...] -> search Zircon -> bulk fetch
@@ -18302,9 +18287,9 @@ Q12 What is the difference between "possible" and "reliable" candidate?
   final check is the peak comparison table from the pairing report.
 
 Q13 Can the interface be in English?
-  Yes: [Settings -> Language], or --lang en on the command line. The
-  full manual and this guide exist in both languages; folder names on disk stay
-  in Chinese so that data remains portable."""),
+  Select English at first launch or open [Tools and settings] ->
+  [Language and components]. The source CLI accepts --lang en.
+  Folder names on disk remain in Chinese."""),
 
     ("19. Relation to the RRUFF tools", """The tools listed on the RRUFF "Tools" page, and how this tool covers them:
 
@@ -18464,6 +18449,63 @@ Magnetic moments
 ]
 
 
+_MANUAL_HISTORY_EN = """Historical appendix for v4.1 only
+The following release notes describe the v4.1 package. For current tools,
+components and installation instructions, see docs/说明书与实操课程.html.
+
+What is new in v4.1 (mature engines instead of in-house rendering)
+============================================================
+
+1. Three professional editors, all from mature open-source projects
+
+   (a) Pro editor (Ketcher) - Ketcher 3.21, Apache-2.0
+       A full chemistry editor in the browser: stereochemistry, R-groups,
+       reactions, template library. Export MOL or SMILES, then import back.
+       Shipped with the app (30 MB, including the Indigo engine), works offline.
+
+   (b) Pro editor (Kekule) - Kekule.js, MIT
+       A lighter alternative: one 2.5 MB file, also in-browser.
+
+   (c) Draw molecule - the in-window editor
+       Click to place atoms (0.45 A snapping, auto-bond within 1.8 A), bond orders,
+       four ring templates, wedge/dash stereo bonds, undo/redo.
+       Best for quick edits without leaving the main window.
+
+2. 2D structures are drawn by RDKit
+
+   SVG and PNG both come from RDKit's MolDraw2D (Cairo backend) - one layout.
+   Stereochemistry, formal charges, aromatic rings and abbreviations such as
+   OH / COOH follow publication conventions. The previous hand-rolled renderer
+   is only a fallback when RDKit is unavailable.
+
+3. Charts are rendered by matplotlib
+
+   Line, scatter (with trend line and R2), grouped and stacked bars, box plots,
+   heat maps with colour bar, polar plots and the four-row diffraction figure
+   all go through matplotlib. Output is still SVG, so the figure can be opened
+   in Illustrator. Chinese fonts (YaHei / SimHei / SimSun) are registered
+   automatically, so Chinese titles no longer render as boxes.
+
+4. The 3D view is rendered by 3Dmol.js
+
+   Real WebGL: ball-and-stick, space-fill, licorice and wire, with drag to
+   rotate, wheel to zoom and spin. The output is a self-contained HTML file with
+   the engine inlined, so it opens offline anywhere.
+
+5. Why these engines (licence check)
+
+   CrysViz is AGPL-3.0 and would force the whole project to be AGPL; ReciPro is
+   C#/.NET and cannot run inside a Python application; Profex is GPL and cannot
+   be embedded. Ketcher (Apache-2.0), Kekule (MIT), 3Dmol (BSD-3), RDKit (BSD)
+   and matplotlib (PSF) can all be redistributed with this app.
+
+6. Size
+
+   The release grew from 78 MB to about 101 MB: the Ketcher site is 30 MB and
+   matplotlib about 15 MB. A slim build without Ketcher (about 71 MB) is
+   available on request."""
+
+
 def manual_sections(lang=None):
     """取指定语言的章节表（默认当前界面语言）。"""
     code = str(lang or ui_lang()).lower()
@@ -18486,6 +18528,8 @@ def manual_text(lang=None):
         parts.append("=" * 60)
         parts.append("")
         parts.append(body.strip("\n"))
+    if code == "en":
+        parts.extend(("", "=" * 60, _MANUAL_HISTORY_EN, ""))
     parts.append("")
     parts.append("=" * 60)
     parts.append("End of the guide. Good luck with your experiments!"

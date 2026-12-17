@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory=$true)][string]$Manifest,
     [Parameter(Mandatory=$true)][string]$TrustedManifestSHA256,
     [Parameter(Mandatory=$true)][string]$Report,
+    [switch]$RequireInstaller,
     [switch]$CheckOnly
 )
 Set-StrictMode -Version Latest
@@ -17,6 +18,10 @@ $sample = 'docs/示例工程/科研工作台-合成示例-v50-8.crystalproject'
 $server = 'CrystalServer/CrystalServer.exe'
 $runner = '晶体数据处理工具.exe'
 $package = 'CrystalDataToolkit-v5.0-windows-portable.zip'
+$installer = 'CrystalDataToolkit-v5.0-windows-setup.exe'
+$legacy = @('CrystalServer/_internal/webui/app.js', 'CrystalServer/_internal/webui/index-legacy.html',
+    'CrystalServer/_internal/assets/publish_github.py', 'CrystalServer/_internal/assets/crystalwalk/run_windows_chrome.bat',
+    'assets/crystalwalk/run_windows_chrome.bat')
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $summary = [ordered]@{
     schema = 1
@@ -26,6 +31,7 @@ $summary = [ordered]@{
     mode = $(if ($CheckOnly) { 'static' } else { 'frozen-service' })
     passed = $false
     started = 0
+    installer_checked = $false
     checks = [Collections.Generic.List[string]]::new()
 }
 
@@ -66,7 +72,7 @@ function Get-FileDigest([string]$Path) {
     try { return Get-StreamDigest $stream } finally { $stream.Dispose() }
 }
 
-function Read-PortableHash {
+function Read-ExpectedHashes {
     $script:stage = 'manifest'
     Assert-PlainPath $Manifest $false
     Assert-OfflineCheck ([IO.Path]::GetFileName($Manifest) -ceq 'SHA256SUMS.txt')
@@ -90,7 +96,7 @@ function Read-PortableHash {
     } finally { $file.Dispose() }
     Assert-OfflineCheck ($hashes.Count -eq 2)
     $summary.checks.Add('trusted-manifest')
-    return $hashes[$package]
+    return $hashes
 }
 
 function Assert-FileName([string]$Part) {
@@ -122,10 +128,36 @@ function Get-Inventory([string]$Root) {
     return @{ Files=$files; Dirs=$dirs }
 }
 
-function Test-RunnerVersion([string]$File) {
+function Test-PackageVersion([string]$File) {
     $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($File)
     Assert-OfflineCheck ($v.FileMajorPart -eq 5 -and $v.FileMinorPart -eq 0 -and
         $v.FileBuildPart -eq 0 -and $v.FilePrivatePart -eq 0)
+}
+
+function Test-Installer([string]$Expected) {
+    # A portable-only transfer may omit setup. If present, authenticate it
+    # before inspecting its PE resources, never launching it.
+    $script:stage = 'installer-file'
+    $folder = [IO.Path]::GetDirectoryName($Manifest)
+    $matchesOnDisk = [IO.Directory]::GetFileSystemEntries($folder, $installer)
+    if ($matchesOnDisk.Length -eq 0 -and -not $RequireInstaller) { return }
+    Assert-OfflineCheck ($matchesOnDisk.Length -eq 1 -and
+        [IO.Path]::GetFileName($matchesOnDisk[0]) -ceq $installer)
+    $path = $matchesOnDisk[0]
+    Assert-PlainPath $path $false
+    $script:stage = 'installer-sha256'
+    $file = [IO.File]::OpenRead($path)
+    try {
+        Assert-OfflineCheck ($file.Length -gt 0 -and $file.Length -le 2GB)
+        Assert-OfflineCheck ((Get-StreamDigest $file) -ceq $Expected)
+        $summary.installer_sha256 = $Expected
+        $summary.checks.Add('installer-sha256')
+        $script:stage = 'installer-version'
+        Test-PackageVersion $path
+        $summary.installer_version = '5.0.0.0'
+        $summary.installer_checked = $true
+        $summary.checks.Add('installer-version')
+    } finally { $file.Dispose() }
 }
 
 function Test-Portable([IO.Compression.ZipArchive]$Zip) {
@@ -143,6 +175,7 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
         $name = $entry.FullName
         Assert-OfflineCheck ($name.StartsWith($prefix,[StringComparison]::Ordinal) -and $seen.Add($name))
         $key = $name.Substring($prefix.Length)
+        Assert-OfflineCheck ($key -notin $legacy)
         $mode = ($entry.ExternalAttributes -shr 16) -band 0xf000
         Assert-OfflineCheck (-not ($entry.ExternalAttributes -band 0x400))
         if ($key -ceq '工具数据/') {
@@ -185,7 +218,8 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
         'webview_windows_plugin.dll','msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll',
         'data/icudtl.dat','data/flutter_assets/AssetManifest.bin','data/flutter_assets/assets/logo.png',
         'CrystalServer/_internal/flutter_ui/pubspec.yaml','CrystalServer/_internal/base_library.zip',
-        'CrystalServer/_internal/_sqlite3.pyd')
+        'CrystalServer/_internal/_sqlite3.pyd','CrystalServer/_internal/webui/index.html',
+        'CrystalServer/_internal/webui/app-v5-live.js','CrystalServer/_internal/assets/icon_64.b64')
     foreach ($key in $keys) {
         Assert-OfflineCheck ($hashes.ContainsKey($key) -and $inventory.Files[$key] -gt 0)
     }
@@ -197,7 +231,7 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
     $pubspec = [IO.Path]::Combine($AppDir,'CrystalServer\_internal\flutter_ui\pubspec.yaml')
     $lines = @([IO.File]::ReadAllLines($pubspec,$utf8) | Where-Object { $_ -cmatch '^version:' })
     Assert-OfflineCheck ($lines.Count -eq 1 -and $lines[0] -cmatch '^version:\s*5\.0\.0(?:\+\d+)?\s*$')
-    Test-RunnerVersion ([IO.Path]::Combine($AppDir,$runner))
+    Test-PackageVersion ([IO.Path]::Combine($AppDir,$runner))
     $summary.version = '5.0.0'
     $summary.checks.Add('version-and-entrypoints')
     return $hashes
@@ -407,7 +441,9 @@ try {
     Assert-OfflineCheck ([Environment]::Is64BitProcess -and [Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT)
     Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $expected = Read-PortableHash
+    $expectedHashes = Read-ExpectedHashes
+    Test-Installer $expectedHashes[$installer]
+    $expected = $expectedHashes[$package]
     $script:stage = 'zip-sha256'
     $portable = [IO.Path]::Combine([IO.Path]::GetDirectoryName($Manifest),$package)
     Assert-PlainPath $portable $false

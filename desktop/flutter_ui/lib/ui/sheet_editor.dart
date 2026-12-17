@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'sheet_grid.dart';
+import 'sheet_clipboard.dart';
 import 'sheet_conversion.dart';
 import 'sheet_conversion_dialog.dart';
 import 'sheet_range.dart';
@@ -531,22 +532,13 @@ class _SheetEditorState extends State<SheetEditor> {
         case '首行为表头':
           replace(rows, columns, first: !header);
         case '复制':
-          final block = rows
-              .getRange(top, bottom + 1)
-              .map((row) => row.sublist(left, right + 1).join('\t'))
-              .join('\n');
+          final block = encodeSheetTsv(rows, top, left, bottom, right);
           await Clipboard.setData(ClipboardData(text: block));
         case '粘贴':
           final text = (await Clipboard.getData('text/plain'))?.text;
           if (text == null) return;
-          final block = text
-              .replaceAll('\r\n', '\n')
-              .replaceFirst(RegExp(r'\n$'), '')
-              .split('\n')
-              .map((line) => line.split('\t'))
-              .toList();
-          if (block.any((v) => v.length != block.first.length))
-            throw const FormatException('粘贴区域列数不一致。');
+          final block = decodeSheetTsv(text,
+              maxRows: rows.length - top, maxColumns: columns.length - left);
           updateCells((i, j) => block[i - top][j - left],
               top + block.length - 1, left + block.first.length - 1);
         case '编辑 / 填充':

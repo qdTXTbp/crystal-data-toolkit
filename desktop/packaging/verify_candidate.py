@@ -11,6 +11,7 @@ from pathlib import Path
 import re
 import shutil
 import stat
+import subprocess
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
@@ -51,14 +52,15 @@ def sha256(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
-def verify_manifest(folder):
+def verify_manifest(folder, *, with_digest=False):
     portable = folder / (PREFIX + "portable.zip")
     setup = folder / (PREFIX + "setup.exe")
     manifest = folder / "SHA256SUMS.txt"
     if not 0 < plain(manifest) <= 1024:
         raise ValueError("SHA256SUMS.txt 大小异常。")
     hashes = {}
-    for line in manifest.read_text(encoding="ascii").splitlines():
+    raw = manifest.read_bytes()
+    for line in raw.decode("ascii").splitlines():
         match = re.fullmatch(r"([0-9a-fA-F]{64})  (.+)", line)
         if not match or match[2] not in (portable.name, setup.name) or match[2] in hashes:
             raise ValueError("SHA256SUMS.txt 含重名、异常条目或未知附件。")
@@ -67,7 +69,41 @@ def verify_manifest(folder):
         if not 0 < plain(path) <= LIMIT or hashes.get(path.name) != sha256(path):
             raise ValueError(f"附件大小、清单或 SHA-256 不匹配 {path.name}")
     print("PASS SHA256SUMS.txt", flush=True)
+    if with_digest:
+        return portable, setup, hashlib.sha256(raw).hexdigest()
     return portable, setup
+
+
+def verify_sidecars(folder):
+    """Authenticate the two files handed off separately from the release ZIP."""
+    for source in build_windows.VERIFICATION_FILES:
+        target = folder / source.name
+        size = plain(source)
+        expected = sha256(source)
+        if not size or plain(target) != size or sha256(target) != expected:
+            raise ValueError(f"包外核验材料与源码不一致 {source.name}")
+        print("PASS sidecar", target.name, expected, flush=True)
+
+
+def verify_offline_static(folder, dist, manifest_hash):
+    """Exercise the actual clean-machine checks before starting any product processes."""
+    report = dist.parent / "offline-static.json"
+    ps = Path(os.environ["SystemRoot"]) / "System32/WindowsPowerShell/v1.0/powershell.exe"
+    # Never run a script from the candidate. The reviewed source copy must match it.
+    command = [ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+               build_windows.PACKAGE / "verify_offline.ps1", "-AppDir", dist,
+               "-Manifest", folder / "SHA256SUMS.txt", "-TrustedManifestSHA256", manifest_hash,
+               "-Report", report, "-CheckOnly", "-RequireInstaller"]
+    subprocess.run(command, cwd=build_windows.ROOT, check=True, timeout=300,
+                   creationflags=subprocess.CREATE_NO_WINDOW)
+    if not 0 < plain(report) <= 65536:
+        raise ValueError("离线静态报告大小异常。")
+    result = json.loads(report.read_text(encoding="utf8"))
+    if (result.get("passed") is not True or result.get("mode") != "static" or result.get("started") != 0
+            or result.get("installer_checked") is not True or result.get("installer_version") != "5.0.0.0"
+            or result.get("version") != "5.0.0" or result.get("manifest_sha256") != manifest_hash):
+        raise ValueError("离线静态报告未确认绿色包和安装器。")
+    print("PASS offline verifier, portable and installer", manifest_hash, flush=True)
 
 
 def verify_pe(path, expected):
@@ -139,7 +175,8 @@ def verify(path, *, window=False, record=False):
     expected = build_windows.version(build_windows.UI / "pubspec.yaml")
     if expected[0] != "5.0":
         raise ValueError("源码版本与候选版本不一致。")
-    portable, setup = verify_manifest(folder)
+    verify_sidecars(folder)
+    portable, setup, manifest_hash = verify_manifest(folder, with_digest=True)
     app = folder / APP
     plain(app, directory=True)
     files = build_windows.payload_files(app, expected)
@@ -153,6 +190,7 @@ def verify(path, *, window=False, record=False):
         dist = stage / "dist"
         extract_checked(portable, app, files, dist)
         build_windows.payload_files(dist, expected)
+        verify_offline_static(folder, dist, manifest_hash)
         smoke_frozen.run(stage)
         if window:
             import smoke_window

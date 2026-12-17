@@ -31,6 +31,7 @@ const englishNavigation = <String, String>{
   "搜索命令": "Search commands",
   "分峰拟合": "Peak fitting",
   "批处理": "Batch processing",
+  "开始批处理": "Start batch",
   "分析报告": "Analysis report",
   "峰表与数据": "Peak table and data",
   "导入文件夹": "Import folder",

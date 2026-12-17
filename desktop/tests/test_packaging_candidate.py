@@ -1,5 +1,6 @@
 """Local candidate packaging checks. Never launch an installer or a packaged app."""
 import hashlib
+import json
 import importlib.util
 from base64 import urlsafe_b64encode
 from importlib import metadata
@@ -24,14 +25,20 @@ class Packaging(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.out=Path(tmp.name)
         self.app=self.out/"CrystalDataToolkit"
-        for key in (*candidate.REQUIRED,*("docs/"+n for n in candidate.DOCS)):
+        for key in candidate.REQUIRED:
             file=self.app/key
             file.parent.mkdir(parents=True,exist_ok=True)
             file.write_text("fixture only",encoding="utf8")
         for key in (candidate.NATIVE_MANIFEST,"native_assets.json"):
             (self.app/key).write_bytes(candidate.EMPTY_NATIVE)
-        # Only the documented, immutable synthetic example can be distributed.
-        shutil.copyfile(ROOT/candidate.SAMPLE_PROJECT,self.app/candidate.SAMPLE_PROJECT)
+        for key in candidate.DOCS:
+            file=self.app/"docs"/key
+            file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_bytes(candidate.distribution_docs.document(key, candidate.DOCS))
+        for key in candidate.UI_FILES:
+            shutil.copyfile(ROOT/key,self.app/candidate.INTERNAL/key)
+        for source in candidate.GUIDES:
+            shutil.copyfile(source,self.app/source.name)
         (self.app/"工具数据").mkdir()
         self.manifest=self.app/candidate.REQUIRED[2]
         self.manifest.write_text("version: 5.0.0\n",encoding="utf8")
@@ -52,6 +59,52 @@ class Packaging(unittest.TestCase):
             self.assertFalse((self.app/name).exists())
         with self.assertRaises(FileExistsError):
             candidate.stage_verification(self.out)
+
+    def test_document_links(self):
+        docs = candidate.distribution_docs
+        cases = json.loads((ROOT/"tests/document_link_cases.json").read_text("utf8"))
+        bundled = ("index.md", "samples/guide.md", "samples/甲.json", "test file.md")
+        for path in ("tests/alpha.py", "docs/dev.md", "docs/.private.md", "other/a.py"):
+            file=self.out/path
+            file.parent.mkdir(exist_ok=True)
+            file.write_text("sample")
+        self.assertEqual(len(cases),12)
+        for link in ("../../file", "..%2F..%2Ffile", "..%5Cprivate", "C%3A/Users",
+                     "%00a.md", "%2fdata", ".private.md", "../other/a.py", "missing.md"):
+            cases.append(["index.md", link, None])
+        for doc, href, expected in cases:
+            with self.subTest(doc=doc, href=href):
+                if expected is None:
+                    with self.assertRaises(ValueError):
+                        docs.target(doc, href, bundled, self.out)
+                else:
+                    path, url = docs.target(doc, href, bundled, self.out)
+                    self.assertEqual(path, expected)
+                    if path == "source":
+                        self.assertEqual(url, docs.SOURCE+("tests/alpha.py#L10" if doc=="index.md" else "docs/dev.md"))
+                    else:
+                        self.assertIsNone(url)
+        data = (self.app/"docs/升级进度-v5.0.md").read_text("utf8")
+        self.assertIn("（源码仓库，需联网）]("+docs.SOURCE, data)
+        self.assertIn("](验证报告-v5.0.md)", data)
+
+    def test_stale_docs_and_legacy_entry(self):
+        for key in ("docs/说明书与实操课程.pdf","docs/说明书与实操课程.html","docs/工具实操课程.md",
+                    "docs/干净机核验.md","使用说明.txt",*(candidate.INTERNAL+n for n in candidate.UI_FILES)):
+            file=self.app/key
+            original=file.read_bytes()
+            file.write_bytes(b"%PDF-stale%%EOF")
+            with self.subTest(path=key), self.assertRaises(ValueError):
+                candidate.payload_files(self.app,self.version)
+            file.write_bytes(original)
+        for key in ("webui/app.js","webui/INDEX-legacy.html","assets/publish_github.py",
+                    "assets/crystalwalk/run_windows_chrome.bat"):
+            file=self.app/candidate.INTERNAL/key
+            file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_bytes(b"old")
+            with self.subTest(path=key), self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+            file.unlink()
 
     def test_isolation(self):
         self.assertEqual(candidate.version(self.manifest),self.version)

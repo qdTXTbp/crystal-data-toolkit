@@ -781,7 +781,7 @@ POST /api/desktop/crystallography/view 对 project、asset 指向的 CIF 做只�
 ## 2026-12-17 · 第十七批 · 交换与出版
 
 - `POST /api/desktop/crystallography/gsas` 的 preview 在原 options 内可加 reflections，值为同样品反射表普通 CSV 的归档 ID。与整谱的 Histogram 需一致。回读时使用预览返回参数，含 source_sha256、table_sha256 及可选 reflections_sha256。返回结果 data.gsas_reflections 保存所有反射，data.rows 按外部相号分组，data.metrics 保留正权重点 RMSE 与反射统计。最多 12 相、50000 条常规三指数反射，d 与校正角度使用 0.02° 一致性界限并计入导出舍入。未指定反射表仍可读单谱。参见[交换限制与操作](GSAS交换验证.md)。
-- `POST /api/desktop/updates` 新增 `{"action":"verify"}`。只重读本次会话下载的文件，不接收用户路径或摘要，无网络请求。下载写完进入 task.verifying=true 后可取消。verify 和 folder 都核对摘要，成功的 task.rechecked 为 Unix 秒。失配会撤销成功状态，保留原有文件，不打开目录。参考[更新验证](更新验证.md)。
+- `POST /api/desktop/updates` 新增 `{"action":"verify"}`。只重读本次会话下载的文件，不接收用户路径或摘要，无网络请求。下载写完进入 task.verifying=true 后可取消。verify 和 folder 均先核对大小与 SHA-256。Windows 还会只读检查 Zone.Identifier 中唯一的 ZoneId=3。缺失、无法读取、重复或异常均返回错误，原文件保留，不重写标记，不尝试换源。成功的 task.rechecked 为 Unix 秒。失配会撤销成功状态，保留原有文件，不打开目录。参考[更新验证](更新验证.md)。
 - 出版 ZIP 在原 table.tex 和可选 statistics.tex 之外，新增自包含的 tables.tex。与同次结果、有效位数和统计一致，文件摘要纳入 manifest.json。带外部反射表的结果还含 gsas-reflections.csv。工作流 report.tex 继续使用 figures 目录，多页表头重复，长标识符可折行。参见[编译方法](LaTeX导出验证.md)。
 - 跨表对照复用 `/api/desktop/tables` 的 open、page 和原件校验。只读会话不写库，不换算单位，不在当前表与参考表之间传播 Y 轴范围。
 

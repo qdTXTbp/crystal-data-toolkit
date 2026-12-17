@@ -1,5 +1,6 @@
 """Build the standalone, printable desktop guide from the in-app text."""
 from html import escape
+from pathlib import Path
 from .handbook import CHAPTERS
 from .lessons import LABS
 
@@ -27,7 +28,32 @@ def markdown(course=False):
     return "\n".join(out)+"\n"
 
 
+# Print-only continuations begin at topic boundaries. The web manual stays
+# searchable as one article per chapter and the catalogue uses the same plan.
+CONTINUATIONS = {
+    "sheets": ("建立计算列", "公式、重算与版本管理"),
+    "plots": ("隐藏区间与缺测", "缺测、跨表对照与多图排版"),
+    "workflows": ("批量处理吸收谱", "批量处理、执行与追溯"),
+}
+
+
+def page_plan():
+    pages = []
+    for i, chapter in enumerate(CHAPTERS, 1):
+        marker = CONTINUATIONS.get(chapter["key"])
+        topics = chapter["topics"]
+        cut = next(j for j, t in enumerate(topics) if t["title"] == marker[0]) if marker else len(topics)
+        pages.append(("手册"+chapter["key"], i, chapter["title"], topics[:cut]))
+        if marker:
+            pages.append(("续页"+chapter["key"], i, marker[1], topics[cut:]))
+    for i, lab in enumerate(LABS, 1):
+        pages.append(("实操"+lab["key"], i, lab["title"], []))
+    return pages
+
+
 def html():
+    icon = (Path(__file__).resolve().parents[1]/"assets"/"icon_64.b64").read_text("ascii").strip()
+    numbers = {row[0]: n for n, row in enumerate(page_plan(), 2)}
     menu=[]
     contents=[]
     body=[]
@@ -38,12 +64,30 @@ def html():
             key=kind+v["key"]
             title=escape(v["title"])
             menu.append(f'<a href="#{key}">{i:02d}　{title}</a>')
-            page=i+1+(len(CHAPTERS) if kind=="实操" else 0)
+            page=numbers[key]
+            extra = CONTINUATIONS.get(v["key"]) if kind=="手册" else None
             contents.append(f'<a href="#{key}"><span>{i:02d}　{title}</span><b>{page}</b></a>')
-            body.append(f'<article id="{key}"><small>{kind}　/　{i:02d}</small><h2>{title}</h2>')
+            if kind=="手册":
+                related = [(f'实操 {n:02d}', '实操'+lab["key"], numbers["实操"+lab["key"]])
+                           for n,lab in enumerate(LABS,1) if lab["chapter"]==v["key"]]
+            else:
+                n = next(n for n,ch in enumerate(CHAPTERS,1) if ch["key"]==v["chapter"])
+                related = [(f'手册 {n:02d}', '手册'+v["chapter"], numbers["手册"+v["chapter"]])]
+            if extra:
+                related.insert(0, ("下页", "续页"+v["key"], page+1))
+            shortcuts = ''.join(f'<a href="#{dest}">{label} · 第 {target} 页</a>'
+                                for label,dest,target in related)
+            body.append(f'<article id="{key}"><div class="running"><small>{kind}　/　{i:02d}</small>'
+                        f'<div class="print">{shortcuts}<a href="#directory">目录</a></div></div><h2>{title}</h2>')
             if kind=="手册":
                 body.append('<aside>'+escape(v["entry"])+'</aside>')
                 for topic in v["topics"]:
+                    if extra and topic["title"]==extra[0]:
+                        body.append(f'<div class="print continuation" id="续页{v["key"]}">'
+                                    f'<div class="running"><small>手册　/　{i:02d}　续</small>'
+                                    f'<div><a href="#{key}">上页 · 第 {page} 页</a>'
+                                    '<a href="#directory">目录</a></div></div>'
+                                    f'<h2>{extra[1]}</h2><aside>{title}　/　{escape(v["entry"])}</aside></div>')
                     body.append("<h3>"+escape(topic["title"])+"</h3><p>"+escape(topic["text"])+"</p>")
                 for lab in LABS:
                     if lab["chapter"]==v["key"]:
@@ -62,7 +106,7 @@ def html():
                             '<p>样品与版本号</p><p>关键参数与单位</p><p>读数与核对结果</p><p>可疑现象和下一步</p></div>')
             body.append("</article>")
         contents.append("</div>")
-    return (HEAD+"".join(menu)+MID+'<section class="contents">'+"".join(contents)+'</section></header>'+"".join(body)+TAIL).encode("utf-8")
+    return (HEAD+"".join(menu)+MID.replace("{{icon}}", escape(icon))+'<section class="contents">'+"".join(contents)+'</section></header>'+"".join(body)+TAIL).encode("utf-8")
 
 
 HEAD="""<!doctype html><html lang="zh-CN"><meta charset="utf-8">
@@ -77,7 +121,11 @@ nav a{font-size:14px;color:#f0f6ff;text-decoration:none;border-radius:6px}nav a:
 input,button{font:inherit;padding:8px 12px;border:1px solid #99b4da;background:white;border-radius:8px}
 input{width:100%}button{cursor:pointer}button:hover{background:#e5efff}
 article,header{padding:clamp(18px,3vw,44px);background:white;border:1px solid #d9e3f1;border-radius:16px;margin-bottom:22px}
-header{background:#123e82;color:white}header small{color:#d7eaff}
+header{background:#123e82;color:white}
+.brand{width:64px;height:64px;float:right;margin:0 0 10px 12px;background:white;border-radius:14px}
+.running{display:flex;align-items:center;justify-content:space-between}
+.running a{font-size:9pt;color:#21529d;text-decoration:none;margin-left:6mm}
+header small{color:#d7eaff}
 h1,h2,h3{line-height:1.45;margin:8px 0 14px}h3{margin-top:23px;font-size:18px}p{margin:8px 0}
 small,b,.jump{color:#1758d1;font-weight:700}.jump{display:block;margin-top:16px}
 aside,.why{padding:12px 16px;background:#e5efff;border-left:3px solid #1758d1;border-radius:5px}
@@ -87,21 +135,21 @@ aside,.why{padding:12px 16px;background:#e5efff;border-left:3px solid #1758d1;bo
 @page{size:A4;margin:18mm 19mm 19mm;@bottom-left{content:"晶体数据处理工具　/　使用说明书与实操课程";font:9pt "Microsoft YaHei";color:#536884}@bottom-right{content:counter(page)"   /   "counter(pages);font:10pt Arial;color:#1758d1}}
 @media print{
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-nav,header button,.jump,.why span,.screen{display:none}.print{display:inline}
-small{letter-spacing:1px}header small{color:#1758d1}
+nav,header button,.jump,.why span,.screen{display:none}.print{display:inline}.continuation{display:block;break-before:page}
+small{letter-spacing:1px}.brand{width:15mm;height:15mm;margin:3mm 1mm 0 4mm}header small{color:#1758d1}
 .contents{display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:2px solid #1758d1;margin-top:24px}
 .contents a{display:flex;justify-content:space-between;color:#132748;text-decoration:none;font-size:9.5pt;line-height:1.55;border-bottom:1px solid #d9e3f1}.contents a b{font:10pt/1.55 Arial;color:#21529d}
 .contents h3{color:#1758d1}
 article h2{font-size:21pt;border-bottom:2px solid #21529d;padding-bottom:12px}
 h3{font-size:13pt;margin:16px 0 4px}
-:is(#手册import,#手册sheets,#手册plots,#手册mapping,#手册workflows,#手册protection) h3{margin:8px 0 3px}
-:is(#手册import,#手册sheets,#手册plots,#手册mapping,#手册workflows,#手册protection) p{line-height:1.52;margin:4px 0}
+:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection) h3{margin:8px 0 3px}
+:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection) p{line-height:1.52;margin:4px 0}
 aside,.why{margin:14px 0;font-size:10.5pt}
 .notes{display:block}.notes p{font-size:10pt;color:#425878;line-height:3.4;border-bottom:1px solid #aec8ef}
-.answer.yes,.answer.no{background:white}main{margin:0;padding:0;max-width:none}article,header{border:none;padding:0;break-before:page}header{break-before:auto;color:#132748;background:white;border-radius:0;border-top:6px solid #1758d1;padding-top:24px}header h1{font-size:26pt;margin-top:20px}header p:first-of-type{font-size:15pt;font-weight:700;color:#1758d1}article[hidden],.why{display:block!important}h2,h3{break-after:avoid}p,li{break-inside:avoid}body{background:white;font-size:10.5pt;line-height:1.72}.answer{padding:0;border:none}}
+.answer.yes,.answer.no{background:white}main{margin:0;padding:0;max-width:none}article,header{border:none;padding:0;break-before:page;margin:0}header{break-before:auto;color:#132748;background:white;border-radius:0;border-top:6px solid #1758d1;padding-top:24px}header h1{font-size:26pt;margin-top:20px}header p:first-of-type{font-size:15pt;font-weight:700;color:#1758d1}article[hidden],.why{display:block!important}h2,h3{break-after:avoid}p,li{break-inside:avoid}body{background:white;font-size:10.5pt;line-height:1.72}.answer{padding:0;border:none}}
 </style><nav><input type="search" placeholder="搜索章节、参数或练习" aria-label="全文检索"><div id="count" aria-live="polite"></div>"""
-MID="""</nav><main><header><small>桌面工作台　/　v5.0 开发候选</small><h1>晶体数据处理工具</h1>
-<p>专业使用说明书与实操课程</p><p>请在应用的学习中心运行合成实验。<span class="screen">离线网页可搜索、打印并练习答题，答题不写入应用进度。</span><span class="print">从入门六课开始。每课一页，先按步骤操作，再核对目标并记录读数。目录右侧为页码。</span>实验性功能须独立复核。</p>
+MID="""</nav><main><header id="directory"><img class="brand" width="64" height="64" alt="" src="data:image/png;base64,{{icon}}"><small>桌面工作台　/　v5.0 开发候选</small><h1>晶体数据处理工具</h1>
+<p>专业使用说明书与实操课程</p><p>请在应用的学习中心运行合成实验。<span class="screen">离线网页可搜索、打印并练习答题，答题不写入应用进度。</span><span class="print">从入门六课开始。每课一页，先按步骤操作，再核对目标并记录读数。点击目录或页眉的蓝色链接跳转。</span>实验性功能须独立复核。</p>
 <button onclick="window.print()">打印全部 / 保存 PDF</button>"""
 TAIL="""</main><script>
 const input=document.querySelector('input'),articles=[...document.querySelectorAll('article')],links=[...document.querySelectorAll('nav a')];

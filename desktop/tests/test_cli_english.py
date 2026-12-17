@@ -47,6 +47,10 @@ def run(label, args, allow=(), data_rows=False):
     bad = []
     for ln in out.splitlines():
         probe = PATH_RX.sub("<path>", ln)
+        # Only mask the two literal on-disk names. Check the rest of each line.
+        if label == "--manual":
+            for ext in ("html", "pdf"):
+                probe = probe.replace("docs/说明书与实操课程." + ext, "<guide>")
         if not CJK.search(probe):
             continue
         if any(a in probe for a in (ALLOW + tuple(allow))):

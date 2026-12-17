@@ -47,7 +47,7 @@ def example_path(root):
 
 def targets(root):
     study=root/"学习资料"
-    files={"guide":(study/"使用说明书与实操课程-v50-28.html",),
+    files={"guide":(study/"使用说明书与实操课程-v50-29.html",),
            "methods":(study/"科研算法说明-v50-26.html",),
            "samples":(study/"合成练习-v50-2",),
            "example":(example_path(root),)}

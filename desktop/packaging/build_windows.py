@@ -15,12 +15,17 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parent
+sys.path.insert(0, str(ROOT))
+from workbench import distribution_docs
+
 UI = ROOT/"flutter_ui"
+UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
 DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
         "科研算法说明.md", "科研算法说明.html", "迁移指南.md", "验证报告-v5.0.md",
         "晶体与XRD独立验证.md", "XRD独立反射核对.csv", "色度参考验证.md", "升级进度-v5.0.md",
         "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
         "离线服务验证.md", "交互性能测量.md", "工作台验收清单.md", "科研功能验收清单.md", "平台验收清单.md", "GSAS交换验证.md", "更新验证.md", "LaTeX导出验证.md",
+        "干净机核验.md", "集中回归记录-v5.0.json",
         "示例工程/README.md", "示例工程/科研工作台-合成示例-v50-8.crystalproject")
 CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 INTERNAL = "CrystalServer/_internal/"
@@ -46,7 +51,8 @@ REQUIRED = ("晶体数据处理工具.exe", "CrystalServer/CrystalServer.exe",
             INTERNAL+"third-party/wasmtime/LICENSE", INTERNAL+"matplotlib/mpl-data/matplotlibrc",
             *(INTERNAL+"assets/cie/"+name+".csv" for name in (
                 "CIE_xyz_1931_2deg","CIE_xyz_1964_10deg","CIE_std_illum_D65",
-                "CIE_std_illum_D50","CIE_std_illum_A_1nm")))
+                "CIE_std_illum_D50","CIE_std_illum_A_1nm")),
+            *(INTERNAL+name for name in UI_FILES))
 
 
 def crt_source():
@@ -137,6 +143,15 @@ def preflight(flutter, compiler):
                  *(ROOT/"docs"/n for n in DOCS)):
         if not file.is_file():
             raise FileNotFoundError(file)
+    distribution_docs.validate_handbook(ROOT/"docs")
+    for name in DOCS:
+        distribution_docs.document(name, DOCS)
+    for name in UI_FILES:
+        if not (ROOT/name).stat().st_size:
+            raise ValueError(f"界面资源为空 {name}")
+    entry = (ROOT/UI_FILES[0]).read_text("utf8")
+    if 'src="app-v5-live.js"' not in entry or re.search(r"""src\s*=\s*["'](?:\./)?app\.js""", entry, re.I):
+        raise ValueError("网页入口未使用新版界面。")
     for module in ("PyInstaller","tkinter","_tkinter","_sqlite3","matplotlib","numpy","PIL","openpyxl"):
         if not find_spec(module):
             raise ValueError(f"当前 Python 缺少 {module}。")
@@ -190,6 +205,11 @@ def permitted_file(path, rel, allowed):
                                             ".ttf",".woff",".woff2",".otf",".eot")) or name=="assets/crystalwalk/LICENSE"
     if not name.startswith(INTERNAL):
         return False
+    relative = name[len(INTERNAL):].casefold()
+    if relative in ("webui/index-legacy.html", "webui/app.js"):
+        return False
+    if relative.startswith("assets/") and lower.endswith((".py", ".pyw", ".bat", ".ps1", ".sh", ".cmd")):
+        return False
     if lower.endswith((".csv",".xlsx",".xls",".cif",".crystalproject",".docx",".tsv",".xy")):
         return name.startswith(INTERNAL+"matplotlib/mpl-data/sample_data/")
     return True
@@ -237,6 +257,16 @@ def payload_files(folder, expected):
         file=folder/name
         if file.stat().st_size!=len(EMPTY_NATIVE) or file.read_bytes()!=EMPTY_NATIVE:
             raise ValueError(f"Flutter 原生资产清单未经核验 {name}")
+    distribution_docs.validate_handbook(folder/"docs")
+    for name in DOCS:
+        if (folder/"docs"/name).read_bytes() != distribution_docs.document(name, DOCS):
+            raise ValueError(f"离线文档与源码不一致 {name}")
+    for name in UI_FILES:
+        if (folder/INTERNAL/name).read_bytes() != (ROOT/name).read_bytes():
+            raise ValueError(f"界面资源与源码不一致 {name}")
+    for source in GUIDES:
+        if (folder/source.name).read_bytes() != source.read_bytes():
+            raise ValueError(f"随包说明与源码不一致 {source.name}")
     return files
 
 
@@ -272,7 +302,7 @@ def build(flutter, compiler, current, numeric):
     for name in DOCS:
         target = app/"docs"/name
         target.parent.mkdir(exist_ok=True,parents=True)
-        shutil.copy2(ROOT/"docs"/name,target)
+        target.write_bytes(distribution_docs.document(name, DOCS))
     files = payload_files(app,(current,numeric))
     prefix = f"CrystalDataToolkit-v{current}-windows-"
     portable, setup = out/(prefix+"portable.zip"),out/(prefix+"setup.exe")

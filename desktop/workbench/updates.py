@@ -185,6 +185,22 @@ def _mark_internet_zone(path):
                      "请检查下载目录写入权限和文件系统是否支持备用数据流。")
 
 
+def _verify_internet_zone(path):
+    """Read only. A byte-for-byte copy can lose its Windows alternate stream."""
+    prefix="文件大小和 SHA-256 已核对，但 Windows 下载来源标记（Zone.Identifier）"
+    try:
+        with Path(str(path)+":Zone.Identifier").open("rb") as marker:
+            raw=marker.read(65537)
+    except OSError:
+        raise ValueError(prefix+"缺失或无法读取。请检查文件系统是否支持备用数据流，重新下载。") from None
+    # Allow additional HostUrl/ReferrerUrl fields without logging their values.
+    lines=[s.strip().lower() for s in raw.removeprefix(b"\xef\xbb\xbf").splitlines() if s.strip()]
+    zones=[s.partition(b"=")[2].strip() for s in lines if s.partition(b"=")[0].strip()==b"zoneid"]
+    if (len(raw)>65536 or b"\0" in raw or lines[:1]!=[b"[zonetransfer]"]
+            or any(s.startswith(b"[") for s in lines[1:]) or zones!=[b"3"]):
+        raise ValueError(prefix+"已变化或格式异常，请重新下载。")
+
+
 class Updater:
     def __init__(self,prefs,folder,current=None,opener=fetch):
         self.prefs=Path(prefs)
@@ -460,6 +476,8 @@ class Updater:
             total,expected=task["total"],task["sha256"]
         try:
             verify_file(package,self.folder,total,expected)
+            if os.name=="nt":
+                _verify_internet_zone(package)
         except ValueError as exc:
             with self.lock:
                 if self.task is task:

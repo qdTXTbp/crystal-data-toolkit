@@ -86,6 +86,7 @@ PATH_RE = re.compile(r"[A-Za-z]:\\")
 def ui_residue(out):
     bad = []
     for line in out.splitlines():
+        line = line.replace("docs/说明书与实操课程.html", "<guide>")
         if not CJK.search(line) or PATH_RE.search(line):
             continue
         left = "".join(ch for ch in line if CJK.search(ch))

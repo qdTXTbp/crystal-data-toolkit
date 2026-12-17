@@ -280,6 +280,68 @@ class Updates(TestCase):
             explore.assert_called_once_with(str(package.parent),"explore")
         self.assertEqual(network,self.calls)
 
+    def test_non_windows_verify_does_not_require_a_zone_stream(self):
+        self.u.check()
+        self.u.start(self.tag,"portable")
+        self.assertEqual(self.wait()["state"],"downloaded")
+        # Do not change os.name globally: pathlib must keep using the host filesystem.
+        with patch.object(up,"os",wraps=os) as platform, patch.object(up,"_verify_internet_zone") as marker:
+            platform.name="posix"
+            self.assertEqual(self.u.handle(dict(action="verify"))["task"]["state"],"downloaded")
+            marker.assert_not_called()
+
+    @skipUnless(os.name=="nt","Windows zone identifiers")
+    def test_identical_copy_without_zone_cannot_be_reverified_or_opened(self):
+        self.u.check()
+        for action,kind in (("verify","setup"),("folder","portable")):
+            with self.subTest(action=action):
+                self.u.start(self.tag,kind)
+                package=Path(self.wait()["path"])
+                copy=package.with_name("identical.bin")
+                copy.write_bytes(self.content)
+                copy.replace(package)
+                network=list(self.calls)
+                with patch.object(up.os,"startfile") as explore:
+                    with self.assertRaisesRegex(ValueError,"SHA-256 已核对.*Zone.Identifier.*缺失或无法读取"):
+                        self.u.handle(dict(action=action))
+                    explore.assert_not_called()
+                task=self.u.status()["task"]
+                self.assertEqual(task["state"],"failed")
+                self.assertNotIn("path",task)
+                self.assertEqual(package.read_bytes(),self.content)
+                self.assertFalse(Path(str(package)+":Zone.Identifier").exists())
+                self.assertEqual(self.calls,network)
+
+    @skipUnless(os.name=="nt","Windows zone identifiers")
+    def test_zone_recheck_accepts_extra_fields_but_not_ambiguous_or_changed_zone(self):
+        self.u.check()
+        for marker,valid in (
+                (b"[ZoneTransfer]\r\nReferrerUrl=https://example.invalid/\r\nZoneId=3\r\n",True),
+                (b"[ZoneTransfer]\r\nZoneId=3\r\nZoneId=0\r\n",False),
+                (b"[ZoneTransfer]\r\nZoneId=1\r\n",False),
+                (b"[Other]\r\nZoneId=3\r\n",False),
+                (b"[ZoneTransfer]\r\nZoneId=3\r\nHostUrl="+b"x"*65536,False)):
+            with self.subTest(marker=marker[:55]):
+                self.u.start(self.tag,"setup")
+                package=Path(self.wait()["path"])
+                copy=package.with_name("fixture.bin")
+                copy.write_bytes(self.content)
+                Path(str(copy)+":Zone.Identifier").write_bytes(marker)
+                copy.replace(package)
+                network=list(self.calls)
+                with patch.object(up.os,"startfile") as explore:
+                    if valid:
+                        self.assertEqual(self.u.handle(dict(action="verify"))["task"]["state"],"downloaded")
+                        self.u.handle(dict(action="folder"))
+                        explore.assert_called_once_with(str(package.parent),"explore")
+                    else:
+                        with self.assertRaisesRegex(ValueError,"Zone.Identifier.*格式异常"):
+                            self.u.handle(dict(action="folder"))
+                        explore.assert_not_called()
+                self.assertEqual(package.read_bytes(),self.content)
+                self.assertEqual(Path(str(package)+":Zone.Identifier").read_bytes(),marker)
+                self.assertEqual(self.calls,network)
+
     def test_staged_file_must_match_before_rename(self):
         self.u.check()
         verify=up.verify_file
