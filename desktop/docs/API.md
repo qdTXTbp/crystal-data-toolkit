@@ -824,3 +824,11 @@ sheet_plot 中 data.rows 保留测量数值。非零偏移曲线的 series[].y �
 
 - `POST /api/desktop/updates` 的 startup 会在尝试联网之前持久化检查时间。自动检查写入失败则跳过联网，手动 check 可随时重试。last 保留上次成功时间。重启时若仍在 24 小时窗口且已发现新版，startup 可返回 cached=true、available=true 和仅含 tag 与空 packages 的 release。该提示不可用于下载。status 不返回缓存提示，用户打开下载面板后重新从正式源查询。Windows 无法写入或复核下载来源标记时终止保存。
 - `POST /api/desktop/data` 在同目录临时写入、刷新并替换设置文件之后才切换数据根缓存。读取、写入或替换失败时旧缓存与设置文件不变。`POST /api/theme` 接受 theme 和旧键 name，与切换数据目录在同一服务进程中串行读改写，不会使用读取失败后的空设置覆盖原文件。
+
+## 第二十四批 · 列物理量与出版共享轴
+
+表列定义增加可选字符串 `quantity`，去首尾空白后最多 48 个 Unicode 码点，不接受控制、格式、代理与行段分隔字符。缺省或空字符串沿用表头。普通表归档、草稿、恢复和派生结果保留列设置，非轴列上的定义不参与共享轴计算。sheet_plot 的 data.axis_columns 按 x、y、y2 分组，每个元素含 column（从 1 开始）、title、quantity、unit。旧结果可通过行标签和归档参数还原判断，不改写归档。
+
+POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围，数组表示按原单位递增填写的上下限。普通表的 ranges 在 full、view、log 之外增加 quantity、unit、basis，basis 可为 explicit、header、mixed、same_columns。只有同项目、同源表、同派生内容摘要且同列号时，才允许未注明物理量的普通表重复出图并明确标注。未知量保留大小写，不进行隐式单位换算。原始强度的 peaks 和 fit 比较强度单位及处理方式，峰表归一化除数不改变原谱单位。不同输入缺少强度单位时禁止据此共享 Y。
+
+工作流 summary 在有拼版时增加 plate_ranges 和 plate_caption。workflow.json 的 plate.ranges 和 plate.caption、预览以及报告图注使用同一个范围。单张结果图保留归档时的原出图范围。

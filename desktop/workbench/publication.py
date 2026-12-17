@@ -146,6 +146,24 @@ def print_settings(cfg):
     }
 
 
+def narrow_log_ticks(axis, limits):
+    """A narrow logarithmic interval may not contain a decade tick."""
+    import math
+    import matplotlib.ticker as ticker
+    lo, hi = sorted(limits)
+    if hi/lo < 10:
+        ticks = [math.exp(math.log(lo)+(math.log(hi)-math.log(lo))*f)
+                 for f in (.08, .36, .64, .92)]
+        axis.set_major_locator(ticker.FixedLocator(ticks))
+        for digits in range(5, 18):
+            if len({format(value, f".{digits}g") for value in ticks}) == len(ticks):
+                axis.set_major_formatter(ticker.FormatStrFormatter(f"%.{digits}g"))
+                break
+        else:
+            raise ValueError("对数范围过窄，刻度无法区分，请扩大范围。")
+        axis.set_minor_locator(ticker.NullLocator())
+
+
 def render(data, head, rows, cfg, preview=False, *, target=None):
     import matplotlib as mpl
     from matplotlib.figure import Figure
@@ -408,15 +426,7 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 scales.append((right.yaxis,right.get_ylim(),axes_config.get("y2Log")))
             for axis, limits, enabled in scales:
                 if enabled:
-                    import math
-                    lo,hi = sorted(limits)
-                    if hi/lo < 10:
-                        # A narrow log interval may contain no decade marks.
-                        ticks=[math.exp(math.log(lo)+(math.log(hi)-math.log(lo))*f)
-                               for f in (.08,.36,.64,.92)]
-                        axis.set_major_locator(mpl.ticker.FixedLocator(ticks))
-                        axis.set_major_formatter(mpl.ticker.FormatStrFormatter("%.5g"))
-                        axis.set_minor_locator(mpl.ticker.NullLocator())
+                    narrow_log_ticks(axis, limits)
             if axes_config.get("yReverse"):
                 ax.invert_yaxis()
             for panel in fig.axes:

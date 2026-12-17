@@ -23,7 +23,7 @@ def fmt(value):
     return f"{value:.9g}" if isinstance(value,float) else str(value)
 
 
-def effective_method(result):
+def effective_method(result, *, shared_axes=()):
     from .preprocessing import SMOOTH
     op=result["operation"]
     p=result["params"]
@@ -80,7 +80,8 @@ def effective_method(result):
                     notes.append(f"{label}范围 [{fmt(bounds[0])}, {fmt(bounds[1])}]")
                 parts.append(" ".join(notes))
     if op in ("fit","simulate"):
-        parts.append(f"范围 [{fmt(p['lo'])}, {fmt(p['hi'])}]")
+        scope="分析范围" if shared_axes else "范围"
+        parts.append(f"{scope} [{fmt(p['lo'])}, {fmt(p['hi'])}]")
     if op=="simulate":
         parts.extend([f"波长 {fmt(p['wavelength'])} Å",f"半高宽 {fmt(p['fwhm'])}°"])
     if op in ("sheet_table","sheet_plot","sheet_grid"):
@@ -92,6 +93,8 @@ def effective_method(result):
             if note := offset_note(result["data"]):
                 parts.append(note)
             for axis,pair in result["data"].get("plot_limits",{}).items():
+                if axis in shared_axes:
+                    continue  # The final plate caption carries the rendered range.
                 parts.append(f"{axis} [{fmt(pair[0])}, {fmt(pair[1])}]")
     if op=="paper_table":
         modes={"sheet":"沿用数据表","bracket":"括号","separate":"分列","plusminus":"±"}
@@ -113,6 +116,30 @@ def effective_method(result):
     if op=="gem":
         parts.append("读取实测观察字段，缺失项不补值")
     return "，".join(parts)
+
+
+def plate_caption(panels, ranges):
+    """Report the rendered view, including automatic unions, not the slider extent."""
+    labels=[f'{s["letter"]} · 第 {s["item"]} 项 {LABELS[s["op"]]} v{s["version"]}' for s in panels]
+    caption="图 1　多子图对照　"+"，".join(labels)
+    if not ranges:
+        return caption
+    views=[]
+    for axis,name in (("x","共享 X 轴"),("y","共享左 Y 轴")):
+        if axis not in ranges:
+            continue
+        spec=ranges[axis]
+        lo,hi=(str(v).removesuffix(".0") for v in spec["view"])
+        notes=[v for v in (spec.get("quantity"),spec.get("unit")) if v]
+        if spec["log"]:
+            notes.append("对数轴")
+        basis={"header":"按表头匹配","mixed":"按物理量与表头匹配",
+               "same_columns":"同一来源的相同列，物理量待核对"}.get(spec.get("basis"))
+        if basis:
+            notes.append(basis)
+        suffix="（"+"，".join(notes)+"）" if notes else ""
+        views.append(f"{name} [{lo}, {hi}]{suffix}")
+    return caption+"。拼版显示范围　"+"，".join(views)+"。编号单图保留原出图范围。"
 
 
 def details(result,index):
@@ -270,8 +297,7 @@ def compose(group,cfg,summary,detail_tables=()):
     if kind!="supplement" or panels:
         section("结果图与图注")
     if panels:
-        labels=[f'{s["letter"]} · 第 {s["item"]} 项 {LABELS[s["op"]]} v{s["version"]}' for s in panels]
-        blocks.append(("figure","图 1　多子图对照　"+"，".join(labels),0))
+        blocks.append(("figure",summary["plate_caption"],0))
         for s in panels:
             if s["op"]!=op and s["method"]:
                 para(f'子图 {s["letter"]}　{s["method"]}')

@@ -43,16 +43,129 @@ class _FigurePanelsState extends State<FigurePanels> {
   final linked = <String, List<double>?>{};
   Map ranges = {};
 
+  String _axisTitle(String name) => name == 'x' ? 'X' : '左 Y';
+
+  Future<void> _typeLimits(String name) async {
+    final info = ranges[name];
+    final full = info?['full'] as List?;
+    final view = linked[name] ?? full;
+    var start = view?.first.toString() ?? '';
+    var end = view?.last.toString() ?? '';
+    String? issue;
+    final result = await showDialog<List<double>>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, refresh) {
+        void confirm() {
+          double? read(String c) =>
+              double.tryParse(c.trim().replaceAll('−', '-'));
+          final a = read(start), b = read(end);
+          if (a == null ||
+              b == null ||
+              !a.isFinite ||
+              !b.isFinite ||
+              a < -1e300 ||
+              b > 1e300 ||
+              a >= b) {
+            refresh(() => issue = '请输入两个从小到大的有限数值。');
+          } else if (info?['log'] == true && a <= 0) {
+            refresh(() => issue = '对数轴的下限必须大于零。');
+          } else if (full != null && (a < full.first || b > full.last)) {
+            refresh(() => issue = '范围超出全部子图的总范围。');
+          } else {
+            Navigator.pop(ctx, [a, b]);
+          }
+        }
+
+        return AlertDialog(
+          title: Text('共享 ${_axisTitle(name)} 轴范围'),
+          content: SizedBox(
+              width: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(full == null
+                          ? '按原始单位填写，在预览汇总时检查范围。'
+                          : '总范围 ${full.first} 至 ${full.last} ${info['unit'] ?? ''}'),
+                      const SizedBox(height: 12),
+                      for (final pair in [(start, '下限'), (end, '上限')])
+                        Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TextFormField(
+                              key: ValueKey('limit-${pair.$2}'),
+                              initialValue: pair.$1,
+                              onChanged: (v) {
+                                if (pair.$2 == '下限') {
+                                  start = v;
+                                } else {
+                                  end = v;
+                                }
+                              },
+                              autofocus: pair.$2 == '下限',
+                              decoration: InputDecoration(labelText: pair.$2),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                      signed: true, decimal: true),
+                              onFieldSubmitted:
+                                  pair.$2 == '上限' ? (_) => confirm() : null,
+                            )),
+                      if (issue != null)
+                        Text(issue!,
+                            style: TextStyle(
+                                color: Theme.of(ctx).colorScheme.error)),
+                    ]),
+              )),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(
+                onPressed: confirm, child: Text(workflow ? '应用范围' : '更新预览')),
+          ],
+        );
+      }),
+    );
+    if (!mounted || result == null || busy) return;
+    edit(() => linked[name] = result);
+    if (!workflow) await submit(false);
+  }
+
   Widget rangeControl(String name) {
     final spec = ranges[name];
+    if (spec == null) {
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        TextButton(
+            key: ValueKey('type-$name'),
+            onPressed: () => _typeLimits(name),
+            child: Text('设置共享 ${_axisTitle(name)} 范围')),
+        if (linked[name] case final List<double> view)
+          TextButton(
+              onPressed: () => edit(() => linked[name] = null),
+              child: Text('${view.first} 至 ${view.last} · 恢复总范围')),
+      ]);
+    }
     final full = spec['full'] as List;
     final values = linked[name] ?? full;
+    final source = switch (spec['basis']) {
+      'explicit' => '列物理量',
+      'header' => '取自表头',
+      'mixed' => '列物理量与表头',
+      'same_columns' => '仅限同一来源的相同列',
+      _ => null,
+    };
     double position(num v) => spec['log'] == true ? math.log(v) : v.toDouble();
     double original(double v) => spec['log'] == true ? math.exp(v) : v;
     final lo = position(full.first), hi = position(full.last);
     double clip(num v) => position(v).clamp(lo, hi).toDouble();
-    String label(num v) => v.toStringAsPrecision(5);
+    String label(num v) => v.toString();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (source != null) ...[
+        Text(
+            '${spec['basis'] == 'same_columns' ? '物理量未注明' : spec['quantity']} · ${spec['unit']}',
+            key: ValueKey('linked-quantity-$name'),
+            style: Theme.of(context).textTheme.titleSmall),
+        Text(source),
+      ],
       Text(
           '${name.toUpperCase()} 轴  ${label(values.first)} – ${label(values.last)}'),
       RangeSlider(
@@ -69,6 +182,10 @@ class _FigurePanelsState extends State<FigurePanels> {
                 if (b > a) linked[name] = [a, b];
               }),
           onChangeEnd: (_) => submit(false)),
+      TextButton(
+          key: ValueKey('type-$name'),
+          onPressed: () => _typeLimits(name),
+          child: Text('精确设置 ${_axisTitle(name)} 范围')),
       TextButton(
           onPressed: () {
             edit(() => linked[name] = null);
@@ -433,6 +550,7 @@ class _FigurePanelsState extends State<FigurePanels> {
               linked[k] = null;
             } else {
               linked.remove(k);
+              ranges.remove(k);
             }
           }),
         toggle('共享图例', shared, (v) {
@@ -444,9 +562,9 @@ class _FigurePanelsState extends State<FigurePanels> {
       if (linked.isNotEmpty)
         Text(workflow
             ? '预览汇总时校验共享坐标。请确认物理量和实验条件可比较。'
-            : '预览后拖动范围同步缩放。请确认物理量和实验条件可比较。'),
+            : '普通表按列物理量或表头核对单位与物理量。预览后可拖动范围同步缩放。'),
       for (final k in linked.keys)
-        if (ranges[k] != null) rangeControl(k),
+        if (workflow || ranges[k] != null) rangeControl(k),
       Text('子图 ${letter(selected)} · mm',
           style: Theme.of(context).textTheme.titleMedium),
       measure('左', r.left, 0, math.max(0.0, width - r.width),

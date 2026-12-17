@@ -9,6 +9,7 @@ import math
 import re
 from decimal import Decimal, InvalidOperation
 import sqlite3
+import unicodedata
 from contextlib import closing
 from uuid import uuid4
 
@@ -123,6 +124,29 @@ def recalculate(rows, columns, header):
     return updates, issues
 
 
+def _quantity(column):
+    value=column.get("quantity","")
+    if not isinstance(value,str):
+        raise ValueError("列物理量必须是字符串。")
+    text=value.strip()
+    if len(text)>48 or any(unicodedata.category(c) in ("Cc","Cf","Cs","Zl","Zp") for c in value):
+        raise ValueError("列物理量最多 48 个字符，不能包含换行或控制字符。")
+    return text
+
+
+def _read_quantities(columns):
+    # Only normalize the copy just decoded from a saved sheet or draft.
+    if not isinstance(columns,list) or any(not isinstance(c,dict) for c in columns):
+        raise ValueError("列定义无效。")
+    for column in columns:
+        if "quantity" in column:
+            text=_quantity(column)
+            if text:
+                column["quantity"]=text
+            else:
+                del column["quantity"]
+
+
 def draft(db, asset, action, state=None, *, expected=None, versioned=False):
     path = db.path.with_suffix(db.path.suffix+".drafts")
     if not path.exists() and action != "draft" and expected is None:
@@ -141,6 +165,8 @@ def draft(db, asset, action, state=None, *, expected=None, versioned=False):
                 raise ValueError("草稿已在其他窗口更新，请重新打开，避免覆盖。")
             if action=="open":
                 value=json.loads(row[0]) if row else None
+                if value is not None:
+                    _read_quantities(value.get("columns"))
                 return (value,token) if versioned else value
         if action == "discard":
             conn.execute("DELETE FROM sheets"+where,key)
@@ -184,6 +210,8 @@ def handle(db,body):
         meta = json.loads(asset["metadata"])
         rows=original(asset,meta)
         validate(rows)
+        if "sheet" in meta:
+            _read_quantities(meta["sheet"].get("columns"))
         current,revision=draft(db,asset,"open",versioned=True)
         reply=dict(rows=rows,sha256=asset["sha256"],sheet=meta.get("sheet"),draft=current)
         if body.get("paged") is True:
@@ -256,6 +284,9 @@ def handle(db,body):
                 type(opacity) not in (int,float) or not .1<=opacity<=1):
             raise ValueError("线型、标记或透明度无效。")
         clean[-1].update(dash=dash,opacity=opacity,marker=marker)
+        quantity = _quantity(column)
+        if quantity:
+            clean[-1]["quantity"] = quantity
         offset = _y_offset(column)
         if offset:
             clean[-1]["yOffset"] = offset
@@ -314,6 +345,7 @@ def sheet_result(asset, plot):
     rows = list(csv.reader(io.StringIO(content.decode("utf-8-sig"),newline=""),strict=True))
     width = validate(rows)
     columns = sheet["columns"]
+    _read_quantities(columns)
     if width != len(columns):
         raise ValueError("列定义与数据不符。")
     # Restored sheets also need validation, independent of the editor's save path.
@@ -421,6 +453,13 @@ def sheet_result(asset, plot):
         curves.append(curve)
     if "右Y" in units:
         data["ylabel_right"] = units["右Y"] or "右Y"
+    # Physical quantity is explicit metadata. Do not derive it from the
+    # legend, which may include a display offset, units and a column number.
+    data["axis_columns"] = {
+        axis: [dict(column=i+1,title=titles[i],quantity=col.get("quantity",""),unit=col["unit"].strip())
+               for i,col in enumerate(columns) if col["role"]==role]
+        for axis,role in (("x","X"),("y","Y"),("y2","右Y"))
+    }
     data["ticks"]=columns[xs[0]].get("ticks",{})
     data["xunit"]=columns[xs[0]]["unit"].strip()
     data["yunit"]=unit

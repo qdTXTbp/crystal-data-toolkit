@@ -497,7 +497,8 @@ def resolve_plate(store,group,plate,progress):
         proof=record["params"]["provenance"]
         source=dict(letter=letter,item=index,op=op,project=item["project"],run=item["run"],
                     result=record["id"],version=proof["version"],input_sha256=item["sha256"],
-                    output_sha256=proof["output_sha256"],method=workflow_reports.effective_method(record))
+                    output_sha256=proof["output_sha256"],
+                    method=workflow_reports.effective_method(record,shared_axes=plate.get("linked",{})))
         sources.append(source)
         records.append(record)
         titles.append(f'第 {index} 项 · {item["sample"]} · {item["name"]}')
@@ -525,10 +526,16 @@ def report(store,group,body,folder,progress=None):
         cfg,records,titles,sources=resolve_plate(store,group,config["plate"],progress)
         summary["plate"]=sources
         summary["token"]=sha256(pack([summary["token"],sources]).encode()).hexdigest()
+        def render_plate(preview):
+            payload=figures.package(cfg,records,group["project"],titles,preview)
+            # Only draw() knows the final limits for automatic shared axes.
+            summary["plate_ranges"]=cfg.get("ranges",{})
+            summary["plate_caption"]=workflow_reports.plate_caption(sources,summary["plate_ranges"])
+            return payload
     if body["action"]=="summary":
         if config["plate"]:
             from base64 import b64encode
-            png=figures.package(cfg,records,group["project"],titles,True)
+            png=render_plate(True)
             summary["plate_image"]=b64encode(png).decode("ascii")
         model=workflow_reports.compose(group,config,summary)
         return dict(summary,report_title=model["title"],sections=model["sections"],formats=config["formats"])
@@ -584,10 +591,10 @@ def report(store,group,body,folder,progress=None):
                 if progress:
                     progress("生成多子图出版包",done)
                 entry="0000.zip"
-                payload=figures.package(cfg,records,group["project"],titles,False)
+                payload=render_plate(False)
                 archive.writestr(entry,payload)
                 group["plate"]=dict(package=entry,package_sha256=sha256(payload).hexdigest(),
-                                    sources=sources,ranges=cfg.get("ranges",{}))
+                                    sources=sources,ranges=summary["plate_ranges"],caption=summary["plate_caption"])
                 with ZipFile(BytesIO(payload)) as source:
                     images[0]=workflow_reports.image(source.read("figure.png"))
                 linked={key for key,_ in links}

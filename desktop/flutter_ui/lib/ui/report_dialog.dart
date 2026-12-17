@@ -507,6 +507,8 @@ class _ReportState extends State<ReportDialog> {
                                             base64Decode(
                                                 preview!['plate_image']),
                                             fit: BoxFit.contain))),
+                              if (preview!['plate_caption'] case final String caption)
+                                SelectableText(caption),
                               RecordTable(
                                   key: ObjectKey(preview),
                                   rows: preview!['rows']),

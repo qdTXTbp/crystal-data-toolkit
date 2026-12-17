@@ -4,7 +4,8 @@ from io import BytesIO
 from math import isfinite
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from . import publication as pub
+from . import publication as pub, sheet_limits
+from .axis_quantities import normalize, sheet_axis
 from .app import LABELS, csv_result
 from .result_tables import matrix
 from .store import pack
@@ -97,16 +98,18 @@ def legend_info(sub, data, method):
         extra, names = sub.axes[1].get_legend_handles_labels()
         handles.extend(extra)
         labels.extend(names)
+    if any(not hasattr(line, "get_marker") for line in handles):
+        raise ValueError("散点、棒线或填充图层不支持共享图例，请保留各图图例。")
     signature = [(line.get_color(), line.get_linestyle(), line.get_marker(),
                   line.get_linewidth(), line.get_alpha()) for line in handles]
     full = [(c.get("label"), c.get("sample"), c.get("polarization"), c.get("style"),
              c.get("side"), "errors" in c) for c in data["series"]]
     if not labels or len(set(labels)) != len(labels):
         raise ValueError("共享图例需要非空且不重复的曲线名称。")
-    return handles, labels, (method, full, labels, signature)
+    return handles, labels, (method, data.get("extension_chart"), full, labels, signature)
 
 
-def axis_key(record, name):
+def axis_key(record, name, evidence=None):
     data = record["data"]
     if not data.get("series") or data.get("projection") or data.get("grid_plot"):
         raise ValueError("只有曲线结果可以共享坐标。")
@@ -116,27 +119,41 @@ def axis_key(record, name):
         raise ValueError("断轴图使用分段坐标，无法共享 X 范围。")
     axes = data.get("axes",{})
     if data.get("sheet_plot"):
-        role = name.upper()
-        columns = record["params"].get("columns",[])
-        unit = data.get(name+"unit") or next((c.get("unit","").strip() for c in columns
-                                                if c.get("role")==role),"")
-        if not unit:
-            raise ValueError(f"共享 {role} 轴前，请给数据表相应列填写单位。")
-        quantity=("sheet",unit)
+        quantity, details = sheet_axis(record, name)
+        if evidence is not None:
+            evidence.append(details)
     elif name=="x":
         quantity=("spectrum",data.get("axis"))
         if not quantity[1]:
             raise ValueError("横坐标缺少物理量说明。")
     else:
-        quantity=(record["operation"],data.get("axis"),data.get("ylabel"),pack(data.get("normalization")))
+        operation = record["operation"]
+        if operation in ("peaks", "fit"):
+            # Peak table normalization is not applied to the plotted signal.
+            params = record.get("params", {})
+            prep = params.get("preparation", {})
+            mode = prep.get("normalize", "none")
+            inputs = params.get("provenance", {}).get("inputs", [])
+            conditions = (inputs[0].get("conditions") or {}) if inputs else {}
+            unit = normalize(conditions.get("intensity_unit") or "") if mode == "none" else ""
+            if not unit and mode == "none":
+                if not inputs or not inputs[0].get("sha256"):
+                    raise ValueError("请先明确原谱的强度单位再共享 Y 轴。")
+                # Missing units cannot authorize comparison of distinct inputs.
+                unit = (inputs[0]["sha256"], params.get("channel"))
+            quantity = ("signal", data.get("axis"), unit, mode, prep.get("derivative", 0))
+        else:
+            quantity=(operation,data.get("axis"),data.get("ylabel"),pack(data.get("normalization")))
     return quantity,axes.get(name+"Log",False),axes.get(name+"Reverse",False)
 
 
 def link_axes(cfg, records, subfigures):
     for name, requested in cfg.get("linked",{}).items():
-        keys = [axis_key(record,name) for record in records]
+        evidence = []
+        keys = [axis_key(record, name, evidence) for record in records]
         if any(k!=keys[0] for k in keys):
-            raise ValueError(f"{name.upper()} 轴单位、物理量、刻度或方向不一致。")
+            hint = "请在数据表设置列物理量和单位，再保存联动图。" if evidence else "请核对实验条件与处理方式。"
+            raise ValueError(f"{name.upper()} 轴单位、物理量、刻度或方向不一致。{hint}")
         axes = [sub.axes[0] for sub in subfigures]
         spans = [sorted(ax.get_xlim() if name=="x" else ax.get_ylim()) for ax in axes]
         full = [min(v[0] for v in spans),max(v[1] for v in spans)]
@@ -146,21 +163,44 @@ def link_axes(cfg, records, subfigures):
         if any(low>=b or high<=a for a,b in spans):
             raise ValueError("同步区间会隐藏整张子图，请扩大范围。")
         for ax,record in zip(axes,records):
-            if requested is not None:
+            if requested is not None and not record["data"].get("sheet_plot"):
                 usable=[c for c in record["data"]["series"] if name=="x" or c.get("side")!="right"]
                 if not any(min(v for v in c[name] if v is not None)<=high and
                            max(v for v in c[name] if v is not None)>=low for c in usable
                            if any(v is not None for v in c[name])):
                     raise ValueError("同步区间与子图的数据范围不相交。")
             limits = (high,low) if keys[0][2] else (low,high)
+            ticks = record["data"].get("ticks", {}).get(name)
+            if keys[0][1] and not ticks:
+                # Reset any locator installed for a narrower pre-link range.
+                (ax.set_xscale if name == "x" else ax.set_yscale)("log")
+                pub.narrow_log_ticks(ax.xaxis if name == "x" else ax.yaxis, limits)
             if name=="x":
                 ax.set_xlim(*limits)
             else:
                 ax.set_ylim(*limits)
-            ticks=record["data"].get("ticks",{}).get(name)
             if ticks and not any(low<=v<=high for v in ticks):
                 raise ValueError("所选同步范围内没有可见的自定义刻度。")
-        cfg.setdefault("ranges",{})[name]=dict(full=full,view=[low,high],log=keys[0][1])
+        span = dict(full=full, view=[low, high], log=keys[0][1])
+        if evidence:
+            span.update(evidence[0])
+            if any(e["basis"] != span["basis"] for e in evidence):
+                span["basis"] = "mixed"
+        cfg.setdefault("ranges", {})[name] = span
+
+    # Separate min/max checks can accept a rectangle containing no data at
+    # all. Re-check the actual pairs, annotations and the independent right Y.
+    if cfg.get("linked"):
+        for i, record in enumerate(records):
+            data = record["data"]
+            if not data.get("sheet_plot"):
+                continue
+            limits = dict(data.get("plot_limits") or {})
+            limits.update({k: cfg["ranges"][k]["view"] for k in cfg["linked"]})
+            try:
+                sheet_limits.resolve(data, limits)
+            except ValueError as exc:
+                raise ValueError(f"子图 {chr(65+i)} 共享范围无效。{exc}") from exc
 
 
 def draw(cfg, records, preview):
@@ -226,8 +266,14 @@ def package(cfg, records, project, titles, preview, ranges=None):
         if ranges is not None:
             ranges.update(cfg.get("ranges",{}))
         return files["figure.png"]
-    captions = [f"共享 {name.upper()} 轴 · {item['view'][0]:.8g} 至 {item['view'][1]:.8g}"
-                for name,item in cfg.get("ranges",{}).items()]
+    captions = []
+    for name, item in cfg.get("ranges", {}).items():
+        lo, hi = (str(v).removesuffix(".0") for v in item["view"])
+        desc = f"共享 {name.upper()} 轴 · {lo} 至 {hi}"
+        if "basis" in item:
+            quantity = item["quantity"] or "同一来源的相同列，物理量未注明"
+            desc += f" · {quantity} ({item['unit']})"
+        captions.append(desc)
     for box, record, title in zip(cfg["panels"], records, titles, strict=True):
         data = record["data"]
         letter = box["letter"]

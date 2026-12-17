@@ -18,6 +18,9 @@ class PlateApi extends Api {
                 'x': {
                   'full': [400.0, 800.0],
                   'view': [400.0, 800.0],
+                  'quantity': '波长',
+                  'unit': 'nm',
+                  'basis': 'mixed',
                   'log': false
                 }
               },
@@ -73,12 +76,31 @@ void main() {
     await tap(find.text('预览排版'));
     expect(api.calls.first['project'], 'p');
     expect(api.calls.first['linked'], {'x': null});
+    expect(find.text('波长 · nm'), findsOneWidget);
+    expect(find.text('列物理量与表头'), findsOneWidget);
     await tester.ensureVisible(find.byType(RangeSlider));
     final slider = tester.widget<RangeSlider>(find.byType(RangeSlider));
     slider.onChanged!(const RangeValues(450, 700));
     slider.onChangeEnd!(const RangeValues(450, 700));
     await tester.pumpAndSettle();
     expect(api.calls.last['linked']['x'], [450, 700]);
+    final precision = find.byKey(const ValueKey('type-x'));
+    await tester.ensureVisible(precision);
+    await tap(precision);
+    final low = find.byKey(const ValueKey('limit-下限'));
+    final high = find.byKey(const ValueKey('limit-上限'));
+    await tester.enterText(low, '399');
+    await tap(find.text('更新预览'));
+    expect(find.text('范围超出全部子图的总范围。'), findsOneWidget);
+    expect(api.calls.length, 2);
+    await tester.enterText(low, 'NaN');
+    await tap(find.text('更新预览'));
+    expect(find.text('请输入两个从小到大的有限数值。'), findsOneWidget);
+    await tester.enterText(low, '464.000001');
+    await tester.enterText(high, '464.000002');
+    await tap(find.text('更新预览'));
+    expect(api.calls.last['linked']['x'], [464.000001, 464.000002]);
+    expect(find.textContaining('464.000001 – 464.000002'), findsOneWidget);
     await tester.scrollUntilVisible(find.text('单栏'), -200,
         scrollable: find.byType(Scrollable).last);
     expect(api.calls.first['panels'][0]['result'], 'second');
@@ -100,7 +122,7 @@ void main() {
     expect(api.calls.last['panels'][1]['y'], 80);
     await tap(find.text('导出多子图'));
     expect(api.calls.last['action'], 'export');
-    expect(api.calls.last['panels'], api.calls[2]['panels']);
+    expect(api.calls.last['panels'], api.calls[3]['panels']);
     expect(path, 'test.zip');
   });
 }

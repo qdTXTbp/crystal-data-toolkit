@@ -286,6 +286,74 @@ class _SheetEditorState extends State<SheetEditor> {
     replace(data, columns);
   }
 
+  String get _quantitySource {
+    final explicit = columns[c]['quantity']?.toString().trim() ?? '';
+    if (explicit.isNotEmpty) return explicit;
+    final inferred = sheetQuantity(columns[c], header ? rows.first[c] : null);
+    return inferred.isEmpty ? '未标注' : '$inferred（表头）';
+  }
+
+  Future<void> editQuantity() async {
+    final col = columns[c];
+    if (!quantityRoles.contains(col['role'])) {
+      throw const FormatException('请先将列角色设为 X、Y 或右Y，再设置物理量。');
+    }
+    final field = GlobalKey<FormFieldState<String>>();
+    final fallback = sheetQuantity({...col}..remove('quantity'),
+        header ? rows.first[c] : null);
+    final unit = col['unit']?.toString().trim() ?? '';
+    final initial = col['quantity']?.toString() ?? '';
+    final quantity = await showDialog<String>(
+        context: context,
+        builder: (ctx) {
+          void submit() {
+            final current = field.currentState!;
+            if (current.validate()) Navigator.pop(ctx, current.value!.trim());
+          }
+
+          return AlertDialog(
+              scrollable: true,
+              title: Text('C${c + 1} · ${col["role"]} 列物理量'),
+              content: SizedBox(
+                  width: 450,
+                  child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('单位 · ${unit.isEmpty ? "未设置" : unit}（可在「列单位」中修改）'),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                            key: field,
+                            initialValue: initial,
+                            autofocus: true,
+                            minLines: 1,
+                            maxLines: 2,
+                            textInputAction: TextInputAction.done,
+                            onFieldSubmitted: (_) => submit(),
+                            validator: (s) => sheetQuantityIssue(s ?? ''),
+                            decoration: const InputDecoration(
+                                labelText: '物理量名称',
+                                hintText: '例如拉曼位移、波数、温度',
+                                errorMaxLines: 3,
+                                helperText: '最多 48 个字符，不含单位。不会改动原表头和数值。')),
+                        const SizedBox(height: 8),
+                        Text(fallback.isEmpty
+                            ? '留空后没有可识别的表头物理量。'
+                            : '留空将采用表头物理量「$fallback」。'),
+                        if (col['role'] == 'X')
+                          const Text('跨表同步需要两表的 X 物理量和单位都一致。'),
+                      ])),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+                FilledButton(onPressed: submit, child: const Text('确定')),
+              ]);
+        });
+    if (!mounted || quantity == null || quantity == initial) return;
+    final next = {...col}..remove('quantity');
+    if (quantity.isNotEmpty) next['quantity'] = quantity;
+    replace(rows, [...columns]..[c] = next);
+  }
+
   Future<void> editSeries(int index) async {
     final col = columns[index];
     int color = col['color'] ??
@@ -539,6 +607,8 @@ class _SheetEditorState extends State<SheetEditor> {
                   ? double.parse(a[c]).compareTo(double.parse(b[c]))
                   : a[c].compareTo(b[c])));
           replace([if (header) rows.first, ...body], columns);
+        case '列物理量':
+          await editQuantity();
         case '列单位':
           final unit = await input('C${c + 1} 单位', value: columns[c]['unit']);
           if (unit != null)
@@ -1064,6 +1134,7 @@ class _SheetEditorState extends State<SheetEditor> {
                                 '查找替换',
                                 '类型转换',
                                 '列单位',
+                                '列物理量',
                                 '坐标轴',
                                 '出图范围',
                                 '标注与局部放大',
@@ -1109,8 +1180,25 @@ class _SheetEditorState extends State<SheetEditor> {
                                 label: const Text('首行为表头'),
                                 onSelected: busy ? null : (_) => run('首行为表头')),
                           ]),
-                      Text(
-                          '${rows.length} 行 × ${columns.length} 列 · R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1} · 拖选或 Shift 点选 · Ctrl+G 定位 · F2 编辑'),
+                      Row(children: [
+                        if (quantityRoles.contains(columns[c]['role']))
+                          Flexible(
+                              child: TextButton.icon(
+                                  key: const Key('edit-sheet-quantity'),
+                                  onPressed: busy ? null : () => run('列物理量'),
+                                  icon: const Icon(Icons.edit_outlined, size: 16),
+                                  label: Text(
+                                      'C${c + 1} ${columns[c]["role"]} · 物理量 · $_quantitySource',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis))),
+                        Expanded(
+                            flex: 2,
+                            child: Text(
+                              '${rows.length} 行 × ${columns.length} 列 · R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1} · 拖选或 Shift 点选 · Ctrl+G 定位 · F2 编辑',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            )),
+                      ]),
                       if (issues.isNotEmpty)
                         Text(
                             '待重算 · C${int.parse(issues.keys.first) + 1} · ${issues.values.first}',

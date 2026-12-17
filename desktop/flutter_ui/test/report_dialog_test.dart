@@ -32,6 +32,8 @@ class ReportsApi extends Api {
           ],
           'completed': 1,
           'token': 'demo',
+          if (body['style']?['plate'] != null)
+            'plate_caption': '图 1　多子图对照。拼版显示范围　共享 X 轴 [400, 700]。',
           'report_title': '归档复核'
         };
       case 'export_start':
@@ -154,11 +156,13 @@ void main() {
     expect(layout['panels'][1]['item'], 1);
     expect(layout['linked'], {'x': null});
     expect(layout.toString(), isNot(contains('result')));
+    expect(find.textContaining('共享 X 轴 [400, 700]'), findsOneWidget);
     await t.ensureVisible(find.text('移除多子图'));
     await t.pumpAndSettle();
     await t.tap(find.text('移除多子图'));
     await t.pumpAndSettle();
     expect(find.text('归档复核'), findsNothing);
+    expect(find.textContaining('共享 X 轴 [400, 700]'), findsNothing);
     await t.tap(find.text('预览汇总'));
     await t.pumpAndSettle();
     expect(api.calls.last['style'].containsKey('plate'), false);

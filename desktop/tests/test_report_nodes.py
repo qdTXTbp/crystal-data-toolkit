@@ -107,22 +107,28 @@ class Reports(TestCase):
     def test_plate_in_all_reports(self):
         from base64 import b64decode
         raw=recipe()
-        raw["output"][0]["options"]["plate"]=self.plate()
+        raw["output"][0]["options"]["plate"]=dict(self.plate(),linked={"x":[450,625]})
         run=self.begin(raw)
         source=dict(single=run["id"])
         preview=self.request("summary",**source)
         self.assertTrue(b64decode(preview["plate_image"]).startswith(b"\x89PNG"))
         self.assertEqual([s["op"] for s in preview["plate"]],["preprocess","peaks"])
+        self.assertIn("共享 X 轴 [450, 625]",preview["plate_caption"])
+        self.assertEqual(preview["plate_ranges"]["x"]["view"],[450,625])
         exported=self.request("export",token=preview["token"],**source)
         with ZipFile(exported["path"]) as z:
             info=json.loads(z.read("workflow.json"))
             self.assertEqual(info["plate"]["package_sha256"],sha256(z.read("0000.zip")).hexdigest())
             self.assertEqual(info["plate"]["sources"],preview["plate"])
+            self.assertEqual(info["plate"]["ranges"],preview["plate_ranges"])
+            self.assertIn(preview["plate_caption"],z.read("report.html").decode())
             self.assertIn("图 1　多子图对照",z.read("report.html").decode())
             self.assertIn("图 2　",z.read("report.html").decode())
             self.assertTrue(z.read("report.pdf").startswith(b"%PDF"))
             self.assertIn("figures/0000.png",z.read("report.tex").decode())
+            self.assertIn("共享 X 轴",z.read("report.tex").decode())
             with ZipFile(BytesIO(z.read("report.docx"))) as doc:
+                self.assertIn("共享 X 轴 [450, 625]",doc.read("word/document.xml").decode())
                 self.assertEqual(z.read("figures/0000.png"),doc.read("word/media/0.png"))
             with ZipFile(BytesIO(z.read("0000.zip"))) as plate:
                 self.assertEqual(json.loads(plate.read("layout.json"))["panels"][1]["w"],172)
@@ -133,6 +139,20 @@ class Reports(TestCase):
                 self.assertIn("figure.svg",plate.namelist())
         key=preview["plate"][0]["result"]
         self.assertTrue(outputs.inspect(self.db,self.project,exported["output"],Path(exported["path"]).parent,key)["image"])
+
+    def test_plate_caption_retains_precision_and_match_basis(self):
+        from workbench.workflow_reports import plate_caption
+        panels=[dict(letter="A",item=1,op="sheet_plot",version=1)]
+        self.assertNotIn("共享",plate_caption(panels,{}))
+        axis=dict(view=[1.0000000001,1.0000000002],full=[0,2],unit="nm",log=False)
+        for basis,quantity,note in (("same_columns","","物理量待核对"),
+                                    ("header","波长","按表头匹配"),
+                                    ("mixed","波长","按物理量与表头匹配")):
+            with self.subTest(basis=basis):
+                caption=plate_caption(panels,{"x":dict(axis,basis=basis,quantity=quantity)})
+                self.assertIn("[1.0000000001, 1.0000000002]",caption)
+                self.assertNotIn("[0, 2]",caption)
+                self.assertIn(note,caption)
 
     def test_form_and_old_schema(self):
         cases=json.loads(Path(__file__).with_name("workflow_formats.json").read_text())

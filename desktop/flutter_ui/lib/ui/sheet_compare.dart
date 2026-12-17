@@ -2,25 +2,54 @@ part of 'sheet_plot.dart';
 
 // Require an explicit X quantity. Equal units alone do not make a Raman
 // shift and an infrared wavenumber interchangeable. Preserve SI letter case.
-String _unit(String raw) =>
-    raw.trim().replaceAll('µ', 'μ').replaceAll('⁻¹', '-1').replaceAll('−', '-');
+String sheetAxisUnit(String raw) => RegExp(r'[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]', unicode: true).hasMatch(raw)
+    ? ''
+    : raw.trim().replaceAll('µ', 'μ').replaceAll('⁻¹', '-1').replaceAll('−', '-');
 
-String _quantity(String raw, String unit) {
-  var title = _unit(raw);
-  for (final suffix in ['($unit)', '（$unit）', '[$unit]']) {
-    if (title.endsWith(suffix))
-      title = title.substring(0, title.length - suffix.length).trim();
+const quantityRoles = {'X', 'Y', '右Y'};
+
+String? sheetQuantityIssue(String raw) {
+  if (RegExp(r'[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]', unicode: true).hasMatch(raw)) {
+    return '物理量不能含换行、制表符或其他控制字符。';
   }
-  if (title == unit ||
-      RegExp(r'^(x|x轴|axis|col(umn)?\s*\d+|c\d+|横坐标|数据|数值|列\d+)$',
+  if (raw.trim().runes.length > 48) return '物理量最多 48 个字符。';
+  return null;
+}
+
+/// Explicit metadata has priority. An ambiguous explicit label must not
+/// silently fall through to a coincidentally matching source header.
+String sheetQuantity(Map column, String? heading) {
+  if (!quantityRoles.contains(column['role'])) return '';
+  final explicit = column['quantity'] ?? '';
+  if (explicit is! String || sheetQuantityIssue(explicit) != null) return '';
+  final unit = sheetAxisUnit(column['unit'] ?? '');
+  var title = sheetAxisUnit(explicit.trim().isEmpty ? heading ?? '' : explicit);
+  final suffix = RegExp(r'(?:\(([^()]*)\)|（([^（）]*)）|\[([^\[\]]*)\])$')
+      .firstMatch(title);
+  if (suffix != null) {
+    final label = (suffix[1] ?? suffix[2] ?? suffix[3]!).trim();
+    if (label.isEmpty || label != unit) return '';
+    title = title.substring(0, suffix.start).trim();
+  }
+  if (title.isEmpty ||
+      title == unit ||
+      RegExp(r'^(?:[xy]轴?|axis|col(?:umn)?\s*\d+|c\d+|[横纵]坐标|数据|数值|列\d+)$',
               caseSensitive: false)
           .hasMatch(title) ||
-      double.tryParse(title) != null) return '';
+      RegExp(r'^[+-]?(?:inf(?:inity)?|nan)$', caseSensitive: false).hasMatch(title) ||
+      double.tryParse(title.replaceAll(RegExp(r'(?<=\d)_(?=\d)'), '')) != null) {
+    return '';
+  }
   return switch (title.toLowerCase()) {
     'raman shift' || '拉曼位移' => '拉曼位移',
-    'wavenumber' || '波数' => '波数',
+    'wavenumber' || 'ir wavenumber' || '红外波数' || '波数' => '波数',
     'wavelength' || '波长' => '波长',
     '2theta' || '2θ' => '2θ',
+    'temperature' || '温度' => '温度',
+    'intensity' || '强度' => '强度',
+    'absorbance' || '吸光度' => '吸光度',
+    'transmittance' || '透过率' => '透过率',
+    'reflectance' || '反射率' => '反射率',
     _ => title
   };
 }
@@ -34,8 +63,8 @@ class _ComparisonSheet {
   final key = GlobalKey<_SheetPlotState>();
   _SheetPlotState? get plot => key.currentState;
   int get x => columns.indexWhere((c) => c['role'] == 'X');
-  String get unit => _unit(columns[x]['unit'] ?? '');
-  String get quantity => header ? _quantity(rows.first[x], unit) : '';
+  String get unit => sheetAxisUnit(columns[x]['unit'] ?? '');
+  String get quantity => sheetQuantity(columns[x], header ? rows.first[x] : null);
   Rect? previous;
   // Intersect the visible domain with actual data, even for a manually
   // enlarged publication frame. No synthetic endpoints or resampling.
@@ -191,7 +220,7 @@ class _SheetCompareState extends State<SheetCompareDialog> {
       return 'X 单位缺失或不一致，未换算单位。';
     if (main.quantity.isEmpty ||
         ref.quantity.isEmpty ||
-        main.quantity != ref.quantity) return 'X 物理量缺失或不一致，请用表头明确物理量。';
+        main.quantity != ref.quantity) return 'X 物理量缺失或不一致，请在两表的「列物理量」中明确填写并核对表头单位。';
     if (a.xAxis.log != b.xAxis.log || a.xAxis.reverse != b.xAxis.reverse)
       return 'X 对数刻度或方向不同。';
     final first = main.extent(), second = ref.extent();

@@ -74,10 +74,51 @@ class GroupTests(TestCase):
             info=json.loads(z.read("workflow.json"))["plate"]
             self.assertEqual([v["project"] for v in info["sources"]],[self.q,self.p])
             self.assertIn("x",info["ranges"])
+            self.assertEqual(info["ranges"],preview["plate_ranges"])
+            self.assertEqual(info["ranges"]["x"]["full"],info["ranges"]["x"]["view"])
+            self.assertEqual(info["caption"],preview["plate_caption"])
+            self.assertIn("共享 X 轴",info["caption"])
             self.assertEqual(z.read("report.html").count(b"<figure>"),1)
             with ZipFile(BytesIO(z.read("0000.zip"))) as nested:
                 self.assertEqual(json.loads(nested.read("A/record.json"))["id"],g["items"][1]["results"]["peaks"])
         self.assertEqual(len(outputs.history(self.db,self.p)["items"][0]["results"]),1)
+
+    def test_shared_sheet_view_in_caption_not_source_method(self):
+        from workbench import tables
+        def sheet(project):
+            raw=self.db.import_file(project,"input.csv","table",b"x,y,z\n1,2,30")["id"]
+            key=dict(project=project,asset=raw)
+            limits=dict(x=[1,4],y=[1,6],y2=[20,50])
+            columns=[dict(role="X",unit="nm",quantity="波长",axes=dict(xLog=True),limits=limits),
+                     dict(role="Y",unit="mV",quantity="电压"),dict(role="右Y",unit="K")]
+            return tables.handle(self.db,dict(**key,action="save",sha256=tables.handle(self.db,key)["sha256"],
+                columns=columns,header=True,rows=[["x","y","z"],["1","2","30"],["2","3","32"],
+                                                ["3","4","36"],["4","5","40"]]))["id"]
+        self.a,self.b=sheet(self.p),sheet(self.q)
+        self.flow=wf.handle(self.db,dict(action="save",title="共轴",spec=spec("table",node("sheet_plot"))))
+        group=self.finish(self.begin())
+        plate=dict(width=210,height=120,linked=dict(x=[2,3],y=[2,5]),panels=[
+            dict(item=i+1,op="sheet_plot",x=105*i,y=0,w=105,h=120) for i in range(2)])
+        opts=dict(operation="sheet_plot",kind="experiment",style=dict(plate=plate))
+        preview=self.act("summary",group,**opts)
+        caption=preview["plate_caption"]
+        self.assertIn("共享 X 轴 [2, 3]（波长，nm，对数轴）",caption)
+        self.assertIn("共享左 Y 轴 [2, 5]（电压，mV）",caption)
+        self.assertNotIn("[1, 4]",caption)
+        self.assertIn("x [1, 4]",preview["rows"][0]["实际参数"])
+        self.assertNotIn("x [1, 4]",preview["plate"][0]["method"])
+        self.assertIn("y2 [20, 50]",preview["plate"][0]["method"])
+        exported=self.act("export",group,token=preview["token"],**opts)
+        with ZipFile(exported["path"]) as z:
+            info=json.loads(z.read("workflow.json"))
+            self.assertEqual(info["plate"]["ranges"],preview["plate_ranges"])
+            self.assertEqual(info["items"][0]["plot_limits"]["x"],[1,4])
+            self.assertIn("<figcaption>"+caption+"</figcaption>",z.read("report.html").decode())
+            with ZipFile(BytesIO(z.read("0000.zip"))) as nested:
+                self.assertEqual(json.loads(nested.read("layout.json"))["ranges"],preview["plate_ranges"])
+                self.assertEqual(json.loads(nested.read("A/record.json"))["data"]["plot_limits"]["x"],[1,4])
+            with ZipFile(BytesIO(z.read("0001.zip"))) as solo:
+                self.assertIn("X [1, 4]",solo.read("caption.txt").decode())
 
     def test_windows(self):
         tests=json.loads(Path(__file__).with_name("workflow_windows.json").read_text())

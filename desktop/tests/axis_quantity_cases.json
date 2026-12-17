@@ -1,0 +1,10 @@
+[
+  {"a":["波长 [µm]","µm"],"b":["Wavelength","μm"],"ok":true},
+  {"a":["透过率 (%)","%"],"b":["Transmittance","%"],"ok":true},
+  {"a":["拉曼位移 (cm⁻¹)","cm⁻¹"],"b":["Raman shift","cm-1"],"ok":true},
+  {"a":["IR wavenumber [cm⁻¹]","cm⁻¹"],"b":["波数","cm-1"],"ok":true},
+  {"a":["Raman shift (cm⁻¹)","cm⁻¹"],"b":["IR wavenumber","cm-1"],"ok":false},
+  {"a":["波长 (nm)","nm"],"b":["Wavelength","Nm"],"ok":false},
+  {"a":["透过率 (%)","%"],"b":["Reflectance","%"],"ok":false},
+  {"a":["Hall voltage (mV)","mV"],"b":["Hall Voltage","mV"],"ok":false}
+]
