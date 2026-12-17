@@ -4,7 +4,7 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **版本状态**　v5.0 处于本地候选验收阶段。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
+> **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 
@@ -36,7 +36,7 @@
 | 光谱 | 对照拉曼、FTIR、UV–Vis–NIR 数据，完成预处理、峰型拟合、积分、偏振与面扫统计。百万点谱支持预览、区间统计和原始点导出 |
 | 晶体结构与 XRD | 从 CIF 查看晶胞与配位，比较结构视角，测量键长、键角和二面角。对比粉末衍射实测、模拟与差值，复核 hkl 标记和未解释峰 |
 | 宝石观察 | 关联折射率、密度、多色性、荧光、显微测量和多技术光谱，按测点、方向或处理条件生成对照报告 |
-| 工作流与项目保护 | 保存处理流程和参数模板，批量执行、重试失败项，归档结果、生成报告，使用恢复点和项目包保留副本 |
+| 工作流与项目保护 | 拖动卡片连接节点，保存画布布局和参数模板，批量执行、重试失败项，归档结果、生成报告，使用恢复点和项目包保留副本 |
 
 ## 验证范围与数据安全
 

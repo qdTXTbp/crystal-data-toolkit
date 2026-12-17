@@ -53,10 +53,20 @@ def valid_edge(source, target):
 def validate(raw):
     if (not isinstance(raw,dict) or type(raw.get("schema")) is not int or
             raw["schema"] not in (1,2) or
-            set(raw)!=({"schema","kind","channel","nodes"} | ({"output"} if raw["schema"]==2 else set())) or
+            raw.keys()-{"positions"}!=({"schema","kind","channel","nodes"} | ({"output"} if raw["schema"]==2 else set())) or
             not isinstance(raw["kind"],str) or raw["kind"] not in OPS):
         raise ValueError("请检查工作流格式版本、字段及原件类型。")
     kind, channel, nodes = raw["kind"], raw["channel"], raw["nodes"]
+    # The canvas includes inactive analysis cards. Its coordinates are not
+    # operation options and never introduce executable nodes or dependencies.
+    positions = raw.get("positions", {})
+    cards = ("source", "quality", *OPS[kind])
+    if not isinstance(positions, dict) or positions.keys()-set(cards):
+        raise ValueError("工作流节点位置只能指定当前原件类型的画布节点。")
+    for xy in positions.values():
+        if (not isinstance(xy, list) or len(xy)!=2 or any(type(v) is not int for v in xy)
+                or not 0<=xy[0]<=1200 or not 0<=xy[1]<=800):
+            raise ValueError("工作流节点位置须为两个整数，X 范围 0–1200，Y 范围 0–800。")
     if type(channel) is not int or not 0<=channel<analysis.MAX_CHANNELS or (kind not in analysis.AXIS and channel):
         raise ValueError("通道号无效。")
     if not isinstance(nodes,list) or not 2<=len(nodes)<=1+len(OPS[kind]):
@@ -127,6 +137,8 @@ def validate(raw):
     if raw["schema"]==2:
         from .report_nodes import branch
         result["output"]=branch(result["nodes"],raw["output"])
+    if positions:
+        result["positions"]={card:list(positions[card]) for card in cards if card in positions}
     return result
 
 
@@ -431,12 +443,15 @@ def handle(store,body,*,group=None):
             old,new=run["flow"]["spec"],flow["spec"]
             if old["kind"]!=new["kind"] or old["channel"]!=new["channel"]:
                 raise ValueError("改变原件类型或通道需新建任务。")
-            stale=affected(old,new)
-            keep={n["op"] for n in new["nodes"]}-stale
-            state["done"]={k:v for k,v in state["done"].items() if k in keep}
-            if "fit" not in keep:
-                state.pop("peak_review",None)
-            state.pop("error",None)
+            # Moving cards or changing only publication settings must retain
+            # the whole analysis checkpoint, including a pending review or error.
+            if old["nodes"]!=new["nodes"]:
+                stale=affected(old,new)
+                keep={n["op"] for n in new["nodes"]}-stale
+                state["done"]={k:v for k,v in state["done"].items() if k in keep}
+                if "fit" not in keep:
+                    state.pop("peak_review",None)
+                state.pop("error",None)
             run["template"]=flow["id"]
         elif action in ("pause","resume","review"):
             if action=="review":

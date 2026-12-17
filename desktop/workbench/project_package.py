@@ -78,8 +78,15 @@ def rows(db,table,all_data):
         "analysis_items":"job IN (SELECT id FROM analysis_jobs WHERE project IN chosen)",
         "method_templates":"""source IN (SELECT id FROM results WHERE project IN chosen)
             OR id IN (SELECT template FROM analysis_jobs WHERE project IN chosen)""",
+        # A revised run can still use results created with an earlier template.
+        # Follow their recorded origin only within the selected run and asset.
         "workflow_templates":"""id IN (SELECT template FROM workflow_runs WHERE project IN chosen)
-            OR id IN (SELECT template FROM workflow_groups WHERE project IN chosen)""",
+            OR id IN (SELECT template FROM workflow_groups WHERE project IN chosen)
+            OR id IN (SELECT json_extract(r.params,'$.provenance.workflow.template')
+                      FROM results r JOIN workflow_runs w
+                        ON w.id=json_extract(r.params,'$.provenance.workflow.run')
+                       AND w.project=r.project AND w.asset=r.asset
+                      WHERE r.project IN chosen)""",
         "output_results":"output IN (SELECT id FROM outputs WHERE project IN chosen)",
         "peak_library":"id IN refs","gem_library":"id IN refs",
     }.get(table,"project IN chosen")

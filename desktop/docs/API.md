@@ -832,3 +832,9 @@ sheet_plot 中 data.rows 保留测量数值。非零偏移曲线的 series[].y �
 POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围，数组表示按原单位递增填写的上下限。普通表的 ranges 在 full、view、log 之外增加 quantity、unit、basis，basis 可为 explicit、header、mixed、same_columns。只有同项目、同源表、同派生内容摘要且同列号时，才允许未注明物理量的普通表重复出图并明确标注。未知量保留大小写，不进行隐式单位换算。原始强度的 peaks 和 fit 比较强度单位及处理方式，峰表归一化除数不改变原谱单位。不同输入缺少强度单位时禁止据此共享 Y。
 
 工作流 summary 在有拼版时增加 plate_ranges 和 plate_caption。workflow.json 的 plate.ranges 和 plate.caption、预览以及报告图注使用同一个范围。单张结果图保留归档时的原出图范围。
+
+## 第二十五批 · 工作流画布
+
+`/api/desktop/workflows` 的 validate、save、list 和 status 沿用原操作。schema 1 和 2 均接受可选的 spec.positions。示例为 `{"quality":[184,90],"peaks":[524,170]}`。键为 source、quality 或当前原件类型可用的分析卡片名。包括暂未接入的卡片，其位置不增加可执行节点。每个值为两个整数的列表，分别是画布中卡片左上角的横、纵逻辑像素，闭区间为 0–1200 和 0–800。空对象在响应中省略。缩放比例和平移量不写入模板。
+
+改变坐标后保存会产生模板版本。revise 仅改位置或输出设置时保留已有计算、失败原因、待选峰表、暂停和复核状态。重新连接分析节点仍按依赖判断失效。layout 除主来源外也依赖 plate.panels 中的各 op。单项目包额外收录项目内结果所依赖的历史工作流模板。旧读取器遇到 positions 可能拒绝模板，交换前在自由画布点击「自动排列」可清除此字段。

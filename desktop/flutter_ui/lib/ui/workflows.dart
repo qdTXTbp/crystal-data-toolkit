@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../api.dart';
 import 'sample_browser.dart';
 import 'workflow_groups.dart';
+import 'workflow_canvas.dart';
 import 'report_dialog.dart';
 import 'workflow_peaks.dart';
 import 'workflow_peak_review.dart';
@@ -137,6 +138,27 @@ bool workflowEdge(String a, String b) => b == bandOp ? a == 'absorption'
         : a == 'preprocess' && (b == 'peaks' || b == 'fit') ||
             a == 'peaks' && b == 'fit';
 
+Set<String> workflowAffected(Map? saved, Map spec) {
+  final old = {
+    for (final n in saved?['nodes'] ?? []) n['op']: n,
+    for (final n in saved?['output'] ?? []) n['op']: n,
+  };
+  final changed = <String>{};
+  if (saved != null && (saved['channel'] != spec['channel'] || saved['kind'] != spec['kind'])) {
+    changed.add('source');
+  }
+  for (final n in [...spec['nodes'], ...?spec['output']]) {
+    final List? panels = n['op'] == 'layout'
+        ? (n['options']['plate']?['panels']) : null;
+    if (jsonEncode(n) != jsonEncode(old[n['op']]) ||
+        changed.contains(n['from']) ||
+        (panels?.any((p) => changed.contains(p['op'])) ?? false)) {
+      changed.add(n['op']);
+    }
+  }
+  return changed;
+}
+
 typedef WorkflowImport = ({List assets, List<String> added, String notice});
 
 class WorkflowDialog extends StatefulWidget {
@@ -173,6 +195,10 @@ class _FlowState extends State<WorkflowDialog> {
   int channel = 0;
   bool busy = false, playing = false, stop = false, cancelAtBoundary = false;
   Map<String, Map> nodes = {};
+  final positions = <String, List<int>>{};
+  bool canvas = false;
+  int viewId = 0;
+  List<String> get cards => ['source', 'quality', ...ops];
   Map get done => run?['state']['done'] ?? {};
   List<String> get ops => _kinds[asset['kind']]!;
   List get channels => asset['metadata']?['channels'] ?? [];
@@ -184,7 +210,9 @@ class _FlowState extends State<WorkflowDialog> {
           for (final op in ['quality', ...ops])
             if (nodes.containsKey(op)) nodes[op]
         ],
-        if (output != null) 'output': output
+        if (output != null) 'output': output,
+        if (positions.isNotEmpty)
+          'positions': {for (final op in cards) if (positions.containsKey(op)) op: positions[op]}
       };
   Map node(String op, String parent) =>
       {'op': op, 'from': parent, 'options': <String, dynamic>{}};
@@ -200,21 +228,7 @@ class _FlowState extends State<WorkflowDialog> {
   Map? get peakReview => run?['state']['peak_review'];
   bool get paused => run?['state']['paused'] == true;
   bool get cancelled => run?['state']['cancelled'] == true;
-  Set<String> get stale {
-    final old = {
-      for (final n in flow?['spec']['nodes'] ?? []) n['op']: n,
-      for (final n in flow?['spec']['output'] ?? []) n['op']: n,
-    };
-    final changed = <String>{};
-    if (flow != null && flow!['spec']['channel'] != channel) {
-      changed.add('source');
-    }
-    for (final n in [...spec['nodes'], ...?output]) {
-      if (jsonEncode(n) != jsonEncode(old[n['op']]) ||
-          changed.contains(n['from'])) changed.add(n['op']);
-    }
-    return changed;
-  }
+  Set<String> get stale => workflowAffected(flow?['spec'], spec);
 
   @override
   void initState() {
@@ -236,6 +250,9 @@ class _FlowState extends State<WorkflowDialog> {
 
   void reset() {
     flow = null;
+    positions.clear();
+    canvas = false;
+    viewId++;
     output = null;
     run = null;
     channel = 0;
@@ -329,6 +346,13 @@ class _FlowState extends State<WorkflowDialog> {
     title.text = saved?['title'] ?? '';
     final copy = jsonDecode(jsonEncode(raw));
     output = copy['output'];
+    positions.clear();
+    for (final op in cards) {
+      final xy = copy['positions']?[op];
+      if (xy != null) positions[op] = List<int>.from(xy);
+    }
+    viewId++;
+    canvas = positions.isNotEmpty;
     nodes = {for (final n in copy['nodes']) n['op'] as String: n as Map};
   }
 
@@ -420,7 +444,7 @@ class _FlowState extends State<WorkflowDialog> {
           text: const JsonEncoder.withIndent('  ').convert(valid['spec'])));
       if (mounted)
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已复制工作流 JSON，仅含节点和参数')));
+            .showSnackBar(const SnackBar(content: Text('已复制工作流 JSON，含节点、参数和画布布局')));
     } else {
       final value = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
       if (value.isEmpty || value.length > 16384)
@@ -523,6 +547,8 @@ class _FlowState extends State<WorkflowDialog> {
                     const Text('也可拖入上方分析节点')
                   ] else ...[
                     Text(_names[output![0]['from']]!),
+                    if (flow != null && stale.contains('layout'))
+                      const Text('排版、报告与导出待更新'),
                     for (final value in [
                       if (grouped)
                         "统计　${statisticsLabels[output!.first['options']['group_by']]}${flow != null && stale.contains('statistics') ? ' · 待重算' : ''}",
@@ -609,6 +635,7 @@ class _FlowState extends State<WorkflowDialog> {
     if (has && op != 'source') {
       tile = Draggable<String>(
           data: op,
+          dragAnchorStrategy: canvas ? pointerDragAnchorStrategy : childDragAnchorStrategy,
           feedback: Material(
               color: palette.primary,
               borderRadius: BorderRadius.circular(12),
@@ -895,12 +922,37 @@ class _FlowState extends State<WorkflowDialog> {
                                   label: const Text('改用吸光度与吸收带流程')),
                               Text(asset['kind']=='table'
                                   ? '派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。'
-                                  : '实验性功能。点击添加节点，或将「质量检查」「预处理」「寻峰」拖到目标节点。箭头指向上游来源。'),
-                              const SizedBox(height: 8),
-                              Wrap(spacing: 8, runSpacing: 6, children: [
-                                for (final op in ['source', 'quality', ...ops])
-                                  box(op)
-                              ]),
+                                  : '实验性功能。点击添加节点，或将「质量检查」「预处理」「寻峰」拖到目标节点。卡片下方标明上游来源。'),
+                              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    TextButton.icon(
+                                        onPressed: () => setState(() => canvas = !canvas),
+                                        icon: Icon(canvas ? Icons.view_agenda_outlined : Icons.hub_outlined),
+                                        label: Text(canvas ? '紧凑排列' : '自由画布')),
+                                    if (canvas) ...[
+                                      TextButton.icon(
+                                          onPressed: () => setState(() {
+                                            positions.clear();
+                                            viewId++;
+                                          }),
+                                          icon: const Icon(Icons.auto_awesome_mosaic_outlined),
+                                          label: const Text('自动排列')),
+                                      const Text('拖顶部横柄移动，拖卡片连线。滚轮缩放，拖空白处平移。'),
+                                    ]
+                                  ]),
+                              if (canvas)
+                                WorkflowCanvas(
+                                    key: ValueKey(viewId),
+                                    operations: cards,
+                                    parents: {for (final n in nodes.values) n['op']: n['from']},
+                                    positions: positions,
+                                    names: _names,
+                                    onMove: (op, xy) => setState(() => positions[op] = xy),
+                                    tile: box)
+                              else
+                                Wrap(spacing: 8, runSpacing: 6, children: [
+                                  for (final op in cards) box(op)
+                                ]),
                               const Divider(),
                               outputBranch(),
                               panel()
