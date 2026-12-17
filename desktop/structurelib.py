@@ -13,6 +13,7 @@ from __future__ import annotations
 import math
 import os
 import re
+from bisect import bisect_left, bisect_right, insort_right
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -1540,12 +1541,16 @@ def _rolling_median(vals, window):
     if n < 3 or window < 3:
         return list(vals)
     half = window // 2
-    out = []
-    for i in range(n):
-        lo = max(0, i - half)
-        hi = min(n, i + half + 1)
-        seg = sorted(vals[lo:hi])
-        out.append(seg[len(seg) // 2])
+    # Maintain the exact clipped window, including the upper median at
+    # even-length edges. Remove one occurrence only on flat backgrounds.
+    ordered = sorted(vals[:half + 1])
+    out = [ordered[len(ordered) // 2]]
+    for i in range(1, n):
+        if i > half:
+            del ordered[bisect_left(ordered, vals[i - half - 1])]
+        if i + half < n:
+            insort_right(ordered, vals[i + half])
+        out.append(ordered[len(ordered) // 2])
     return out
 
 
@@ -1591,13 +1596,11 @@ def _interp(xs, ys, x):
     """线性插值（xs 升序）；越界返回 None。"""
     if not xs or x < xs[0] or x > xs[-1]:
         return None
-    lo, hi = 0, len(xs) - 1
-    while hi - lo > 1:
-        mid = (lo + hi) // 2
-        if xs[mid] <= x:
-            lo = mid
-        else:
-            hi = mid
+    if len(xs) == 1:
+        return ys[0]
+    # Keep the final point on the last segment, as in the original search.
+    hi = bisect_right(xs, x, 1, len(xs) - 1)
+    lo = hi - 1
     span = xs[hi] - xs[lo]
     if span <= 0:
         return ys[lo]
@@ -1650,6 +1653,10 @@ def match_powder(sim, meas, tol=0.3, shift_range=(-1.0, 1.0), shift_step=0.02,
     mpeaks = pick_powder_peaks(mx, my)
 
     best = None
+    if (not sx or not mx or not math.isfinite(shift_step) or not math.isfinite(scale_step)
+            or shift_step <= 0 or scale_step <= 0):
+        raise StructureError("no_overlap")
+    _w = max(5, int(2.0 / max(1e-9, (sx[-1] - sx[0]) / max(1, len(sx) - 1))) | 1)
     sh = float(shift_range[0])
     scales = []
     sc = float(scale_range[0])
@@ -1673,7 +1680,6 @@ def match_powder(sim, meas, tol=0.3, shift_range=(-1.0, 1.0), shift_step=0.02,
                 continue
             # 先扣掉各自的滑动中值基线，再轻微平滑：噪声和背景对逐点
             # 相关系数的杀伤比想象的大（不扣基线时石英只有 0.68）
-            _w = max(5, int(2.0 / max(1e-9, (sx[-1] - sx[0]) / max(1, len(sx) - 1))) | 1)
             _sa = _smooth(sim_at, 5)
             _ma = _smooth(meas_at, 5)
             _sb = _rolling_median(_sa, _w)

@@ -94,12 +94,14 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p class="check"><strong>手算核对　</strong>边长 5 Å 的立方晶胞体积为 125 Å³，(200) 面间距为 2.5 Å，[010] 位于该面内。</p>
 <footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py</footer></section>
 <section id="m8"><h2><span>08</span>粉末 XRD 物相对照与晶胞精修</h2>
+<p>单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。</p>
+<p>模拟点数和最佳对齐的重叠点数分别记为 simulated_points 和 alignment_points。显示曲线只保留包络时，比对仍用完整模拟数据。旧版曾对部分密集模拟网格抽点，重新计算时峰位偏移或相关系数可能有变化。该缩放用于对齐，不直接代表晶胞精修值。</p>
 <p>GSAS-II 恒波长导出表以 2θ 减 Zero，取半角 θ，核对 Q = 4π sin θ / λ（Å⁻¹）。可选反射表再核对 2d sin θ 与 λ。分相刻线和正权重点的未加权 RMSE 仅供复核，不能据此推断含量或精修收敛。</p>
 <p>多相模拟逐相归一，显示权重控制叠加强度。检查波长、零点、峰形、背景及未解释峰。重叠候选或平顶峰不指定唯一归属。显示权重和匹配数不能作为物相含量。</p>
 <p>已索引峰的拟合量是 2θ（度）。以 q = 1/d² = hᵀ G* h 表示倒易度量，预测 2θ = 2 arcsin(λ√q/2) 换算为度后加零点。先作倒易空间线性初估，再在角度域做 Gauss–Newton 迭代。波长用 Å。</p>
 <p>给定 u(2θ) 时按该标准不确定度缩放残差，否则等权，以残差估计方差。至少保留 1 个残差自由度。重复等价反射、秩不足、度量不正定或不收敛时停止。缺少外部标准差且残差接近机器精度时，不报告假精确的不确定度。未计波长、样品位移等系统误差。</p>
 <p class="check"><strong>手算核对　</strong>d = 2 Å、λ = 2 Å、零点 +0.05°，预测 2θ 为 60.05°。一条反射不足以独立精修晶胞和零点。</p>
-<footer>实现文件　workbench/xrd_phases.py、workbench/cell_refinement.py、workbench/gsas_exchange.py、workbench/gsas_reflections.py<br>核对入口　tests/test_xrd_phases.py、tests/test_cell_refinement.py、tests/test_gsas_exchange.py、tests/test_gsas_reflections.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/xrd_phases.py、workbench/cell_refinement.py、workbench/gsas_exchange.py、workbench/gsas_reflections.py<br>核对入口　tests/test_powder_alignment_grid.py、tests/test_xrd_phases.py、tests/test_cell_refinement.py、tests/test_gsas_exchange.py、tests/test_gsas_reflections.py</footer></section>
 <section id="m9"><h2><span>09</span>仪器展宽、Scherrer 和 Williamson–Hall</h2>
 <p>记录仪器、波长、校准范围、形状因子 K 及单相孤立峰条件。峰位为 2θ 度，实测与仪器 FWHM 同用度或同用弧度。高斯修正取 √(β观²−β仪²)，洛伦兹修正取 β观−β仪。观测宽度必须超过仪器宽度和判别余量之和，使用校准残差时余量至少为两倍校准 RMSE。</p>
 <p>将校正宽度 β 转为弧度，θ 取衍射角的一半。λ 用 Å 时，Scherrer D = Kλ/(10 β cos θ)，输出 nm。该模型估计相干衍射尺寸，不能直接等同显微颗粒直径。</p>

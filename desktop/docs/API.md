@@ -845,3 +845,7 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 - 第一次运行该节点的 step 产生 state.color_review，返回原件 SHA-256、通道、四个条件、光程记录、修订号及复核 token。下一次 step 随本次 run 与当前 revision 另传 `color_confirmation={"token":"本项复核标识","confirmed":true,"path_mm":1.2}`。必须先复核波长单位、透过率、参比和发光贡献。光程范围 0.000001–100000 mm，两端可取，已记录时相对容差 0.000001。不同任务不能互用确认，修改色度参数后重新复核。未确认不产生结果。
 - `POST /api/desktop/workflows/groups` 各待复核项返回 status=review 和 color_review，逐项调用 step，不能用一般质检 review 替代。报告单列 XYZ、xy、Lab、参比白、光源、观察者、积分范围和光程。380–780 nm 为截断估算。不汇总为均值或自动作宝石鉴定。含色度的拼版不能共享坐标与图例。
 - 多样品任务在进程退出后仍可对相同 group 重新预览并 export_start。summary 可选返回 resume_candidates，表示可能复用的编号子包数。导出仍需当前 token 和原有可比条件确认。服务端核对结果归属、参数、版式、子包 SHA-256 与内嵌 record.json，已损坏或不匹配时重新生成。export_status 完成时 result.reused 是实际复用数。旧 job ID 不跨进程恢复。重新制作拼版、汇总及各报告格式，完成或取消后清理本组临时文件。
+
+## 集中验证 · 单相 XRD 对齐
+
+原 `/api/desktop/project/analyze` 的 compare 结果参数新增 simulated_points 与 alignment_points，分别是完整模拟谱点数和最佳对齐时落在实测范围内的模拟点数。原 alignment_shift、alignment_scale 和逐条反射字段保留。旧结果可能没有新增字段，按历史记录读取。重算时使用完整模拟网格，显示曲线的点数不代表计算分辨率。

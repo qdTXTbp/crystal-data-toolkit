@@ -104,8 +104,7 @@ _CMP = {"key": None, "res": None, "meas": None, "sim": None, "png": None}
 def compare(q):
     """实测谱（当前文件）与 CIF 模拟谱的峰位比对。
 
-    网格搜索（偏移 × 缩放）在纯 Python 里约 30 s，所以结果按
-    (CIF, 实测文件, 区间, 容差) 缓存：先取 JSON 看指标，再取 PNG 画图时不再重算。
+    按原件、数据指纹、区间和容差缓存完整网格搜索结果，JSON 和 PNG 使用同一次比对。
     """
     if structurelib is None:
         raise RuntimeError("structurelib 不可用")

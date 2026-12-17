@@ -6,6 +6,8 @@
 
 > **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
+本轮[集中回归](desktop/docs/验证报告-v5.0.md)覆盖 481 项 Python 单元测试、81 个脚本和 373 项 Flutter 测试，含 XRD 修复后复跑。单相 XRD 对齐使用完整模拟网格。[科研算法说明](desktop/docs/科研算法说明.md)列出了对齐方法和适用条件。实际仪器、独立实样和干净机验收仍待完成。
+
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 
 ## 安装与更新

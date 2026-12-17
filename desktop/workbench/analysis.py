@@ -471,9 +471,9 @@ def diffraction(asset, options, measured=None):
     my = [y * 100.0 / top for y in my]
     tolerance = number(options, "tolerance", 0.3, 0.01, 2)
     params.update(channel=channel, tolerance=tolerance, measured=measured["id"])
-    sim_step = max(1, len(sx) // 1500)
-    compact = dict(sim, two_theta=sx[::sim_step], intensity=sy[::sim_step])
-    match = structurelib.match_powder(compact, {"two_theta": mx, "intensity": my}, tol=tolerance)
+    # Keep every simulated point for alignment. Display envelopes are built below.
+    match = structurelib.match_powder(sim, {"two_theta": mx, "intensity": my}, tol=tolerance)
+    params.update(simulated_points=len(sx), alignment_points=match["points"])
     aligned = [x * match["scale"] + match["shift"] for x in sx]
     params.update(alignment_shift=match["shift"], alignment_scale=match["scale"])
     curves = [display_series(mx, my, "实测 · 归一化"), display_series(sx, sy, "模拟 · 未校正"),
