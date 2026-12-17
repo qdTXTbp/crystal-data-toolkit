@@ -529,6 +529,8 @@ def resolve_plate(store,group,plate,progress):
 
 def report(store,group,body,folder,progress=None):
     from . import outputs,publication,workflow_reports,report_recovery
+    from core.output import discard_created
+    from os import fstat, path as fs_path
     from .report_jobs import Cancelled
     from zipfile import ZIP_STORED
     from io import BytesIO
@@ -577,10 +579,12 @@ def report(store,group,body,folder,progress=None):
     detail_tables=[]
     published=False
     archive=ZipFile(pending,"x",compression=ZIP_DEFLATED)
+    owner=None
     try:
         with archive:
+            owner=fstat(archive.fp.fileno())
             if resume:
-                resume.start()
+                resume.start(owner)
             group["settings"]=config
             batch_summary.write_summary(archive,group,summary)
             if "group_by" in config:
@@ -664,18 +668,22 @@ def report(store,group,body,folder,progress=None):
             raise ValueError("导出期间任务已变化，请重新预览。")
         if progress:
             progress("登记输出记录",total,commit=True)
+        if not fs_path.samestat(owner,pending.lstat()) or path.exists() or path.is_symlink():
+            raise OSError("报告文件已变化，停止发布。")
         pending.rename(path)
         published=True
-        output=outputs.register(store,group["project"],"batch",path,links)
+        output=outputs.register_created(store,group["project"],"batch",path,links,owner)
     except Exception as exc:
         if resume and isinstance(exc,Cancelled):
             resume.clean()
         elif resume and not published and not resume.written:
             resume.clean(current_only=True)
-        elif not resume or published:
-            (path if published else pending).unlink(missing_ok=True)
+        elif published:
+            # register_created rolls back only its own just-published output.
             if resume:
-                resume.index.unlink(missing_ok=True)
+                resume.clean(current_only=True)
+        elif not resume:
+            discard_created(pending, owner)
         raise
     if resume:
         resume.clean()

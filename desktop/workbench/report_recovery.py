@@ -13,6 +13,7 @@ import zlib
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile
 
+from core.output import discard_created
 from .store import pack
 
 # Change when the generated publication package format or rendering changes.
@@ -31,6 +32,7 @@ class Resume:
         self.prefix = ".report-" + self.scope[:24] + "-"
         self.entries = {}
         self.previous = []
+        self.owner = self.index_owner = None
         self.used = 0
         self.written = set()
         self.pending = folder / (self.prefix + uuid4().hex + ".partial")
@@ -46,7 +48,9 @@ class Resume:
                     header = json.loads(stream.readline(256))
                     if not isinstance(header, dict) or header.get("scope") != self.scope:
                         continue
-                    self.previous.append((partial, index))
+                    # Only retire files that have not changed since the scan.
+                    self.previous.append((partial, partial.lstat() if partial.is_file() else None))
+                    self.previous.append((index, os.fstat(stream.fileno())))
                     if header.get("key") != self.key or not partial.is_file():
                         continue
                     size = partial.stat().st_size
@@ -64,8 +68,10 @@ class Resume:
             except (OSError, ValueError, TypeError, RecursionError):
                 continue
 
-    def start(self):
+    def start(self, owner):
+        self.owner = owner
         with self.index.open("xb") as stream:
+            self.index_owner = os.fstat(stream.fileno())
             stream.write((pack(dict(scope=self.scope, key=self.key)) + "\n").encode())
 
     def load(self, number, result, identity):
@@ -97,7 +103,10 @@ class Resume:
         stream.flush()
         os.fsync(stream.fileno())
         row = [number, stream.tell() - length, length, identity, digest]
-        with self.index.open("ab") as out:
+        with self.index.open("r+b") as out:
+            if not os.path.samestat(self.index_owner, os.fstat(out.fileno())):
+                raise ValueError("报告索引已被替换，停止写入。")
+            out.seek(0, os.SEEK_END)
             out.write((pack(row) + "\n").encode())
             out.flush()
             os.fsync(out.fileno())
@@ -110,18 +119,15 @@ class Resume:
             self.previous.clear()
 
     def clean(self, *, current_only=False):
-        files = [(self.pending, self.index)]
-        self._remove(files if current_only else files + self.previous)
+        discard_created(self.pending, self.owner)
+        discard_created(self.index, self.index_owner)
+        if not current_only:
+            self._remove(self.previous)
 
     @staticmethod
     def _remove(files):
-        for partial, index in files:
-            try:
-                if not partial.is_symlink() and not index.is_symlink():
-                    partial.unlink(missing_ok=True)
-                    index.unlink(missing_ok=True)
-            except OSError:
-                pass
+        for path, owner in files:
+            discard_created(path, owner, complete=True)
 
 
 def identity(result, sample, style):

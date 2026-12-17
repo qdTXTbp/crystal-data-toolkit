@@ -4,7 +4,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import sqlite3
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from threading import Lock
 from uuid import uuid4
 from zipfile import ZipFile,ZIP_STORED
@@ -201,13 +201,15 @@ def snapshot(root,path,automatic):
 
 def recover(root,key,*,verify=False):
     require(isinstance(key,str) and package.ID.fullmatch(key),"请选择恢复点。")
-    with vault(root) as db, TemporaryDirectory(dir=root/"备份"/"增量") as work:
+    folder=root/"备份"/"增量"
+    # Never leave a named, complete project archive after a killed process.
+    # Windows deletes TemporaryFile on handle close; POSIX unlinks it on open.
+    with vault(root) as db, TemporaryFile(mode="w+b",dir=folder) as stream:
         db.execute("BEGIN")
         row=db.execute("SELECT checksum FROM points WHERE id=?",(key,)).fetchone()
         require(row,"该恢复点已不存在，请刷新。")
         digest=sha256()
-        path=Path(work)/"recovery.crystalproject"
-        with ZipFile(path,"x",ZIP_STORED) as bundle:
+        with ZipFile(stream,"w",ZIP_STORED) as bundle:
             for name, in db.execute("SELECT name FROM entries WHERE point=? AND ordinal=0 ORDER BY rowid",(key,)):
                 require(name in ("manifest.json","protection.json") or
                         name in {k+".jsonl" for k in (*package.archive.TABLES,*package.EXTRAS)}
@@ -219,12 +221,15 @@ def recover(root,key,*,verify=False):
                         mark(digest,name,block["ordinal"],block["hash"])
                         f.write(unpack_block(block))
         require(digest.hexdigest()==row["checksum"],"快照索引校验失败。")
+        stream.seek(0)
         if not verify:
-            return package.restore(path,root)
+            return package._restore_package(stream,root)
         # Restore using the same parser and all relational checks. The trial
         # copy never enters the user's recovery list and is removed on exit.
-        trial=package.restore(path,Path(work))
-        with ZipFile(path) as bundle:
+        with TemporaryDirectory(dir=folder) as work:
+            trial=package._restore_package(stream,Path(work))
+        stream.seek(0)
+        with ZipFile(stream) as bundle:
             extra=json.loads(bundle.read("protection.json"))["extra"]
         counts={k:v["count"] for k,v in {**trial["counts"],**extra}.items()}
         return dict(id=key,verified=True,counts=counts,unavailable=trial["unavailable"])

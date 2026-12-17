@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'peak_review.dart';
 import 'fit_parameters.dart';
+import 'fit_seed_editor.dart';
 import 'dart:convert';
 
 class FitDialog extends StatefulWidget {
@@ -57,7 +58,8 @@ class _FitDialogState extends State<FitDialog> {
       background = old['background'] ?? 'const';
   late bool shareWidth = old['share_width'] ?? false;
   late bool shareEta = old['share_eta'] ?? false;
-  late final seeds = <Map<String, dynamic>>[
+  final drafts = <int, List<SeedRow>>{};
+  late List<SeedRow> seeds = <SeedRow>[
     for (final row in old['initial_peaks'] ?? []) Map<String, dynamic>.from(row)
   ];
   Map? source;
@@ -88,6 +90,55 @@ class _FitDialogState extends State<FitDialog> {
     super.dispose();
   }
 
+  Future<Map> fetchSource(int requested, {List<double>? window}) async {
+    final data = await widget.api.postJson('/api/desktop/project/fit-source', {
+      'project': widget.project,
+      'asset': widget.asset['id'],
+      if (fromPrep)
+        'processedResult': widget.parent!['id']
+      else if (preparation != null)
+        'preparation': preparation,
+      'channel': requested,
+      if (window != null) 'peakWindow': window,
+    }) as Map;
+    if (data['channel'] != requested)
+      throw const FormatException('通道已变化，请重新加载。');
+    if (window != null) {
+      final range = data['peakWindow'];
+      final curve = data['series']?.single;
+      final x = curve?['x'];
+      if (range is! List ||
+          range.length != 2 ||
+          range[0] != window[0] ||
+          range[1] != window[1] ||
+          x is! List ||
+          x.length < 10 ||
+          x.length > 5000 ||
+          x.length != curve['y']?.length ||
+          x.first < window.first ||
+          x.last > window.last) {
+        throw const FormatException('请使用支持全分辨率区间的分析服务。');
+      }
+    }
+    return data;
+  }
+
+  Future<void> editSeeds(double lo, double hi, int limit) async {
+    FocusScope.of(context).unfocus();
+    final requested = channel;
+    final edited = await editFitSeeds(context,
+        fetch: () => fetchSource(requested, window: [lo, hi]),
+        initial: seeds,
+        limit: limit,
+        shareWidth: shareWidth,
+        noBackground: background == 'none');
+    if (!mounted || edited == null || channel != requested) return;
+    setState(() {
+      seeds = edited;
+      error = null;
+    });
+  }
+
   Future<void> load() async {
     final requested = channel;
     setState(() {
@@ -95,16 +146,7 @@ class _FitDialogState extends State<FitDialog> {
       error = null;
     });
     try {
-      final data =
-          await widget.api.postJson('/api/desktop/project/fit-source', {
-        'project': widget.project,
-        'asset': widget.asset['id'],
-        if (fromPrep)
-          'processedResult': widget.parent!['id']
-        else if (preparation != null)
-          'preparation': preparation,
-        'channel': requested
-      }) as Map;
+      final data = await fetchSource(requested);
       if (mounted && requested == channel) setState(() => source = data);
     } catch (e) {
       if (mounted && requested == channel) setState(() => error = e.toString());
@@ -249,6 +291,8 @@ class _FitDialogState extends State<FitDialog> {
                                     ],
                                     onChanged: (v) {
                                       if (v != null && v != channel) {
+                                        drafts[channel] = seeds;
+                                        seeds = drafts.remove(v) ?? <SeedRow>[];
                                         channel = v;
                                         load();
                                       }
@@ -270,6 +314,14 @@ class _FitDialogState extends State<FitDialog> {
                                               xs.first.toDouble(),
                                               xs.last.toDouble()),
                                           child: const Text('全谱')),
+                                      TextButton.icon(
+                                          icon: const Icon(
+                                              Icons.add_location_alt_outlined),
+                                          onPressed: issue != null
+                                              ? null
+                                              : () => editSeeds(lo!, hi!,
+                                                  values['max_peaks']!.toInt()),
+                                          label: const Text('图上选峰')),
                                       if (widget.parent != null && !fromPrep)
                                         TextButton(
                                             onPressed: () => setState(() {

@@ -13,7 +13,6 @@ import subprocess
 import sys
 from threading import BoundedSemaphore
 
-from core.output import save_version
 from . import analysis, outputs
 from .extension_contract import (AXES, EXAMPLES, KINDS, MAX_POINTS, checksum, decode,
                                  encode, ensure, validate)
@@ -219,8 +218,8 @@ def materialize(store,body,folder):
         raw=worker(spec,points).encode()
         ensure(sha256(raw).hexdigest()==params["file_sha256"],"格式转换与归档时的校验值不符。")
         folder.mkdir(parents=True,exist_ok=True)
-        path=save_version(folder/f"扩展-{record['id']}.{fmt}",raw)
-        key=outputs.register(store,project,"extension",path,[(record["id"],None)],raw)
+        path,key=outputs.save_registered(store,project,"extension",folder/f"扩展-{record['id']}.{fmt}",
+                                         [(record["id"],None)],raw)
         return dict(path=str(path),output=key)
     axis=params["axis"]
     stream=io.StringIO(newline="")

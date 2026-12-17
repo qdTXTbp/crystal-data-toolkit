@@ -137,9 +137,12 @@ def export_completed(store, project, job, folder, window=None):
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / f"批次图表_{uuid4().hex}.zip"
     count = 0
-    archive = ZipFile(path, "x")
+    from core.output import discard_created
+    from os import fstat
+    owner = None
     try:
-        with archive:
+        with path.open("xb") as stream, ZipFile(stream, "w") as archive:
+            owner = fstat(stream.fileno())
             from .batch_summary import summarize, write_summary
             def export_one(i, item, result):
                 nonlocal count
@@ -153,11 +156,11 @@ def export_completed(store, project, job, folder, window=None):
             info.update(publication=spec["publication"], exported=count)
             archive.writestr("batch.json", pack(info).encode("utf8"))
     except Exception:
-        path.unlink(missing_ok=True)
+        discard_created(path, owner)
         raise
-    from .outputs import register
+    from .outputs import register_created
     links = [(item["result"], item["package"]) for item in info["items"] if "package" in item]
-    output = register(store, project, "batch", path, links)
+    output = register_created(store, project, "batch", path, links, owner)
     return dict(path=str(path), output=output, exported=count, skipped=len(info["items"])-count)
 
 

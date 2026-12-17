@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 from uuid import uuid4
-from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
+from zipfile import BadZipFile, ZipFile
 
 from . import archive, documents, outputs, tables
 from .store import Projects, now, pack
@@ -262,13 +262,8 @@ def export(store,root,body):
     folder=root/"项目包"
     folder.mkdir(parents=True,exist_ok=True)
     path=folder/f"科研项目-{uuid4().hex[:12]}.crystalproject"
-    pending=path.with_suffix(".partial")
-    try:
-        with ZipFile(pending,"x",ZIP_DEFLATED) as bundle:
-            desc=build(store,root,bundle,body["project"],body.get("review"),body.get("allow_missing"))
-        pending.rename(path)
-    finally:
-        pending.unlink(missing_ok=True)
+    with archive.new_bundle(path) as bundle:
+        desc=build(store,root,bundle,body["project"],body.get("review"),body.get("allow_missing"))
     return dict(path=str(path),counts=desc["counts"],unavailable=desc["unavailable"])
 
 
@@ -365,13 +360,18 @@ def unpack(bundle,target):
 
 def restore(path,root):
     require(path.suffix.lower()==".crystalproject","请选择 .crystalproject 文件。")
+    return _restore_package(path,root)
+
+
+def _restore_package(path_or_stream,root):
+    """Accept a validated project path or the vault's open temporary file."""
     destination=root/"恢复副本"
     destination.mkdir(parents=True,exist_ok=True)
     target=destination/uuid4().hex[:12]
     try:
         with TemporaryDirectory(dir=destination,prefix=".restoring-") as work:
             source=Path(work)/"data"
-            with ZipFile(path) as bundle:
+            with ZipFile(path_or_stream) as bundle:
                 result=unpack(bundle,source)
             source.rename(target)
         return dict(result,path=str(target),copy=target.name)

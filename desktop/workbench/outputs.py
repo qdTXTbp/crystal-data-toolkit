@@ -1,6 +1,7 @@
 """Project-scoped export history. Store basenames and result links, never external paths."""
 import base64
 import hashlib
+import os
 from io import BytesIO
 import re
 from uuid import uuid4
@@ -45,6 +46,28 @@ def register(store, project, kind, path, links, payload=None):
             if not cursor.rowcount:
                 raise ValueError("导出结果与当前样品不匹配。")
     return key
+
+
+def register_created(store, project, kind, path, links, owner, payload=None):
+    """For an exclusively created file only. Existing-file register() is non-destructive."""
+    from core.output import discard_created
+
+    current = path.lstat()
+    if not os.path.samestat(owner, current):
+        raise OSError("导出文件已被替换，未登记。")
+    try:
+        return register(store, project, kind, path, links, payload)
+    except Exception:
+        discard_created(path, current, complete=True)
+        raise
+
+
+def save_registered(store, project, kind, path, links, payload):
+    from core.output import save_version
+
+    created, owner = save_version(path, payload, with_identity=True)
+    key = register_created(store, project, kind, created, links, owner, payload)
+    return created, key
 
 
 def history(store, project):

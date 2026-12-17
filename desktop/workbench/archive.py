@@ -1,16 +1,18 @@
 """Portable sample-library backups with an explicit data-only format."""
-from contextlib import suppress
+from contextlib import contextmanager, suppress
 from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 from zipfile import BadZipFile, ZipFile, ZIP_DEFLATED
 import json
+import os
 import re
 import sqlite3
+import stat
 import sys
 
 from .store import Projects,pack,now
-from core.output import save_version
+from core.output import discard_created, save_version
 
 BASE_TABLES=("projects","assets","results","method_templates","analysis_jobs","analysis_items")
 V2_TABLES=BASE_TABLES+("outputs","output_results")
@@ -33,14 +35,43 @@ def encode_row(table,row):
     return (pack(item)+"\n").encode()
 
 
+@contextmanager
+def new_bundle(path):
+    """Publish a new ZIP without adopting a pre-existing partial or final file."""
+    if path.exists() or path.is_symlink():
+        raise FileExistsError(path)
+    pending=path.with_suffix(".partial")
+    owner=None
+    complete=False
+    try:
+        with pending.open("xb") as stream:
+            owner=os.fstat(stream.fileno())
+            with ZipFile(stream,"w",ZIP_DEFLATED) as bundle:
+                yield bundle
+            stream.flush()
+            size=os.fstat(stream.fileno()).st_size
+        current=pending.lstat()
+        if not stat.S_ISREG(current.st_mode) or not os.path.samestat(owner,current) or current.st_size!=size:
+            owner=None
+            raise OSError("备份临时文件已变化，已停止发布。")
+        owner=current
+        complete=True
+        if os.name=="nt":
+            pending.rename(path)  # Windows rejects an existing destination atomically.
+            owner=None
+        else:
+            os.link(pending,path,follow_symlinks=False)
+    finally:
+        discard_created(pending,owner,complete=complete)
+
+
 def backup(store, root):
     folder=root/"备份"
     folder.mkdir(parents=True,exist_ok=True)
     path=folder/f"样品库-{uuid4().hex[:12]}.crystalbackup"
-    partial=path.with_suffix(".partial")
     counts={}
-    try:
-        with store.connect() as db, ZipFile(partial,"x",ZIP_DEFLATED) as archive:
+    with new_bundle(path) as archive:
+        with store.connect() as db:
             db.execute("BEGIN")
             for table in TABLES:
                 count=0
@@ -53,9 +84,6 @@ def backup(store, root):
                         count+=1
                 counts[table]={"count":count,"sha256":digest.hexdigest()}
             archive.writestr("manifest.json",pack({"schema":8,"created":now(),"tables":counts}))
-        partial.rename(path)
-    finally:
-        partial.unlink(missing_ok=True)
     return {"path":str(path),"counts":counts}
 
 

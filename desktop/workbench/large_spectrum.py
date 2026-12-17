@@ -5,6 +5,7 @@ import io
 from itertools import count
 import json
 import math
+import os
 import re
 import threading
 from dataclasses import dataclass
@@ -292,7 +293,8 @@ def stream_csv(stream, spectrum, params):
         stream.writelines(",".join(map(str,row))+"\r\n" for row in rows)
 
 
-def write_csv(folder, spectrum, params):
+def write_csv(folder, spectrum, params, *, with_identity=False):
+    from core.output import discard_created
     folder.mkdir(parents=True, exist_ok=True)
     keys = [params["channel"], *params.get("compare", [])]
     suffix = "-".join(str(k+1) for k in keys)
@@ -302,13 +304,15 @@ def write_csv(folder, spectrum, params):
             stream = path.open("x", encoding="utf-8-sig", newline="")
         except FileExistsError:
             continue
+        owner = None
         try:
             with stream:
+                owner = os.fstat(stream.fileno())
                 stream_csv(stream, spectrum, params)
         except Exception:
-            path.unlink(missing_ok=True)
+            discard_created(path, owner)
             raise
-        return path
+        return (path, owner) if with_identity else path
 
 
 def handle(db, root, body):
@@ -354,10 +358,6 @@ def handle(db, root, body):
                               stream.getvalue().encode("utf-8-sig"),
                               conditions=json.loads(asset["metadata"])["conditions"], derivation=origin)
         return dict(asset=item["id"], record=record)
-    path = write_csv(Path(root)/"分析结果", spectrum, record["params"])
-    try:
-        key = outputs.register(db, project, "spectrum_csv", path, [(record["id"], None)])
-    except Exception:
-        path.unlink(missing_ok=True)
-        raise
+    path, owner = write_csv(Path(root)/"分析结果", spectrum, record["params"], with_identity=True)
+    key = outputs.register_created(db, project, "spectrum_csv", path, [(record["id"], None)], owner)
     return dict(path=str(path), output=key, record=record, points=record["data"]["rows"][0]["点数"])

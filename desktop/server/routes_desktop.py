@@ -458,8 +458,8 @@ def gsas_exchange(body):
         payload,n=adapter.export_xye(asset,options)
         folder=Path(settings.data_root())/"分析结果"
         folder.mkdir(parents=True,exist_ok=True)
-        path=save_version(folder/f"GSAS_{asset['sha256'][:16]}.xye",payload)
-        key=outputs.register(db,asset["project"],"gsas_xye",path,[],payload)
+        path,key=outputs.save_registered(db,asset["project"],"gsas_xye",
+                                         folder/f"GSAS_{asset['sha256'][:16]}.xye",[],payload)
         return dict(path=str(path),points=n,output=key,sha256=hashlib.sha256(payload).hexdigest())
     if body.get("action")!="preview":
         raise ValueError("请选择导出或预览。")
@@ -570,14 +570,21 @@ def project_open(body):
 
 
 def project_fit_source(body):
-    asset = store().asset(body["project"], body["asset"])
+    from workbench.store import input_record
+    db = store()
+    asset = db.asset(body["project"], body["asset"])
+    source_record = input_record(asset)
     if asset["kind"] not in analysis.AXIS:
         raise ValueError("分峰拟合需要光谱或衍射数据。")
     if body.get("processedResult"):
         from workbench import preprocessing
-        source=store().result(body["project"],body["processedResult"])
+        source=db.result(body["project"],body["processedResult"])
         if source["asset"]!=asset["id"] or source["operation"]!="preprocess":
             raise ValueError("预处理结果与当前样品不符。")
+        evidence = source["params"].get("provenance", {})
+        if (evidence.get("inputs") != [source_record] or
+                hashlib.sha256(pack(source["data"]).encode()).hexdigest() != evidence.get("output_sha256")):
+            raise ValueError("预处理结果或原件校验失败。")
         xs,ys,name,channel=preprocessing.spectrum(source["data"],source["params"])
     elif body.get("preparation") is not None:
         from workbench import preprocessing
@@ -585,6 +592,16 @@ def project_fit_source(body):
         xs,ys,name,channel=preprocessing.spectrum(data,params)
     else:
         xs, ys, name, channel = analysis.selected_series(asset, body)
+    if "peakWindow" in body:
+        window = body["peakWindow"]
+        if (not isinstance(window, list) or len(window) != 2 or
+                any(type(value) not in (int, float) for value in window)):
+            raise ValueError("请指定初始峰编辑区间。")
+        if type(body.get("channel", channel)) is not int or body.get("channel", channel) != channel:
+            raise ValueError("预处理后请沿用原通道。")
+        lo, hi, a, b = analysis.fit_window(xs, dict(lo=window[0], hi=window[1]))
+        return dict(axis=analysis.AXIS[asset["kind"]], channel=channel, peakWindow=[lo, hi],
+                    series=[dict(label=name, x=xs[a:b], y=ys[a:b])])
     # Only the plot may be reduced. Interval validation uses every measured X.
     return {"axis": analysis.AXIS[asset["kind"]], "channel": channel,
             "samples": xs, "series": [analysis.display_series(xs, ys, name)]}
@@ -670,9 +687,9 @@ def desktop_figures(body):
         return {"image":base64.b64encode(payload).decode("ascii"), "ranges":ranges}
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
-    output = save_version(folder / "多子图.zip", payload)
     ids = dict.fromkeys(p["result"] for p in body["panels"])
-    key = outputs.register(db, project, "panels", output, [(r,None) for r in ids], payload)
+    output, key = outputs.save_registered(db, project, "panels", folder / "多子图.zip",
+                                          [(r,None) for r in ids], payload)
     return {"path":str(output), "bytes":len(payload), "output":key}
 
 
@@ -689,9 +706,10 @@ def project_publication(q):
         return payload
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
-    output = save_version(folder / f"图表_{record['operation']}_{record['id']}.zip", payload)
+    target = folder / f"图表_{record['operation']}_{record['id']}.zip"
     source_links = [(s["result"],None) for s in record["data"].get("paper_table",{}).get("sources",[])]
-    key = outputs.register(db, project, "publication", output, [(record["id"], None),*source_links], payload)
+    output, key = outputs.save_registered(db, project, "publication", target,
+                                          [(record["id"], None),*source_links], payload)
     return {"path": str(output), "bytes": len(payload), "result": record["id"], "output": key}
 
 
@@ -702,9 +720,9 @@ def project_report(q):
     db = store()
     overview = db.overview(project)
     payload = result_report(db, project, overview)
-    report = save_version(folder / f"样品_{overview['id']}_分析报告.html", payload)
+    target = folder / f"样品_{overview['id']}_分析报告.html"
     links = [(row["id"], None) for row in overview["results"]]
-    key = outputs.register(db, project, "report", report, links, payload)
+    report, key = outputs.save_registered(db, project, "report", target, links, payload)
     return {"path": str(report), "output": key}
 
 
@@ -719,8 +737,8 @@ def project_csv(q):
         payload=profile_csv(record["data"]["gsas_profile"])
     else:
         payload = csv_result(record["data"])
-    output = save_version(output, payload)
-    key = outputs.register(db, record["project"], "csv", output, [(record["id"], None)], payload)
+    output, key = outputs.save_registered(db, record["project"], "csv", output,
+                                          [(record["id"], None)], payload)
     return {"path": str(output), "output": key}
 
 
@@ -731,8 +749,8 @@ def project_json(q):
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.json"
     payload = pack(record).encode("utf-8")
-    output = save_version(output, payload)
-    key = outputs.register(db, record["project"], "json", output, [(record["id"], None)], payload)
+    output, key = outputs.save_registered(db, record["project"], "json", output,
+                                          [(record["id"], None)], payload)
     return {"path": str(output), "output": key}
 
 

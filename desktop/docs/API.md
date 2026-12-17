@@ -855,3 +855,9 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 - 原件导入的 conditions.intensity_unit 为整件原件的可选声明。%T 代表百分透过率，fraction 代表比例，A 代表已测吸光度，%R 代表百分反射率。仅知道镜面反射时可填 specular reflectance。混合通道应保留分列表头，不声明不适用于全部通道的单位。
 - absorption 的 options.unit 保持 percent、fraction 或 absorbance，colorimetry 仅接受前两者。直接分析、预览、历史重算、吸收带上游结果、新工作流与批处理在计算前核对通道和原件，旧模板在能取得原始标签时可提前提示。相互矛盾的单位或明确的反射、计数等信号抛出 ValueError。原始文件缺少声明时仍需人工选择，绝不按数值分布推断信号。
 - 对可识别的仪器文件复查 JCAMP-DX 轴与信号单位、SPC 类型或标签、JWS 通道类型。对于 spectrum_window 的安全 CSV 表头，按通道顺序回查原谱，复核区间、版本、校验值及 CSV 字节。插件派生信号无可验证实测来源时拒绝转换。保留旧备份与待复核令牌读取，旧记录不自动覆盖，需要重新计算时重新校验。
+
+## 图上选峰与导出失败处理
+
+- POST /api/desktop/project/fit-source 的原调用继续返回 samples 与全谱概览。可选 peakWindow 为两个有限数构成的闭区间 [lo, hi]，要求在当前通道横轴内，包含 10–5,000 点。按与拟合器相同的边界规则定位，返回 axis、channel、peakWindow 与单个 series 元素，其中 label、x 和 y 为未抽稀的所选区间。处理谱沿用实际处理网格，processedResult 复查原始来源和结果摘要。仅预览，不产生计算版本。
+- 图中所选初值回到原来的 options.initial_peaks。「分析并保存」或「重算并保存新版本」才调用 project/analyze。固定峰位、分量约束、面积比和共享参数按已有拟合规则执行。
+- 现有导出接口的成功应答不变。独占写入或登记失败时按创建文件身份尝试撤回本轮新文件，不删除已被替换的文件。写出失败不回退此前已保存的科研计算。Windows 若目标正在使用或无权删除，清理可能跳过，仍报告原始错误。

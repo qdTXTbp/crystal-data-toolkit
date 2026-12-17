@@ -623,3 +623,15 @@ GitHub、CNB 的 dev/v5.0 已核对到 82f9816d7ce053abd6802359b5a411e4f5c2316c�
 - Cospan 标签 xt50-opt27，Job dsh-261217173021-30af4f，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。只发送合成表头规则，审查纳入 tests/optical_signals.json 的 18 项用例。只读监控提示的三个文件分别来自并行的离线指南和实谱测试、主线单位测试，已核对。
 - 22 个 Python 模块去重复后 134 项通过，Flutter 三个文件 14 项通过，Dart 有 3 条 Material 弃用提示。核对单字母 R 通道名与明确单位声明，已修复首次界面复测的误拦截。未重新执行全套测试。手册与课程 HTML 对应首启资源 27，印刷 PDF 待定稿。
 - 尚需独立盲样、实际仪器和 GSAS-II 对照、印刷核验、完整工作台性能和冻结前全量回归。候选构建只做过无 --build 的预检。通过检查再生成包，然后按干净机核验.md 在独立 Windows 10/11 环境核验。不要启动旧包或覆盖旧发布。
+
+### 公开实谱与离线核验同步回执
+
+GitHub 和 CNB 的 dev/v5.0 已核对到 80ad59ffbe3f2abd4e11bfeaf15e3e61917141e9，源码树 6aeb85527a081fafa570237878a7d484a18cc88d，README 已更新。main、已发布 v4.1 标签和工作树原暂存区保持不变。4 个测试目录内的 8 个重复样例比对哈希后移入回收站，保留日志。四张历史图片未上传未删除。本回执仅存本地，随下次源码修改同步。下一步延续集中验证，未构建或发布。
+
+## 2026-12-18　图上选峰和中断恢复
+
+基于 dev/v5.0 的 80ad59ffbe3f2abd4e11bfeaf15e3e61917141e9。新增全采样点区间选峰、分通道初值草稿、固定与约束保护。学习资源 28 同步图上添加与撤销练习。补上项目包、输出、恢复中断保护和多文档大表联动核验。详细证据见[验证报告](验证报告-v5.0.md)末节。
+
+- DeepSeek 任务 xt50-fit28，Cospan Job dsh-261217174658-33ef29，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅提供虚拟不等距网格规则，16 项 JSON 用例逐点计数通过，纳入 tests/fit_window_cases.json。并行 Flutter 代理创建的 workspace_integrity_test.dart 触发工作树提示，已核对。
+- 27 个模块 153 项 Python 测试，6 个文件 11 项 Flutter 测试通过。没有整机断电或实际满盘测试。切勿按文件名批量删除旧库 .partial 或 .restoring-*，可能含未恢复的用户记录。
+- 继续集中验证与修复，剩余真实仪器与 GSAS-II、独立盲样、系统剪贴板与实机性能、印刷版手册冻结及全量回归。通过后再进入构建与交付，在独立 Windows 10/11 环境核验安装、升级、离线、卸载保留数据。

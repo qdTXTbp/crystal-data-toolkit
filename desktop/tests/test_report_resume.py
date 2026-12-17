@@ -86,6 +86,31 @@ class ReportResume(TestCase):
         self.assertEqual(list(self.folder.iterdir()),[Path(result["path"])])
         self.assertNotIn("resume_candidates",self.summary())
 
+    def test_foreign_index_not_removed_when_start_fails(self):
+        from workbench import report_recovery
+        from uuid import UUID
+        uid = UUID(int=1)
+        group = groups.snapshot(self.f.db, self.body)
+        self.folder.mkdir(exist_ok=True)
+        with patch.object(report_recovery, "uuid4", return_value=uid):
+            index = report_recovery.Resume(self.f.db, self.folder, group, self.body["token"]).index
+            index.write_bytes(b"unrelated")
+            with self.assertRaises(FileExistsError):
+                self.run_export()
+        self.assertEqual(index.read_bytes(), b"unrelated")
+        self.assertEqual(list(self.folder.iterdir()), [index])
+
+    def test_replacement_during_registration_survives(self):
+        def replace(store, project, kind, path, links, payload):
+            other = self.folder/"external"
+            other.write_bytes(b"external")
+            other.replace(path)
+            raise OSError("simulated")
+        with patch.object(outputs, "register", side_effect=replace), self.assertRaisesRegex(OSError, "simulated"):
+            self.run_export()
+        self.assertEqual([p.read_bytes() for p in self.folder.iterdir()], [b"external"])
+        self.assertFalse(outputs.history(self.f.db,self.f.p)["items"])
+
     def test_repeated_failure_retains_only_one_usable_checkpoint(self):
         self.fail_second()
         with patch.object(publication,"build",wraps=publication.build) as build:

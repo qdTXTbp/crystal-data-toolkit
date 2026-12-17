@@ -218,6 +218,8 @@ class _PeakReviewState extends State<PeakReview> {
 }
 
 class FitSourcePlot extends StatefulWidget {
+  static const left = 65.0, right = 24.0;
+  static const top = 12.0, bottom = 156.0;
   const FitSourcePlot(
       {super.key,
       required this.source,
@@ -272,7 +274,7 @@ class _SpectrumPainter extends CustomPainter {
   final double? selected;
   final Color ink, grid;
   final String axis;
-  static const left = 65.0, right = 24.0;
+  static const left = FitSourcePlot.left, right = FitSourcePlot.right;
   double get lo => curves
       .map<double>((v) => (v['x'].first as num).toDouble())
       .reduce(math.min);
@@ -363,7 +365,7 @@ class _SpectrumPainter extends CustomPainter {
       canvas.restore();
     }
 
-    panel(curves, 12, 156, false);
+    panel(curves, FitSourcePlot.top, FitSourcePlot.bottom, false);
     final both = reflections.isNotEmpty && residual != null;
     if (reflections.isNotEmpty) {
       label('hkl', left - 6, both ? 163 : 166, anchor: 1);

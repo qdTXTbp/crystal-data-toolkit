@@ -370,6 +370,19 @@ def baseline_comparison(asset, options, curve, xs, ys, channel, axis):
                         summary=summary+"。峰号按方法独立编号，归一化以各自全谱最大绝对强度为分母。")
 
 
+def fit_window(xs, options):
+    """Shared closed interval for the interactive seed editor and the solver."""
+    from bisect import bisect_left, bisect_right
+    lo = number(options, "lo", xs[0], xs[0], xs[-1])
+    hi = number(options, "hi", xs[-1], xs[0], xs[-1])
+    start, stop = bisect_left(xs, lo), bisect_right(xs, hi)
+    if hi <= lo or stop - start < 10:
+        raise ValueError("请选择至少含 10 个采样点的拟合区间。")
+    if stop - start > 5000:
+        raise ValueError("请缩小拟合区间至最多 5,000 个采样点。")
+    return lo, hi, start, stop
+
+
 def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
     curve = None
     if prepared is None and operation in ("peaks", "baselines") and asset["suffix"] in TEXT:
@@ -391,13 +404,7 @@ def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
     if operation == "baselines":
         return baseline_comparison(asset, options, curve, xs, ys, channel, axis)
     if operation == "fit":
-        lo = number(options, "lo", xs[0], xs[0], xs[-1])
-        hi = number(options, "hi", xs[-1], xs[0], xs[-1])
-        points = sum(lo <= x <= hi for x in xs)
-        if hi <= lo or points < 10:
-            raise ValueError("请选择至少含 10 个采样点的拟合区间。")
-        if points > 5000:
-            raise ValueError("请缩小拟合区间至最多 5,000 个采样点。")
+        lo, hi, _, _ = fit_window(xs, options)
         max_peaks = whole(options, "max_peaks", 4, 1, 8)
         distance = number(options, "distance", min(0.15 if asset["kind"] == "xrd" else 12.0, hi-lo), 0, hi-lo)
         threshold = number(options, "threshold", 7, 0, 100)
