@@ -647,3 +647,21 @@ GitHub 和 CNB 的 dev/v5.0 已核对为 08151256aee2e7b6b40059b87358dcd4b3cf093
 DeepSeek 任务 xt50-doc29，Cospan Job dsh-261217180637-acc1b4，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅提供虚构链接规则，12 条 JSON 样例均已核对，5 条离线、2 条源码、5 条拒绝，纳入 tests/document_link_cases.json。另补 9 条异常路径。
 
 剩余工作按集中验证与构建交付归并，说明书、回归记录、源码同步和临时文件清理随阶段处理。专业实测与干净机证据尚不齐全，实验性标记保留。避免使用旧版入口、清理未知备份或在已有产物目录覆盖构建。
+
+### 2026-12-18　源码与 Windows 候选包回执
+
+开发分支 dev/v5.0 已在 GitHub、CNB 和本机核对到 d1b97e3352a00af009e93fada7e51621801f2341，树 898bc3e3b7903468174605189f5acbd0e7b5ddfe，GitHub README 58bf9773d5a59401045f494156044639806494c5。main、v4.1 与实际暂存区不变。四张历史图片保留在本机。本回执仅留本地，随下次实质修改同步。未创建远端 Release。
+
+- 本轮另跑 6 个集成脚本。六种列转换、十万行表格草稿与选区、百万点光谱、五份 TeX、旧库升级及恢复、CrystalWalk 全部通过。首帧 1522 ms 是单次 Flutter 测试值。Tectonic 在默认位置缺少格式文件，当前进程将 TECTONIC_CACHE_DIR 指向 desktop 下 flutter_ui/build/tex-17-559f/runtime 后离线通过。不要移走该缓存。
+- 本机开发检查通过后统一构建一次。候选目录 F:\new tool\_desktop_build\candidate-v5.0-1hsejk63。绿色 ZIP 106722189 字节，SHA-256 4d23d6ea836662fe8104d4794df94ac07aec98a92ce7612b0fbb8fccd493dfcd。安装器 73101701 字节，SHA-256 e81ab903cdae4f5ecfced5be72d5d65ddc891d2d76a3f3acf6f4f1e59a39e922。清单 SHA-256 a2beac1753e9d16ead9580ecb6d770ee9cd21232a8bd65e0fa846ca86b341c03，脚本 423ff51e80de26c34d832b28258676745d99cddbb7cf7ce306c0700457dff65c，核验指南 37fb9237c537facd0d113ac62298ac818aa8ac7f3ead18f9eae034b3a54de56a。
+- verify_candidate.py --window --record 通过。逐文件校验 2979 份，PE 版本及当前蓝白图标、冻结服务、CIE、CIF、XRD、宝石观察、偏移、离线示例和 Wasmtime 通过，两次隔离桌面启动及退出通过。Start.cmd 已指向本候选，CheckOnly 通过。包外核验脚本使用 -RequireInstaller 在开发机通过，见 offline-verification-ec4d15.json。两次服务启动恢复 4 个项目、7 份原件与 13 个结果，七种出版格式通过。未执行安装程序。构建日志中的 WebView CMake 策略、Matplotlib 测试资源及可选 Qt、pycparser 预生成表警告仍留档，见 flutter_ui/build/pack-d1b97e33-376d8cdf.txt、candidate-test-1hsejk63-ae0136.txt。
+- 当前阶段清理了 14 个同哈希样例副本、18 个试印文件。经核对，本候选 engine 和 work 内 2517 个重复或中间文件共 248377019 字节移到回收站，未清空。保留两个包、应用目录、报告和日志。清理后再次核对发布清单、启动器目标通过。
+- 剩余交付验收优先复用这一候选，按干净机核验.md 在 Windows 10/11 核对离线首次启动、缩放、迁移、升级、卸载与数据保留。独立真实样品、仪器、GSAS-II、系统剪贴板、前台性能与纸面打印仍需复核。未签署正式验收或发布。
+
+## 2026-12-18　候选复验与交付缺口
+
+复用 d1b97e33 和 candidate-v5.0-1hsejk63。两个附件摘要均已重读核对。联测记录、公开可复核的离线回执和工作台测量见[候选包联测](候选包联测-1hsejk63.md)。五轮延迟中位数 624.682 ms，晶胞和球棍旋转分别 99.49、62.97 FPS。121 份源文件、五份谱、合成 CIF、ZIP 和冻结服务摘要复核通过。勿把隔离桌面当作正式包前台实测。
+
+DeepSeek xt50-clip30，Cospan Job dsh-261217183835-94dc94，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅传虚构数据规则，8 组合成样例验收后纳入 tests/windows_clipboard_cases.json。10 万行 × 4 列双向 TSV 与 UTF-16LE 核对通过。4 项剪贴板保护和 5 项性能测试通过，两个 Dart 文件分析无问题。
+
+本机拒绝 CreateWindowStationW（WinError 5）。专用 Release 入口对错误窗口站名返回 40，未接触系统剪贴板。原生正向验证及 Excel 仍待测。未使用已有个人虚拟机，未更改系统权限，未重建或安装产品。专用测试工程、两个同哈希样例副本已移入回收站。下步复用原候选，优先独立 Windows 10/11 快照的安装、升级和卸载实测，纸面和专业复核见联测记录。

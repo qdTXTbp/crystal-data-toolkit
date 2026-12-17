@@ -88,11 +88,13 @@ _atom_site_occupancy
             stream.write(f'{symbol}{i+1} {symbol} 0.{i%10} 0.{i//10%10} 0.{i//100} 1\n')
 
 
-def build(folder, flutter):
+def build(folder, flutter, *, clipboard=False):
     # Use a separate project so a probe can never become the production executable.
     ui = folder/'probe'
+    drivers = ('native_clipboard.dart',) if clipboard else DRIVER
+    entry = drivers[0] if clipboard else 'workspace_performance.dart'
     files = [*sorted(UI.glob('lib/**/*.dart')), *sorted((UI/'windows/runner').rglob('*')),
-             *(UI/'test'/n for n in DRIVER),
+             *(UI/'test'/n for n in drivers),
              *(UI/n for n in ('assets/logo.png','pubspec.yaml','pubspec.lock',
                               'windows/CMakeLists.txt','windows/flutter/CMakeLists.txt'))]
     hashes = {}
@@ -109,7 +111,7 @@ def build(folder, flutter):
         # With --offline this selects the existing mirror-specific cache.
         env['PUB_HOSTED_URL'] = 'https://pub.flutter-io.cn'
     for args in (['pub','get','--offline','--enforce-lockfile'],
-                 ['build','windows','--release','--no-pub','--target=test/workspace_performance.dart']):
+                 ['build','windows','--release','--no-pub',f'--target=test/{entry}']):
         subprocess.run([str(flutter),'--no-version-check',*args],cwd=ui,env=env,check=True,timeout=900)
     program, = (ui/'build/windows').glob('*/runner/Release/crystal_ui.exe')
     return program, hashes

@@ -27,7 +27,9 @@ def isolated(name, dest, env, log):
     return result
 
 
-def _private_child(label, dest, env, args):
+def _private_child(label, dest, env, args, *, station=None):
+    if station is not None and not re.fullmatch(r'CDTClip-[0-9a-f]{32}', station):
+        raise ValueError('Invalid test window station')
     # Only called with locally built, trusted test programs in a fresh stage.
     user, kernel = c.WinDLL('user32', use_last_error=True), c.WinDLL('kernel32', use_last_error=True)
     make = api(user, 'CreateDesktopW', w.HANDLE, w.LPCWSTR, w.LPCWSTR, w.LPVOID,
@@ -44,7 +46,7 @@ def _private_child(label, dest, env, args):
         raise c.WinError(c.get_last_error())
     try:
         si, pi = Startup(), Process()
-        si.cb, si.desktop = c.sizeof(si), label
+        si.cb, si.desktop = c.sizeof(si), (station+'\\'+label if station else label)
         cmd = c.create_unicode_buffer(subprocess.list2cmdline(args))
         block = c.create_unicode_buffer(''.join(f'{k}={v}\0' for k,v in sorted(env.items())))
         # Unicode environment and no console. No input, hooks or desktop activation.
