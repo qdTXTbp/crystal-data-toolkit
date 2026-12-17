@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments
+from . import instruments, gsas_std
 import math
 import re
 import struct
@@ -25,6 +25,7 @@ BINARY = {".jws", ".spc", ".jdx", ".dx"}
 SPECTRUM = BINARY | {".xlsx"}
 PARSERS = (("text","分隔文本",TEXT,instruments.text),
            ("spectra","仪器光谱",BINARY,instruments.spectrum),
+           ("gsas_std","粉末 XRD · 单 BANK GSAS CONST STD",gsas_std.SUFFIXES,gsas_std.read),
            ("excel","单工作表 · 数值曲线",{".xlsx"},instruments.workbook))
 STRUCTURE = {".cif", ".cif2"}
 AXIS = {"uvvis": "波长 (nm)", "raman": "拉曼位移 (cm⁻¹)", "ir": "波数 (cm⁻¹)", "xrd": "2θ (°)"}
@@ -217,7 +218,7 @@ def inspect(asset):
                 "warnings": st["warnings"]}
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
-    if kind in AXIS and suffix in TEXT | SPECTRUM:
+    if kind in AXIS and (suffix in TEXT | SPECTRUM or (kind == "xrd" and suffix in gsas_std.SUFFIXES)):
         if suffix in TEXT:
             from .large_spectrum import read
             large = read(asset["content"], kind, asset.get("mapping"))

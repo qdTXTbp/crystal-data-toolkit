@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 class ExchangeApi extends Api {
   ExchangeApi() : super('http://localhost');
   final calls = <Map>[];
+  String? radiation = 'PXC';
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
     calls.add({'path': path, ...body});
@@ -18,6 +19,8 @@ class ExchangeApi extends Api {
         'warnings': [],
         'params': {
           'table_sha256': 'checksum',
+          if (radiation != null)
+            'instrument': {'Type': radiation, 'Lam': '1.540000'},
           'source_sha256': 'source',
           if (body['options']['reflections'] != null) ...{
             'reflections_sha256': 'hash-r',
@@ -32,7 +35,9 @@ class ExchangeApi extends Api {
 }
 
 Future<ExchangeApi> _open(WidgetTester t,
-    {Size size = const Size(1100, 850)}) async {
+    {Size size = const Size(1100, 850),
+    String name = 'demo',
+    List<String> channels = const ['counts']}) async {
   await t.binding.setSurfaceSize(size);
   addTearDown(() => t.binding.setSurfaceSize(null));
   final api = ExchangeApi();
@@ -46,10 +51,10 @@ Future<ExchangeApi> _open(WidgetTester t,
                       context: context,
                       builder: (_) =>
                           GsasExchangeDialog(api: api, project: 'p', asset: {
-                            'name': 'demo',
+                            'name': name,
                             'id': 'a',
                             'metadata': {
-                              'channels': ['counts'],
+                              'channels': channels,
                               'conditions': {'wavelength_angstrom': 1.54}
                             }
                           }, tables: const [
@@ -116,6 +121,7 @@ void main() {
     await tap('核对并预览');
     expect(api.calls.last['options']['reflections'], 'c');
     expect(find.textContaining('Example · 谱内反射 1 / 2'), findsOneWidget);
+    await tap('确认与本轮仪器配置一致后归档');
     await tap('归档结果');
     expect(api.calls.last['path'], '/api/desktop/project/analyze');
     expect(api.calls.last['options']['table_sha256'], 'checksum');
@@ -188,6 +194,113 @@ void main() {
     await _tap(t, 'GSAS.csv');
   }
 
+  testWidgets('精修预览返回未知辐射类型时不允许归档', (t) async {
+    final api = await _open(t);
+    api.radiation = 'unknown';
+    await chooseTable(t);
+    await _tap(t, '已核对');
+    await _tap(t, '核对并预览');
+    expect(find.textContaining('不支持的辐射类型 unknown'), findsOneWidget);
+    expect(
+        t
+            .widget<FilledButton>(find.widgetWithText(FilledButton, '归档结果'))
+            .onPressed,
+        isNull);
+    expect(find.byKey(const ValueKey('gsas-radiation')), findsNothing);
+  });
+
+  testWidgets('普通多通道 XRD 文件仍可选择独立实测标准差', (t) async {
+    final api = await _open(t,
+        name: 'powder.raw.csv', channels: const ['counts', 'sigma']);
+    expect(find.textContaining('σ = √(I/n)'), findsNothing);
+    await _tap(t, '强度权重来源');
+    await _tap(t, '有独立标准差');
+    final selector =
+        find.widgetWithText(DropdownButtonFormField<int>, '强度标准差 σ 通道');
+    await t.ensureVisible(selector);
+    await t.tap(selector);
+    await t.pumpAndSettle();
+    await _tap(t, '2 · sigma');
+    await _tap(t, '已核对');
+    await _tap(t, '保存 XYE');
+    expect(api.calls.single['options']['weights'], 'sigma');
+    expect(api.calls.single['options']['sigma_channel'], 1);
+    expect(t.takeException(), isNull);
+  });
+
+  for (final name in ['powder.RAW', 'powder.gsa', 'powder.GsAs']) {
+    testWidgets('$name 使用每点贡献数固定导出权重，不套用原始计数或实测标准差', (t) async {
+      final api = await _open(t, name: name, size: const Size(480, 640));
+      expect(find.text('强度权重来源'), findsNothing);
+      expect(find.textContaining('σ = √(I/n)，零计数权重为零'), findsOneWidget);
+      expect(find.textContaining('非实测标准差'), findsOneWidget);
+      expect(
+          t
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '保存 XYE'))
+              .onPressed,
+          isNull);
+      await _tap(t, '已核对');
+      await _tap(t, '保存 XYE');
+      expect(api.calls.single['options'], {
+        'channel': 0,
+        'wavelength': 1.54,
+        'confirmed': true,
+        'weights': 'gsas_std'
+      });
+      await chooseTable(t);
+      await _tap(t, '已核对');
+      await _tap(t, '核对并预览');
+      expect(api.calls.last['options'], isNot(contains('weights')));
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  for (final type in ['PXC', 'PNC']) {
+    testWidgets('读回 $type 复核仪器配置后才允许归档，每次预览重置确认', (t) async {
+      final api = await _open(t);
+      api.radiation = type;
+      expect(find.textContaining('仪器配置中的辐射类型、波长 (Å)'), findsOneWidget);
+      await chooseTable(t);
+      await _tap(t, '已核对');
+      await _tap(t, '核对并预览');
+      final radiation = type == 'PNC' ? '恒波长中子' : '恒波长 X 射线';
+      expect(
+          find.text('读回 $type（$radiation） · λ = 1.540000 Å'), findsOneWidget);
+      bool ready() =>
+          t
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '归档结果'))
+              .onPressed !=
+          null;
+      expect(ready(), isFalse);
+      await _tap(t, '确认与本轮仪器配置一致后归档');
+      expect(ready(), isTrue);
+      await _tap(t, '核对并预览');
+      expect(ready(), isFalse);
+      await _tap(t, '确认与本轮仪器配置一致后归档');
+      await _tap(t, '归档结果');
+      expect(api.calls.last['operation'], gsasProfile);
+      expect(api.calls.last['options']['wavelength'], 1.54);
+      expect(api.calls.last['options']['confirmed'], isTrue);
+      expect(t.takeException(), isNull);
+    });
+  }
+
+  testWidgets('缺少辐射类型或类型未知均不能归档', (t) async {
+    final api = await _open(t);
+    await chooseTable(t);
+    await _tap(t, '已核对');
+    for (final value in [null, 'TOF']) {
+      api.radiation = value;
+      await _tap(t, '核对并预览');
+      expect(find.byKey(const ValueKey('gsas-radiation')), findsNothing);
+      expect(
+          t
+              .widget<FilledButton>(find.widgetWithText(FilledButton, '归档结果'))
+              .onPressed,
+          isNull);
+    }
+  });
+
   testWidgets('窄屏读回时排除区间编辑后需要重新确认，预览与归档传同一组数值', (t) async {
     final api = await _open(t, size: const Size(480, 640));
     await chooseTable(t);
@@ -219,6 +332,7 @@ void main() {
       [30, 32],
       [74, 76]
     ]);
+    await _tap(t, '确认与本轮仪器配置一致后归档');
     await _tap(t, '归档结果');
     expect(api.calls.last['operation'], gsasProfile);
     expect(api.calls.last['options']['excluded_ranges'],

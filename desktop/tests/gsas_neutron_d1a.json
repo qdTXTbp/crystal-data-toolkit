@@ -1,0 +1,21 @@
+{
+  "source": "https://advancedphotonsource.github.io/GSAS-II-tutorials/CWNeutron/data/",
+  "gsas_revision": "b6f4b9e4807523c0df467684d9475572ac571bdd",
+  "native": 2678,
+  "exchange": 2679,
+  "a": 12.182116265981396,
+  "wR": 14.811712687100634,
+  "n_hkl": 89,
+  "max_angle_deg": 4.686458780156499e-06,
+  "rmse": 55.567654332246676,
+  "recomputed_wR": 14.811713668531484,
+  "sha256": {
+    "garnet.raw": "fda21f37e3b560913e6056637f6ea89dfc4c1683bb35ac7b4f1406440ac4c269",
+    "inst_d1a.prm": "97fa5e383b2511210559070e1f40d2c80734e8215557dc8b910b157ee94e44d9",
+    "trial.cif": "c13083591dc76a0169827ef8fb2363c58525bb1caf9cc3fcf70b31b483079ff2",
+    "garnet.xye": "345e7d4b2479a17304837889142a07ca4266ac14dc4a5d0364b5fa4ad71bebe4",
+    "powder.csv": "7df962fcd6ee8841c3e012a7d07ecedd776675f968f74a27984f54565ae4c871",
+    "hkl.csv": "f0d349ff29af07b32dc8c2cdd326b7027f8477913e2f05a967b2882e75a2d44b"
+  },
+  "flutter_sqlite": true
+}

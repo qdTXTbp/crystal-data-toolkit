@@ -6,7 +6,7 @@ import json
 import math
 import re
 
-from . import analysis
+from . import analysis, gsas_std
 from .gsas_reflections import ANGLE_TOLERANCE, parse_reflections, reflections_csv
 from .store import input_record
 from .xrd_phases import bounded
@@ -32,7 +32,13 @@ def source(asset, options):
     if meta.get("wavelength_angstrom") and not math.isclose(
             meta["wavelength_angstrom"], wave, rel_tol=1e-6):
         raise ValueError("波长与归档条件不一致。")
-    xs, ys, label, channel = analysis.selected_series(asset, options)
+    contributions = None
+    if asset["suffix"] in gsas_std.SUFFIXES:
+        channel = analysis.whole(options, "channel", 0, 0, 0)
+        xs, ys, contributions = gsas_std.decode(asset)
+        label = "counts"
+    else:
+        xs, ys, label, channel = analysis.selected_series(asset, options)
     if re.search(r"^(sigma|σ|std|标准差|误差|weight|权重)(?:$|[ _(/\[])", str(label).strip().casefold()):
         raise ValueError("请勿将不确定度或权重列作为观测强度。")
     intensity = (str(label) + " " + (meta.get("intensity_unit") or "")).casefold()
@@ -47,14 +53,18 @@ def source(asset, options):
         raise ValueError("请使用未经扣底的非负原始强度。GSAS-II XYE 读取器会改变负值。")
     if len(set(format(x,".6g") for x in xs))!=len(xs):
         raise ValueError("GSAS-II CSV 的六位有效数字无法区分部分角度，不能可靠回读。")
-    return xs, ys, dict(channel=channel,wavelength=wave,confirmed=True,source_sha256=asset["sha256"])
+    return xs, ys, dict(channel=channel,wavelength=wave,confirmed=True,source_sha256=asset["sha256"]), contributions
 
 
 def export_xye(asset, options):
     proof = input_record(asset)
-    xs,ys,params = source(asset,options)
+    xs,ys,params,contributions = source(asset,options)
     mode = options.get("weights")
-    if mode=="counts":
+    if contributions is not None:
+        if mode != "gsas_std":
+            raise ValueError("GSAS STD 必须按每点贡献数与计数导出，不能改用单次计数权重。")
+        sigma = [math.sqrt(y/n) for y, n in zip(ys, contributions, strict=True)]
+    elif mode=="counts":
         if any(y!=int(y) for y in ys):
             raise ValueError("存在非整数强度，不能假定原始计数。请选择实际标准差通道。")
         sigma = None
@@ -176,7 +186,7 @@ def parse(table, xs, ys, wave, *, excluded_ranges=None):
 
 
 def calculate(db, asset, options, inputs):
-    xs,ys,params=source(asset,options)
+    xs,ys,params,contributions=source(asset,options)
     if not isinstance(options.get("table"),str):
         raise ValueError("请选择同一样品内的 Powder CSV。")
     table=db.asset(asset["project"],options["table"])
@@ -185,6 +195,14 @@ def calculate(db, asset, options, inputs):
     if ranges is None:
         raise ValueError("排除区不能为 null，请提供区间列表。")
     rows,hist,inst=parse(table,xs,ys,params["wavelength"],excluded_ranges=ranges)
+    if contributions is not None:
+        for i, (y, n, row) in enumerate(zip(ys, contributions, rows, strict=True), 1):
+            # Check the actual XYE path too, for half-way decimal rounding of 1/σ².
+            weight = n/y if y else 0
+            via_sigma = 1/math.sqrt(y/n)**2 if y else 0
+            if not (matches(row[2], weight) or matches(row[2], via_sigma)):
+                raise ValueError(f"第 {i} 点权重与 GSAS STD 贡献数不符，请核对同轮三列 XYE。")
+        params.update(weights="gsas_std", contribution_range=[min(contributions), max(contributions)])
     params.update(table=table["id"],histogram=hist,instrument=inst)
     if "table_sha256" in options and options["table_sha256"]!=table["sha256"]:
         raise ValueError("关联 CSV 已变化。")
@@ -194,6 +212,9 @@ def calculate(db, asset, options, inputs):
     metrics={"总点数":len(rows),"正权重点数":n,"正权重点 RMSE":rms}
     warnings=["实验性外部结果复核。RMSE 取正权重点的未加权残差，非 GSAS-II 的 Rwp。",
               "差值按导出实测减计算得到，计算曲线已含背景。逐点一致不代表模型收敛或物相定量有效。"]
+    if contributions is not None:
+        warnings.append(f"GSAS STD · 每点贡献数 {min(contributions)}–{max(contributions)}。"
+                        "按计数 I 和贡献数 n 计算 σ = √(I/n)，零计数权重为零。")
     excluded = 0
     if ranges:
         excluded = sum(r[6] is None for r in rows)
@@ -206,6 +227,18 @@ def calculate(db, asset, options, inputs):
         warnings.append("零权重点只绘制，不参与 RMSE。请核对 GSAS-II 中的排除区与拟合范围。")
     data = dict(summary=f"GSAS-II · {len(rows)} 点 · RMSE {rms:.5g}", metrics=metrics,
                 warnings=warnings, rows=[metrics], gsas_profile=rows)
+    if contributions is not None:
+        # Use exact source counts and contributions rather than rounded CSV weights.
+        # Only STD here guarantees that those are the input weights.
+        used = [(n, row[1], row[6]) for n, row in zip(contributions, rows, strict=True)
+                if row[1] > 0 and row[6] is not None]
+        wr = 100 * math.sqrt(math.fsum(n*delta**2/y for n, y, delta in used)
+                             / math.fsum(n*y for n, y, _ in used))
+        metrics["STD 逐点 Rwp (%)"] = wr
+        data["gsas_contributions"] = contributions
+        data["summary"] += f" · STD 逐点 Rwp {wr:.5g}%"
+        warnings.append("STD 逐点 Rwp 使用未扣背景的观测强度与导出计算谱。"
+                        "排除区、拟合范围和导出舍入可能影响与外部报告的比较。")
     if excluded:
         data["summary"] += f" · 排除 {excluded} 点"
     if "reflections" in options or "reflections_sha256" in options:
@@ -231,19 +264,27 @@ def calculate(db, asset, options, inputs):
     return params, data
 
 
-def profile_csv(rows):
+def profile_csv(rows, contributions=None):
     stream=StringIO(newline="")
     writer=csv.writer(stream)
     fields = [*HEADER[:-1],"Q","observed_minus_calculated"]
-    if any(row[6] is None for row in rows):
-        writer.writerow([*fields, "excluded", "x_source", "included_in_rmse"])
-        for row in rows:
+    has_mask = any(row[6] is None for row in rows)
+    if has_mask:
+        fields.extend(["excluded", "x_source", "included_in_rmse"])
+    if contributions is not None:
+        if len(contributions) != len(rows):
+            raise ValueError("GSAS STD 贡献数与谱点数不符。")
+        fields.extend(["std_contributions", "std_sigma"])
+    writer.writerow(fields)
+    for i, row in enumerate(rows):
+        values = list(row)
+        if has_mask:
             masked = row[6] is None
-            writer.writerow([*row, int(masked), "original" if masked else "gsas",
-                             int(not masked and row[2] > 0)])
-    else:
-        writer.writerow(fields)
-        writer.writerows(rows)
+            values.extend([int(masked), "original" if masked else "gsas",
+                           int(not masked and row[2] > 0)])
+        if contributions is not None:
+            values.extend([contributions[i], math.sqrt(row[1]/contributions[i])])
+        writer.writerow(values)
     return stream.getvalue().encode("utf-8-sig")
 
 

@@ -869,3 +869,9 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 - 排除行要求 x、y_calc、y_bkg、Q 同时为 nan。保留原件行号对应的角度、已校验的外部观测和非负权重，`data.gsas_profile` 后四项为 null。预览和归档均保留非空区间参数。
 - `metrics.排除点数` 仅在声明排除区时提供。正权重点数与未加权 RMSE 排除上述行及零权重点。
 - 有排除区时 `gsas-profile.csv` 追加 `excluded`、`x_source` 和 `included_in_rmse`。标记用 0 或 1，角度来源为 original 或 gsas。空值不补零。无排除区时保持原表头。见[交换验证](GSAS交换验证.md)。
+
+## GSAS 单 BANK 定宽计数
+
+- `GET /api/pick?kind=xrd` 可选普通曲线和 .raw、.gsa、.gsas。原有 `POST /api/desktop/project/import` 用 kind=xrd。仅分隔文本使用列映射。gsas_std 内置解析器限 ASCII 标题、单 BANK、CONST 和可省略的 STD，3–150000 点。起点和步长单位 0.01°，范围限定在 (0,180)°，每点两列贡献数、六列整数计数。末记录可省略空位或填空白、零对。拒绝二进制 RAW。原件按原字节归档。
+- `POST /api/desktop/crystallography/gsas` 用 action=export，STD 原件指定 `options.weights="gsas_std"`，channel=0，confirmed=true，wavelength 单位 Å。导出 X、I、√(I/n)。其他原件继续使用 counts 或 sigma。
+- 回读按原件 n/I 校验外部权重，零计数权重为零。预览提供 params.instrument.Type 和 Lam。params.weights 为 gsas_std 时，params.contribution_range 给出 n 的范围。归档的 data.gsas_contributions 与 gsas_profile 等长，指标增加 STD 逐点 Rwp (%)。独立 CSV 和出版包均在已有列后追加 std_contributions 和 std_sigma。非 STD 结果不变。见[实测复核](GSAS交换验证.md)。

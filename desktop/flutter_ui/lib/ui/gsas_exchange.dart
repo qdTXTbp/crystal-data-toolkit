@@ -5,6 +5,9 @@ import '../api.dart';
 const gsasPath = '/api/desktop/crystallography/gsas';
 const gsasProfile = 'gsas_profile';
 
+bool isGsasStdPath(String path) =>
+    const ['.raw', '.gsa', '.gsas'].any(path.toLowerCase().endsWith);
+
 /// GSAS-II Histogram exclusions are closed intervals in 2θ degrees.
 /// Preserve the order entered by the operator so errors are not silently fixed.
 List<List<double>> parseGsasExcludedRanges(String text) {
@@ -54,6 +57,8 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
   String? table, reflections, weights, error;
   Map? result;
   late final Map metadata = widget.asset['metadata'];
+  late final bool gsasStd = isGsasStdPath(
+      (widget.asset['suffix'] ?? widget.asset['name']).toString());
   late String wave =
       metadata['conditions']?['wavelength_angstrom']?.toString() ?? '';
   late List channels = metadata['channels'];
@@ -61,6 +66,17 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
   final exclusions = TextEditingController();
   List<List<double>> ranges = const [];
   String? rangeError;
+  bool radiationConfirmed = false;
+  String? get radiationType =>
+      result?['params']?['instrument']?['Type']?.toString();
+  static const radiationNames = {
+    'PXC': '恒波长 X 射线',
+    'PNC': '恒波长中子',
+  };
+  bool get canArchive =>
+      result != null &&
+      radiationNames.containsKey(radiationType) &&
+      radiationConfirmed;
 
   @override
   void dispose() {
@@ -77,14 +93,22 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
           rangeError = null;
         }
         confirmed = false;
+        radiationConfirmed = false;
         result = null;
         error = null;
       });
 
   Future<void> send(String action) async {
-    if (busy || !confirmed || rangeError != null) return;
+    if (busy ||
+        !confirmed ||
+        rangeError != null ||
+        action == 'save' && !canArchive) return;
     setState(() {
       busy = true;
+      if (action == 'preview') {
+        radiationConfirmed = false;
+        result = null;
+      }
       error = null;
     });
     try {
@@ -110,8 +134,9 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
             if (reflections != null)
               'reflections_sha256': result!['params']['reflections_sha256'],
           },
-          if (!reading) 'weights': weights,
-          if (!reading && weights == 'sigma') 'sigma_channel': sigma,
+          if (!reading) 'weights': gsasStd ? 'gsas_std' : weights,
+          if (!reading && !gsasStd && weights == 'sigma')
+            'sigma_channel': sigma,
         }
       });
       if (!mounted) return;
@@ -158,7 +183,8 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
     final colors = Theme.of(context).colorScheme;
     final ready = reading
         ? table != null && rangeError == null
-        : weights == 'counts' ||
+        : gsasStd ||
+            weights == 'counts' ||
             weights == 'sigma' && sigma != null && sigma != channel;
     return AlertDialog(
         title: const Text('GSAS-II 交换 · 实验性'),
@@ -194,6 +220,9 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                           Text(reading
                               ? '在 GSAS-II 的 Powder 导出中选 histogram CSV file，可加选同轮的 reflection list CSV file。先将两者按普通表格导入本样品。逐点核对角度、强度和 Q (Å⁻¹)。'
                               : '在本机 GSAS-II 用 Topas XYE 读取导出的文件，并加载匹配的仪器参数。零强度点在该读取器中权重为零。'),
+                          Text(
+                              '请按仪器配置核对辐射类型及单波长 (Å)。原始计数不能区分 X 射线与中子，勿将中子谱按 X 射线解释。',
+                              style: Theme.of(context).textTheme.bodySmall),
                           const SizedBox(height: 14),
                           channelField(false),
                           const SizedBox(height: 14),
@@ -283,6 +312,10 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                   '屏蔽行仅按原件定位，计算、背景和差值留空，不计入 RMSE。',
                                   style: Theme.of(context).textTheme.bodySmall),
                             ],
+                          ] else if (gsasStd) ...[
+                            const Text(
+                                'GSAS STD · 由每点贡献数 n 和计数 I 计算 σ = √(I/n)，零计数权重为零。'
+                                'σ 为计数统计估算值，非实测标准差。'),
                           ] else ...[
                             DropdownButtonFormField<String>(
                                 initialValue: weights,
@@ -311,8 +344,8 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                               contentPadding: EdgeInsets.zero,
                               value: confirmed,
                               title: Text(reading
-                                  ? '已核对同一原件、同轮精修、波长和 2θ 度'
-                                  : '已核对 2θ 度、波长和原始强度权重，未使用扣底或归一化数据'),
+                                  ? '已核对同一原件、同轮精修、2θ (°) 和仪器配置中的辐射类型、波长 (Å)'
+                                  : '已核对仪器配置中的辐射类型、波长 (Å)、2θ (°) 和原始强度权重，未使用扣底或归一化数据'),
                               onChanged: rangeError != null
                                   ? null
                                   : (v) => setState(() {
@@ -323,6 +356,25 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                             const Divider(),
                             if (reading) ...[
                               SelectableText(r['summary']),
+                              if (radiationType == null)
+                                Text('未读到仪器辐射类型，请检查导出文件。',
+                                    style: TextStyle(color: colors.error))
+                              else if (radiationType case final String type)
+                                if (radiationNames.containsKey(type))
+                                  CheckboxListTile(
+                                      key: const ValueKey('gsas-radiation'),
+                                      contentPadding: EdgeInsets.zero,
+                                      value: radiationConfirmed,
+                                      title: Text(
+                                          '读回 $type（${radiationNames[type]}） · λ = ${r['params']['instrument']['Lam'] ?? wave.trim()} Å'),
+                                      subtitle: const Text('确认与本轮仪器配置一致后归档'),
+                                      onChanged: busy
+                                          ? null
+                                          : (v) => setState(
+                                              () => radiationConfirmed = v!))
+                                else
+                                  Text('不支持的辐射类型 $type，请核对仪器配置。',
+                                      style: TextStyle(color: colors.error)),
                               if (r['params']['phase_summary']
                                   case final List phases)
                                 for (final phase in phases)
@@ -353,10 +405,9 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                     busy || !ready || !confirmed ? null : () => send('preview'),
                 child: const Text('核对并预览')),
           FilledButton(
-              onPressed:
-                  busy || !ready || !confirmed || reading && result == null
-                      ? null
-                      : () => send(reading ? 'save' : 'export'),
+              onPressed: busy || !ready || !confirmed || reading && !canArchive
+                  ? null
+                  : () => send(reading ? 'save' : 'export'),
               child: Text(reading ? '归档结果' : '保存 XYE'))
         ]);
   }

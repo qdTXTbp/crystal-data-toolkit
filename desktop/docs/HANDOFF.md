@@ -677,3 +677,15 @@ GitHub 与 CNB 的 dev/v5.0 已核对为 ab23f7d2ed214990fe702471036b6a107888752
 DeepSeek xt50-xrd31，Cospan Job dsh-261217185531-8539e5，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅给虚构网格与区间规则，12 个无效输入经核对纳入 tests/gsas_invalid_ranges.json。
 
 保留 d1b97e33 的 1hsejk63 原候选，Start.cmd 未切换。不能把当前源码及文档当作旧包的逐文件基线。旧包校验按原快照与离线摘要执行。构建依赖预检通过，隔离运行 20542c6908 的打包检查 12 项、参考交换复测 3 项通过。下轮优先实测样品和独立仪器验证，更新手册的排除区步骤，功能冻结后统一回归再重建。干净机、前台、系统剪贴板、纸面与独立专业验收仍待完成。
+
+### GSAS-II 官方联测同步回执
+
+GitHub 与 CNB 的 dev/v5.0 均已核对到 875acf3b402a8d77b403162507dcbe39ebc223b2，对应源码树 c3ee6cb3fd8ccc9984851e9229859661d30de618，GitHub README 80ed93c6294801eb67b59ec4a70f7cd56172085b。仅纳入本轮 26 份文件。main、v4.1、原暂存区与 4 张本地图片保持不变。未构建、未发布。已移入回收站 4 份同摘要样例、测试下载包和临时环境，保留 flutter_ui/build/gsas-lab-5f6695f4 下复跑所需的 GSASII、ref 和日志，均不进源码。回执本地保留，下次实质修改时带入。
+
+## 2026-12-18　公开实测 PNC、GSAS STD 与手册
+
+[ILL D1A 联测](GSAS交换验证.md)已完成，入口 tests/verify_gsas_neutron.py，参数 --flutter 可走真实对话框、本地 HTTP 和临时 SQLite。核对结果见 tests/gsas_neutron_d1a.json。原件 2679 个采样点、贡献数 1–10，不可省略权重。固定版本直接打开原件少一个末点，使用本工具三列 XYE 往返可保留末点。仅支持单 BANK 定宽计数，.raw 不泛指厂商二进制。科研结论仍需独立基准。已更新首次安装学习资料的文件名，PDF 63 页 189 个链接，第 15 页已复核。
+
+DeepSeek xt50-gsa32，Cospan Job dsh-261217191151-3d993b，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅给虚构格式规则。12 个异常 BANK 头均纳入，其中超限点数样例同时越过角度上限，已将步长从 5 改为 0.01 隔离原因。前端协作接入导入与归档，本机复审增加缺失类型拒绝。77 项 Python、16 项 Flutter、两条界面联测通过，详见[验证报告](验证报告-v5.0.md)。
+
+旧候选 1hsejk63 不含两轮 GSAS-II 更新及新版手册，仍不发布。下一步补实测多相、独立仪器和旧项目验收，继续核对干净机、剪贴板、前台和纸面。正式构建前需要当前源码集中回归。

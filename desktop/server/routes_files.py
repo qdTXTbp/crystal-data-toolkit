@@ -146,6 +146,12 @@ def pick(_q):
         title, ftypes = "选择样品库备份", [("样品库","*.crystalbackup")]
     elif kind == "photo":
         title, ftypes = "选择包裹体照片", [("照片","*.jpg *.jpeg *.png")]
+    elif kind == "xrd":
+        from workbench import analysis
+        title = "选择粉末衍射数据"
+        formats = analysis.TEXT | analysis.SPECTRUM | analysis.gsas_std.SUFFIXES
+        ftypes = [("粉末衍射", " ".join("*" + s for s in sorted(formats))),
+                  ("GSAS 单 BANK · CONST STD", "*.gsa *.gsas *.raw"), ("所有文件", "*.*")]
     elif kind == "cif":
         title = "选择 CIF 结构文件"
         ftypes = [("CIF 文件", "*.cif *.cif2"), ("所有文件", "*.*")]

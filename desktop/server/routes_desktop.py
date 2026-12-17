@@ -20,7 +20,7 @@ PROJECT_LOCK = Lock()
 MAX_ASSET = 32 * 1024 * 1024
 SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".jws", ".jdx", ".dx",
             ".spc", ".cif", ".cif2", ".xlsx", ".xlsm", ".ins", ".res", ".vasp", ".pdb",
-            ".cube", ".xsf", ".sdf", ".mol"}
+            ".cube", ".xsf", ".sdf", ".mol"} | analysis.gsas_std.SUFFIXES
 
 
 def project_path():
@@ -250,7 +250,7 @@ def workspace_file(raw):
 def project_identity(body):
     path = workspace_file(body.get("path"))
     suffix = path.suffix.lower()
-    if suffix not in (analysis.TEXT | analysis.SPECTRUM | analysis.STRUCTURE):
+    if suffix not in (analysis.TEXT | analysis.SPECTRUM | analysis.STRUCTURE | analysis.gsas_std.SUFFIXES):
         raise ValueError("当前格式不支持直接归档。")
     checksum = hashlib.sha256(_read_asset(path)).hexdigest()
     db = store()
@@ -734,7 +734,7 @@ def project_csv(q):
     output = folder / f"样品_{record['operation']}_{record['id']}.csv"
     if record["operation"]=="gsas_profile":
         from workbench.gsas_exchange import profile_csv
-        payload=profile_csv(record["data"]["gsas_profile"])
+        payload=profile_csv(record["data"]["gsas_profile"], record["data"].get("gsas_contributions"))
     else:
         payload = csv_result(record["data"])
     output, key = outputs.save_registered(db, record["project"], "csv", output,

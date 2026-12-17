@@ -27,6 +27,7 @@ void main() {
         () async => await api.getJson('/api/desktop/project?id=$p') as Map))!;
     final assets = overview['assets'] as List;
     final a = assets.singleWhere((v) => v['id'] == env['XRD_WIRE_ASSET']);
+    final neutron = a['name'] == 'garnet.raw';
     final tables = assets.where((v) => v['kind'] == 'table').toList();
     Map? saved;
 
@@ -69,25 +70,41 @@ void main() {
                     child: const Text('open'))))));
     await tap('open');
     await tap('读回精修谱');
-    await t.enterText(find.byType(TextFormField), '1.5406');
+    if (!neutron) await t.enterText(find.byType(TextFormField), '1.5406');
     await t.pump();
     await tap('已归档的 Powder CSV');
     await tap('powder.csv');
     await tap('可选的反射表 · reflection list CSV file');
     await tap('hkl.csv');
-    final field = find.byKey(const ValueKey('gsas-exclusions'));
-    await t.ensureVisible(field);
-    await t.enterText(field, '30，32');
-    await t.pump();
+    if (!neutron) {
+      final field = find.byKey(const ValueKey('gsas-exclusions'));
+      await t.ensureVisible(field);
+      await t.enterText(field, '30，32');
+      await t.pump();
+    }
     await tap('已核对');
     await tap('核对并预览');
-    await waitUntil(() => find.textContaining('排除 41 点').evaluate().isNotEmpty);
-    expect(find.textContaining('Al · 谱内反射 8 / 8'), findsOneWidget);
-    expect(find.textContaining('Ni · 谱内反射 5 / 5'), findsOneWidget);
+    await waitUntil(() =>
+        find.byKey(const ValueKey('gsas-radiation')).evaluate().isNotEmpty);
+    if (neutron) {
+      expect(find.textContaining('读回 PNC'), findsOneWidget);
+      expect(find.textContaining('STD 逐点 Rwp 14.812%'), findsOneWidget);
+    } else {
+      expect(find.textContaining('读回 PXC'), findsOneWidget);
+      expect(find.textContaining('排除 41 点'), findsOneWidget);
+      expect(find.textContaining('Al · 谱内反射 8 / 8'), findsOneWidget);
+      expect(find.textContaining('Ni · 谱内反射 5 / 5'), findsOneWidget);
+    }
+    await tap('确认与本轮仪器配置一致后归档');
     await tap('归档结果');
     await waitUntil(() => saved != null);
-    expect(saved!['data']['metrics']['正权重点数'], 2159);
-    expect(saved!['data']['gsas_profile'][400][6], isNull);
+    if (neutron) {
+      expect(saved!['data']['metrics']['正权重点数'], 2679);
+      expect(saved!['data']['gsas_profile'].last[1], 135);
+    } else {
+      expect(saved!['data']['metrics']['正权重点数'], 2159);
+      expect(saved!['data']['gsas_profile'][400][6], isNull);
+    }
     await t.pump(const Duration(milliseconds: 600));
   });
 }

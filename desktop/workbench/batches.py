@@ -106,6 +106,8 @@ def describe(store, project, template):
              for item in store.overview(project)["assets"]]
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
+    if spec["kind"] == "xrd" and not spec["mapping"]:
+        extensions = extensions | analysis.gsas_std.SUFFIXES
     return dict(items=items, spec=spec, extensions=sorted(extensions))
 
 

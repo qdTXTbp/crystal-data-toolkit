@@ -585,7 +585,11 @@ def describe(record, title, cfg, outputs):
         caption+=" · 原照片 SHA-256 "+coordinates["photo_sha256"]
     if data.get("gsas_profile"):
         from .gsas_exchange import profile_csv
-        outputs["gsas-profile.csv"]=profile_csv(data["gsas_profile"])
+        outputs["gsas-profile.csv"]=profile_csv(data["gsas_profile"], data.get("gsas_contributions"))
+        if data.get("gsas_contributions"):
+            caption += (f"\n{params['instrument']['Type']} · GSAS STD，按贡献数 n 与计数 I 得到 σ = √(I/n)。"
+                        f"未扣背景的逐点 Rwp 为 {data['metrics']['STD 逐点 Rwp (%)']:.5g}%，"
+                        "仅使用未排除的正计数点。计算强度来自外部导出表。")
         if params.get("excluded_ranges"):
             span = "、".join(f"{lo}–{hi}°" for lo,hi in params["excluded_ranges"])
             caption += (f"\nGSAS-II 排除区 2θ {span}，共 {data['metrics']['排除点数']} 点。"

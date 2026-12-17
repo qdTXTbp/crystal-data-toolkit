@@ -56,6 +56,20 @@ const _kinds = {
   'structure': '晶体结构 · CIF',
   'table': '普通表格',
 };
+const _gsasImportHint =
+    'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
+    '不套用分隔文本列映射，不支持厂商二进制 RAW。辐射类型和波长请以仪器配置为准。';
+
+Widget _importKindOption(BuildContext context, MapEntry<String, String> item) =>
+    SimpleDialogOption(
+        onPressed: () => Navigator.pop(context, item.key),
+        child: item.key == 'xrd'
+            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(item.value),
+                Text(_gsasImportHint, style: Theme.of(context).textTheme.bodySmall),
+              ])
+            : Text(item.value));
+
 const _methods = {
   'crystal_view':'晶胞视角',
   'spectrum_window':'原谱区间统计',
@@ -407,7 +421,7 @@ class ProjectsState extends State<ProjectsDialog> {
         title: Text('${widget.english ? "Import into" : "导入到"} · ${_project!["name"]}'),
         children: [
           for (final item in _kinds.entries)
-            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, item.key), child: Text(item.value)),
+            _importKindOption(ctx, item),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
         ]));
     if (!mounted || kind == null) return;
@@ -875,9 +889,7 @@ class ProjectsState extends State<ProjectsDialog> {
             children: [
               for (final item in _kinds.entries)
                 if (item.key != 'table')
-                  SimpleDialogOption(
-                      onPressed: () => Navigator.pop(ctx, item.key),
-                      child: Text(item.value)),
+                  _importKindOption(ctx, item),
               const Padding(
                   padding: EdgeInsets.fromLTRB(24, 8, 24, 0),
                   child: Text('曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
@@ -896,9 +908,11 @@ class ProjectsState extends State<ProjectsDialog> {
     if (source != null) {
       paths = [source['path']];
     } else {
-      final picker = await api.getJson(
-              kind == 'structure' ? '/api/pick?kind=cif' : '/api/pick')
-          as Map<String, dynamic>;
+      final picker = await api.getJson(switch (kind) {
+        'structure' => '/api/pick?kind=cif',
+        'xrd' => '/api/pick?kind=xrd',
+        _ => '/api/pick',
+      }) as Map<String, dynamic>;
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
@@ -920,6 +934,9 @@ class ProjectsState extends State<ProjectsDialog> {
                 path: textPaths.first,
                 kind: kind,
                 count: paths.length,
+                gsasFiles: kind == 'xrd'
+                    ? paths.whereType<String>().where(isGsasStdPath).length
+                    : 0,
                 projectName: _project!['name'].toString()));
         if (!mounted || id != projectId || checked == null) return null;
       }
@@ -1859,6 +1876,8 @@ class ProjectsState extends State<ProjectsDialog> {
                     _workspaceCard(widget.workspace!, assets),
                   if (id != null) ...[
                     const Divider(),
+                    if (_kind == 'xrd')
+                      Text(_gsasImportHint, style: Theme.of(context).textTheme.bodySmall),
                     Wrap(
                         spacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,

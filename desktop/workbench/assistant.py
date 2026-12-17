@@ -131,6 +131,9 @@ def method_text(result,kind):
                 f"容差 ±{p['tolerance']:g} {'nm' if kind=='uvvis' else 'cm⁻¹'}，保留未匹配项")
     if op=="gsas_profile":
         info=f"按波长 {p['wavelength']:g} Å 对齐外部计算谱，正权重点以实测减计算得到未加权 RMSE"
+        if p.get("weights") == "gsas_std":
+            info += (f"。{p['instrument']['Type']} · GSAS STD 按贡献数 n 与计数 I 取权重 n/I，"
+                     "零计数权重为零，以未扣背景的实测值和导出计算值复核逐点 Rwp")
         if p.get("excluded_ranges"):
             span = "、".join(f"{lo}–{hi}°" for lo,hi in p["excluded_ranges"])
             info+=f"。2θ 排除区 {span} 按原件行序定位，不参与 RMSE"

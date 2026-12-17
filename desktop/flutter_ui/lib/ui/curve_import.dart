@@ -33,10 +33,11 @@ class CurveImportDialog extends StatefulWidget {
       required this.path,
       required this.kind,
       required this.count,
+      this.gsasFiles = 0,
       required this.projectName});
   final Api api;
   final String path, kind, projectName;
-  final int count;
+  final int count, gsasFiles;
 
   @override
   State<CurveImportDialog> createState() => _CurveImportDialogState();
@@ -285,7 +286,11 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
               if (choice != null) ...[
                 Text(data!['name'].toString(),
                     style: theme.textTheme.titleMedium),
-                if (widget.count > 1)
+                if (widget.gsasFiles > 0)
+                  Text('仅预览首个分隔文本，列映射只用于分隔文本。'
+                      '${widget.gsasFiles} 个 GSAS 文件按 CONST STD 独立读取。'
+                      '测量条件用于本批全部文件，条件不同时请分批导入。')
+                else if (widget.count > 1)
                   Text(
                       '预览首个文本文件。共选中 ${widget.count} 个文件，其他文本曲线逐个核验表头和数据，不符合的文件将跳过。'),
                 const SizedBox(height: 12),
