@@ -6,7 +6,7 @@
 
 > **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
-本轮[集中回归](desktop/docs/验证报告-v5.0.md)通过 542 项 Python 单元测试、81 个脚本和 390 项 Flutter 测试，含英文帮助与离线核验样本修复后的复测。单相 XRD 对齐使用完整模拟网格。[科研算法说明](desktop/docs/科研算法说明.md)列出了对齐方法和适用条件。
+此前[集中回归](desktop/docs/验证报告-v5.0.md)通过 542 项 Python 单元测试、81 个脚本和 390 项 Flutter 测试，含英文帮助与离线核验样本修复后的复测。单相 XRD 对齐使用完整模拟网格。[科研算法说明](desktop/docs/科研算法说明.md)列出了对齐方法和适用条件。
 
 此前完成[公开宝石光谱复测](desktop/tests/gem_reference/README.md)。4 份实测拉曼谱完成寻峰，钻石与石英走通拟合和报告导出。明确标为反射率的数据不能用于透射吸光度或透射色度计算。已补充[干净机离线核验步骤](desktop/docs/干净机核验.md)。真实仪器、独立盲样及干净机验收仍待完成。
 
@@ -15,6 +15,8 @@
 [63 页 A4 手册与实操课程](desktop/docs/说明书与实操课程.pdf)收录 28 章和 31 节练习。点击目录进入章节，可在手册和配套练习间跳转。[网页版](desktop/docs/说明书与实操课程.html)下载后可离线搜索和答题。科研表格可复制带制表符、引号和换行的备注，粘贴遇到越界或公式列时会整块拒绝。
 
 [候选包联测记录](desktop/docs/候选包联测-1hsejk63.md)涵盖安装器静态检查、离线数据恢复、出版导出和隔离桌面性能。使用候选包内的计算服务，5 轮百万点合成谱首次可交互中位数为 625 毫秒，千原子球棍模型旋转平均 63 FPS。Windows 干净机安装、升级与卸载仍待验收。
+
+开发源码现可回读 GSAS-II 排除区。输入同轮的 2θ 区间后，保留实测点，计算谱和差值在排除处断开，排除点不参与 RMSE。[三组官方程序联测](desktop/docs/GSAS交换验证.md)使用合成两相谱，尚待实测样品验证。候选包 1hsejk63 未包含此项更新。
 
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 

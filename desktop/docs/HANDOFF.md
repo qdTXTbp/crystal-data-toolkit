@@ -665,3 +665,15 @@ DeepSeek 任务 xt50-doc29，Cospan Job dsh-261217180637-acc1b4，工作区 F:\n
 DeepSeek xt50-clip30，Cospan Job dsh-261217183835-94dc94，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅传虚构数据规则，8 组合成样例验收后纳入 tests/windows_clipboard_cases.json。10 万行 × 4 列双向 TSV 与 UTF-16LE 核对通过。4 项剪贴板保护和 5 项性能测试通过，两个 Dart 文件分析无问题。
 
 本机拒绝 CreateWindowStationW（WinError 5）。专用 Release 入口对错误窗口站名返回 40，未接触系统剪贴板。原生正向验证及 Excel 仍待测。未使用已有个人虚拟机，未更改系统权限，未重建或安装产品。专用测试工程、两个同哈希样例副本已移入回收站。下步复用原候选，优先独立 Windows 10/11 快照的安装、升级和卸载实测，纸面和专业复核见联测记录。
+
+### 候选联测同步回执
+
+GitHub 与 CNB 的 dev/v5.0 已核对为 ab23f7d2ed214990fe702471036b6a1078887526，GitHub 源码树 261541a74b7ce5ef15406664be78d5bac387d8c5，README 96519e7c2ef312c1e085c2fc3cd14c5ecf413577。13 个文件仅涉及测试、报告和说明。原候选包 2979 份文件复验通过，Start.cmd 仍指向 1hsejk63。未发布，main、v4.1、真实暂存区和四张本地图片均未变更。此回执仅保留本地，随下一次实质修改同步。
+
+## 2026-12-18　GSAS-II 官方程序与排除区
+
+已在本机隔离环境实际运行 [GSAS-II 交换验证](GSAS交换验证.md)，三组合成两相谱与 21 份摘要复核通过。旧候选冻结服务的普通两组通过，排除区组第 429 行被拒。开发源码已修复并联通 Flutter、本地服务和 SQLite，明确排除区、角度来源和 RMSE 用点。定向 Python 26 项、对话框 4 项、服务联测 1 项通过。复跑入口在 tests/verify_gsas_reference.py 和 tests/verify_gsas_wire.py。
+
+DeepSeek xt50-xrd31，Cospan Job dsh-261217185531-8539e5，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅给虚构网格与区间规则，12 个无效输入经核对纳入 tests/gsas_invalid_ranges.json。
+
+保留 d1b97e33 的 1hsejk63 原候选，Start.cmd 未切换。不能把当前源码及文档当作旧包的逐文件基线。旧包校验按原快照与离线摘要执行。构建依赖预检通过，隔离运行 20542c6908 的打包检查 12 项、参考交换复测 3 项通过。下轮优先实测样品和独立仪器验证，更新手册的排除区步骤，功能冻结后统一回归再重建。干净机、前台、系统剪贴板、纸面与独立专业验收仍待完成。

@@ -586,6 +586,10 @@ def describe(record, title, cfg, outputs):
     if data.get("gsas_profile"):
         from .gsas_exchange import profile_csv
         outputs["gsas-profile.csv"]=profile_csv(data["gsas_profile"])
+        if params.get("excluded_ranges"):
+            span = "、".join(f"{lo}–{hi}°" for lo,hi in params["excluded_ranges"])
+            caption += (f"\nGSAS-II 排除区 2θ {span}，共 {data['metrics']['排除点数']} 点。"
+                        "空心点按原件行序定位，未参与 RMSE，计算曲线、背景与差值在此处断开。")
         if data.get("gsas_reflections"):
             from .gsas_exchange import reflections_csv
             outputs["gsas-reflections.csv"]=reflections_csv(data["gsas_reflections"])

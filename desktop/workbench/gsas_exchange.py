@@ -1,4 +1,5 @@
 """Local GSAS-II powder exchange. No GPX, executable loading or network I/O."""
+from bisect import bisect_left, bisect_right
 import csv
 from io import StringIO
 import json
@@ -79,10 +80,31 @@ def matches(value, expected):
     return value==expected or value==float(format(expected,".6g"))
 
 
-def parse(table, xs, ys, wave):
+def exclusion_mask(xs, ranges):
+    """Use only declared closed intervals on the source grid, never infer from a NaN."""
+    if not isinstance(ranges, list) or len(ranges) > 100:
+        raise ValueError("排除区须为最多 100 段 2θ 角度区间。")
+    mask = bytearray(len(xs))
+    previous = 0
+    for i, pair in enumerate(ranges, 1):
+        if (not isinstance(pair, list) or len(pair) != 2
+                or any(type(v) not in (int, float) for v in pair)
+                or not previous < pair[0] <= pair[1] < 180):
+            raise ValueError(f"排除区第 {i} 段须在 (0,180) 度内，按升序排列且不能重叠。")
+        lo, hi = pair
+        left, right = bisect_left(xs, lo), bisect_right(xs, hi)
+        if left == right:
+            raise ValueError(f"排除区第 {i} 段没有原件采样点。")
+        mask[left:right] = b"\x01" * (right - left)
+        previous = hi
+    return mask
+
+
+def parse(table, xs, ys, wave, *, excluded_ranges=None):
     if table["kind"]!="table" or table["suffix"]!=".csv":
         raise ValueError("请先将 GSAS-II 单谱 Powder CSV 作为普通表格导入同一样品。")
     params={}
+    excluded = exclusion_mask(xs, [] if excluded_ranges is None else excluded_ranges)
     histogram=None
     header=False
     rows=[]
@@ -109,14 +131,24 @@ def parse(table, xs, ys, wave):
         if len(cells)!=6 or i>=len(xs):
             raise ValueError(f"第 {n} 行不符合单谱格式，不能拼接多份精修。")
         try:
-            x,y,w,calc,bg,q=map(analysis.finite,cells)
+            # GSAS-II masks x, y_calc, y_bkg and Q together, but can leave
+            # a positive weight. Keep that reported value for audit only.
+            masked = all(cells[j].casefold() == "nan" for j in (0, 3, 4, 5))
+            if masked:
+                x = xs[i]
+                y, w = map(analysis.finite, cells[1:3])
+                calc = bg = q = None
+            else:
+                x,y,w,calc,bg,q=map(analysis.finite,cells)
         except (ValueError,OverflowError):
             raise ValueError(f"第 {n} 行含缺失或非有限值。") from None
+        if masked != bool(excluded[i]):
+            raise ValueError(f"第 {i+1} 点与声明的排除区不符。请按同轮 GSAS-II 的排除区填写 2θ 闭区间，不要改写 CSV。")
         if not matches(x,xs[i]) or not matches(y,ys[i]):
             raise ValueError(f"第 {i+1} 点与原件的 2θ 或强度不符，请检查文件、裁剪和通道。")
-        if w<0 or q<=0 or max(map(abs,(y,w,calc,bg,q)))>1e80:
+        if w < 0 or max(abs(y), w) > 1e80 or (not masked and (q <= 0 or max(abs(calc), abs(bg), q) > 1e80)):
             raise ValueError(f"第 {n} 行权重、Q 或强度异常。")
-        rows.append([x,y,w,calc,bg,q,y-calc])
+        rows.append([x,y,w,calc,bg,q,None if masked else y-calc])
     if not header or not histogram or len(rows)!=len(xs):
         raise ValueError("需要单个 Histogram 和与原件等长的完整谱。")
     if params.get("Type") not in ("PXC","PNC"):
@@ -132,11 +164,13 @@ def parse(table, xs, ys, wave):
     for index, (angle, row) in enumerate(zip(xs, rows), 1):
         if not 0 < angle - zero < 180:
             raise ValueError("零点校正后 2θ 必须在 (0,180) 度内。")
+        if row[5] is None:
+            continue
         expected = 4 * math.pi * math.sin(math.radians((angle - zero) / 2)) / lam
         tolerance = expected * (5.01e-6 + 5.02e-7 / lam) + math.pi ** 2 * 5.02e-7 / (90 * lam)
         if abs(row[5] - expected) > tolerance:
             raise ValueError(f"第 {index} 点的 Q (Å⁻¹) 与 2θ (°)、零点或波长不一致。")
-    if not any(r[2]>0 and r[3]!=0 for r in rows):
+    if not any(r[2]>0 and r[3] not in (None, 0) for r in rows):
         raise ValueError("没有含正权重的有效计算谱，请在外部程序完成计算后导出。")
     return rows, histogram, params
 
@@ -147,20 +181,33 @@ def calculate(db, asset, options, inputs):
         raise ValueError("请选择同一样品内的 Powder CSV。")
     table=db.asset(asset["project"],options["table"])
     inputs.append(input_record(table))
-    rows,hist,inst=parse(table,xs,ys,params["wavelength"])
+    ranges = options.get("excluded_ranges", [])
+    if ranges is None:
+        raise ValueError("排除区不能为 null，请提供区间列表。")
+    rows,hist,inst=parse(table,xs,ys,params["wavelength"],excluded_ranges=ranges)
     params.update(table=table["id"],histogram=hist,instrument=inst)
     if "table_sha256" in options and options["table_sha256"]!=table["sha256"]:
         raise ValueError("关联 CSV 已变化。")
     params["table_sha256"]=table["sha256"]
-    n=sum(r[2]>0 for r in rows)
-    rms=math.sqrt(math.fsum(r[6]**2 for r in rows if r[2]>0)/n)
+    n=sum(r[2]>0 and r[6] is not None for r in rows)
+    rms=math.sqrt(math.fsum(r[6]**2 for r in rows if r[2]>0 and r[6] is not None)/n)
     metrics={"总点数":len(rows),"正权重点数":n,"正权重点 RMSE":rms}
     warnings=["实验性外部结果复核。RMSE 取正权重点的未加权残差，非 GSAS-II 的 Rwp。",
               "差值按导出实测减计算得到，计算曲线已含背景。逐点一致不代表模型收敛或物相定量有效。"]
-    if n<len(rows):
+    excluded = 0
+    if ranges:
+        excluded = sum(r[6] is None for r in rows)
+        params["excluded_ranges"] = ranges
+        metrics["排除点数"] = excluded
+        span = "、".join(f"{a}–{b}°" for a, b in ranges)
+        warnings.append(f"排除区 2θ {span} 共 {excluded} 点。按原件行序定位并核对实测强度，无法复核遮蔽点的外部角度与 Q。"
+                        "保留导出权重，计算、背景、Q、差值留空，不参与 RMSE。请核对同轮 Histogram。")
+    if n+excluded<len(rows):
         warnings.append("零权重点只绘制，不参与 RMSE。请核对 GSAS-II 中的排除区与拟合范围。")
     data = dict(summary=f"GSAS-II · {len(rows)} 点 · RMSE {rms:.5g}", metrics=metrics,
                 warnings=warnings, rows=[metrics], gsas_profile=rows)
+    if excluded:
+        data["summary"] += f" · 排除 {excluded} 点"
     if "reflections" in options or "reflections_sha256" in options:
         key = options.get("reflections")
         if not isinstance(key, str) or not key or key == table["id"]:
@@ -187,8 +234,16 @@ def calculate(db, asset, options, inputs):
 def profile_csv(rows):
     stream=StringIO(newline="")
     writer=csv.writer(stream)
-    writer.writerow([*HEADER[:-1],"Q","observed_minus_calculated"])
-    writer.writerows(rows)
+    fields = [*HEADER[:-1],"Q","observed_minus_calculated"]
+    if any(row[6] is None for row in rows):
+        writer.writerow([*fields, "excluded", "x_source", "included_in_rmse"])
+        for row in rows:
+            masked = row[6] is None
+            writer.writerow([*row, int(masked), "original" if masked else "gsas",
+                             int(not masked and row[2] > 0)])
+    else:
+        writer.writerow(fields)
+        writer.writerows(rows)
     return stream.getvalue().encode("utf-8-sig")
 
 
@@ -214,7 +269,13 @@ def draw(fig,data,cfg):
         main,diff=fig.subplots(2,1,sharex=True,gridspec_kw={"height_ratios":[3,1]})
     x,y,_,calc,bg,_,res=zip(*data["gsas_profile"])
     c=["black",".35",".55","black"] if cfg["mono"] else ["#0072B2","#D55E00","#009E73","#704692"]
-    main.plot(x,y,".",ms=1.7,color=c[0],label="实测")
+    if None in calc:
+        main.plot(x,[yi if ci is not None else None for yi,ci in zip(y,calc)],
+                  ".",ms=1.7,color=c[0],label="实测")
+        main.plot(x,[yi if ci is None else None for yi,ci in zip(y,calc)],
+                  "o",ms=2,mfc="none",mew=.45,color=c[2],label="排除点")
+    else:
+        main.plot(x,y,".",ms=1.7,color=c[0],label="实测")
     main.plot(x,calc,color=c[1],lw=cfg["line"],label="计算")
     main.plot(x,bg,"--",color=c[2],lw=cfg["line"],label="背景")
     diff.axhline(0,color=".55",lw=.5)

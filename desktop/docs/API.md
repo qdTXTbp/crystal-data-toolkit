@@ -861,3 +861,11 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 - POST /api/desktop/project/fit-source 的原调用继续返回 samples 与全谱概览。可选 peakWindow 为两个有限数构成的闭区间 [lo, hi]，要求在当前通道横轴内，包含 10–5,000 点。按与拟合器相同的边界规则定位，返回 axis、channel、peakWindow 与单个 series 元素，其中 label、x 和 y 为未抽稀的所选区间。处理谱沿用实际处理网格，processedResult 复查原始来源和结果摘要。仅预览，不产生计算版本。
 - 图中所选初值回到原来的 options.initial_peaks。「分析并保存」或「重算并保存新版本」才调用 project/analyze。固定峰位、分量约束、面积比和共享参数按已有拟合规则执行。
 - 现有导出接口的成功应答不变。独占写入或登记失败时按创建文件身份尝试撤回本轮新文件，不删除已被替换的文件。写出失败不回退此前已保存的科研计算。Windows 若目标正在使用或无权删除，清理可能跳过，仍报告原始错误。
+
+## GSAS-II 排除区与逐点数据来源
+
+`gsas_profile` 的预览、归档和重算均接受 `options.excluded_ranges`，例如 `[[30,32],[46,46.5]]`。省略或传空数组表示无排除区。最多 100 个升序不相交的 2θ 闭区间，单位度。端点须为数值，0 < 起点 ≤ 终点 < 180，每段至少命中一个原件点。传 null、部分遮蔽、范围与遮蔽不匹配或排除后没有正权重有效计算谱均拒绝。
+
+- 排除行要求 x、y_calc、y_bkg、Q 同时为 nan。保留原件行号对应的角度、已校验的外部观测和非负权重，`data.gsas_profile` 后四项为 null。预览和归档均保留非空区间参数。
+- `metrics.排除点数` 仅在声明排除区时提供。正权重点数与未加权 RMSE 排除上述行及零权重点。
+- 有排除区时 `gsas-profile.csv` 追加 `excluded`、`x_source` 和 `included_in_rmse`。标记用 0 或 1，角度来源为 original 或 gsas。空值不补零。无排除区时保持原表头。见[交换验证](GSAS交换验证.md)。

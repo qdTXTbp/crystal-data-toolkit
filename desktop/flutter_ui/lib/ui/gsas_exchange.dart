@@ -5,6 +5,33 @@ import '../api.dart';
 const gsasPath = '/api/desktop/crystallography/gsas';
 const gsasProfile = 'gsas_profile';
 
+/// GSAS-II Histogram exclusions are closed intervals in 2θ degrees.
+/// Preserve the order entered by the operator so errors are not silently fixed.
+List<List<double>> parseGsasExcludedRanges(String text) {
+  final ranges = <List<double>>[];
+  for (final (index, raw) in const LineSplitter().convert(text).indexed) {
+    if (raw.trim().isEmpty) continue;
+    if (ranges.length >= 100) throw const FormatException('最多填写 100 段排除区间。');
+    final pair = raw.replaceAll('，', ',').split(',');
+    final lo = double.tryParse(pair.first.trim());
+    final hi = pair.length == 2 ? double.tryParse(pair.last.trim()) : null;
+    if (lo == null ||
+        hi == null ||
+        !lo.isFinite ||
+        !hi.isFinite ||
+        lo <= 0 ||
+        lo > hi ||
+        hi >= 180) {
+      throw FormatException('第 ${index + 1} 行应为起点,终点，且 0 < 起点 ≤ 终点 < 180。');
+    }
+    if (ranges.isNotEmpty && lo <= ranges.last.last) {
+      throw FormatException('第 ${index + 1} 行须在上一区间之后，闭区间不能共用端点。');
+    }
+    ranges.add([lo, hi]);
+  }
+  return ranges;
+}
+
 class GsasExchangeDialog extends StatefulWidget {
   const GsasExchangeDialog(
       {super.key,
@@ -31,16 +58,31 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
       metadata['conditions']?['wavelength_angstrom']?.toString() ?? '';
   late List channels = metadata['channels'];
   final bottom = GlobalKey();
+  final exclusions = TextEditingController();
+  List<List<double>> ranges = const [];
+  String? rangeError;
+
+  @override
+  void dispose() {
+    exclusions.dispose();
+    super.dispose();
+  }
 
   void edit(VoidCallback fn) => setState(() {
+        final source = (reading, table, reflections, channel);
         fn();
+        if (source != (reading, table, reflections, channel)) {
+          exclusions.clear();
+          ranges = const [];
+          rangeError = null;
+        }
         confirmed = false;
         result = null;
         error = null;
       });
 
   Future<void> send(String action) async {
-    if (busy || !confirmed) return;
+    if (busy || !confirmed || rangeError != null) return;
     setState(() {
       busy = true;
       error = null;
@@ -60,6 +102,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
           'wavelength': wavelength,
           'confirmed': confirmed,
           if (reading) 'table': table,
+          if (reading && ranges.isNotEmpty) 'excluded_ranges': ranges,
           if (reading && reflections != null) 'reflections': reflections,
           if (saving) ...{
             'source_sha256': result!['params']['source_sha256'],
@@ -114,7 +157,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ready = reading
-        ? table != null
+        ? table != null && rangeError == null
         : weights == 'counts' ||
             weights == 'sigma' && sigma != null && sigma != channel;
     return AlertDialog(
@@ -155,6 +198,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                           channelField(false),
                           const SizedBox(height: 14),
                           TextFormField(
+                              enabled: !busy,
                               initialValue: wave,
                               decoration:
                                   const InputDecoration(labelText: '单波长 λ (Å)'),
@@ -210,6 +254,35 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                             ],
                             const Text(
                                 '支持恒波长 PXC / PNC，单个 Histogram。不会读取 GPX 或执行外部程序。'),
+                            if (table != null) ...[
+                              const SizedBox(height: 12),
+                              TextField(
+                                  key: const ValueKey('gsas-exclusions'),
+                                  controller: exclusions,
+                                  enabled: !busy,
+                                  minLines: 1,
+                                  maxLines: 3,
+                                  decoration: InputDecoration(
+                                      isDense: true,
+                                      labelText: '排除闭区间 · 2θ (°)（选填）',
+                                      hintText: '30,32\n74,76',
+                                      errorText: rangeError,
+                                      errorMaxLines: 3),
+                                  onChanged: (text) => edit(() {
+                                        try {
+                                          ranges =
+                                              parseGsasExcludedRanges(text);
+                                          rangeError = null;
+                                        } on FormatException catch (e) {
+                                          ranges = const [];
+                                          rangeError = e.message;
+                                        }
+                                      })),
+                              Text(
+                                  '请核对原 Histogram 后逐行填写起点,终点（如 30,32），最多 100 段，按角度递增且不重叠。'
+                                  '屏蔽行仅按原件定位，计算、背景和差值留空，不计入 RMSE。',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ],
                           ] else ...[
                             DropdownButtonFormField<String>(
                                 initialValue: weights,
@@ -240,10 +313,12 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                               title: Text(reading
                                   ? '已核对同一原件、同轮精修、波长和 2θ 度'
                                   : '已核对 2θ 度、波长和原始强度权重，未使用扣底或归一化数据'),
-                              onChanged: (v) => setState(() {
-                                    confirmed = v!;
-                                    result = null;
-                                  })),
+                              onChanged: rangeError != null
+                                  ? null
+                                  : (v) => setState(() {
+                                        confirmed = v!;
+                                        result = null;
+                                      })),
                           if (result case final Map r) ...[
                             const Divider(),
                             if (reading) ...[
