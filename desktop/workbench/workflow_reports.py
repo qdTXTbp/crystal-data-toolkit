@@ -23,6 +23,27 @@ def fmt(value):
     return f"{value:.9g}" if isinstance(value,float) else str(value)
 
 
+def cie_fields(result):
+    """Read the saved sample and reference white, without re-integrating a preview."""
+    from .colorimetry import RANGES
+    p=result["params"]
+    view=result["data"]["colorimetry"]
+    grid=view["grid"]
+    if (p.get("confirmed") is not True or not grid or
+            RANGES.get(p["range"])!=(grid[0],grid[-1]) or
+            (p["observer"],p["illuminant"])!=(view["observer"],view["illuminant"]) or
+            p["references"]!=p["provenance"]["reference_library"]):
+        raise ValueError("透射色度的确认记录、积分范围、光源、观察者或参考表不一致，请复核归档。")
+    unit={"percent":"%T（0–100）","fraction":"T（0–1）"}[p["unit"]]
+    fields={"光源":view["illuminant"],"观察者":view["observer"]+"°","光程 (mm)":p["path_mm"],
+            "透过率单位":unit,"积分范围 (nm)":f"{grid[0]}–{grid[-1]}",
+            "积分说明":"截断估算" if p["range"]=="visible" else "全波段"}
+    for key,names in (("xyz",("X","Y","Z")),("xy",("x","y")),("lab",("L*","a*","b*")),
+                      ("white",("Xn","Yn","Zn")),("white_xy",("xn","yn"))):
+        fields.update(zip(names,view[key],strict=True))
+    return fields
+
+
 def effective_method(result, *, shared_axes=()):
     from .preprocessing import SMOOTH
     op=result["operation"]
@@ -102,6 +123,13 @@ def effective_method(result, *, shared_axes=()):
         if p["mode"] in ("bracket","plusminus"):
             parts.append(f"误差 {p['digits']} 位有效数字")
         parts.append("来源结果 "+"、".join(p["sources"]))
+    if op=="colorimetry":
+        c=cie_fields(result)
+        parts.extend([f'原谱通道 {p["channel"]+1} · 输入 {c["透过率单位"]}',
+                      f'光程 {fmt(c["光程 (mm)"])} mm',
+                      f'CIE 光源 {c["光源"]} · 标准观察者 {c["观察者"]}',
+                      f'{c["积分范围 (nm)"]} nm {c["积分说明"]} · 1 nm 等间隔求和',
+                      "参考表 DOI "+"、".join(ref["doi"] for ref in p["references"])])
     if op in ("absorption","absorption_bands"):
         parts.append({"absorbance":"直接读取吸光度 A","percent":"A = −log₁₀(%T / 100)",
                       "fraction":"A = −log₁₀(T)"}[p["unit"]])
@@ -271,6 +299,13 @@ def compose(group,cfg,summary,detail_tables=()):
             fields.append("RMSE")
         fields.append("版本")
         table("样品与结果版本",fields)
+        if op=="colorimetry":
+            table("逐样品透射条件",["序号","光源","观察者","光程 (mm)","透过率单位","积分范围 (nm)","积分说明"])
+            table("三刺激值与色度坐标",["序号","X","Y","Z","x","y"])
+            table("CIELAB",["序号","L*","a*","b*"])
+            table("参比白（相同积分范围）",["序号","Xn","Yn","Zn","xn","yn"])
+            para("逐件列示，不合并色度读数。完全透射体的 Yn = 100。光程仅作记录，未折算厚度。"
+                 "零透过时 x、y 无定义。图中透过率统一以 %T 显示，逐点积分表用 0–1 比例。")
         if op=="cell":
             table("晶胞参数",["序号","a_Å","b_Å","c_Å","α_deg","β_deg","γ_deg","V_Å³"])
         if summary["window"]:
@@ -301,6 +336,9 @@ def compose(group,cfg,summary,detail_tables=()):
         for s in panels:
             if s["op"]!=op and s["method"]:
                 para(f'子图 {s["letter"]}　{s["method"]}')
+                if s["op"]=="colorimetry":
+                    c=s["colorimetry"]
+                    para("，".join(f"{k} = {fmt(c[k])}" for k in ("X","Y","Z","x","y","L*","a*","b*")))
     if kind!="supplement":
         for figure,r in enumerate((r for r in rows if r.get("结果")),2 if panels else 1):
             caption=f'图 {figure}　{r["样品"]} · {r["原件"]} · {r["摘要"]}（第 {r["序号"]} 项，结果 v{r["版本"]}）'
@@ -311,6 +349,9 @@ def compose(group,cfg,summary,detail_tables=()):
         para("0000.zip 收录多子图、毫米布局、各子图的数据与参数。")
         for s in panels:
             para(f'子图 {s["letter"]}　第 {s["item"]} 项　结果 {s["result"]}\n结果 SHA-256　{s["output_sha256"]}')
+    if op=="colorimetry" or any(s["op"]=="colorimetry" for s in panels):
+        para("CIE 数据与光谱轨迹采用 CC BY-SA 4.0 许可。色度子包内 cie-conditions.json 记录条件与参考表摘要，"
+             "cie-integration.csv 收录逐波长贡献，cie-references.md 列出来源与许可。")
     para("从 0001.zip 开始，子包编号对应表中序号。每份子包收录未缩小的出版图、数据表和分析参数。")
     for r in rows:
         if r.get("结果"):

@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'report_dialog.dart';
 import 'workflow_peak_review.dart';
+import 'workflow_color.dart';
 
 const groupPath = '/api/desktop/workflows/groups';
 const _titles = {
   'preprocess': '预处理',
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
+  workflowColorOp: workflowColorTitle,
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -77,6 +79,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
       if (mounted)
         setState(() {
           busy = false;
+          reviewingSample = false;
           running = false;
         });
     }
@@ -108,17 +111,26 @@ class _GroupState extends State<WorkflowGroupsDialog> {
 
   Map<String, dynamic> target(Map row) =>
       {'run': row['run'], 'revision': row['revision']};
-  bool selectingPeaks = false;
+  bool reviewingSample = false;
   Future<void> advance(int i, String action) async {
     final selected = items[i];
     final args = target(selected);
-    if (action == 'review' && selected['needs_peaks'] == true) {
+    if (action == 'review' && selected['status'] == 'review' &&
+        selected['color_review'] is Map) {
+      setState(() => reviewingSample = true);
+      final decision = await confirmWorkflowColor(context, selected['color_review'],
+          '${selected["sample"]} · ${selected["name"]}');
+      if (mounted) setState(() => reviewingSample = false);
+      if (decision == null || !mounted) return;
+      args['color_confirmation'] = decision;
+      action = 'step';
+    } else if (action == 'review' && selected['needs_peaks'] == true) {
       final pending = await call('peak_candidates', args);
       if (!mounted) return;
-      setState(() => selectingPeaks = true);
+      setState(() => reviewingSample = true);
       final decision = await chooseWorkflowPeaks(context, pending,
           '${selected["sample"]} · ${selected["name"]}');
-      if (mounted) setState(() => selectingPeaks = false);
+      if (mounted) setState(() => reviewingSample = false);
       if (decision == null || !mounted) return;
       args['peak_selection'] = decision;
       action = 'step';
@@ -287,7 +299,9 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                                 OutlinedButton(
                                     onPressed: () =>
                                         work(() => advance(i, 'review')),
-                                    child: Text(row['needs_peaks'] == true ? '复核此样品峰表并拟合' : '已核对此样品，允许继续')),
+                                    child: Text(row['color_review'] is Map
+                                        ? '复核此样品色度'
+                                        : row['needs_peaks'] == true ? '复核此样品峰表并拟合' : '已核对此样品，允许继续')),
                               if (status == 'failed') ...[
                                 Text(
                                     '${_titles[row['error']['op']]} · ${row['error']['message']}',
@@ -365,7 +379,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                                     }),
                                 child: const Text('返回选择'))
                         ]),
-                        if (busy && !running && !selectingPeaks) const LinearProgressIndicator(),
+                        if (busy && !running && !reviewingSample) const LinearProgressIndicator(),
                         if (error != null)
                           Text(error!,
                               style: TextStyle(

@@ -8,6 +8,7 @@ import 'workflow_canvas.dart';
 import 'report_dialog.dart';
 import 'workflow_peaks.dart';
 import 'workflow_peak_review.dart';
+import 'workflow_color.dart';
 import 'grid_plot.dart';
 import 'absorption_bands.dart';
 
@@ -18,6 +19,7 @@ const _names = {
   'preprocess': '预处理',
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
+  workflowColorOp: workflowColorTitle,
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -31,7 +33,7 @@ const _names = {
 const _specOps = ['preprocess', 'peaks', 'fit'];
 const _kinds = {
   'raman': _specOps,
-  'uvvis': [..._specOps, 'absorption', bandOp],
+  'uvvis': [..._specOps, 'absorption', bandOp, workflowColorOp],
   'ir': [..._specOps, 'absorption', bandOp],
   'xrd': ['peaks', 'fit'],
   'structure': ['cell', 'simulate'],
@@ -41,6 +43,7 @@ const _kinds = {
 const _fields = {
   'absorption': ['unit'],
   bandOp: <String>[],
+  workflowColorOp: <String>[],
   'preprocess': ['spikes','sigma','smooth','window','compare','baseline','degree','normalize','step','derivative'],
   'peaks': ['threshold', 'distance'],
   'fit': ['threshold','distance','lo','hi','max_peaks','shape','background'],
@@ -130,7 +133,8 @@ const _translations = {
   'split_gaussian':'非对称高斯峰'
 };
 
-bool workflowEdge(String a, String b) => b == bandOp ? a == 'absorption'
+bool workflowEdge(String a, String b) => b == workflowColorOp ? a == 'quality'
+    : b == bandOp ? a == 'absorption'
     : b == 'paper_table' ? a == 'sheet_table' : a == 'source'
     ? b == 'quality'
     : a == 'quality'
@@ -224,8 +228,11 @@ class _FlowState extends State<WorkflowDialog> {
   bool get review =>
       ((done['quality']?['warnings'] ?? []) as List).isNotEmpty &&
       run?['state']['reviewed'] != true;
-  bool selectingPeaks = false;
+  bool reviewingSample = false;
   Map? get peakReview => run?['state']['peak_review'];
+  Map? get colorReview => run?['state']['color_review'];
+  bool get colorNeedsInput => nodes.containsKey(workflowColorOp) &&
+      !colorTemplateReady(nodes[workflowColorOp]!['options']);
   bool get paused => run?['state']['paused'] == true;
   bool get cancelled => run?['state']['cancelled'] == true;
   Set<String> get stale => workflowAffected(flow?['spec'], spec);
@@ -335,6 +342,21 @@ class _FlowState extends State<WorkflowDialog> {
     edit('absorption');
   }
 
+  Future<void> startColor() async {
+    if (!canStartBands || !ops.contains(workflowColorOp)) return;
+    final options = await showDialog<Map>(
+        context: context,
+        builder: (_) => const WorkflowColorOptions(previous: {}));
+    if (!mounted || options == null) return;
+    setState(() {
+      nodes = {
+        'quality': node('quality', 'source'),
+        workflowColorOp: {...node(workflowColorOp, 'quality'), 'options': options}
+      };
+      selected = workflowColorOp;
+    });
+  }
+
   void load(Map raw, {Map? saved, Map? execution}) {
     if (raw['kind'] != asset['kind'] ||
         (channels.isNotEmpty && raw['channel'] >= channels.length))
@@ -345,6 +367,11 @@ class _FlowState extends State<WorkflowDialog> {
     channel = raw['channel'];
     title.text = saved?['title'] ?? '';
     final copy = jsonDecode(jsonEncode(raw));
+    for (final n in copy['nodes']) {
+      if (n['op'] == workflowColorOp && !colorTemplateReady(n['options'] ?? {})) {
+        n['options'] = colorTemplateFields(n['options'] ?? {});
+      }
+    }
     output = copy['output'];
     positions.clear();
     for (final op in cards) {
@@ -379,6 +406,7 @@ class _FlowState extends State<WorkflowDialog> {
       if (mounted)
         setState(() {
           busy = false;
+          reviewingSample = false;
           playing = false;
         });
     }
@@ -398,6 +426,7 @@ class _FlowState extends State<WorkflowDialog> {
   }
 
   Future<void> save() async {
+    if (colorNeedsInput) throw const FormatException('请先设置色度节点的四项参数。');
     final saved = await call('save', {
       'title': title.text.trim(),
       'spec': spec,
@@ -411,26 +440,38 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> execute(bool all) async {
     stop = cancelAtBoundary = false;
+    if (colorReview case final Map pending) {
+      setState(() => reviewingSample = true);
+      final decision = await confirmWorkflowColor(context, pending,
+          '${asset["sample"] ?? widget.project} · ${asset["name"]}');
+      if (mounted) setState(() => reviewingSample = false);
+      if (!mounted || decision == null) return;
+      if (paused) await advance('resume');
+      if (!mounted || colorReview?['token'] != decision['token']) return;
+      await advance('step', {'color_confirmation': decision});
+      return;
+    }
     setState(() => playing = all);
     if (run == null) {
       run =
           await call('start', {'asset': asset['id'], 'template': flow!['id']});
       await refresh();
     }
+    if (colorReview != null) return;
     if (paused) await advance('resume');
-    if (review) await advance('review');
+    if (review && colorReview == null) await advance('review');
     do {
-      if (!mounted || stop || finished) break;
+      if (!mounted || stop || finished || colorReview != null) break;
       if (peakReview case final Map pending) {
-        setState(() => selectingPeaks = true);
+        setState(() => reviewingSample = true);
         final decision = await chooseWorkflowPeaks(context, pending, asset['name']);
-        if (mounted) setState(() => selectingPeaks = false);
+        if (mounted) setState(() => reviewingSample = false);
         if (!mounted || decision == null) return;
         await advance('step', {'peak_selection': decision});
       } else {
         await advance('step');
       }
-      if (run!['state']['error'] != null || review || peakReview != null) break;
+      if (run!['state']['error'] != null || review || peakReview != null || colorReview != null) break;
     } while (all);
     if (stop && !finished) {
       await advance(cancelAtBoundary ? 'cancel' : 'pause');
@@ -474,7 +515,9 @@ class _FlowState extends State<WorkflowDialog> {
   Future<void> edit(String op) async {
     if (!nodes.containsKey(op) || !_fields.containsKey(op)) return;
     final opts = await showDialog<Map>(
-        context: context, builder: (_) => op=='sheet_grid'
+        context: context, builder: (_) => op == workflowColorOp
+           ? WorkflowColorOptions(previous: nodes[op]!['options'])
+           : op=='sheet_grid'
            ? GridPlotDialog(previous:nodes[op]!['options'])
            : op == bandOp
              ? AbsorptionBandDialog(api: widget.api, project: widget.project,
@@ -666,6 +709,8 @@ class _FlowState extends State<WorkflowDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (review)
         for (final w in done['quality']['warnings']) Text('请复核 · $w'),
+      if (colorReview != null && !dirty)
+        const Text('色度计算已暂停。请复核当前样品的透过率、参比、发光和光程条件。'),
       if (peakReview != null && !dirty)
         Text('峰表 v${peakReview!["version"]} 已就绪。复核并勾选后再拟合，已保存的峰表不会改写。'),
       if (selected == 'fit' && n?['from'] == 'peaks')
@@ -716,7 +761,13 @@ class _FlowState extends State<WorkflowDialog> {
       if (nodes['absorption'] != null && nodes['absorption']!['options']['unit'] == null)
         TextButton.icon(onPressed: () => edit('absorption'), icon: const Icon(Icons.warning_amber),
             label: const Text('请先指定吸光度换算的输入单位')),
-      if (opts.isNotEmpty)
+      if (colorNeedsInput)
+        TextButton.icon(onPressed: () => edit(workflowColorOp),
+            icon: const Icon(Icons.warning_amber),
+            label: const Text('请先设置色度节点的四项参数')),
+      if (selected == workflowColorOp && !colorNeedsInput)
+        Text(colorConditions(opts))
+      else if (opts.isNotEmpty)
         Text([
           for (final k in opts.keys)
             if (k == 'windows') '指定窗口 ${opts[k].length} 个'
@@ -872,12 +923,12 @@ class _FlowState extends State<WorkflowDialog> {
                                                     : 'v${flow!['version']}'))),
                                     if (imported.contains(asset['id']) && flow == null && run == null)
                                       FilledButton.tonalIcon(
-                                          onPressed: title.text.trim().isNotEmpty && nodes.length > 1
+                                          onPressed: !colorNeedsInput && title.text.trim().isNotEmpty && nodes.length > 1
                                               ? () => work(checkSource) : null,
                                           icon: const Icon(Icons.fact_check_outlined),
                                           label: const Text('保存模板并质检')),
                                     OutlinedButton(
-                                        onPressed: dirty && !cancelled &&
+                                        onPressed: !colorNeedsInput && dirty && !cancelled &&
                                                 title.text.trim().isNotEmpty &&
                                                 nodes.length > 1
                                             ? () => work(save)
@@ -885,7 +936,7 @@ class _FlowState extends State<WorkflowDialog> {
                                         child: Text(
                                             run == null ? '保存模板' : '保存并更新任务')),
                                     TextButton(
-                                        onPressed: () =>
+                                        onPressed: colorNeedsInput ? null : () =>
                                             work(() => transfer(true)),
                                         child: const Text('复制 JSON')),
                                     TextButton(
@@ -915,6 +966,11 @@ class _FlowState extends State<WorkflowDialog> {
                                         label: const Text('多样品工作流'))
                                   ]),
                               const SizedBox(height: 14),
+                              if (canStartBands && ops.contains(workflowColorOp))
+                                OutlinedButton.icon(
+                                  onPressed: startColor,
+                                  icon: const Icon(Icons.palette_outlined),
+                                  label: const Text('改用透射色度流程')),
                               if (canStartBands)
                                 OutlinedButton.icon(
                                   onPressed: startBands,
@@ -958,7 +1014,7 @@ class _FlowState extends State<WorkflowDialog> {
                               panel()
                             ])))),
             actions: [
-              if (busy && !selectingPeaks) const LinearProgressIndicator(),
+              if (busy && !reviewingSample) const LinearProgressIndicator(),
               if (error != null)
                 Text(error!,
                     style:
@@ -996,7 +1052,8 @@ class _FlowState extends State<WorkflowDialog> {
                   onPressed: busy || dirty || finished
                       ? null
                       : () => work(() => execute(false)),
-                  child: Text(peakReview != null ? '复核峰表并单步' : review
+                  child: Text(colorReview != null ? '复核色度并单步'
+                      : peakReview != null ? '复核峰表并单步' : review
                       ? '确认复核并单步'
                       : run?['state']['error'] != null
                           ? '重试失败步'
@@ -1008,6 +1065,7 @@ class _FlowState extends State<WorkflowDialog> {
                       : () => work(() => execute(true)),
                   child: Text(finished
                       ? '已完成'
+                      : colorReview != null ? '复核样品色度'
                       : peakReview != null ? '复核峰表并拟合' : review
                           ? '确认复核并继续'
                           : run == null

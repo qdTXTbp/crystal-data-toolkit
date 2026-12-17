@@ -838,3 +838,10 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 `/api/desktop/workflows` 的 validate、save、list 和 status 沿用原操作。schema 1 和 2 均接受可选的 spec.positions。示例为 `{"quality":[184,90],"peaks":[524,170]}`。键为 source、quality 或当前原件类型可用的分析卡片名。包括暂未接入的卡片，其位置不增加可执行节点。每个值为两个整数的列表，分别是画布中卡片左上角的横、纵逻辑像素，闭区间为 0–1200 和 0–800。空对象在响应中省略。缩放比例和平移量不写入模板。
 
 改变坐标后保存会产生模板版本。revise 仅改位置或输出设置时保留已有计算、失败原因、待选峰表、暂停和复核状态。重新连接分析节点仍按依赖判断失效。layout 除主来源外也依赖 plate.panels 中的各 op。单项目包额外收录项目内结果所依赖的历史工作流模板。旧读取器遇到 positions 可能拒绝模板，交换前在自由画布点击「自动排列」可清除此字段。
+
+## 科研工作流与恢复 · 透射色度和批量导出
+
+- `POST /api/desktop/workflows` 支持 uvvis 的 colorimetry 节点，仅接 quality。模板 options 严格包含四个字符串。illuminant 取 A、D50、D65，observer 取 2 或 10，unit 取 fraction 或 percent，range 取 full 或 visible。若同时接吸光度换算，两个节点的透过率单位必须一致。模板不能携带光程、确认状态或参考表替换项。
+- 第一次运行该节点的 step 产生 state.color_review，返回原件 SHA-256、通道、四个条件、光程记录、修订号及复核 token。下一次 step 随本次 run 与当前 revision 另传 `color_confirmation={"token":"本项复核标识","confirmed":true,"path_mm":1.2}`。必须先复核波长单位、透过率、参比和发光贡献。光程范围 0.000001–100000 mm，两端可取，已记录时相对容差 0.000001。不同任务不能互用确认，修改色度参数后重新复核。未确认不产生结果。
+- `POST /api/desktop/workflows/groups` 各待复核项返回 status=review 和 color_review，逐项调用 step，不能用一般质检 review 替代。报告单列 XYZ、xy、Lab、参比白、光源、观察者、积分范围和光程。380–780 nm 为截断估算。不汇总为均值或自动作宝石鉴定。含色度的拼版不能共享坐标与图例。
+- 多样品任务在进程退出后仍可对相同 group 重新预览并 export_start。summary 可选返回 resume_candidates，表示可能复用的编号子包数。导出仍需当前 token 和原有可比条件确认。服务端核对结果归属、参数、版式、子包 SHA-256 与内嵌 record.json，已损坏或不匹配时重新生成。export_status 完成时 result.reused 是实际复用数。旧 job ID 不跨进程恢复。重新制作拼版、汇总及各报告格式，完成或取消后清理本组临时文件。

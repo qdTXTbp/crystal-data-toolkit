@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 class ReportsApi extends Api {
   ReportsApi() : super('http://localhost');
   final calls = <Map>[];
-  bool cancelled = false;
+  bool cancelled = false, interrupted = false;
   Map? flow;
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
@@ -32,6 +32,7 @@ class ReportsApi extends Api {
           ],
           'completed': 1,
           'token': 'demo',
+          if (interrupted) 'resume_candidates': 1,
           if (body['style']?['plate'] != null)
             'plate_caption': '图 1　多子图对照。拼版显示范围　共享 X 轴 [400, 700]。',
           'report_title': '归档复核'
@@ -48,6 +49,13 @@ class ReportsApi extends Api {
         cancelled = true;
         return {'status': 'cancelling'};
       case 'export_status':
+        if (interrupted) {
+          return {
+            'status':'done',
+            'job':'J',
+            'result':{'exported':1,'skipped':0,'reused':1,'path':'synthetic.zip'}
+          };
+        }
         return {
           'status': cancelled ? 'cancelled' : 'running',
           'job': 'J',
@@ -62,6 +70,59 @@ class ReportsApi extends Api {
 }
 
 void main() {
+  testWidgets('中断后先预览再校验并复用多样品图表', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 980));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = ReportsApi()..interrupted = true;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(body: ReportDialog({
+        'project':'P',
+        'id':'G',
+        'flow':{'spec':{'nodes':[{'op':'quality'},{'op':'preprocess'}]}}
+      },api))));
+    await t.tap(find.text('预览汇总'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('找到 1 份'), findsOneWidget);
+    expect(api.calls.single['action'],'summary');
+    await t.tap(find.text('导出对照包'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 340));
+    await t.pumpAndSettle();
+    expect(api.calls[1]['token'],'demo');
+    expect(api.calls[1]['group'],'G');
+    expect(find.textContaining('复用 1 份'),findsOneWidget);
+  });
+
+  testWidgets('CIE reports list measurements without enabling pooled statistics',
+      (t) async {
+    await t.binding.setSurfaceSize(const Size(1180, 960));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = ReportsApi();
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ReportDialog({
+      'project': 'P',
+      'id': 'R',
+      'flow': {
+        'spec': {
+          'nodes': [
+            {'op': 'quality'},
+            {'op': 'colorimetry'}
+          ]
+        }
+      }
+    }, api, single: true))));
+    expect(find.text('CIE 透射色度'), findsOneWidget);
+    expect(find.textContaining('截断估算'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing);
+    await t.tap(find.text('预览汇总'));
+    await t.pumpAndSettle();
+    expect(api.calls.single['operation'], 'colorimetry');
+    expect(api.calls.single['confirmed'], isFalse);
+    expect(api.calls.single.containsKey('window'), isFalse);
+    expect(api.calls.single.containsKey('group_by'), isFalse);
+  });
+
   testWidgets('drag analysis to layout and persist safe output settings',
       (t) async {
     await t.binding.setSurfaceSize(const Size(1150, 900));

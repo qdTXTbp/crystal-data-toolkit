@@ -103,10 +103,7 @@ def measured_series(asset,options,meta,unit):
     return xs,ys,channel,missing
 
 
-def calculate(asset,options):
-    if asset["kind"]!="uvvis" or not isinstance(options,dict):
-        raise ValueError("请选择 UV–Vis–NIR 透过率原件。")
-    input_record(asset)
+def check_settings(options):
     observer=options.get("observer")
     lamp=options.get("illuminant")
     unit=options.get("unit")
@@ -115,11 +112,25 @@ def calculate(asset,options):
         raise ValueError("请明确指定标准光源和 2° 或 10° 标准观察者。")
     if unit not in ("percent","fraction") or mode not in ("full","visible"):
         raise ValueError("请明确指定透过率单位及积分波段。")
-    path=bounded(options.get("path_mm"),"光程 (mm)",1e-6,1e5)
+    return observer,lamp,unit,mode
+
+
+def optical_path(value,recorded):
+    path=bounded(value,"光程 (mm)",1e-6,1e5)
+    if recorded is not None:
+        actual=bounded(recorded,"原件光程 (mm)",1e-6,1e5)
+        if not math.isclose(actual,path,rel_tol=1e-6):
+            raise ValueError("光程与原件记录不一致。")
+    return path
+
+
+def calculate(asset,options):
+    if asset["kind"]!="uvvis" or not isinstance(options,dict):
+        raise ValueError("请选择 UV–Vis–NIR 透过率原件。")
+    input_record(asset)
+    observer,lamp,unit,mode=check_settings(options)
     meta=json.loads(asset["metadata"])
-    conditions=meta.get("conditions",{})
-    if conditions.get("path_mm") and not math.isclose(conditions["path_mm"],path,rel_tol=1e-6):
-        raise ValueError("光程与原件记录不一致。")
+    path=optical_path(options.get("path_mm"),meta.get("conditions",{}).get("path_mm"))
     if options.get("confirmed") is not True:
         raise ValueError("请核对参比、透过率、波长单位与成像条件，排除发光贡献。")
     xs,ys,channel,missing=measured_series(asset,options,meta,unit)

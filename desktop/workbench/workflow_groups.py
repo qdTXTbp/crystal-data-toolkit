@@ -10,7 +10,7 @@ from .store import input_record, now, pack
 from .report_nodes import config as settings
 
 STATES = {"pending":"未完成","review":"待复核","failed":"失败","done":"已完成"}
-LABELS = {"absorption":"吸光度换算","absorption_bands":"吸收带与特征窗口",
+LABELS = {"colorimetry":"CIE 透射色度","absorption":"吸光度换算","absorption_bands":"吸收带与特征窗口",
           "preprocess":"预处理","peaks":"寻峰","fit":"峰型拟合","cell":"晶胞参数",
           "simulate":"模拟衍射","gem":"宝石观察","sheet_table":"派生三线表",
           "sheet_plot":"数据表联动图","sheet_grid":"网格制图","paper_table":"论文三线表"}
@@ -62,6 +62,13 @@ def describe(asset, flow, reference=None):
         lo,hi=meta["range"]
         for node in spec["nodes"]:
             opts=node["options"]
+            if node["op"]=="colorimetry":
+                from .workflow_color import preflight
+                try:
+                    preflight(meta,channel,opts)
+                except ValueError as exc:
+                    reason=str(exc)
+                    break
             if node["op"]=="absorption":
                 from .absorption_bands import workflow_input
                 try:
@@ -203,7 +210,7 @@ def overview(db,group,run,ref=None):
     error=state.get("error")
     if error:
         status="failed"
-    elif state.get("peak_review") or done.get("quality",{}).get("warnings") and not state.get("reviewed"):
+    elif state.get("color_review") or state.get("peak_review") or done.get("quality",{}).get("warnings") and not state.get("reviewed"):
         status="review"
     else:
         status="done" if len(done)==len(group["flow"]["spec"]["nodes"]) else "pending"
@@ -213,6 +220,10 @@ def overview(db,group,run,ref=None):
                 results={k:r["id"] for k,r in done.items() if k!="quality"})
     if state.get("peak_review"):
         item["needs_peaks"]=True
+    if "color_review" in state:
+        from .workflow_color import verify_pending
+        verify_pending(run,json.loads(row["metadata"]))
+        item["color_review"]=state["color_review"]
     return item,signature
 
 
@@ -328,6 +339,7 @@ def advance(store,group,run,body):
         raise ValueError("当前原件没有待核对的质检提示。")
     updated=wf.handle(store,dict(project=run["project"],run=key,revision=body.get("revision"),
                       peak_selection=body.get("peak_selection"),
+                      color_confirmation=body.get("color_confirmation"),
                       action="review" if action=="review" else "step"),group=group["id"])
     with store.connect() as db:
         return overview(db,group,updated)[0]
@@ -409,7 +421,7 @@ def result_for(store,group,item,op):
 
 
 def summarize(store,group,config,progress=None):
-    from .workflow_reports import effective_method
+    from .workflow_reports import cie_fields, effective_method
     op=config["operation"]
     rows=[]
     methods=set()
@@ -444,6 +456,9 @@ def summarize(store,group,config,progress=None):
             row["吸收窗数"]=len(data["rows"])
             row["待复核窗口数"]=sum(bool(v["复核"]) for v in data["rows"])
             row["统计"]="仅列示，不合并不同吸收窗"
+        elif op=="colorimetry":
+            row.update(cie_fields(result))
+            row["统计"]="仅列示，不合并色度读数"
         elif op=="cell":
             row.update(data["rows"][0])
             row["统计"]="待复核" if item["warnings"] else "计入"
@@ -499,6 +514,8 @@ def resolve_plate(store,group,plate,progress):
                     result=record["id"],version=proof["version"],input_sha256=item["sha256"],
                     output_sha256=proof["output_sha256"],
                     method=workflow_reports.effective_method(record,shared_axes=plate.get("linked",{})))
+        if op=="colorimetry":
+            source["colorimetry"]=workflow_reports.cie_fields(record)
         sources.append(source)
         records.append(record)
         titles.append(f'第 {index} 项 · {item["sample"]} · {item["name"]}')
@@ -510,7 +527,9 @@ def resolve_plate(store,group,plate,progress):
 
 
 def report(store,group,body,folder,progress=None):
-    from . import outputs,publication,workflow_reports
+    from . import outputs,publication,workflow_reports,report_recovery
+    from .report_jobs import Cancelled
+    from zipfile import ZIP_STORED
     from io import BytesIO
 
     config=settings(group,body)
@@ -532,7 +551,12 @@ def report(store,group,body,folder,progress=None):
             summary["plate_ranges"]=cfg.get("ranges",{})
             summary["plate_caption"]=workflow_reports.plate_caption(sources,summary["plate_ranges"])
             return payload
+    resume=None
+    if folder and not group.get("single") and (progress or body["action"]=="summary"):
+        resume=report_recovery.Resume(store,folder,group,summary["token"])
     if body["action"]=="summary":
+        if resume and resume.entries:
+            summary["resume_candidates"]=len(resume.entries)
         if config["plate"]:
             from base64 import b64encode
             png=render_plate(True)
@@ -546,7 +570,7 @@ def report(store,group,body,folder,progress=None):
         progress("准备图表",0,total)
     folder.mkdir(parents=True,exist_ok=True)
     path=folder/f"工作流报告_{uuid4().hex}.zip"
-    pending=path.with_suffix(".partial")
+    pending=resume.pending if resume else path.with_suffix(".partial")
     links=[]
     images={}
     detail_tables=[]
@@ -554,6 +578,8 @@ def report(store,group,body,folder,progress=None):
     archive=ZipFile(pending,"x",compression=ZIP_DEFLATED)
     try:
         with archive:
+            if resume:
+                resume.start()
             group["settings"]=config
             batch_summary.write_summary(archive,group,summary)
             if "group_by" in config:
@@ -569,18 +595,30 @@ def report(store,group,body,folder,progress=None):
                 if config["kind"] in ("supplement","experiment") or config["operation"]=="absorption_bands":
                     detail_tables.extend(workflow_reports.details(result,i))
                 style = config["style"]
+                if config["operation"]=="colorimetry":
+                    item["colorimetry"]=workflow_reports.cie_fields(result)
                 if config["operation"] in ("sheet_plot","sheet_grid"):
                     # Make numbered subpackages agree with the axes on their corresponding panels.
                     style = dict(style, reverse=result["data"]["axes"].get("xReverse",False))
                     if config["operation"]=="sheet_plot":
                         item["plot_limits"]=result["data"]["plot_limits"]
                     item["xReverse"]=style["reverse"]
-                payload=publication.build(result,item["sample"],style)
+                payload=None
+                if resume:
+                    identity=report_recovery.identity(result,item["sample"],style)
+                    payload=resume.load(i,result,identity)
+                if payload is None:
+                    payload=publication.build(result,item["sample"],style)
+                elif progress:
+                    progress(f"已校验并复用第 {i} 份图表",done)
                 if progress:
                     progress(f"写入第 {i} 份图表",done)
                 entry=f"{i:04d}.zip"
-                archive.writestr(entry,payload)
-                item.update(package=entry,package_sha256=sha256(payload).hexdigest())
+                archive.writestr(entry,payload,compress_type=ZIP_STORED)
+                digest=sha256(payload).hexdigest()
+                if resume:
+                    resume.record(archive.fp,i,len(payload),identity,digest)
+                item.update(package=entry,package_sha256=digest)
                 if config["kind"]!="supplement":
                     with ZipFile(BytesIO(payload)) as source:
                         images[i]=workflow_reports.image(source.read("figure.png"))
@@ -628,8 +666,17 @@ def report(store,group,body,folder,progress=None):
         pending.rename(path)
         published=True
         output=outputs.register(store,group["project"],"batch",path,links)
-    except Exception:
-        (path if published else pending).unlink(missing_ok=True)
+    except Exception as exc:
+        if resume and isinstance(exc,Cancelled):
+            resume.clean()
+        elif resume and not published and not resume.written:
+            resume.clean(current_only=True)
+        elif not resume or published:
+            (path if published else pending).unlink(missing_ok=True)
+            if resume:
+                resume.index.unlink(missing_ok=True)
         raise
-    return dict(path=str(path),output=output,exported=summary["completed"],
+    if resume:
+        resume.clean()
+    return dict(path=str(path),output=output,exported=summary["completed"],reused=resume.used if resume else 0,
                 skipped=len(group["items"])-summary["completed"])

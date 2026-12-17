@@ -44,6 +44,8 @@ def layout_style(style,nodes):
         seen.add((box["item"],box["op"]))
         boxes.append(dict(box,result=str(i)))
     checked=layout(dict(raw,panels=boxes))
+    if any(p["op"]=="colorimetry" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
+        raise ValueError("透射色度包含 xy 色度图和透过谱，请取消拼版共享坐标和共享图例。")
     spec={k:checked.get(k,False) for k in ("width","height","dpi","shared","linked","mono","eps","tiff")}
     spec.update(columns=raw.get("columns",2),font=int(checked["font"]),panels=raw["panels"])
     return dict(template_style({k:v for k,v in style.items() if k!="plate"}),plate=spec)

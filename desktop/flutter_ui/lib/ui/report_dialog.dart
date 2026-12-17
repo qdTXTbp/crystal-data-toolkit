@@ -15,6 +15,7 @@ const reportOps = {
   'preprocess': '预处理',
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
+  'colorimetry': 'CIE 透射色度',
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -257,8 +258,10 @@ class _ReportState extends State<ReportDialog> {
       switch (status['status']) {
         case 'done':
           final result = status['result'];
+          final reused = result['reused'] ?? 0;
+          final note = reused > 0 ? '已校验并复用 $reused 份图表。' : '';
           path =
-              '已导出 ${result['exported']} 份，跳过 ${result['skipped']} 份。\n${result['path']}';
+              '已导出 ${result['exported']} 份，跳过 ${result['skipped']} 份。$note\n${result['path']}';
           return;
         case 'failed':
           preview = null;
@@ -470,6 +473,13 @@ class _ReportState extends State<ReportDialog> {
                             ] else
                               chooser(),
                             if (!fixed || plate != null) plateControl(),
+                            if (op == 'colorimetry')
+                              const Text(
+                                  '逐件列出 XYZ、xy、CIELAB、参比白与透射条件。380–780 nm 为截断估算。色度读数不合并统计。'),
+                            if (plate != null &&
+                                (plate!['panels'] as List)
+                                    .any((p) => p['op'] == 'colorimetry'))
+                              const Text('色度子图包含 xy 图和透过谱，请为它留出足够高度并关闭共享坐标和共享图例。'),
                             if (op == 'cell')
                               const Text('统计晶胞体积 Å³，需核对晶胞选取方式和测量条件。'),
                             if (measure && !widget.setup)
@@ -480,6 +490,8 @@ class _ReportState extends State<ReportDialog> {
                                   onChanged: (v) =>
                                       change(() => confirmed = v!)),
                             if (preview != null) ...[
+                              if (preview!['resume_candidates'] case final int count)
+                                Text('上次导出中断，找到 $count 份已写入的图表。导出时将逐份校验，缺失或不一致的图表会重新生成。'),
                               if (preview!['report_title'] != null)
                                 Text(preview!['report_title'],
                                     style: Theme.of(context)

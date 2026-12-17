@@ -9,10 +9,12 @@ from .fit_profiles import SHAPES
 from .store import name, now, pack, input_record
 
 SPECTRA = ("raman", "uvvis", "ir")
-EDGES = {"source": ("quality",), "quality": ("preprocess", "peaks", "fit", "absorption", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
+EDGES = {"source": ("quality",), "quality": ("preprocess", "peaks", "fit", "absorption", "colorimetry", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
          "sheet_table": ("paper_table",), "absorption": ("absorption_bands",),
          "preprocess": ("peaks", "fit"), "peaks": ("fit",)}
-OPS = {**{k: ("preprocess", "peaks", "fit") + (() if k=="raman" else ("absorption","absorption_bands")) for k in SPECTRA},
+OPS = {**{k: ("preprocess", "peaks", "fit")
+           + (() if k=="raman" else ("absorption","absorption_bands"))
+           + (("colorimetry",) if k=="uvvis" else ()) for k in SPECTRA},
        "xrd": ("peaks", "fit"), "structure": ("cell", "simulate"), "gem": ("gem",),
        "table": ("sheet_table","paper_table","sheet_plot","sheet_grid")}
 CHOICES = {"unit": ("percent","fraction","absorbance"), "spikes": ("none","mark","repair"), "smooth": tuple(preprocessing.SMOOTH), "baseline": ("none","linear","asls","snip","poly","adaptive"),
@@ -79,6 +81,11 @@ def validate(raw):
         op, parent, options=node["op"], node["from"], node["options"]
         if (op not in ("quality",*OPS[kind]) or op in seen or not valid_edge(parent,op) or parent not in seen):
             raise ValueError("节点连接无效，请检查类型、重复节点及上游顺序。")
+        if op=="colorimetry":
+            from .workflow_color import check_template
+            check_template(options)
+            seen.add(op)
+            continue
         if options.keys()-set(FIELDS.get(op,())):
             raise ValueError("含不支持的节点参数。")
         if op=="absorption" and "unit" not in options:
@@ -128,6 +135,9 @@ def validate(raw):
         seen.add(op)
     # Independent branches use the same order as the canvas, including imported JSON.
     by_op={n["op"]:n for n in nodes}
+    if ("colorimetry" in by_op and "absorption" in by_op and
+            by_op["colorimetry"]["options"]["unit"]!=by_op["absorption"]["options"]["unit"]):
+        raise ValueError("同一原件通道的透射色度和吸光度换算必须使用一致的透过率单位。")
     if by_op.get("preprocess",{}).get("options",{}).get("derivative") and any(
             n["from"]=="preprocess" for n in nodes):
         raise ValueError("导数极值并非原谱峰位，请关闭求导或把寻峰与拟合接到质量检查。")
@@ -222,6 +232,9 @@ def verify_state(db,run,*,restoring=False):
     done=state["done"]
     if state.get("reviewed") and "quality" not in done:
         raise ValueError("缺少已复核的质检记录。")
+    if "color_review" in state:
+        from .workflow_color import verify_pending
+        verify_pending(run,json.loads(asset["metadata"]))
     pending=state.get("peak_review")
     if pending is not None and (not isinstance(pending,dict) or "fit" in done
             or not any(n["op"]=="fit" and n["from"]=="peaks" for n in spec["nodes"])
@@ -258,6 +271,9 @@ def verify_state(db,run,*,restoring=False):
                 raise ValueError("工作流结果归属错误。")
             saved=json.loads(record["params"])
             proof=saved["provenance"]
+            if op=="colorimetry":
+                from .workflow_color import verify_result
+                verify_result(saved,spec,node["options"],json.loads(asset["metadata"]))
             if op=="fit" and node["from"]=="peaks":
                 trace=saved.get("reviewed_peaks",{})
                 if (trace.get("result")!=done["peaks"]["id"] or trace.get("channel")!=spec["channel"]
@@ -310,19 +326,24 @@ def checkpoint(db,run,result):
     op=result["operation"]
     if op=="fit":
         run["state"].pop("peak_review",None)
+    if op=="colorimetry":
+        run["state"].pop("color_review",None)
     data=json.loads(result["data"])
     run["state"]["done"][op]=dict(id=result["id"],summary=data["summary"],
                                     warnings=data.get("warnings",[]),preview=data.get("rows",[])[:5])
     commit(db,run)
 
 
-def step(store,run,selection=None):
+def step(store,run,selection=None,color_confirmation=None):
     spec=run["flow"]["spec"]
     state=run["state"]
     done=state["done"]
     if state.get("paused"):
         raise ValueError("请先恢复工作流。")
     node=next((n for n in spec["nodes"] if n["op"] not in done),None)
+    if color_confirmation is not None and (
+            not node or node["op"]!="colorimetry" or "color_review" not in state):
+        raise ValueError("当前步骤没有待复核的透射色度条件。")
     if selection is not None and (not node or node["op"]!="fit" or node["from"]!="peaks"
                                   or "peak_review" not in state):
         raise ValueError("当前步骤没有可沿用的峰表复核，请重新执行。")
@@ -372,7 +393,16 @@ def step(store,run,selection=None):
         from .workflow_peak_review import choose
         choose(state["peak_review"],selection)
         options["peak_selection"]=selection
+    if "color_review" in state:
+        from .workflow_color import confirmed_path
+        options.update(confirmed=True,path_mm=confirmed_path(state["color_review"],color_confirmation))
     try:
+        if op=="colorimetry" and "color_review" not in state:
+            from .workflow_color import prepare
+            state["color_review"]=prepare(run,json.loads(asset["metadata"]),node["options"],run["revision"])
+            with store.connect() as db:
+                commit(db,run)
+            return
         if op=="fit" and node["from"]=="peaks" and "peak_review" not in state:
             from .workflow_peak_review import prepare
             state["peak_review"],_=prepare(store,asset,parent,run,options)
@@ -385,6 +415,7 @@ def step(store,run,selection=None):
         store.calculate(run["project"],run["asset"],op,options,parent,workflow=run)
     except (ValueError,ArithmeticError) as e:
         state.pop("peak_review",None)
+        state.pop("color_review",None)
         state["error"]=dict(op=op,message=str(e))
         with store.connect() as db:
             commit(db,run)
@@ -449,8 +480,11 @@ def handle(store,body,*,group=None):
                 stale=affected(old,new)
                 keep={n["op"] for n in new["nodes"]}-stale
                 state["done"]={k:v for k,v in state["done"].items() if k in keep}
-                if "fit" not in keep:
+                next_op=next((n["op"] for n in new["nodes"] if n["op"] not in state["done"]),None)
+                if "fit" not in keep or next_op!="fit":
                     state.pop("peak_review",None)
+                if "colorimetry" not in keep or next_op!="colorimetry":
+                    state.pop("color_review",None)
                 state.pop("error",None)
             run["template"]=flow["id"]
         elif action in ("pause","resume","review"):
@@ -465,6 +499,6 @@ def handle(store,body,*,group=None):
         if action!="step":
             commit(db,run)
             return read(db,project,key)
-    step(store,run,body.get("peak_selection"))
+    step(store,run,body.get("peak_selection"),body.get("color_confirmation"))
     with store.connect() as db:
         return read(db,project,key)
