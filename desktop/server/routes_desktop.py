@@ -3,14 +3,13 @@
 from pathlib import Path
 import hashlib
 import os
-import subprocess
 import sys
 import tempfile
 from threading import Lock
 
 from core.output import save_version
 from core import settings, curve_import
-from workbench import analysis, outputs
+from workbench import analysis, outputs, updates, first_run
 from workbench.app import LABELS, csv_result, result_report
 from workbench.store import Projects, pack
 from .core import STATE, _load_session, list_files, save_session
@@ -24,14 +23,29 @@ SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".jws", ".jdx", ".dx"
             ".cube", ".xsf", ".sdf", ".mol"}
 
 
-def store():
+def project_path():
     path = os.environ.get("CRYSTAL_PROJECT_DB")
     if path:
-        return Projects(Path(path))
+        return Path(path)
     if (not getattr(sys, "frozen", False) and not os.environ.get("CRYSTAL_DATA_ROOT")
             and not settings._load_settings().get("data_dir")):
-        return Projects(ROOT / "data" / "projects.sqlite3")
-    return Projects(Path(settings.data_root()) / "项目" / "projects.sqlite3")
+        return ROOT / "data" / "projects.sqlite3"
+    return Path(settings.data_root()) / "项目" / "projects.sqlite3"
+
+
+def store():
+    return Projects(project_path())
+
+
+def project_protection(body):
+    from workbench.protection import handle
+    root=Path(settings.data_root())
+    result=handle(project_path(),root,body)
+    if body.get("action")=="catalog":
+        example=first_run.example_path(root)
+        if example.is_file() and not example.is_symlink() and example.resolve().is_relative_to(root.resolve()):
+            result["example"]=str(example)
+    return result
 
 
 def projects(_):
@@ -42,10 +56,50 @@ def project_get(q):
     from workbench.tutorial import progress
     db = store()
     item = db.overview(q.get("id", [""])[0])
+    from workbench.documents import read
+    item["documents"] = read(db,item)
+    from workbench.sheet_revisions import pending
+    item["sheetRecalculations"] = pending(item)
     guide = progress(db,item["id"])
     if guide:
         item["tutorial"] = guide
     return item
+
+
+def fit_catalog(body):
+    from workbench.joint_fit import catalog
+    return catalog(store(),body["project"],body["asset"])
+
+
+def spectrum_preview(body):
+    import base64
+    from workbench import preprocessing,publication
+    asset=store().asset(body["project"],body["asset"])
+    params,data=preprocessing.calculate(asset,body.get("options",{}))
+    image=publication.render(data,[],[],publication.style({"width":180}),preview=True)["figure.png"]
+    hits=data["preprocessing"]["spikes"]
+    return dict(options=params,summary=data["summary"],warnings=data["warnings"],
+                candidates=hits[:100],count=len(hits),image=base64.b64encode(image).decode("ascii"))
+
+
+def paper_preview(body):
+    from workbench.paper_tables import compose
+    from workbench.store import input_record
+    db=store()
+    project=body["project"]
+    asset=db.asset(project,body["asset"])
+    return compose(db,project,asset,body,[input_record(asset)],preview=True)
+
+
+def desktop_tables(body):
+    from workbench.tables import handle
+    return handle(store(),body)
+
+
+def desktop_documents(body):
+    from workbench.documents import layout
+    db = store()
+    return layout(db,db.overview(body["project"]),body.get("state"))
 
 
 def project_create(body):
@@ -54,6 +108,9 @@ def project_create(body):
 
 def project_log(q):
     db = store()
+    if "compare" in q:
+        from workbench.result_diff import compare
+        return compare(db,q.get("id",[""])[0],q.get("result",[""])[0],q["compare"][0])
     record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
     return {**record, "label": LABELS.get(record["operation"], record["operation"])}
 
@@ -67,13 +124,17 @@ def _read_asset(path):
 
 
 def _validate_axis(kind, curve):
-    label = curve.header[curve.x].casefold()
-    angle = any(word in label for word in ("2θ", "2theta", "2-theta", "2 theta", "°"))
-    wave = any(word in label for word in ("cm-1", "cm⁻¹", "cm^-1", "拉曼", "raman", "波数"))
-    if (("nm" in label and kind != "uvvis") or (kind in ("xrd","uvvis") and wave) or (kind != "xrd" and angle)
-            or (kind == "ir" and ("raman" in label or "拉曼" in label))):
-        raise curve_import.CurveError("unit", 1, curve.x+1,
-                                      "表头与所选物理量冲突，请检查数据类型和单位。")
+    analysis.validate_axis(kind,curve.header[curve.x],curve.x+1)
+
+
+def learning_center(body):
+    if body.get("action")=="export":
+        from workbench.learning_docs import html
+        folder=Path(settings.data_root())/"学习资料"
+        folder.mkdir(parents=True,exist_ok=True)
+        return dict(path=str(save_version(folder/"使用说明书与实操课程.html",html())))
+    from workbench.learning import handle
+    return handle(store(),body,Path(settings.data_root()) / "分析结果" if body.get("lesson") in ("report","protect") else None)
 
 
 def project_tutorial(body):
@@ -85,13 +146,16 @@ def project_presets(body):
     import json
     from uuid import uuid4
     domain=body["domain"]
-    if domain not in ("instrument","publication"):
+    if domain not in ("instrument","publication","panels","xrd"):
         raise ValueError("未知预设类型。")
     folder=Path(settings.data_root())/"个人预设"/domain
     folder.mkdir(parents=True,exist_ok=True)
     if body.get("title"):
         title=str(body["title"]).strip()[:80]
         value=body["value"]
+        if domain=="xrd":
+            from workbench.xrd_phases import instrument
+            value=instrument(value)
         if not isinstance(value,dict) or len(pack(value))>32768:
             raise ValueError("预设内容无效。")
         save_version(folder/(uuid4().hex+".json"),pack({"title":title,"value":value}).encode())
@@ -148,6 +212,11 @@ def project_check(body):
               "sha256": hashlib.sha256(content).hexdigest(),
               "rows": [[n, [value[:100] for value in row[:128]]] for n, row in sample[:20]]}
     try:
+        from workbench.large_spectrum import read
+        large = read(content, kind, choice)
+        if large:
+            result.update(large=True, quality=large.curve.metadata())
+            return result
         curve = analysis.parse_curve(content, choice)
         _validate_axis(kind, curve)
         analysis.read_series({"kind": kind, "suffix": path.suffix.lower()}, curve)
@@ -156,6 +225,11 @@ def project_check(body):
         result["error"] = str(exc)
         result["issue"] = diagnose(content,exc)
     return result
+
+
+def spectrum_window(body):
+    from workbench.large_spectrum import handle
+    return handle(store(), settings.data_root(), body)
 
 
 def project_issues(body):
@@ -215,8 +289,10 @@ def project_add(body):
             if raw == body.get("checked_path") and hashlib.sha256(content).hexdigest() != body.get("sha256"):
                 raise ValueError("预览后文件已变更，请重新检查。")
             if body.get("kind") in analysis.AXIS and path.suffix.lower() in curve_import.TEXT:
-                curve = analysis.parse_curve(content, mapping)
-                _validate_axis(body["kind"], curve)
+                from workbench.large_spectrum import read
+                if read(content, body["kind"], mapping) is None:
+                    curve = analysis.parse_curve(content, mapping)
+                    _validate_axis(body["kind"], curve)
             else:
                 mapping = None
             added.append(db.import_file(project, path.name, body.get("kind"), content, mapping, body.get("conditions")))
@@ -265,6 +341,181 @@ def project_archive(body):
     raise ValueError("未知归档操作。")
 
 
+def cif_search(body):
+    from workbench.cif_index import handle
+    return handle(store(),body)
+
+
+def crystal_view_preview(body):
+    from workbench.crystal_views import compare
+    from workbench.store import input_record
+    db = store()
+    asset = db.asset(body.get("project"),body.get("asset"))
+    options = body.get("options",{})
+    if not isinstance(options,dict) or asset["kind"]!="structure":
+        raise ValueError("请选择 CIF 结构并检查视角参数。")
+    params, data = compare(db,asset,options,[input_record(asset)],input_record,
+                           single="items" not in options)
+    return dict(params=params, data=data)
+
+
+def section_preview(body):
+    from workbench.crystal_section import calculate
+    from workbench.store import input_record
+    asset=store().asset(body.get("project"),body.get("asset"))
+    input_record(asset)
+    if asset["kind"]!="structure":
+        raise ValueError("请选择 CIF 结构。")
+    params,data=calculate(asset,body.get("options") or {})
+    return dict(summary=data["summary"],atoms=[
+        [r[k] for k in ("序号","标签","元素","平移","占位","投影 X (Å)","投影 Y (Å)","法向深度 (Å)")]
+        for r in data["rows"]],axes=data["section"]["axes"])
+
+
+def workflow_groups(body):
+    from workbench.workflow_groups import handle
+    return handle(store(),body,Path(settings.data_root()) / "分析结果")
+
+
+def extensions(body):
+    from workbench.extensions import handle
+    return handle(store(),body,Path(settings.data_root()) / "分析结果")
+
+
+def assistant(body):
+    from workbench.assistant import handle
+    return handle(store(), body)
+
+
+def workflows(body):
+    from workbench.workflows import handle
+    return handle(store(), body)
+
+
+def gem_reference(body):
+    from workbench.gem_library import handle
+    return handle(store(), body)
+
+
+def gem_report_preview(body):
+    import base64
+    from workbench import gem_report, publication
+    db = store()
+    asset = db.asset(body["project"], body["asset"])
+    previous = db.result(body["project"], body["parent"]) if body.get("parent") else None
+    if previous and (previous["operation"] != "gem_report" or previous["asset"] != asset["id"]):
+        raise ValueError("请核对联合对照的父结果。")
+    params, data, _ = gem_report.calculate(db, asset, body.get("options"), previous)
+    image = publication.render(data, [], [], publication.style({"width":128}), preview=True)["figure.png"]
+    del data["gem_report"]
+    return dict(params=params, data=data, plot=base64.b64encode(image).decode("ascii"))
+
+
+def colorimetry_preview(body):
+    import base64
+    from workbench import colorimetry, publication
+    asset=store().asset(body["project"],body["asset"])
+    params,data=colorimetry.calculate(asset,body.get("options"))
+    image=publication.render(data,[],[],publication.style({"width":128}),preview=True)["figure.png"]
+    del data["colorimetry"]
+    return dict(params=params,data=data,plot=base64.b64encode(image).decode("ascii"))
+
+
+def absorption_bands(body):
+    import base64
+    from workbench import absorption_bands as bands, publication
+    db=store()
+    asset=db.asset(body["project"],body["asset"])
+    parent=db.result(body["project"],body["parent"])
+    params,data=bands.calculate(db,asset,parent,body.get("options"))
+    image=publication.render(data,[],[],publication.style({"width":150}),preview=True)["figure.png"]
+    data["windows"]=data.pop("absorption_bands")["windows"]
+    return dict(params=params,data=data,plot=base64.b64encode(image).decode("ascii"))
+
+
+def microscopy(body):
+    from workbench import microscopy as micro
+    db=store()
+    asset=db.asset(body["project"],body["asset"])
+    if body.get("action")=="image":
+        return micro.photo(asset,full=True)
+    if body.get("action")!="preview":
+        raise ValueError("请选择加载显微图或预览测量。")
+    params,data=micro.calculate(asset,body.get("options"))
+    del data["microscopy"]
+    return dict(params=params,data=data)
+
+
+def gsas_exchange(body):
+    from workbench import gsas_exchange as adapter, publication
+    from workbench.store import input_record
+    import base64
+    db=store()
+    asset=db.asset(body["project"],body["asset"])
+    options=body.get("options")
+    if body.get("action")=="export":
+        payload,n=adapter.export_xye(asset,options)
+        folder=Path(settings.data_root())/"分析结果"
+        folder.mkdir(parents=True,exist_ok=True)
+        path=save_version(folder/f"GSAS_{asset['sha256'][:16]}.xye",payload)
+        key=outputs.register(db,asset["project"],"gsas_xye",path,[],payload)
+        return dict(path=str(path),points=n,output=key,sha256=hashlib.sha256(payload).hexdigest())
+    if body.get("action")!="preview":
+        raise ValueError("请选择导出或预览。")
+    params,data=adapter.calculate(db,asset,options,[input_record(asset)])
+    image=publication.render(data,[],[],publication.style({"width":145}),preview=True)["figure.png"]
+    return dict(params=params,summary=data["summary"],warnings=data["warnings"],
+                plot=base64.b64encode(image).decode("ascii"))
+
+
+def line_width_preview(body):
+    from workbench import line_width, publication
+    from workbench.store import input_record
+    import base64
+    db=store()
+    if body.get("action")=="standards":
+        return line_width.standards(db)
+    operation=body.get("operation")
+    asset=db.asset(body["project"],body["asset"])
+    parent=db.result(body["project"],body["parent"]) if body.get("parent") else None
+    if parent and (parent["asset"]!=asset["id"] or
+                   not (parent["operation"]==operation or operation=="crystallite" and parent["operation"]=="fit")):
+        raise ValueError("父版本与当前分析不一致。")
+    params,data=line_width.calculate(db,asset,parent,body.get("options"),[input_record(asset)],operation)
+    image=publication.render(data,[],[],publication.style({"width":145}),preview=True)["figure.png"]
+    return dict(params=params,data=data,plot=base64.b64encode(image).decode("ascii"))
+
+
+def refinement_preview(body):
+    from workbench.cell_refinement import calculate
+    from workbench.store import input_record
+    db=store()
+    asset=db.asset(body["project"],body["asset"])
+    parent=db.result(body["project"],body["parent"]) if body.get("parent") else None
+    if parent and (parent["asset"]!=asset["id"] or parent["operation"] not in ("multiphase","cell_refine")):
+        raise ValueError("父版本与当前反射数据不一致。")
+    params,data=calculate(db,asset,parent,body.get("options"),[input_record(asset)])
+    return dict(params=params,data=data)
+
+
+def lattice_preview(body):
+    from workbench.lattice import calculate
+    from workbench.store import input_record
+    asset=None
+    if "asset" in body:
+        asset=store().asset(body.get("project"),body["asset"])
+        input_record(asset)
+        if asset["kind"]!="structure":
+            raise ValueError("请选择 CIF 结构。")
+    params,data=calculate(body,asset)
+    return dict(params=params,data=data)
+
+
+def spectral_library(body):
+    from workbench.peak_library import handle
+    return handle(store(), body)
+
+
 def project_reference(body):
     from workbench.reference import evidence
     return evidence(store(), body)
@@ -274,7 +525,7 @@ def project_batch(body):
     from workbench.batches import handle, export_completed
     if body["action"] == "export":
         return export_completed(store(), body["project"], body["job"],
-                                Path(settings.data_root()) / "分析结果")
+                                Path(settings.data_root()) / "分析结果", body.get("window"))
     return handle(store(),body)
 
 
@@ -321,7 +572,18 @@ def project_fit_source(body):
     asset = store().asset(body["project"], body["asset"])
     if asset["kind"] not in analysis.AXIS:
         raise ValueError("分峰拟合需要光谱或衍射数据。")
-    xs, ys, name, channel = analysis.selected_series(asset, body)
+    if body.get("processedResult"):
+        from workbench import preprocessing
+        source=store().result(body["project"],body["processedResult"])
+        if source["asset"]!=asset["id"] or source["operation"]!="preprocess":
+            raise ValueError("预处理结果与当前样品不符。")
+        xs,ys,name,channel=preprocessing.spectrum(source["data"],source["params"])
+    elif body.get("preparation") is not None:
+        from workbench import preprocessing
+        params,data=preprocessing.calculate(asset,body["preparation"])
+        xs,ys,name,channel=preprocessing.spectrum(data,params)
+    else:
+        xs, ys, name, channel = analysis.selected_series(asset, body)
     # Only the plot may be reduced. Interval validation uses every measured X.
     return {"axis": analysis.AXIS[asset["kind"]], "channel": channel,
             "samples": xs, "series": [analysis.display_series(xs, ys, name)]}
@@ -335,7 +597,9 @@ def project_analyze(body):
     parent = body.get("parent")
     if parent:
         previous = db.result(body["project"], parent)
-        options = {**previous["params"], **options}
+        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report")) and
+                not (previous["operation"]=="preprocess" and body.get("operation") in ("peaks","fit"))):
+            options = {**previous["params"], **options}
         options.pop("provenance", None)
     return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
 
@@ -357,9 +621,20 @@ def project_source(body):
                     sites=analysis.crystal_table(asset,"sites",structure)[1]["rows"])
     if asset["kind"] == "gem":
         return dict(reply, fields=json.loads(asset["metadata"])["observation"])
-    if asset["suffix"] in curve_import.TEXT:
+    if "sheet" in json.loads(asset["metadata"]):
+        import csv, io
+        rows = enumerate(csv.reader(io.StringIO(asset["content"].decode("utf-8-sig"),newline="")),1)
+        source = "派生数据表，原件保持不变。"
+    elif asset["suffix"] in curve_import.TEXT:
         rows = curve_import.records(asset["content"])
         source = "按原始行号显示，未应用掩蔽或插值。"
+        origin=json.loads(asset["metadata"]).get("derivation")
+        if origin and origin.get("method")=="spectrum_window":
+            channels = "、".join(str(k+1) for k in [origin["channel"], *origin.get("compare", [])])
+            source=(f"原谱派生区间 {origin['lo']}–{origin['hi']} · 第 {channels} 通道 · "
+                    f"全部实测点按横轴升序排列 · 来源结果 {origin['result']}。")
+        elif origin:
+            source=f"扩展派生曲线 · {origin['plugin']} · 来源结果 {origin['result']}。"
     else:
         _, xs, series = analysis.read_series(asset)
         rows = enumerate(zip(xs, *(v for _,v in series)), 1)
@@ -380,6 +655,26 @@ def project_outputs(body):
     raise ValueError("未知导出记录操作。")
 
 
+def desktop_figures(body):
+    import base64
+    from workbench.figures import build
+    if body.get("action") not in ("preview", "export"):
+        raise ValueError("请选择预览或导出。")
+    db = store()
+    project = body["project"]
+    preview = body["action"] == "preview"
+    ranges = {}
+    payload = build(db, body, preview, ranges)
+    if preview:
+        return {"image":base64.b64encode(payload).decode("ascii"), "ranges":ranges}
+    folder = Path(settings.data_root()) / "分析结果"
+    folder.mkdir(parents=True, exist_ok=True)
+    output = save_version(folder / "多子图.zip", payload)
+    ids = dict.fromkeys(p["result"] for p in body["panels"])
+    key = outputs.register(db, project, "panels", output, [(r,None) for r in ids], payload)
+    return {"path":str(output), "bytes":len(payload), "output":key}
+
+
 def project_publication(q):
     from workbench.publication import build
     project = q["id"][0]
@@ -387,14 +682,15 @@ def project_publication(q):
     record = db.result(project, q["result"][0])
     preview = q.get("preview", ["0"])[0] == "1"
     options = {k:values[0] for k,values in q.items() if k in ("width","font","line","dpi","decimals","footnote","family")}
-    options.update({k:q[k][0] == "1" for k in ("legend","mono","reverse") if k in q})
+    options.update({k:q[k][0] == "1" for k in ("legend","mono","reverse","tiff","eps","docx","transparent") if k in q})
     payload = build(record, db.overview(project)["name"], options, preview)
     if preview:
         return payload
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = save_version(folder / f"图表_{record['operation']}_{record['id']}.zip", payload)
-    key = outputs.register(db, project, "publication", output, [(record["id"], None)], payload)
+    source_links = [(s["result"],None) for s in record["data"].get("paper_table",{}).get("sources",[])]
+    key = outputs.register(db, project, "publication", output, [(record["id"], None),*source_links], payload)
     return {"path": str(output), "bytes": len(payload), "result": record["id"], "output": key}
 
 
@@ -417,7 +713,11 @@ def project_csv(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.csv"
-    payload = csv_result(record["data"])
+    if record["operation"]=="gsas_profile":
+        from workbench.gsas_exchange import profile_csv
+        payload=profile_csv(record["data"]["gsas_profile"])
+    else:
+        payload = csv_result(record["data"])
     output = save_version(output, payload)
     key = outputs.register(db, record["project"], "csv", output, [(record["id"], None)], payload)
     return {"path": str(output), "output": key}
@@ -436,17 +736,8 @@ def project_json(q):
 
 
 def legacy(_):
-    executable = Path(sys.executable)
-    if getattr(sys, "frozen", False):
-        program = [str(executable), "--legacy"]
-    else:
-        program = [str(executable), str(ROOT / "server_main.py"), "--legacy"]
-    env = dict(os.environ, CRYSTAL_DATA_ROOT=settings.data_root())
-    env.pop("CRYSTAL_DESKTOP_TOKEN", None)
-    process = subprocess.Popen(program, cwd=ROOT, env=env, stdin=subprocess.DEVNULL,
-                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return {"pid": process.pid}
+    # 保留旧客户端调用的地址，避免误报本地服务不可用。
+    raise ValueError("旧版 Tk 界面已停用，请在新版工作台中打开样品与分析记录。")
 
 
 def data_root(_):
@@ -469,12 +760,33 @@ def set_data_root(body):
 
 
 ROUTES = {
+    ("POST", "/api/desktop/setup"): first_run.installer.handle,
+    ("POST", "/api/desktop/updates"): updates.handle,
     ("GET", "/api/desktop/projects"): projects,
     ("GET", "/api/desktop/project"): project_get,
     ("POST", "/api/desktop/project/create"): project_create,
+    ("POST", "/api/desktop/learning"): learning_center,
     ("POST", "/api/desktop/project/tutorial"): project_tutorial,
     ("POST", "/api/desktop/project/presets"): project_presets,
     ("POST", "/api/desktop/project/archive"): project_archive,
+    ("POST", "/api/desktop/project/protection"): project_protection,
+    ("POST", "/api/desktop/crystallography/index"): cif_search,
+    ("POST", "/api/desktop/crystallography/view"): crystal_view_preview,
+    ("POST", "/api/desktop/crystallography/section"): section_preview,
+    ("POST", "/api/desktop/crystallography/width"): line_width_preview,
+    ("POST", "/api/desktop/extensions"): extensions,
+    ("POST", "/api/desktop/assistant"): assistant,
+    ("POST", "/api/desktop/workflows"): workflows,
+    ("POST", "/api/desktop/workflows/groups"): workflow_groups,
+    ("POST", "/api/desktop/gemology/references"): gem_reference,
+    ("POST", "/api/desktop/gemology/report"): gem_report_preview,
+    ("POST", "/api/desktop/gemology/colorimetry"): colorimetry_preview,
+    ("POST", "/api/desktop/gemology/bands"): absorption_bands,
+    ("POST", "/api/desktop/gemology/microscopy"): microscopy,
+    ("POST", "/api/desktop/crystallography/gsas"): gsas_exchange,
+    ("POST", "/api/desktop/crystallography/refine"): refinement_preview,
+    ("POST", "/api/desktop/crystallography/lattice"): lattice_preview,
+    ("POST", "/api/desktop/spectroscopy/library"): spectral_library,
     ("POST", "/api/desktop/project/reference"): project_reference,
     ("POST", "/api/desktop/project/batch"): project_batch,
     ("GET", "/api/desktop/project/catalog"): project_catalog,
@@ -486,6 +798,13 @@ ROUTES = {
     ("GET", "/api/desktop/project/result"): project_log,
     ("POST", "/api/desktop/project/fit-source"): project_fit_source,
     ("POST", "/api/desktop/project/analyze"): project_analyze,
+    ("POST", "/api/desktop/tables"): desktop_tables,
+    ("POST", "/api/desktop/tables/paper"): paper_preview,
+    ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
+    ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
+    ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,
+    ("POST", "/api/desktop/documents"): desktop_documents,
+    ("POST", "/api/desktop/figures"): desktop_figures,
     ("POST", "/api/desktop/project/identity"): project_identity,
     ("POST", "/api/desktop/project/source"): project_source,
     ("POST", "/api/desktop/project/outputs"): project_outputs,

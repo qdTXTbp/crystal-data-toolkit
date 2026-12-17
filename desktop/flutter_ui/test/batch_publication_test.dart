@@ -120,6 +120,46 @@ void main() {
     expect(find.textContaining('已取消 1'), findsOneWidget);
     expect(find.text('继续未完成项'), findsNothing);
   });
+  testWidgets('print presets and restored axes update the requested preview',
+      (tester) async {
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final api = StyleApi();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: PublicationDialog(api: api, project: 'p', record: const {
+      'id': 'a',
+      'data': {
+        'summary': 'first',
+        'series': [],
+        'axes': {'xReverse': true}
+      }
+    }, records: const [
+      {'id': 'a', 'asset': 'A', 'operation': 'peaks'},
+      {'id': 'b', 'asset': 'B', 'operation': 'cell'}
+    ]))));
+    await tester.pumpAndSettle();
+    Future<Map> click(String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+      return Uri.parse(api.preview).queryParameters;
+    }
+
+    expect((await click('单栏 85 mm'))['width'], '85');
+    expect((await click('双栏 180 mm'))['font'], '9');
+    final a4 = await click('A4 版心 170 mm');
+    expect(a4['width'], '170');
+    expect(a4['line'], '1.5');
+    expect((await click('黑白线型'))['mono'], '1');
+    final color = await click('色觉友好线型');
+    expect(color['mono'], '0');
+    expect(color['reverse'], '1');
+    expect((await click('B'))['reverse'], '0');
+  });
+
   testWidgets('custom width follows result switch but sample note does not',
       (tester) async {
     tester.view.physicalSize = const Size(1440, 900);

@@ -1,0 +1,118 @@
+{
+  "1527410": {
+    "cell": {
+      "chemistry": {
+        "Al": 16.0,
+        "Mg": 8.0,
+        "O": 75.0,
+        "Si": 20.0
+      },
+      "max_occupancy": 1.0,
+      "mixed": 12,
+      "positions": 120,
+      "sites": 132
+    },
+    "sha256": "3510849a68d7ff2d641f7962262c7ce1a080975cec0d1a67d366be32b28268a3",
+    "slab_001": {
+      "chemistry": {
+        "Al": 3.84,
+        "O": 16.0,
+        "Si": 8.16
+      },
+      "max_occupancy": 1.0,
+      "mixed": 4,
+      "positions": 28,
+      "sites": 32
+    },
+    "volume": 1552.9169610899999
+  },
+  "9001410": {
+    "cell": {
+      "chemistry": {
+        "Al": 8.562,
+        "Cs": 0.562,
+        "Mg": 4.0,
+        "O": 36.0,
+        "Si": 9.438
+      },
+      "max_occupancy": 1.0,
+      "mixed": 18,
+      "positions": 60,
+      "sites": 78
+    },
+    "sha256": "f31bd150a179ae2523b956fc85625cec9c82285940a659d45a53fcf2066c9081",
+    "slab_001": {
+      "chemistry": {
+        "Al": 1.5,
+        "O": 12.0,
+        "Si": 4.5
+      },
+      "max_occupancy": 1.0,
+      "mixed": 6,
+      "positions": 18,
+      "sites": 24
+    },
+    "volume": 780.4059035478081
+  },
+  "9002408": {
+    "cell": {
+      "chemistry": {
+        "Al": 16.0,
+        "Fe": 0.56,
+        "Mg": 7.44,
+        "Na": 0.36,
+        "O": 74.32,
+        "Si": 20.0
+      },
+      "max_occupancy": 1.0,
+      "mixed": 8,
+      "positions": 132,
+      "sites": 140
+    },
+    "sha256": "6f278495549522e107dedc3f6a02992e33bbe7f16258f807d8aaaa106491b376",
+    "slab_001": {
+      "chemistry": {
+        "Al": 4.0,
+        "Na": 0.18,
+        "O": 16.0,
+        "Si": 8.0
+      },
+      "max_occupancy": 1.0,
+      "mixed": 0,
+      "positions": 30,
+      "sites": 30
+    },
+    "volume": 1552.8209257440003
+  },
+  "9005784": {
+    "cell": {
+      "chemistry": {
+        "Al": 16.0,
+        "Fe": 0.36,
+        "Mg": 7.64,
+        "Mn": 0.04,
+        "N": 4.8,
+        "Na": 0.2,
+        "O": 72.0,
+        "Si": 20.0
+      },
+      "max_occupancy": 1.005,
+      "mixed": 8,
+      "positions": 128,
+      "sites": 144
+    },
+    "sha256": "c03b256d807806508918c90b409de3293d8be35106da70a61addd936419042d8",
+    "slab_001": {
+      "chemistry": {
+        "Al": 4.0,
+        "O": 16.0,
+        "Si": 8.0
+      },
+      "max_occupancy": 1.0,
+      "mixed": 0,
+      "positions": 28,
+      "sites": 28
+    },
+    "volume": 1553.0775516619997
+  }
+}

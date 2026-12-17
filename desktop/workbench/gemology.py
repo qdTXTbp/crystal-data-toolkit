@@ -8,14 +8,14 @@ from pathlib import Path
 
 FIELDS = ("观察者", "测点", "测次", "折射率下限", "折射率上限", "折射率测量条件",
           "双折射实测值", "相对密度", "密度测法", "多色性", "长波荧光", "短波荧光",
-          "包裹体描述", "处理状态", "备注")
+          "包裹体类别", "包裹体描述", "测量方向", "处理状态", "荧光条件", "显微条件", "备注")
 NUMERIC = {"折射率下限", "折射率上限", "双折射实测值", "相对密度"}
 
 
 def snapshot(values, photo=None):
     record = {}
     for key in FIELDS:
-        text = str(values.get(key) or "").strip()
+        text = "" if values.get(key) is None else str(values[key]).strip()
         if len(text) > 500:
             raise ValueError(f"{key} 最多 500 字。")
         if key in NUMERIC and text:

@@ -60,7 +60,7 @@ class _GemDialogState extends State<GemDialog> {
                       children: [
                     const Text('未知项留空。双折射仅记录实测值，折射率上下限不会自动相减。'),
                     for (final group in const {
-                      '测量信息': ['观察者', '测点', '测次', '处理状态'],
+                      '测量信息': ['观察者', '测点', '测次', '测量方向', '处理状态'],
                       '折射率与密度': [
                         '折射率下限',
                         '折射率上限',
@@ -69,7 +69,7 @@ class _GemDialogState extends State<GemDialog> {
                         '相对密度',
                         '密度测法'
                       ],
-                      '肉眼与显微观察': ['多色性', '长波荧光', '短波荧光', '包裹体描述', '备注'],
+                      '肉眼与显微观察': ['多色性', '长波荧光', '短波荧光', '荧光条件', '显微条件', '包裹体类别', '包裹体描述', '备注'],
                     }.entries) ...[
                       Padding(
                           padding: const EdgeInsets.symmetric(vertical: 12),

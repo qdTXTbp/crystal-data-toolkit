@@ -206,6 +206,20 @@ class ExportAction {
   final String label;
   final String group; // 曲线 / 表格 / 分子
   final String url;
+
+  String get format => Uri.parse(url).queryParameters['fmt']!;
+
+  /// 在点击时绑定当前输入，避免沿用上次构建按钮时的文件或 SMILES。
+  String withInput(String value) {
+    final uri = Uri.parse(url);
+    final key = switch (group) {
+      '分子' => 'smiles',
+      '表格' => 'path',
+      '曲线' => 'expected',
+      _ => throw StateError('未知导出类型 $group'),
+    };
+    return uri.replace(queryParameters: {...uri.queryParameters, key: value}).toString();
+  }
 }
 
 /// 全部导出动作（顺序即界面顺序）。

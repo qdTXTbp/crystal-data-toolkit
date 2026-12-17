@@ -46,6 +46,22 @@ def ui_paths():
             if not name.endswith(".dart"):
                 continue
             text = io.open(os.path.join(base, name), encoding="utf-8", errors="replace").read()
+            # Resolve the prefix declaration into complete endpoint literals.
+            # A direct call to the prefix itself must still be caught.
+            prefix = "static const base = '/api/desktop';"
+            if prefix in text:
+                text = text.replace(prefix, "").replace("$base/", "/api/desktop/")
+                # The saved result buttons dispatch csv/json in a loop,
+                # and the project command invokes report directly.
+                dynamic = "/api/desktop/project/$kind"
+                if dynamic in text:
+                    loop = re.search(r"for \(final kind in \[([^\]]+)\]\)\s*TextButton\.icon", text)
+                    kinds = set(re.findall(r"_export\('([a-z]+)'\)", text))
+                    if loop:
+                        kinds.update(re.findall(r"'([a-z]+)'", loop[1]))
+                    check("结果与报告导出入口齐全", {"csv", "json", "report"} <= kinds)
+                    out.update("/api/desktop/project/" + kind for kind in kinds)
+                    text = text.replace(dynamic, "")
             out |= set(re.findall(r"'(/api/[A-Za-z0-9_/\-]+)", text))
     return out
 

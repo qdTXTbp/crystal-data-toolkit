@@ -1,0 +1,14 @@
+[
+  {"from":"source","to":"quality","ok":true},
+  {"from":"quality","to":"preprocess","ok":true},
+  {"from":"quality","to":"peaks","ok":true},
+  {"from":"quality","to":"fit","ok":true},
+  {"from":"quality","to":"cell","ok":true},
+  {"from":"quality","to":"simulate","ok":true},
+  {"from":"source","to":"source","ok":false},
+  {"from":"gem","to":"quality","ok":false},
+  {"from":"peaks","to":"preprocess","ok":false},
+  {"from":"fit","to":"quality","ok":false},
+  {"from":"preprocess","to":"source","ok":false},
+  {"from":"cell","to":"simulate","ok":false}
+]

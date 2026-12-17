@@ -1,0 +1,10 @@
+[
+  {"parents":{"B":"A","C":"A","D":"B"},"states":{"A":1,"B":2,"C":2,"D":3},"results":{"A":"TP","B":"T","C":"P"},"pending":["B:P:A","C:T:A","D:P:A","D:T:B"]},
+  {"parents":{"B":"A","C":"B","D":"C"},"states":{"A":1,"B":2,"C":1,"D":2},"results":{"A":"T"},"pending":["B:T:A","D:T:A"]},
+  {"parents":{"B":"A","C":"B","D":"C"},"states":{"A":2,"B":1,"C":2,"D":2},"results":{"A":"TP","B":"T","C":"P","D":"TP"},"pending":["B:P:A","C:T:B"]},
+  {"parents":{"B":"A","C":"A","D":"A"},"states":{"A":1,"B":2,"C":2,"D":1},"results":{"A":"TP","C":"TP"},"pending":["B:P:A","B:T:A"]},
+  {"parents":{"B":"A","D":"C"},"states":{"A":1,"B":2,"C":3,"D":4},"results":{"A":"T","C":"TP","D":"P"},"pending":["B:T:A","D:T:C"]},
+  {"parents":{"B":"A","C":"A","D":"C"},"states":{"A":1,"B":2,"C":3,"D":4},"results":{},"pending":[]},
+  {"parents":{"B":"A","C":"B","D":"C"},"states":{"A":1,"B":4,"C":4,"D":1},"results":{"A":"TP","B":"T","D":"P"},"pending":["B:P:A","C:P:A","D:T:B"]},
+  {"parents":{"B":"A","C":"B","D":"C"},"states":{"A":1,"B":2,"C":1,"D":2},"results":{"A":"T","B":"P"},"pending":["B:T:A","C:P:B","D:T:A"]}
+]

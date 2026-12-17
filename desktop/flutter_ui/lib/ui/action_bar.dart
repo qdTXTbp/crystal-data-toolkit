@@ -21,6 +21,7 @@ class ActionBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Wrap(
       spacing: spacing,
       runSpacing: spacing,
@@ -32,17 +33,17 @@ class ActionBar extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
               decoration: BoxDecoration(
-                color: a.enabled ? const Color(0xFFF7F9FC) : const Color(0xFFEDF0F4),
-                border: Border.all(color: const Color(0xFFD3DAE4)),
-                borderRadius: BorderRadius.circular(4),
+                color: a.enabled ? colors.surfaceContainer : colors.surfaceContainerHigh,
+                border: Border.all(color: colors.outlineVariant),
+                borderRadius: BorderRadius.circular(8),
               ),
               child: Text(
                 a.label,
                 style: TextStyle(
                   fontSize: 11,
                   color: a.enabled
-                      ? const Color(0xFF17212E)
-                      : const Color(0xFF9AA6B4),
+                      ? colors.primary
+                      : colors.onSurface.withValues(alpha: .45),
                 ),
               ),
             ),

@@ -1,0 +1,11 @@
+[
+  {"kind":"length","points":[[20,20],[23,24]],"expected":10},
+  {"kind":"length","points":[[10,10],[15,22]],"expected":26},
+  {"kind":"length","points":[[30,20],[38,35]],"expected":34},
+  {"kind":"angle","points":[[60,50],[50,50],[60,60]],"expected":45},
+  {"kind":"angle","points":[[120,100],[100,100],[100,125]],"expected":90},
+  {"kind":"angle","points":[[120,50],[100,50],[90,60]],"expected":135},
+  {"kind":"area","points":[[20,20],[60,20],[20,50]],"expected":2400},
+  {"kind":"area","points":[[100,20],[100,50],[160,50],[160,20]],"expected":7200},
+  {"kind":"area","points":[[20,80],[80,80],[80,100],[50,100],[50,120],[20,120]],"expected":7200}
+]

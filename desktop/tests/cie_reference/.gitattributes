@@ -1,0 +1,3 @@
+CIE_*.csv -text
+CIE_*.json -text
+colour_047.csv text eol=lf

@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
+LABELS = {"crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
 
 
 def csv_result(data):
@@ -56,6 +56,12 @@ def result_report(store, project, overview=None):
         warnings = " · ".join(escape(str(v)) for v in data.get("warnings", []))
         metrics = escape(pack(data["metrics"])) if "metrics" in data else ""
         photo = ""
+        if data.get("microscopy") or data.get("absorption_bands") or data.get("colorimetry") or data.get("gem_report"):
+            import base64
+            from .publication import build
+            annotated=base64.b64encode(build(result,overview["name"],{},preview=True)).decode("ascii")
+            alt=LABELS[result["operation"]]
+            photo=f'<img width="620" style="max-width:100%" alt="{alt}" src="data:image/png;base64,{annotated}">'
         if data.get("photo_preview"):
             photo = '<img width="480" alt="包裹体照片" src="data:image/jpeg;base64,' + escape(data["photo_preview"]) + '">'
         sections.append(
@@ -68,8 +74,8 @@ def result_report(store, project, overview=None):
         )
     return ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
             f"<title>{title} · 分析报告</title>"
-            "<style>body{font:16px system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#18312f}"
-            "table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #cedbd7;padding:6px;text-align:left}"
+            "<style>body{font:16px system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#132748}"
+            "h1,h2{color:#1758d1}th{background:#e5efff}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d9e3f1;padding:6px;text-align:left}"
             "code,pre{overflow-wrap:anywhere}section{margin:32px 0}</style>"
             f"<main><h1>{title} · 分析报告</h1><h2>原始数据</h2><ul>{assets}</ul>"
             + ("".join(sections) or "<p>还没有分析记录。</p>") + "</main></html>").encode("utf-8")

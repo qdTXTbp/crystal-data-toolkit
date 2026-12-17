@@ -541,6 +541,7 @@ def parse_cif(text):
         "diffraction_issues": issues,
         "sg_name": str(sg_name).strip(),
         "it_number": it_number,
+        "formula_sum": str(items.get("_chemical_formula_sum") or "").strip(),
         "sites": sites,
         "ops": ops,
         "warnings": warnings + issues,
@@ -622,7 +623,9 @@ def expand(st, max_atoms=3000, merge_disorder=True):
                 continue
             orbit.append(g)
             key = (site["element"], round(g[0], 4) % 1, round(g[1], 4) % 1, round(g[2], 4) % 1)
-            if key in seen:
+            # Orbit duplicates were removed above. Independent source rows
+            # must survive until occupancy validation, even for one element.
+            if merge_disorder and key in seen:
                 continue
             seen.add(key)
             raw.append(dict(site, fx=g[0], fy=g[1], fz=g[2], source_site=site_index, symmetry_op=op_index))
@@ -669,6 +672,25 @@ def _pair_bonds(a, b, rule):
     return True
 
 
+def _mixed_positions(atoms):
+    # 无序位点（堇青石 T 位 Si/Al 互代、通道里的水与碱金属）：画图只画占位度最高的那个，
+    # 但要把"这一窝里还有谁"一并带出去，否则信息面板会把 Si0.56Al0.44 说成纯 Si。
+    mixed = []
+    for atom in atoms:
+        alts = atom.get("alts") or []
+        if not alts:
+            continue
+        species = [(atom["element"], round(atom["occ"], 3))]
+        species += [(sym, round(occ, 3)) for sym, occ in alts]
+        species.sort(key=lambda item: -item[1])
+        mixed.append({
+            "frac": (round(atom["fx"], 4), round(atom["fy"], 4), round(atom["fz"], 4)),
+            "label": atom.get("label", ""),
+            "species": species,
+        })
+    return mixed
+
+
 def build_model(st, bond_scale=1.12, padding=0.15, max_images=1, merge_disorder=True,
                 bond_rule="anion"):
     """展开 + 成键。返回原子（带笛卡尔坐标）、键表、无序位点与化学计量。"""
@@ -713,26 +735,13 @@ def build_model(st, bond_scale=1.12, padding=0.15, max_images=1, merge_disorder=
                 bonds.append({"i": i, "j": j, "d": best,
                               "shift": best_shift,
                               "image": best_shift != (0, 0, 0)})
-    # 无序位点（堇青石 T 位 Si/Al 互代、通道里的水与碱金属）：画图只画占位度最高的那个，
-    # 但要把"这一窝里还有谁"一并带出去，否则信息面板会把 Si0.56Al0.44 说成纯 Si。
-    mixed = []
-    for atom in atoms:
-        alts = atom.get("alts") or []
-        if not alts:
-            continue
-        species = [(atom["element"], round(atom["occ"], 3))]
-        species += [(sym, round(occ, 3)) for sym, occ in alts]
-        species.sort(key=lambda item: -item[1])
-        mixed.append({
-            "frac": (round(atom["fx"], 4), round(atom["fy"], 4), round(atom["fz"], 4)),
-            "label": atom.get("label", ""),
-            "species": species,
-        })
+    mixed = _mixed_positions(atoms)
 
     # 化学计量按"占位度加权"统计（不合并），和 CIF 的 _chemical_formula_sum 对得上
-    chemistry = {}
+    amounts = {}
     for atom in expand(st, merge_disorder=False):
-        chemistry[atom["element"]] = round(chemistry.get(atom["element"], 0.0) + atom["occ"], 2)
+        amounts.setdefault(atom["element"], []).append(atom["occ"])
+    chemistry = {element: round(math.fsum(values), 8) for element, values in amounts.items()}
 
     return {
         "cell": cell,
@@ -2632,6 +2641,34 @@ def pseudo_voigt(x, fwhm, eta=0.5):
     return eta * lor + (1.0 - eta) * g
 
 
+def powder_model(st, wavelength, hi):
+    """Keep independent site contributions. No display bonds are needed for XRD."""
+    if not (0 < wavelength < math.inf and 0 < hi <= 180):
+        raise ValueError("请核对波长和 2θ 上限。")
+    if st.get("diffraction_issues"):
+        raise ValueError("无法模拟衍射，请复核 CIF：" + "；".join(st["diffraction_issues"][:4]))
+    dmin = wavelength / (2 * math.sin(math.radians(hi / 2)))
+    limits = [n / dmin for n in st["cell"][:3]]
+    if not all(0 < n < 500000 for n in limits):
+        raise ValueError("倒易格范围过大，请减小角度上限或检查晶胞。")
+    a, b, c = map(int, limits)
+    grid = (a + 2) * (2*b + 5) * (2*c + 5)
+    if grid > 500000:
+        raise ValueError("倒易格范围过大，请减小角度上限或检查晶胞。")
+    atoms = expand(st, max_atoms=3001, merge_disorder=False)
+    if len(atoms) > 3000:
+        raise ValueError("展开后超过 3000 个物种位置，不能截断后模拟衍射。")
+    if grid * len(atoms) > 40000000:
+        raise ValueError("结构因子求和规模过大，请缩小范围。")
+    occupied = {}
+    for atom in atoms:
+        key = tuple(round(atom[k], 6) % 1 for k in ("fx", "fy", "fz"))
+        occupied.setdefault(key, []).append(atom["occ"])
+    if any(math.fsum(group) > 1 + 1e-6 for group in occupied.values()):
+        raise ValueError("同一位置占位率之和超过 1，请复核 CIF。")
+    return dict(cell=st["cell"], volume=cell_volume(st["cell"]), atoms=atoms)
+
+
 def powder_pattern(model, wavelength=CUKA, two_theta=(5.0, 90.0), fwhm=0.12,
                    eta=0.5, step=None, d_min=None, caglioti=None):
     """模拟粉末衍射：返回曲线 + 反射列表（相对强度，归一化到 100）。
@@ -3243,11 +3280,10 @@ def slab_001(model, layers=2, vacuum=10.0):
         new_m = ((new_cell[0], 0, 0), (0, new_cell[1], 0), (0, 0, new_c))
 
     # 键：只保留两端都在 slab 里的（跨切面的键会指向被切掉的原子）
-    old_index = {id(a): k for k, a in enumerate(atoms)}
     idx_map = {}
     for k, a in enumerate(atoms):
         if round(float(a["fz"]) % 1.0, 3) in keep:
-            idx_map[k] = len([x for x in idx_map])
+            idx_map[k] = len(idx_map)
     bonds = []
     for b in model.get("bonds") or []:
         if b.get("image"):
@@ -3271,12 +3307,16 @@ def slab_001(model, layers=2, vacuum=10.0):
         out["volume"] = vol
     except Exception:      # noqa: BLE001
         pass
-    # 化学计量要按 slab 重新数：否则报告里还是"整块晶体"的组成，
-    # 和图上 28 个原子对不上（实测 CLI 输出里 Al16/Si20 与 4 个 Al 原子并存）。
-    chem = {}
+    # 绘图中的一个代表球可含多个物种，也可为部分占位。保持笛卡尔位置，
+    # 按新 c 轴换算分数坐标，不能继续使用母晶胞的混占列表。
+    amounts = {}
     for a in new_atoms:
-        chem[a["element"]] = chem.get(a["element"], 0) + 1
-    out["chemistry"] = chem
+        a["fz"] = float(a["fz"]) * old_c / new_c
+        amounts.setdefault(a["element"], []).append(a.get("occ", 1.0))
+        for element, occupancy in a.get("alts") or ():
+            amounts.setdefault(element, []).append(occupancy)
+    out["mixed"] = _mixed_positions(new_atoms)
+    out["chemistry"] = {el: round(math.fsum(values), 8) for el, values in amounts.items()}
     out["slab"] = {"layers": n_layers, "vacuum": vac, "hkl": (0, 0, 1)}
     return out
 

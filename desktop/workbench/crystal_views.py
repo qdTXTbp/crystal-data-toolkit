@@ -4,6 +4,7 @@ import math
 
 import structurelib as sl
 from .analysis import read_structure
+from . import crystal_camera as camera
 
 DIRECTIONS = ("100", "010", "001", "110", "111")
 COLORS = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#444444")
@@ -23,8 +24,9 @@ def cross(a, b):
 
 def projector(cell, direction):
     # Observer on +[uvw], looking at the cell centre. Vertical = projected c (b for [001]).
-    z = unit(sl.to_cart(cell, tuple(map(int, direction))))
-    up = sl.to_cart(cell, (0, 1, 0) if direction == "001" else (0, 0, 1))
+    uvw = camera.direction(direction)
+    z = unit(sl.to_cart(cell, tuple(uvw)))
+    up = sl.to_cart(cell, (0, 1, 0) if not any(uvw[:2]) else (0, 0, 1))
     x = unit(cross(up, z))
     y = unit(cross(z, x))
 
@@ -34,18 +36,25 @@ def projector(cell, direction):
     return project
 
 
-def compare(db, primary, options, inputs, record_input):
-    items = options["items"]
-    direction = options.get("direction", "001")
-    palette = options.get("palette", "accessible")
-    if direction not in DIRECTIONS or palette not in ("accessible", "element", "mono"):
-        raise ValueError("请选择有效的晶向与配色。")
-    if not 2 <= len(items) <= 6 or items[0]["id"] != primary["id"]:
+def compare(db, primary, options, inputs, record_input, *, single=False):
+    items = options.get("items")
+    if single:
+        items = [dict(id=primary["id"],project=primary["project"])]
+    if (not isinstance(items,list) or not (1 if single else 2) <= len(items) <= 6 or
+            any(not isinstance(v,dict) or not all(isinstance(v.get(k),str) for k in ("project","id"))
+                for v in items) or items[0]["id"]!=primary["id"] or items[0]["project"]!=primary["project"]):
         raise ValueError("请选择 2–6 个晶体结构，首项应来自当前样品。")
+    uvw = camera.direction(options.get("direction", "001"))
+    direction = camera.label(uvw)
+    pose = camera.validate(options.get("camera", {}))
+    palette = options.get("palette", "accessible")
+    if palette not in ("accessible", "element", "mono"):
+        raise ValueError("请选择有效的晶向与配色。")
     if len({v["id"] for v in items}) != len(items):
         raise ValueError("结构不能重复。")
     panels, rows, warnings, sources = [], [], [], []
     radius = 0
+    base = None
     for i, item in enumerate(items):
         source = {k: item[k] for k in ("project", "id")}
         asset = db.asset(source["project"], source["id"])
@@ -70,6 +79,17 @@ def compare(db, primary, options, inputs, record_input):
         panels.append(dict(corners=corners, atoms=sorted(atoms, key=lambda a:a[2])))
         rows.append({"图号":i+1, "样品":sample, "文件":asset["name"], "晶向":f"[{direction}]",
                      "空间群":st["sg_name"], "展开位点数":len(atoms)})
+        cell=st["cell"]
+        volume=sl.cell_volume(cell)
+        if base is None:
+            base=(cell,volume,{v[3] for v in atoms})
+        rows[-1].update({"体积 (Å³)":volume,"相对首图 ΔV (%)":100*(volume/base[1]-1),
+                         "新增元素":" ".join(sorted({v[3] for v in atoms}-base[2])),
+                         "缺少元素":" ".join(sorted(base[2]-{v[3] for v in atoms}))})
+        for axis,value,reference in zip("abcαβγ",cell,base[0]):
+            unit="Å" if axis in "abc" else "°"
+            rows[-1][f"{axis} ({unit})"]=value
+            rows[-1][f"Δ{axis} ({unit})"]=value-reference
         warnings.extend(f"图 {i+1} · {w}" for w in st.get("warnings", []))
     elements = sorted({a[3] for panel in panels for a in panel["atoms"]})
     if len(elements) > len(MARKERS) and palette != "accessible":
@@ -81,16 +101,48 @@ def compare(db, primary, options, inputs, record_input):
         color = {"mono":"#555555", "accessible":COLORS[i % len(COLORS)],
                  "element":"#%02x%02x%02x" % sl.element_color(el)}[palette]
         legend[el] = [color, MARKERS[i % len(MARKERS)]]
-    span = radius * 2.5
+    span = radius * 2.5 / pose["zoom"]
     if not math.isfinite(span) or span <= 0:
         raise ValueError("无法确定晶胞尺寸。")
     step = 10**math.floor(math.log10(span/4))
     bar = max(v * step for v in (1, 2, 5) if v * step <= span/4)
     view = dict(panels=panels, legend=legend, span=span, bar=bar, direction=direction)
-    summary = (f"从 [{direction}] 正方向看向晶胞中心 · 向上为 {'b' if direction=='001' else 'c'} 轴投影 · "
-               f"共同视野 {span:.3f} Å · 标记仅示元素，重叠位点可能遮挡，不代表占位率。")
-    return dict(items=sources, direction=direction, palette=palette), dict(
-        projection=view, rows=rows, summary=summary, warnings=warnings)
+    params = dict(direction=direction, palette=palette)
+    if not single:
+        params["items"] = sources
+        warnings.append("差值以首图的原始晶胞设置为准。未自动变换晶轴、原点或常规胞，比较前请核对设置。")
+    else:
+        rows[0] = {k:v for k,v in rows[0].items() if "Δ" not in k and k not in ("新增元素","缺少元素")}
+    up = "b" if not any(uvw[:2]) else "c"
+    orientation = f"从 [{direction}] 正方向看向晶胞中心 · 向上为 {up} 轴投影"
+    if "camera" in options:
+        view["camera"] = params["camera"] = pose
+        rotate = camera.rotation(pose)
+        cropped = []
+        for i,(panel,row) in enumerate(zip(panels, rows), 1):
+            row["起始晶向"] = row.pop("晶向")
+            row.update({"绕 Y (°)":pose["yaw"], "绕 X (°)":pose["pitch"],
+                        "绕 Z (°)":pose["roll"], "视野 (Å)":span})
+            if any(abs(t)>span/2 for p in panel["corners"] for t in rotate(p)[:2]):
+                cropped.append(str(i))
+        if cropped:
+            warnings.append("视野裁切晶胞边界 · 图 " + "、".join(cropped) + "。如需完整晶胞，请使用适配全部。")
+        orientation = (f"初始{orientation} · 依次绕视图固定轴 Y {pose['yaw']:.6g}°、"
+                       f"X {pose['pitch']:.6g}°、Z {pose['roll']:.6g}°")
+    summary = (f"{orientation} · 共同视野 {span:.3f} Å · "
+               "标记仅示元素，重叠位点可能遮挡，不代表占位率。")
+    return params, dict(projection=view, rows=rows, summary=summary, warnings=warnings)
+
+
+def projected_sites(view):
+    """Keep the base panel index stable even when the back-to-front order changes."""
+    rotate = camera.rotation(camera.validate(view.get("camera", {})))
+    for index, panel in enumerate(view["panels"], 1):
+        for number, atom in enumerate(panel["atoms"], 1):
+            x,y,z = rotate(atom)
+            yield {"图号":index, "原投影序号":number, "元素":atom[3],
+                   "视图 X (Å)":x, "视图 Y (Å)":y, "深度 (Å)":z,
+                   "中心在视野内": "是" if max(abs(x),abs(y)) <= view["span"]/2 else "否"}
 
 
 def draw(fig, view, cfg, columns, size, footer):
@@ -98,6 +150,10 @@ def draw(fig, view, cfg, columns, size, footer):
     from matplotlib.lines import Line2D
     span, bar = view["span"], view["bar"]
     styles = view["legend"]
+    if cfg.get("mono"):
+        if len(styles)>len(MARKERS):
+            raise ValueError("黑白符号最多区分 12 种元素，请拆分对照或使用颜色。")
+        styles = {el:("#555555", style[1]) for el, style in styles.items()}
     font = cfg["font"]
     nrows = math.ceil(len(view["panels"]) / columns)
     for i, panel in enumerate(view["panels"]):
@@ -106,10 +162,11 @@ def draw(fig, view, cfg, columns, size, footer):
                            .92/columns, .92*size/(size*nrows+footer)])
         ax.set(xlim=(-span/2, span/2), ylim=(-span/2, span/2), aspect="equal")
         ax.axis("off")
+        panel = camera.orient(panel, view.get("camera"))
         corners = panel["corners"]
         edges = [[p[:2], corners[j ^ bit][:2]] for j,p in enumerate(corners)
                  for bit in (1,2,4) if not j & bit]
-        ax.add_collection(LineCollection(edges, colors="#888888", linewidths=.55))
+        ax.add_collection(LineCollection(edges, colors="#888888", linewidths=.55*cfg.get("line", 1)))
         # One collection with per-point paths preserves back-to-front occlusion.
         from matplotlib.markers import MarkerStyle
         atoms = panel["atoms"]
@@ -119,9 +176,13 @@ def draw(fig, view, cfg, columns, size, footer):
         markers = {el:MarkerStyle(style[1]) for el,style in styles.items()}
         points.set_paths([markers[e].get_path().transformed(markers[e].get_transform())
                           for *_,e in atoms])
-        ax.text(.01,.99,f"{i+1}  [{view['direction']}]",transform=ax.transAxes,va="top")
+        rotated = any(view.get("camera", {}).get(k) for k in ("yaw","pitch","roll"))
+        title = f"{i+1}  " + ("rot." if rotated else f"[{view['direction']}]")
+        ax.text(.01,.99,title,transform=ax.transAxes,va="top")
         ax.plot([-.46*span, -.46*span+bar], [-.46*span]*2, color="black", lw=1.2)
         ax.text(-.43*span+bar,-.46*span,f"{bar:g} Å",va="center")
+    if not cfg.get("legend",True):
+        return
     handles = [Line2D([], [], color=c, marker=m, markeredgecolor="black",
                       markeredgewidth=.35, linestyle="none", label=el)
                for el,(c,m) in styles.items()]

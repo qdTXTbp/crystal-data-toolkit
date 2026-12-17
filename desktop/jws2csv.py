@@ -337,7 +337,7 @@ def set_ui_lang(code, persist=True, apply_now=True):
 def detect_ui_lang():
     """默认语言：中文系统用中文，其余用英文；用户选过就按用户设置。"""
     try:
-        saved = (_load_settings().get("lang") or "").strip().lower()
+        saved = (os.environ.get("CRYSTAL_DESKTOP_LANG") or _load_settings().get("lang") or "").strip().lower()
         if saved in ("zh", "en"):
             return saved
     except Exception:
@@ -1923,7 +1923,8 @@ def fit_peak(xs, ys, idx, base, shape="voigt", max_iter=60):
 
 
 def fit_multi_peak(xs, ys, lo=None, hi=None, max_peaks=6, share_width=False,
-                   plot=None, processed=True, fix_eta=None, background="const"):
+                   plot=None, processed=True, fix_eta=None, background="const",
+                   initial_peaks=None, share_eta=None):
     """对一段谱做多峰拟合（E7 + E15）：伪 Voigt、可共享宽度、带参数误差。
 
     plot 传进来时按其预处理参数（基线/平滑）处理；processed=True 表示 ys 已经是处理后的信号。
@@ -1943,29 +1944,32 @@ def fit_multi_peak(xs, ys, lo=None, hi=None, max_peaks=6, share_width=False,
     xs_c = [xs[i] for i in idx]
     ys_c = [sig[i] for i in idx]
 
-    found = find_peaks(xs_c, ys_c, p["peak_min_dist"], thresh_pct=p["peak_thresh_pct"])
-    if not found:
-        raise JwsError(T("这一段里没有找到峰，试试降低“峰阈值”或换个区间"))
-    found.sort(key=lambda pk: -pk["prominence"])
-    found = found[:max(1, int(max_peaks))]
-    found.sort(key=lambda pk: pk["x"])
-    step = abs(xs_c[1] - xs_c[0]) if len(xs_c) > 1 else 1.0
-    guesses = []
-    for pk in found:
-        width = float(pk.get("fwhm") or 0.0)
-        if width <= 0:
-            width = step * 6.0
-        # 初值高度用"峰顶 - 局部基线"，不用 prominence：
-        # 重叠峰的 prominence 只量到两峰之间的谷，会把高度低估一半以上
-        # （实测 70 被估成 38），后面的重启扰动弹不出那个坑。
-        height = float(pk["y"]) - float(pk.get("base") or 0.0)
-        if height <= 0:
-            height = max(1e-9, float(pk["prominence"]))
-        guesses.append({"center": float(pk["x"]), "height": height,
-                        "fwhm": width, "eta": 0.5})
+    if initial_peaks:
+        guesses = initial_peaks
+    else:
+        found = find_peaks(xs_c, ys_c, p["peak_min_dist"], thresh_pct=p["peak_thresh_pct"])
+        if not found:
+            raise JwsError(T("这一段里没有找到峰，试试降低“峰阈值”或换个区间"))
+        found.sort(key=lambda pk: -pk["prominence"])
+        found = found[:max(1, int(max_peaks))]
+        found.sort(key=lambda pk: pk["x"])
+        step = abs(xs_c[1] - xs_c[0]) if len(xs_c) > 1 else 1.0
+        guesses = []
+        for pk in found:
+            width = float(pk.get("fwhm") or 0.0)
+            if width <= 0:
+                width = step * 6.0
+            # 初值高度用"峰顶 - 局部基线"，不用 prominence：
+            # 重叠峰的 prominence 只量到两峰之间的谷，会把高度低估一半以上
+            # （实测 70 被估成 38），后面的重启扰动弹不出那个坑。
+            height = float(pk["y"]) - float(pk.get("base") or 0.0)
+            if height <= 0:
+                height = max(1e-9, float(pk["prominence"]))
+            guesses.append({"center": float(pk["x"]), "height": height,
+                            "fwhm": width, "eta": 0.5})
 
     result = _sp.fit_multipeaks(xs_c, ys_c, guesses, share_width=share_width,
-                                restarts=12, fix_eta=fix_eta, background=background)
+                                restarts=12, fix_eta=fix_eta, background=background, share_eta=share_eta)
     # 拟合曲线要把背景项一起加回来——否则残差里会白白多出一个偏移
     _bg = result.get("background") or {}
     _c0 = float(_bg.get("c0") or 0.0)
@@ -2200,40 +2204,11 @@ def _pca(matrix, k=3, iters=80):
     return comps, scores
 
 
-def cluster_spectra(spectra, points=0, cut=None):
-    """把多条光谱重采样、归一后做聚类分析（相关系数距离 + 平均连接层次聚类）。
-
-    返回 dict：names, grid, vecs, dist, merges, cut, labels(每条谱的簇号),
-    groups(簇号 -> 索引列表), scores(前3主成分坐标), explained(方差贡献估计)。
-    """
-    usable = [(name, xs, ys) for name, xs, ys in spectra if len(xs) > 1]
-    n = len(usable)
+def average_linkage(dist, cut=None):
+    """对已计算的距离矩阵做平均连接聚类，保留合并次序和截断结果。"""
+    n = len(dist)
     if n < 2:
-        return None
-    span = _common_range(usable)
-    if span is None:
-        return None
-    lo, hi = span
-    densest = max(len(u[1]) for u in usable)
-    npts = int(points) if (points and int(points) > 3) else densest
-    npts = max(60, min(npts, 1200))
-    step = (hi - lo) / (npts - 1)
-    grid = [lo + i * step for i in range(npts)]
-    vecs = []
-    for _name, xs, ys in usable:
-        v = [_interp_at(xs, ys, x) for x in grid]
-        base = min(v)
-        rng = max(v) - base
-        if rng <= 0:
-            rng = 1.0
-        vecs.append([(t - base) / rng for t in v])
-
-    dist = [[0.0] * n for _ in range(n)]
-    for i in range(n):
-        for j in range(i + 1, n):
-            d = 1.0 - _pearson(vecs[i], vecs[j])
-            dist[i][j] = dist[j][i] = d
-
+        raise ValueError("聚类至少需要两个样品。")
     clusters = {i: [i] for i in range(n)}
     active = set(range(n))
     link = {(i, j): dist[i][j] for i in range(n) for j in range(i + 1, n)}
@@ -2304,6 +2279,45 @@ def cluster_spectra(spectra, points=0, cut=None):
         groups[cid] = members
         for i in members:
             labels[i] = cid
+
+    return merges, cut, labels, groups
+
+
+def cluster_spectra(spectra, points=0, cut=None):
+    """把多条光谱重采样、归一后做聚类分析（相关系数距离 + 平均连接层次聚类）。
+
+    返回 dict：names, grid, vecs, dist, merges, cut, labels(每条谱的簇号),
+    groups(簇号 -> 索引列表), scores(前3主成分坐标), explained(方差贡献估计)。
+    """
+    usable = [(name, xs, ys) for name, xs, ys in spectra if len(xs) > 1]
+    n = len(usable)
+    if n < 2:
+        return None
+    span = _common_range(usable)
+    if span is None:
+        return None
+    lo, hi = span
+    densest = max(len(u[1]) for u in usable)
+    npts = int(points) if (points and int(points) > 3) else densest
+    npts = max(60, min(npts, 1200))
+    step = (hi - lo) / (npts - 1)
+    grid = [lo + i * step for i in range(npts)]
+    vecs = []
+    for _name, xs, ys in usable:
+        v = [_interp_at(xs, ys, x) for x in grid]
+        base = min(v)
+        rng = max(v) - base
+        if rng <= 0:
+            rng = 1.0
+        vecs.append([(t - base) / rng for t in v])
+
+    dist = [[0.0] * n for _ in range(n)]
+    for i in range(n):
+        for j in range(i + 1, n):
+            d = 1.0 - _pearson(vecs[i], vecs[j])
+            dist[i][j] = dist[j][i] = d
+
+    merges, cut, labels, groups = average_linkage(dist, cut)
 
     comps, scores = _pca(vecs, 3)
     total_var = sum(sum((vecs[i][j] - sum(row[j] for row in vecs) / n) ** 2
@@ -3171,7 +3185,7 @@ def build_report(paths, out_path=None, title=None, plot=None, verbose=False,
             images.append((T("三视图 · %s") % (model.get("name") or stem), png3))
             # 模拟粉末衍射：和 Raman 鉴定做交叉验证（峰位能不能对上另一套物理量）
             try:
-                pattern = structurelib.powder_pattern(model, two_theta=(5, 80), fwhm=0.12)
+                pattern = structurelib.powder_pattern(structurelib.powder_model(stobj, structurelib.CUKA, 80), two_theta=(5, 80), fwhm=0.12)
                 pngx = os.path.join(out_dir, "_报告XRD_%s.png" % stem)
                 structurelib.render_powder(pngx, pattern,
                                            title=T("模拟粉末衍射 · %s") % (model.get("name") or stem))
@@ -4261,6 +4275,14 @@ def rruff_index(key, progress=None, rebuild=False):
     path = rruff_zip_path(key)
     if not os.path.exists(path):
         raise JwsError(T("尚未下载数据包：%s") % key)
+    rows = rruff_archive_rows(path, progress)
+    with open(rruff_index_path(key), "w", encoding="utf-8-sig", newline="") as f:
+        for row in rows:
+            f.write(",".join(row) + "\n")
+    return rows
+
+
+def rruff_archive_rows(path, progress=None):
     rows = []
     with zipfile.ZipFile(path) as z:
         names = sorted(n for n in z.namelist() if not n.endswith("/"))
@@ -4290,9 +4312,6 @@ def rruff_index(key, progress=None, rebuild=False):
                 if not mineral:
                     continue
                 rows.append([mineral, rid, "", ("%s/%s" % (dtype, extra)).strip("/"), name])
-    with open(rruff_index_path(key), "w", encoding="utf-8-sig", newline="") as f:
-        for row in rows:
-            f.write(",".join(row) + "\n")
     return rows
 
 
@@ -7055,9 +7074,11 @@ def _cli_core(args):
         if xrdlib is None:
             print(T("XRD 模块缺失（xrdlib.py 没找到）。"))
             return 1
-        lam = float(xrdwl_arg or 1.5406)
-        kk = float(xrdk_arg or 0.9)
         try:
+            lam = float(xrdwl_arg if xrdwl_arg is not None else 1.5406)
+            kk = float(xrdk_arg if xrdk_arg is not None else 0.9)
+            if not .01 <= lam <= 10 or not .01 <= kk <= 5:
+                raise ValueError("请核对波长 (Å) 及形状因子 K。")
             _lab, ser = read_any_series(xrdpeaks_arg)
             pk_t = list(ser[0][1])
             pk_f = list(ser[0][2])
@@ -7068,14 +7089,27 @@ def _cli_core(args):
         if len(peaks) < 2:
             print(T("峰表至少要有 2 行（2θ, 半高宽）"))
             return 1
-        inst = None
+        if (not all(0 < a < 180 and 0 < b < 2*min(a,180-a) for a,b in peaks)
+                or len({a for a,_ in peaks})!=len(peaks)):
+            print("请核对峰位、重复项及正的半高宽，单位为 2θ 度。")
+            return 1
+        if not xrdinst_arg:
+            print("未提供标准样，仅列原始峰宽。请用 --xrd-instrument 指定同条件校准峰表。")
+            for tth,fw in peaks:
+                print("  %7.2f  %8.4f" % (tth,fw))
+            return 0
         if xrdinst_arg:
             try:
                 _l2, ser2 = read_any_series(xrdinst_arg)
                 st = list(ser2[0][1])
                 sf = list(ser2[0][2])
                 std = [(float(st[i]), float(sf[i])) for i in range(min(len(st), len(sf)))]
-                inst = xrdlib.fit_instrument(std)
+                if sorted(peaks)==sorted(std):
+                    raise ValueError("请勿将样品自身用作标准样。")
+                inst = xrdlib.checked_instrument(std)
+                if inst["max_relative_error"]>.1:
+                    raise ValueError("标准样最大相对残差超过 10%，请复核仪器校准。")
+                print("实验性估计 · λ = %g Å · K = %g · 高斯扣除，W–H 线性模型，假定同条件单相孤立峰。" % (lam,kk))
                 print(T("仪器展宽标定（%d 个标准峰）：U=%.5f V=%.5f W=%.5f  R²=%.5f")
                       % (len(std), inst["u"], inst["v"], inst["w"], inst["r2"]))
             except Exception as exc:      # noqa: BLE001
@@ -7084,15 +7118,27 @@ def _cli_core(args):
         print(T("  2θ        观测FWHM   仪器     校正后   表观D(nm)"))
         corr = []
         for tth, fw in peaks:
-            b_inst = xrdlib.caglioti_fwhm(tth, inst["u"], inst["v"], inst["w"]) if inst else 0.0
-            b_sample = xrdlib.correct_instrument(fw, b_inst) if inst else fw
+            if not inst["lo"]<=tth<=inst["hi"]:
+                print("  %7.2f  超出校准范围" % tth)
+                continue
+            b_inst = xrdlib.caglioti_fwhm(tth, inst["u"], inst["v"], inst["w"])
+            if fw<=b_inst+max(1e-12,2*inst["rmse"]):
+                print("  %7.2f  仪器展宽内不可分辨" % tth)
+                continue
+            b_sample = xrdlib.correct_instrument(fw, b_inst)
             d = xrdlib.scherrer_size_nm(b_sample, tth, lam, kk)
             corr.append((tth, b_sample))
             print("  %7.2f  %8.4f  %7.4f  %8.4f  %7.1f"
                   % (tth, fw, b_inst, b_sample, d))
-        print(T("  （逐峰的 D 含应变贡献，所以随角度变小；晶粒尺寸以 W–H 结果为准）"))
+        print("逐峰 D 为表观相干衍射畴尺寸，可能含应变贡献。")
+        if len(corr)<3:
+            print("W–H 至少需要三个可分辨的独立峰。")
+            return 0
         try:
             wh = xrdlib.williamson_hall(corr, lam, kk)
+            if not math.isfinite(wh["size_nm"]) or wh["strain"] < -1e-12:
+                print("W–H 截距或斜率不适用。")
+                return 0
             print(T("Williamson–Hall：尺寸 %.1f nm   微应变 %.5f   R² = %.4f")
                   % (wh["size_nm"], wh["strain"], wh["r2"]))
         except Exception as exc:      # noqa: BLE001
@@ -7186,10 +7232,10 @@ def _cli_core(args):
             return 1
         try:
             st_m = structurelib.parse_structure(cif_for_match)
-            model_m = structurelib.build_model(st_m)
             meas_m = structurelib.read_powder_pattern(xrd_meas_arg)
             lo = max(5.0, meas_m["min"])
             hi = min(120.0, meas_m["max"])
+            model_m = structurelib.powder_model(st_m, structurelib.CUKA, hi)
             sim_m = structurelib.powder_pattern(model_m, two_theta=(lo, hi), fwhm=0.12)
             tol_m = float(xrd_tol_arg) if xrd_tol_arg else 0.3
             res_m = structurelib.match_powder(sim_m, meas_m, tol=tol_m)
@@ -7228,7 +7274,6 @@ def _cli_core(args):
             return 1
         try:
             st_x = structurelib.parse_structure(xrd_arg)
-            model_x = structurelib.build_model(st_x)
             lo, hi = 5.0, 90.0
             if xrd_range_arg:
                 parts = [p.strip() for p in str(xrd_range_arg).split(",") if p.strip()]
@@ -7251,6 +7296,7 @@ def _cli_core(args):
                           % (fi["u"], fi["v"], fi["w"], fi["r2"]))
                 except Exception as exc:      # noqa: BLE001
                     print(T("标准样峰形不可用，回退到固定 0.12°：%s") % exc)
+            model_x = structurelib.powder_model(st_x, wl, hi)
             pattern = structurelib.powder_pattern(model_x, wavelength=wl,
                                                   two_theta=(lo, hi), fwhm=0.12,
                                                   caglioti=cag)
@@ -8344,6 +8390,14 @@ def _run_gui():
         manual_file = ""
 
     class App(tk.Tk):
+        def destroy(self):
+            # PhotoImage belongs to this Tcl interpreter. Release it before
+            # shutdown so a subsequent GUI cannot reuse an invalid image ID.
+            if getattr(_APP_ICON[0], "tk", None) is self.tk:
+                _APP_ICON[0] = None
+            self._chk_images = ()
+            super().destroy()
+
         def __init__(self):
             super().__init__()
             self.title("晶体数据处理工具 · 光谱 / 衍射 / 结构")
@@ -12907,7 +12961,7 @@ def _run_gui():
                     return
                 try:
                     st = structurelib.parse_structure(path)
-                    model = structurelib.build_model(st)
+                    model = structurelib.powder_model(st, structurelib.CUKA, 90)
                     pat = structurelib.powder_pattern(model, two_theta=(5, 90))
                 except Exception as exc:      # noqa: BLE001
                     status.set(T("模拟失败：%s") % exc)
@@ -12937,10 +12991,10 @@ def _run_gui():
                     return
                 try:
                     st = structurelib.parse_structure(path)
-                    model = structurelib.build_model(st)
                     m = structurelib.read_powder_pattern(meas)
                     lo = max(5.0, m["min"])
                     hi = min(120.0, m["max"])
+                    model = structurelib.powder_model(st, structurelib.CUKA, hi)
                     sim = structurelib.powder_pattern(model, two_theta=(lo, hi))
                     res = structurelib.match_powder(sim, m)
                 except Exception as exc:      # noqa: BLE001
@@ -16511,7 +16565,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "4.1"
+_MANUAL_VERSION = "5.0"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -17180,7 +17234,7 @@ _MANUAL_SECTIONS = [
 衍射定量与尺寸（v2.10 新增）
   --xrd-peaks 峰表.csv [--xrd-instrument 标准样.csv] [--wavelength 1.5406] [--xrd-k 0.9]
         峰表两列（2θ, 半高宽）：打印逐峰表观尺寸，并给 Williamson–Hall 的尺寸与应变。
-        给标准样就先用它标定仪器展宽（Caglioti U/V/W）再扣掉。
+        不给标准样只显示原始峰宽。给标准样时用 Caglioti U/V/W 扣除仪器展宽。
   --xrd-qpa 定量表.csv           RIR 定量相分析（相名, 强度, RIR[, 强度误差]）
   --xrd-crystallinity 谱.csv [--xrd-cryst-range 10,60]   结晶度（SNIP 包络法）
   --xrd-series 目录 --series-peak 26.6 [--series-window 1.5]
@@ -18348,9 +18402,9 @@ Geometry
 
 Diffraction quantification and size (new in v2.10)
   --xrd-peaks PEAKS.csv [--xrd-instrument STD.csv] [--wavelength 1.5406] [--xrd-k 0.9]
-        two-column peak table (2theta, FWHM): prints a per-peak apparent size, then the
-        Williamson-Hall size and strain. Give a standard sample and the instrument
-        broadening (Caglioti U/V/W) is calibrated and removed first.
+        Supply a two-column peak table (2theta, FWHM). Without a standard, only
+        widths are shown. With a standard, review the instrumental broadening
+        correction (Caglioti U/V/W) before interpreting size or strain.
   --xrd-qpa QPA.csv               RIR quantitative phase analysis (phase, intensity, RIR[, err])
   --xrd-crystallinity PATTERN.csv [--xrd-cryst-range 10,60]   crystallinity (SNIP envelope)
   --xrd-series FOLDER --series-peak 26.6 [--series-window 1.5]
@@ -18520,7 +18574,8 @@ def main():
     if args:
         _prepare_console()
         sys.exit(_cli(args))
-    _run_gui()
+    from launcher import main as launch
+    return launch([])
 
 
 if __name__ == "__main__":

@@ -165,7 +165,10 @@ def part_one():
     if not keys:
         print("  （跳过批量鉴定：还没有特征索引）")
     else:
-        idrows = T.batch_identify(load("Zircon_R050034_785nm.csv"), plot,
+        target = "Zircon_R050034_785nm.csv"
+        if target not in names and "Synthetic_Zircon.csv" in names:
+            target = "Synthetic_Zircon.csv"
+        idrows = T.batch_identify(load(target), plot,
                                   keys=keys, top=3)
         check("批量鉴定能返回结果", len(idrows) == 1 and bool(idrows[0]["candidates"]),
               "%d 条候选" % len(idrows[0]["candidates"] if idrows else []))

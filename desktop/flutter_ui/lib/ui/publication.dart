@@ -28,6 +28,19 @@ class _PublicationDialogState extends State<PublicationDialog> {
   bool mono = false, reverse = false, legend = true, busy = false;
   String? error;
   String footnote = '';
+  static const extras = {
+    'tiff': 'TIFF',
+    'eps': 'EPS',
+    'docx': 'Word 三线表',
+    'transparent': '透明背景（EPS 除外）'
+  };
+  final selectedExtras = <String>{};
+  void restoreExtras(Map saved) {
+    selectedExtras
+      ..clear()
+      ..addAll(extras.keys.where((key) => saved[key] == true));
+  }
+
   bool serif = false;
   late Map<String, dynamic> record = widget.record;
   bool switching = false;
@@ -50,6 +63,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
         'mono': mono,
         'reverse': reverse,
         'legend': legend,
+        for (final key in selectedExtras) key: true,
         if (serif) 'family': 'serif',
         if (footnote.isNotEmpty) 'footnote': footnote
       }
@@ -61,6 +75,8 @@ class _PublicationDialogState extends State<PublicationDialog> {
       Uri(path: '/api/desktop/project/publication', queryParameters: {
         'id': widget.project,
         'result': record['id'].toString(),
+        for (final key in extras.keys)
+          key: selectedExtras.contains(key) ? '1' : '0',
         'footnote': footnote,
         'family': serif ? 'serif' : 'sans',
         'width': '$width',
@@ -89,8 +105,15 @@ class _PublicationDialogState extends State<PublicationDialog> {
       legend = saved['legend'];
       footnote = saved['footnote'] ?? '';
       serif = saved['family'] == 'serif';
+      restoreExtras(saved);
     }
     if (saved == null) {
+      if (record['operation'] == 'paper_table') {
+        width = 180;
+        if ((record['data']['paper_table']['headings'] as List).length <= 63)
+          selectedExtras.add('docx');
+      }
+      reverse = record['data']?['axes']?['xReverse'] == true;
       final spectral = widget.record['data']['spectral_view'];
       if (widget.record['data']['projection'] != null || spectral != null)
         width = 180;
@@ -182,7 +205,11 @@ class _PublicationDialogState extends State<PublicationDialog> {
       if (mounted)
         change(() {
           record = next;
-          // Notes may describe a particular measurement. Do not carry them across samples.
+          // Physical axis direction and notes belong to the selected measurement.
+          reverse = record['data']?['axes']?['xReverse'] ??
+              record['params']?['provenance']?['batch']?['publication']
+                  ?['reverse'] ??
+              false;
           footnote = record['params']?['provenance']?['batch']?['publication']
                   ?['footnote'] ??
               '';
@@ -248,7 +275,41 @@ class _PublicationDialogState extends State<PublicationDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final graph = record['data']['series'] != null;
+    final data = record['data'];
+    final graph = const [
+      'series',
+      'gem_report',
+      'colorimetry',
+      'absorption_bands',
+      'microscopy',
+      'gsas_profile',
+      'line_width',
+      'cell_refinement',
+      'multiphase',
+      'section',
+      'projection',
+      'grid_plot',
+      'spectral_stats',
+      'preprocessing',
+      'joint_fit',
+      'evidence'
+    ].any((key) => data[key] != null);
+    final grid = data['grid_plot'] != null;
+    final accessible = data['spectral_view'] != null ||
+        (data['series'] != null &&
+            ![
+              'sheet_plot',
+              'extension_chart',
+              'facets',
+              'grid_plot',
+              'spectral_stats',
+              'projection',
+              'evidence',
+              'joint_fit',
+              'gem_report',
+              'line_width',
+              'multiphase'
+            ].any((key) => data[key] != null));
     final selectable = !templateMode && widget.records.length > 1;
     final wide = selectable && MediaQuery.sizeOf(context).width >= 1120;
     final controls =
@@ -273,6 +334,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
               'mono': mono,
               'reverse': reverse,
               'legend': legend,
+              for (final key in selectedExtras) key: true,
               if (serif) 'family': 'serif',
               if (footnote.isNotEmpty) 'footnote': footnote
             },
@@ -287,7 +349,34 @@ class _PublicationDialogState extends State<PublicationDialog> {
                   legend = v['legend'];
                   footnote = v['footnote'] ?? '';
                   serif = v['family'] == 'serif';
+                  restoreExtras(v);
                 })),
+      const SizedBox(height: 10),
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        for (final size in [
+          ('单栏 85 mm', 85, 8, 1.0),
+          ('双栏 180 mm', 180, 9, 1.0),
+          ('A4 版心 170 mm', 170, 10, 1.5),
+        ])
+          ActionChip(
+              label: Text(size.$1),
+              onPressed: busy
+                  ? null
+                  : () => change(() {
+                        width = size.$2;
+                        font = size.$3;
+                        line = size.$4;
+                      })),
+        if (accessible)
+          ActionChip(
+              label: const Text('色觉友好线型'),
+              onPressed: busy
+                  ? null
+                  : () => change(() {
+                        mono = false;
+                        legend = true;
+                      })),
+      ]),
       const SizedBox(height: 14),
       Wrap(spacing: 16, runSpacing: 14, children: [
         choice('版宽 (mm)', width, ({85, 120, 180, width}.toList()..sort()),
@@ -296,29 +385,55 @@ class _PublicationDialogState extends State<PublicationDialog> {
             onPressed: busy ? null : editPage,
             icon: const Icon(Icons.edit_note),
             label: const Text('版宽与脚注')),
-        choice('PNG (dpi)', dpi, [300, 600], (v) => dpi = v),
+        choice('位图 (dpi)', dpi, [300, 600], (v) => dpi = v),
         choice('字体', serif ? '衬线' : '无衬线', ['无衬线', '衬线'],
             (v) => serif = v == '衬线'),
         choice('字号 (pt)', font, [7, 8, 9, 10], (v) => font = v),
-        choice('表格小数位', digits, [2, 3, 4, 5, 6], (v) => digits = v),
-        if (graph)
+        if (record['operation'] == 'paper_table')
+          const Text('小数位和不确定度沿用已保存的三线表设置。')
+        else
+          choice('表格小数位', digits, [2, 3, 4, 5, 6], (v) => digits = v),
+        if (graph && !grid)
           choice<double>('线宽 (pt)', line, [0.6, 1, 1.5, 2], (v) => line = v),
       ]),
       if (graph)
         Wrap(spacing: 8, children: [
           FilterChip(
-              label: const Text('黑白线型'),
+              label: Text(grid
+                  ? '灰度打印'
+                  : data['projection'] != null
+                      ? '黑白符号'
+                      : '黑白线型'),
               selected: mono,
               onSelected: busy ? null : (v) => change(() => mono = v)),
-          FilterChip(
-              label: const Text('横轴反向'),
-              selected: reverse,
-              onSelected: busy ? null : (v) => change(() => reverse = v)),
-          FilterChip(
-              label: const Text('图例'),
-              selected: legend,
-              onSelected: busy ? null : (v) => change(() => legend = v)),
+          if (data['series'] != null || grid)
+            FilterChip(
+                label: const Text('横轴反向'),
+                selected: reverse,
+                onSelected: busy ? null : (v) => change(() => reverse = v)),
+          if (!grid)
+            FilterChip(
+                label: const Text('图例'),
+                selected: legend,
+                onSelected: busy ? null : (v) => change(() => legend = v)),
         ]),
+      const SizedBox(height: 8),
+      const Text('附件和背景'),
+      Wrap(spacing: 8, children: [
+        for (final item in extras.entries)
+          FilterChip(
+              label: Text(item.value),
+              selected: selectedExtras.contains(item.key),
+              onSelected: busy
+                  ? null
+                  : (yes) => setState(() {
+                        if (yes) {
+                          selectedExtras.add(item.key);
+                        } else {
+                          selectedExtras.remove(item.key);
+                        }
+                      }))
+      ]),
       if (footnote.isNotEmpty) Text('脚注 · $footnote'),
     ]);
     final preview =

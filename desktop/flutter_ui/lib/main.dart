@@ -1,6 +1,6 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 import 'dart:convert';
-import 'package:flutter/services.dart' show HardwareKeyboard, LogicalKeyboardKey;
 import 'dart:io';
 import 'dart:math' show Random;
 
@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'api.dart';
+import 'ui/crystal_window.dart';
+import 'ui/crystal_window_view.dart';
 import 'geom.dart';
 import 'ui/tab_strip.dart';
 import 'ui/view_math.dart';
@@ -19,11 +21,18 @@ import 'ui/periodic_table.dart';
 import 'ui/molecule3d_view.dart';
 import 'ui/workbench.dart';
 import 'ui/desktop_shell.dart';
+import 'ui/first_run.dart';
+import 'ui/desktop_language.dart';
+import 'ui/updates.dart';
 import 'ui/projects.dart';
+import 'ui/project_protection.dart';
+import 'ui/learning_center.dart';
+import 'ui/research_assistant.dart';
 import 'ui/action_bar.dart';
 import 'ui/crystalwalk_view.dart';
 import 'ui/mol_editor.dart';
 import 'theme.dart';
+import 'ui/theme_preference.dart';
 
 /// 后端地址。
 ///
@@ -33,7 +42,13 @@ const String kApiBase =
     String.fromEnvironment('API_BASE', defaultValue: '__AUTO__');
 const String kAutoBase = '__AUTO__';
 
-void main() => runApp(const CrystalApp());
+void main(List<String> args) {
+  if (args.isNotEmpty && args.first == panelArgument) {
+    runCrystalWindow(args);
+    return;
+  }
+  runApp(const CrystalApp());
+}
 
 class CrystalApp extends StatefulWidget {
   const CrystalApp({super.key});
@@ -51,7 +66,7 @@ class _CrystalAppState extends State<CrystalApp> {
       title: '晶体数据处理工具',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(tok, dark ? Brightness.dark : Brightness.light),
-      home: HomePage(tok: tok, onToggleTheme: () => setState(() => dark = !dark)),
+      home: HomePage(tok: tok, onSetTheme: (value) => setState(() => dark = value)),
     );
   }
 }
@@ -61,8 +76,9 @@ class _PaletteDialog extends StatefulWidget {
   final Tok tok;
   final TextEditingController controller;
   final List<Map<String, Object>> items;
+  final bool english;
   const _PaletteDialog(
-      {required this.tok, required this.controller, required this.items});
+      {required this.tok, required this.controller, required this.items,this.english=false});
 
   @override
   State<_PaletteDialog> createState() => _PaletteDialogState();
@@ -93,7 +109,7 @@ class _PaletteDialogState extends State<_PaletteDialog> {
               style: TextStyle(fontSize: 12.5, color: tok.text),
               decoration: InputDecoration(
                 isDense: true,
-                hintText: '输入命令…（Ctrl+K）',
+                hintText: widget.english?'Search commands (Ctrl+K)':'输入命令…（Ctrl+K）',
                 hintStyle: TextStyle(fontSize: 12, color: tok.dim2),
                 prefixIcon: Icon(Icons.search, size: 16, color: tok.dim2),
                 border: OutlineInputBorder(
@@ -130,7 +146,7 @@ class _PaletteDialogState extends State<_PaletteDialog> {
           ),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: Text('回车执行第一条 ・ Esc 关闭',
+            child: Text(widget.english?'Enter to run · Esc to close':'回车执行第一条 ・ Esc 关闭',
                 style: TextStyle(fontSize: 9.5, color: tok.dim2)),
           ),
         ]),
@@ -161,9 +177,10 @@ class FileItem {
 }
 
 class HomePage extends StatefulWidget {
-  const HomePage({super.key, required this.tok, required this.onToggleTheme});
+  const HomePage({super.key, required this.tok, required this.onSetTheme, this.service});
+  final Api? service;
   final Tok tok;
-  final VoidCallback onToggleTheme;
+  final ValueChanged<bool> onSetTheme;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -188,7 +205,65 @@ class _HomePageState extends State<HomePage> {
   String apiBase = kApiBase;
   Process? _serverProc;
   String? _desktopToken;
+  final _recovery = RecoverySession();
+  static const _sessionChannel = MethodChannel('crystal/workspace');
+  Future<void>? _exitWork;
+
+  Future<void> _prepareClose() => _exitWork ??= _flushSession();
+
+  Future<void> _flushSession() async {
+    try {
+      await _library.currentState?.flushLayout().timeout(const Duration(seconds: 4));
+      _recovery.close();
+    } catch (_) {
+      // A timed-out layout write must leave recovery enabled on next start.
+      _recovery.close(clean: false);
+    }
+  }
+  late final AppLifecycleListener _exitListener;
   bool _booting = false;
+  bool _english=false;
+  bool _setupOpen=false;
+  bool _research = true;
+  GlobalKey<ProjectsState> _library = GlobalKey<ProjectsState>();
+
+  void _importCurrent() {
+    if (_research) {
+      _library.currentState?.importToSample();
+    } else if (tab == 1) {
+      importCif();
+    } else {
+      addFiles();
+    }
+  }
+  String _tr(String value)=>navigationLabel(value,_english);
+
+  final _themePreference = ThemePreference();
+
+  Future<void> _toggleTheme() async {
+    if (!_apiReady || !mounted) return;
+    final saved = await _themePreference.toggle(api, widget.onSetTheme);
+    if (!saved && mounted) {
+      _fail(_english ? 'Theme applied for this session. Could not save the preference.'
+          : '主题已在本次会话生效，未能保存，请检查设置目录的写入权限。');
+    }
+  }
+
+  Future<void> _setup({bool startup=false}) async {
+    if(_setupOpen||!_apiReady||!mounted)return;
+    _setupOpen=true;
+    try{
+      final result=await openSetup(context,api,startup:startup,
+        applyEnglish:(english)=>setState(()=>_english=english));
+      if(!mounted||result==null)return;
+      final track=result['track'];
+      if(track is String&&track.isNotEmpty)await _learning(track:track);
+    }catch(e){
+      if(mounted)_notify('启动向导 / Setup · $e');
+    }finally{
+      _setupOpen=false;
+    }
+  }
   bool _apiReady = false;
   bool _autoLaunch = false;
   String? _structurePath;
@@ -312,7 +387,25 @@ class _HomePageState extends State<HomePage> {
   Camera3 _cam3 = Camera3();     // 本地相机
   StructStyle _structStyle = StructStyle.ballStick;
   int? editSel;
-  int _geometryRequest = 0, _atomRequest = 0;
+  int _geometryRequest = 0, _atomRequest = 0, _measureRequest = 0;
+  bool _geometryPending = false, _geometryTried = false, _fallbackTried = false;
+
+  void _invalidateStructure() {
+    _geometryRequest++;
+    _atomRequest++;
+    _measureRequest++;
+    _structSeq++;
+    _geometryPending = _geometryTried = _fallbackTried = false;
+    _viewTimer?.cancel();
+    _geom3 = null;
+    structPng = null;
+    structAtoms = [];
+    _siteRows = [];
+    _selectedSite = null;
+    editSel = null;
+    pickedAtomIdx = [];
+    measureResult = null;
+  }
   List<Map<String,dynamic>> _siteRows = [];
   Map<String,dynamic>? _selectedSite;
   final TextEditingController _elCtrl = TextEditingController(text: 'Si');
@@ -372,6 +465,14 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _sessionChannel.setMethodCallHandler((call) async {
+      if (call.method != 'prepareClose') throw MissingPluginException();
+      await _prepareClose();
+    });
+    _exitListener=AppLifecycleListener(onExitRequested:()async{
+      await _prepareClose();
+      return AppExitResponse.exit;
+    });
     _boot();
   }
 
@@ -420,22 +521,44 @@ class _HomePageState extends State<HomePage> {
     apiBase = 'http://127.0.0.1:$port';
   }
 
+  String? _newVersion;
+
+  Future<void> _checkAtStartup() async {
+    try {
+      final info=await updateRequest(api,'startup');
+      if (!mounted || info['available']!=true) return;
+      setState(()=>_newVersion=info['release']['tag']);
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text('发现新版本 $_newVersion'),
+        action: SnackBarAction(label:'查看下载',onPressed:_showUpdates)));
+    } catch (_) {
+      // Network and update failures must never block an offline session.
+    }
+  }
+
+  Future<void> _showUpdates() async {
+    if(!_apiReady || !mounted) return;
+    await showDialog<void>(context:context,builder:(_)=>UpdateDialog(api:api,
+      onVersion:(tag){if(mounted)setState(()=>_newVersion=tag);}));
+  }
+
   Future<void> _boot() async {
     if (_booting) return;
     _booting = true;
     if (mounted) setState(() => serverDown = false);
     try {
-      await _prepareApi();
+      if (widget.service == null) await _prepareApi();
       if (!mounted) {
         _serverProc?.kill();
         return;
       }
       if (_apiReady) api.close();
-      api = Api(apiBase, token: _desktopToken);
+      api = widget.service ?? Api(apiBase, token: _desktopToken);
       final st = await api.getJson('/api/state').timeout(const Duration(seconds: 12)) as Map<String, dynamic>;
       if (!mounted) return;
       setState(() => _apiReady = true);
-      if (st['theme'] == 'dark' && widget.tok == Tok.light) widget.onToggleTheme();
+      final dark = _themePreference.restore(st['theme']);
+      if (dark != (widget.tok == Tok.dark)) widget.onSetTheme(dark);
     } catch (e) {
       _serverProc?.kill();
       _log('启动失败：$e');
@@ -446,6 +569,11 @@ class _HomePageState extends State<HomePage> {
     }
     await loadState();
     if (!mounted) return;
+    await _setup(startup:true);
+    if(!mounted)return;
+    await _beginProtection();
+    if(!mounted)return;
+    unawaited(_checkAtStartup());
     // 测试钩子：设了 CRYSTAL_TEST_DIR 就在启动后直接导入该目录（自动化验收用）
     final probe = Platform.environment['CRYSTAL_TEST_DIR'];
     if (probe != null && probe.isNotEmpty) {
@@ -454,6 +582,7 @@ class _HomePageState extends State<HomePage> {
     final testMol = Platform.environment['CRYSTAL_TEST_MOL3D'];
     if (testMol != null && testMol.isNotEmpty && mounted) {
       setState(() {
+        _research = false;
         tab = 2;
         _smiCtrl.text = testMol;
       });
@@ -469,7 +598,7 @@ class _HomePageState extends State<HomePage> {
     if (testTab != null && testTab.isNotEmpty) {
       final i = int.tryParse(testTab);
       if (i != null && mounted) {
-        setState(() => tab = i.clamp(0, 4));
+        setState(() { _research = false; tab = i.clamp(0, 4); });
         await Future.delayed(const Duration(milliseconds: 400));
         _refreshPreview(
             w: _lastCanvasSize?.width ?? 1200,
@@ -512,8 +641,12 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _viewTimer?.cancel();
     if (_apiReady) api.close();
     _serverProc?.kill();
+    _sessionChannel.setMethodCallHandler(null);
+    _exitListener.dispose();
+    _recovery.close();
     keyFocus.dispose();
     super.dispose();
   }
@@ -542,6 +675,7 @@ class _HomePageState extends State<HomePage> {
       try {
         final c = await api.getJson('/api/cif') as Map<String, dynamic>;
         if(!mounted || selection!=_selectionId)return;
+        if (_structurePath != c['path']) _invalidateStructure();
         _structurePath=c['path'] as String?;
         cifName = c['name'] as String?;
         if (_structurePath!=active) unawaited(_checkArchive(_structurePath));
@@ -573,10 +707,7 @@ class _HomePageState extends State<HomePage> {
           _alt = null;
           seq++;
           status = '已载入 CIF：' + (cifName ?? '');
-          structPng = null;
-          _geom3 = null;          // 必须清：否则画布还画上一个 CIF 的几何
-          pickedAtomIdx = <int>[];
-          measureResult = null;
+          _invalidateStructure();
         });
         await _loadGeometry3();
         _refreshAlt(_lastCanvasSize?.width ?? 1200,
@@ -851,7 +982,19 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> showManual() async {
+  Future<void> _researchAssistant() async {
+    await showDialog<void>(context:context,builder:(_)=>ResearchAssistant(api:api));
+  }
+
+  Future<void> showManual() => _learning(manual:true);
+
+  Future<void> _learning({bool manual=false,String? track}) async {
+    await showDialog<void>(context:context,builder:(_)=>LearningCenter(
+      api:api,manual:manual,track:track,legacy:_legacyManual,
+      launch:(practice)=>_projectDialog(null,practice:practice)));
+  }
+
+  Future<void> _legacyManual() async {
     try {
       setState(() => status = '取说明书…');
       final j = await api.getJson('/api/manual') as Map<String, dynamic>;
@@ -1096,10 +1239,9 @@ class _HomePageState extends State<HomePage> {
         opView = true;
         xrdView = false;
         cmpView = false;
-        _altNote = _altNote.isEmpty ? op : _altNote;
         _alt = Future.value(bytes);
         _altNote = {'average': '平均光谱', 'subtract': 'A−B', 'concat': '拼接'}[op] ?? op;
-        status = _altNote! + '：' + (j['points'] ?? 0).toString() + ' 点';
+        status = _altNote + '：' + (j['points'] ?? 0).toString() + ' 点';
       });
     } catch (e) {
       setState(() => status = op + ' 失败：' + e.toString());
@@ -1199,17 +1341,25 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> importCif() async {
+    final request = ++_selectionId;
     setState(() => status = '选择 CIF…');
     try {
       final j = await api.getJson('/api/pick?kind=cif') as Map<String, dynamic>;
       final paths = (j['paths'] as List? ?? <dynamic>[]).cast<String>();
+      if (!mounted || request != _selectionId) return;
       if (paths.isEmpty) {
         setState(() => status = '已取消');
         return;
       }
       final r = await api.postJson('/api/cif', {'path': paths.first})
           as Map<String, dynamic>;
+      if (!mounted || request != _selectionId) return;
       setState(() {
+        _research = false;
+        tab = 1;
+        _invalidateStructure();
+        cmpView = false;
+        opView = false;
         _structurePath=paths.first;
         unawaited(_checkArchive(_structurePath));
         cifName = (r['name'] as String?) ?? paths.first.split(RegExp(r'[\\/]')).last;
@@ -1219,7 +1369,9 @@ class _HomePageState extends State<HomePage> {
         status = '已载入 CIF：' + (cifName ?? '');
       });
       _refreshAlt(_lastCanvasSize?.width ?? 1200, _lastCanvasSize?.height ?? 700);
+      await _loadGeometry3();
     } catch (e) {
+      if (!mounted || request != _selectionId) return;
       setState(() => status = '导入失败：' + e.toString());
     }
   }
@@ -1284,12 +1436,8 @@ class _HomePageState extends State<HomePage> {
     }
     if (tab == 1) {
       _altNote = '结构预览';
-      _alt = _safeBytes('/api/structure?w=' +
-          (w * 1.6).round().toString() +
-          '&h=' +
-          (h * 1.6).round().toString() +
-          '&t=' +
-          seq.toString());
+      // The interactive canvas requests PNG only on geometry failure.
+      _alt = null;
       return;
     }
     if (tab == 2 && chartType > 0) {
@@ -1390,6 +1538,10 @@ class _HomePageState extends State<HomePage> {
         .toList();
     final notes = ((r['notes'] as List?) ?? <dynamic>[]).cast<String>();
     setState(() {
+      if (list.isNotEmpty && (_research || tab == 1)) {
+        _research = false;
+        tab = 0;
+      }
       files = list;
       _clearCurveResults();
       active = r['active'] as String?;
@@ -1518,15 +1670,15 @@ class _HomePageState extends State<HomePage> {
         child: Actions(
           actions: {
             _SearchCommands: CallbackAction<_SearchCommands>(onInvoke: (_) { openPalette(); return null; }),
-            _ImportFiles: CallbackAction<_ImportFiles>(onInvoke: (_) { addFiles(); return null; }),
+            _ImportFiles: CallbackAction<_ImportFiles>(onInvoke: (_) { _importCurrent(); return null; }),
           },
           child: Focus(
             focusNode: keyFocus, autofocus: true,
             child: Scaffold(
               key: _scaffold,
               backgroundColor: tok.bg,
-              drawer: compact ? Drawer(child: _leftTree()) : null,
-              endDrawer: compact ? Drawer(width: Dim.right, child: _rightInspector()) : null,
+              drawer: !_research && compact ? Drawer(child: _leftTree()) : null,
+              endDrawer: !_research && compact ? Drawer(width: Dim.right, child: _rightInspector()) : null,
               body: SafeArea(
                 child: !_apiReady
                   ? Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -1546,22 +1698,38 @@ class _HomePageState extends State<HomePage> {
                   : Column(children: [
                       _topBar(tight),
                       _tabs(compact),
-                      DesktopTaskBar(tok: tok, actions: _quickActions(compact)),
-                      Expanded(child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                      Expanded(child: IndexedStack(
+                        sizing: StackFit.expand,
+                        index: _research ? 0 : 1,
                         children: [
-                          if (!compact && _showFiles) SizedBox(width: Dim.left, child: _leftTree()),
-                          Expanded(child: tab == 0 && files.isEmpty
-                            ? DesktopWelcome(tok: tok, actions: [
-                                DesktopAction('导入数据', Icons.note_add_outlined, addFiles),
-                                DesktopAction('打开样品', Icons.science_outlined, _showProjects),
-                                DesktopAction('打开 CIF', Icons.view_in_ar_outlined, importCif),
-                              ])
-                            : _center()),
-                          if (!compact && _showInspector) SizedBox(width: Dim.right, child: _rightInspector()),
+                          ExcludeFocus(excluding: !_research, child: TickerMode(enabled: _research,
+                            child: ProjectsDialog(key: _library, api: api, english: _english,
+                              onLearn: _learning, onOpenTool: _openProjectFile))),
+                          if (!_research) Column(children: [
+                            DesktopTaskBar(english:_english,tok: tok, actions: _quickActions(compact)),
+                            Expanded(child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                if (!compact && _showFiles) SizedBox(width: Dim.left, child: _leftTree()),
+                                Expanded(child: tab == 0 && files.isEmpty
+                                  ? DesktopWelcome(english:_english,tok: tok, tutorials: [
+                                      DesktopAction('学习中心 · 互动课程',Icons.auto_stories_outlined,_learning),
+                                      for (final entry in tutorialTitles.entries)
+                                        DesktopAction(entry.value, Icons.school_outlined,
+                                            () => _projectDialog(null, tutorialKind: entry.key)),
+                                    ], actions: [
+                                      DesktopAction('导入数据', Icons.note_add_outlined, addFiles),
+                                      DesktopAction('打开样品', Icons.science_outlined, _showProjects),
+                                      DesktopAction('打开 CIF', Icons.view_in_ar_outlined, importCif),
+                                    ])
+                                  : _center()),
+                                if (!compact && _showInspector) SizedBox(width: Dim.right, child: _rightInspector()),
+                              ],
+                            )),
+                            _statusBar(),
+                          ]),
                         ],
                       )),
-                      _statusBar(),
                     ]),
               ),
             ),
@@ -1572,24 +1740,27 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _topBar(bool compact) {
-    final path=_workspacePath;
-    final archive=path==null ? null : _archiveLabels[path]??'核对归档中';
+    final path=_research ? null : _workspacePath;
+    final archive=path==null ? null : _archiveLabels[path]??_tr('核对归档中');
     final filename = path?.split(RegExp(r'[\\/]')).last;
-    return DesktopHeader(
+    return DesktopHeader(english:_english,
       tok: tok, compact: compact,
-      subtitle: [archive, filename].whereType<String>().join(' / ').isEmpty
-        ? '光谱、衍射与结构' : [archive, filename].whereType<String>().join(' / '),
-      importFiles: DesktopAction('导入数据', Icons.note_add_outlined, addFiles),
+      subtitle: _research ? 'v5.0  /  ${_tr("科研工作台")}' : [archive, filename].whereType<String>().join(' / ').isEmpty
+        ? _tr('光谱、衍射与结构') : [archive, filename].whereType<String>().join(' / '),
+      importFiles: DesktopAction('导入数据', Icons.note_add_outlined, _importCurrent),
       commands: DesktopAction('搜索工具', Icons.search, openPalette),
       menu: [
         if(path!=null) DesktopAction('归档当前文件 / 查看来源', Icons.inventory_2_outlined, _archiveCurrent),
         DesktopAction('样品与分析记录', Icons.science_outlined, _showProjects),
         DesktopAction('导入文件夹或数据包', Icons.create_new_folder_outlined, addFolder),
+        DesktopAction('项目保护与迁移', Icons.health_and_safety_outlined, _protect),
         DesktopAction('数据目录', Icons.storage_outlined, _chooseDataRoot),
-        DesktopAction('经典专业工具', Icons.apps_outlined, _launchLegacy),
         DesktopAction('环境自检', Icons.verified_outlined, showHealth),
+        DesktopAction(_newVersion==null?'检查更新':_english?'Download $_newVersion':'下载新版本 $_newVersion', Icons.system_update_alt, _showUpdates),
+        DesktopAction('学习中心',Icons.school_outlined,_learning),
         DesktopAction('使用说明', Icons.menu_book_outlined, showManual),
-        DesktopAction('切换主题', Icons.brightness_6_outlined, widget.onToggleTheme),
+        DesktopAction('语言与可选组件',Icons.language,_setup),
+        DesktopAction('切换主题', Icons.brightness_6_outlined, _toggleTheme),
       ],
     );
   }
@@ -1655,28 +1826,70 @@ class _HomePageState extends State<HomePage> {
     _refreshAlt(box.width, box.height);
   }
 
-  Future<void> _showProjects() => _projectDialog(null);
+  Future<void> _showProjects() async {
+    if (mounted && !_research) setState(() => _research = true);
+  }
 
-  Future<void> _projectDialog(Map<String,dynamic>? source, {String? tutorialKind}) async {
+  Future<void> _projectDialog(Map<String,dynamic>? source, {String? tutorialKind,Map? practice,Map? recent}) async {
     final reply = await showDialog<Map<String, dynamic>>(
-      context: context, builder: (_) => ProjectsDialog(api: api, workspace:source, tutorialKind:tutorialKind),
+      context: context, builder: (_) => ProjectsDialog(api: api, workspace:source, tutorialKind:tutorialKind,practice:practice,recent:recent),
     );
     if (!mounted) return;
-    if(reply==null){
+    await _library.currentState?.reloadLibrary();
+    if (!mounted) return;
+    if (reply == null) {
       unawaited(_checkArchive(_workspacePath));
       return;
     }
+    await _openProjectFile(reply);
+  }
+
+  Future<void> _openProjectFile(Map<String, dynamic> reply) async {
     await loadState();
     if (!mounted) return;
     final file = files.where((item) => item.path == reply['active']).firstOrNull;
-    if (file != null) await selectFile(file);
+    if (file == null) {
+      _notify('未找到选定原件，请重新核对样品。');
+      return;
+    }
+    await selectFile(file);
+    if (mounted && active == file.path) {
+      final cif = RegExp(r'\.cif2?$', caseSensitive: false).hasMatch(file.path);
+      if (cif && (_structurePath != file.path || tab != 1)) return;
+      setState(() => _research = false);
+    }
   }
 
-  Future<void> _launchLegacy() async {
-    try {
-      await api.postJson('/api/desktop/legacy', {});
-      _notify('已启动经典专业工具');
-    } catch (e) { _fail('经典专业工具启动失败：$e'); }
+  Future<void> _protect({Map? initial,bool interrupted=false}) async {
+    if(!_apiReady||!mounted)return;
+    final recent=await showDialog<Map>(context:context,barrierDismissible:false,
+      builder:(_)=>ProjectProtection(api:api,initial:initial,interrupted:interrupted));
+    if(mounted&&recent!=null)await _projectDialog(null,recent:recent);
+  }
+
+  Future<void> _beginProtection() async {
+    final client=api;
+    Future<void> tick()async{
+      if(!mounted||client!=api)return;
+      try{
+        final r=await client.postJson(protectionPath,{'action':'tick'});
+        if(mounted&&(r['unavailable']??0)>0)_notify('自动快照有未收录的导出文件，请查看项目保护与迁移。');
+      }catch(e){
+        if(mounted&&client==api)_notify('自动快照未完成 · $e');
+      }
+    }
+    try{
+      final status=await client.postJson(protectionPath,{'action':'catalog'}) as Map;
+      if(!mounted||client!=api||_exitWork!=null)return;
+      final interrupted=_recovery.begin(status['folder'],tick:tick);
+      if(!_recovery.owner)return;
+      if(interrupted||status['unreadable']==true){
+        await _protect(initial:status,interrupted:interrupted);
+      }
+      if(status['unreadable']!=true&&status['automatic']==true)unawaited(tick());
+    }catch(e){
+      if(mounted)_notify('无法启动项目保护 · $e');
+    }
   }
 
   Future<void> _chooseDataRoot() async {
@@ -1700,28 +1913,27 @@ class _HomePageState extends State<HomePage> {
       if (paths.isEmpty || !mounted) return;
       final response = await api.postJson('/api/desktop/data', {'path': paths.first}) as Map<String, dynamic>;
       if (!mounted) return;
-      setState(() { _archiveLabels.clear(); _archiveRequests.clear(); _structurePath=null; _geom3 = null; structPng = null; cifName = null; });
+      setState(() { _library = GlobalKey<ProjectsState>(); _research = true; _archiveLabels.clear(); _archiveRequests.clear(); _structurePath=null; _invalidateStructure(); cifName = null; });
       await loadState();
       _notify('当前数据目录 ' + response['path'].toString());
+      _recovery.close();
+      await _beginProtection();
     } catch (e) { _fail('无法切换数据目录：$e'); }
   }
 
   Widget _tabs(bool compact) {
-    const names = ['数据', '结构', '绘图', '检索', '分析'];
-    const hints = ['当前光谱', '当前结构', '图形', '矿物检索', '分析工具'];
+    const names = ['科研工作台', '数据', '结构', '绘图', '检索', '分析'];
     return TabStrip(
-      names: names,
-      icons: const [Icons.dataset_outlined, Icons.view_in_ar_outlined, Icons.show_chart,
-        Icons.manage_search_outlined, Icons.science_outlined],
-      current: tab,
-      height: Dim.tabs,
-      panelColor: tok.panel,
-      accent: tok.accent,
-      lineColor: tok.line,
-      textColor: tok.text,
-      dimColor: tok.dim,
-      onSelected: _switchTab,
-      trailing: compact ? null : Text(hints[tab], style: TextStyle(fontSize: 11, color: tok.dim)),
+      names: names.map(_tr).toList(),
+      icons: const [Icons.space_dashboard_outlined, Icons.dataset_outlined, Icons.view_in_ar_outlined,
+        Icons.show_chart, Icons.manage_search_outlined, Icons.science_outlined],
+      current: _research ? 0 : tab + 1,
+      height: 42, panelColor: tok.panel, accent: tok.accent,
+      lineColor: tok.line, textColor: tok.text, dimColor: tok.dim,
+      onSelected: (i) { if (i == 0) { _showProjects(); } else { _switchTab(i - 1); } },
+      trailing: compact ? null : TextButton.icon(
+        onPressed: _learning, icon: const Icon(Icons.school_outlined, size: 17),
+        label: Text(_tr('学习中心'))),
     );
   }
 
@@ -1779,14 +1991,14 @@ class _HomePageState extends State<HomePage> {
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: tok.line))),
             child: Row(
               children: [
-                Text('数据文件',
+                Text(_tr('数据文件'),
                     style: TextStyle(fontSize: 9.5, letterSpacing: 1.2, color: tok.dim2)),
                 const Spacer(),
-                _treeModeBtn('按文件夹', 'folder'),
+                _treeModeBtn(_tr('按文件夹'), 'folder'),
                 const SizedBox(width: 6),
-                _treeModeBtn('按类型', 'type'),
+                _treeModeBtn(_tr('按类型'), 'type'),
                 const SizedBox(width: 8),
-                Text(files.length.toString() + ' 文件',
+                Text(files.length.toString() + (_english?'':' 文件'),
                     style: TextStyle(fontSize: 10, color: tok.dim2)),
               ],
             ),
@@ -2088,7 +2300,8 @@ class _HomePageState extends State<HomePage> {
                 ? _sheetTable((_toolResult['工作表'] as Map).cast<String, dynamic>())
             : SingleChildScrollView(
                 child: SelectableText(
-                  _toolResult.isEmpty ? '（还没有结果）' : _toolResult.toString(),
+                  _toolResult['表格导出'] as String? ??
+                      (_toolResult.isEmpty ? '（还没有结果）' : _toolResult.toString()),
                   style: const TextStyle(fontSize: 11, height: 1.5),
                 ),
               ),
@@ -2226,12 +2439,16 @@ class _HomePageState extends State<HomePage> {
   /// 一次性取回三维几何；之后旋转/缩放全在本地，不发请求。
   Future<void> _loadGeometry3() async {
     final request = ++_geometryRequest;
+    _geometryPending = _geometryTried = true;
+    _fallbackTried = false;
+    _measureRequest++;
     final source = cifName;
     _atomRequest++;
     try {
       final j = await api.getJson('/api/structure/geometry')
           as Map<String, dynamic>;
       final g = StructGeometry.fromJson(j);
+      if (g.isEmpty) throw StateError('没有可显示的原子');
       if (!mounted || request != _geometryRequest || source != cifName) return;
       setState(() {
         _geom3 = g;
@@ -2242,7 +2459,11 @@ class _HomePageState extends State<HomePage> {
         measureResult = null;
       });
     } catch (e) {
-      setState(() => status = '结构几何加载失败：' + e.toString());
+      if (mounted && request == _geometryRequest && source == cifName) {
+        setState(() => status = '结构几何加载失败：' + e.toString());
+      }
+    } finally {
+      if (request == _geometryRequest) _geometryPending = false;
     }
   }
 
@@ -2260,6 +2481,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> loadStructureMeta(double w, double h,
       {bool quick = false}) async {
+    _fallbackTried = true;
     final mySeq = ++_structSeq;
     try {
       // 拖动中降分辨率：渲染时间大致与像素数成正比，55% 尺寸约省一半
@@ -2272,7 +2494,7 @@ class _HomePageState extends State<HomePage> {
               _viewAngles.query() +
               '&t=' +
               seq.toString()) as Map<String, dynamic>;
-      if (mySeq != _structSeq) return;   // 已有更新的请求，丢弃这张
+      if (!mounted || mySeq != _structSeq || _geom3 != null) return;   // 已有更新的请求，丢弃这张
       final g = (m['geom'] as Map<String, dynamic>?) ?? {};
       setState(() {
         structPng = base64Decode(m['png'] as String);
@@ -2281,11 +2503,14 @@ class _HomePageState extends State<HomePage> {
             .toList();
         structW = (g['width'] as int?) ?? 900;
         structH = (g['height'] as int?) ?? 700;
+        _measureRequest++;
         pickedAtomIdx = <int>[];
         measureResult = null;
       });
     } catch (e) {
-      setState(() => status = '结构加载失败：' + e.toString());
+      if (mounted && mySeq == _structSeq && _geom3 == null) {
+        setState(() => status = '结构加载失败：' + e.toString());
+      }
     }
   }
 
@@ -2343,17 +2568,18 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _saveMolecule([String fmt = 'png']) async {
+  Future<void> _saveMolecule(ExportAction action) async {
     final smi = _smiCtrl.text.trim();
-    if (smi.isEmpty) return;
+    if (smi.isEmpty) {
+      setState(() => status = '先填一个 SMILES');
+      return;
+    }
     try {
-      final r = await api.getJson('/api/molecule?save=1&fmt=' +
-          fmt +
-          '&name=molecule&smiles=' +
-          Uri.encodeComponent(smi)) as Map<String, dynamic>;
+      final r = await api.getJson(action.withInput(smi)) as Map<String, dynamic>;
+      if (!mounted) return;
       setState(() => status = '已保存：' + (r['saved'] ?? '').toString());
     } catch (e) {
-      setState(() => status = '保存失败：' + e.toString());
+      if (mounted) setState(() => status = '保存失败：' + e.toString());
     }
   }
 
@@ -2568,7 +2794,7 @@ class _HomePageState extends State<HomePage> {
       context: context,
       builder: (c) => WorkbenchDialog(
         initialType: chartKeys[chartType == 0 ? 1 : chartType],
-        loader: (url) async => await api.getBytes(url) ?? Uint8List(0),
+        loader: api.getBytes,
         onExport: (type, fmt, title) async {
           final url = '/api/chart/export?type=' + type + '&fmt=' + fmt +
               (title.trim().isEmpty
@@ -2729,27 +2955,30 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 表格导出：把当前文件导成 LaTeX / Markdown 文本（服务端算）。
-  Future<void> _exportTable(String fmt) async {
+  /// 表格接口只返回文本，在结果面板提供原文，便于直接复制。
+  Future<void> _exportTable(ExportAction action) async {
+    final path = active;
+    if (path == null || path.isEmpty) {
+      setState(() => status = '先选择表格文件');
+      return;
+    }
     try {
-      final cur = active ?? '';
-      final r = await api.getJson('/api/table/export?fmt=' +
-          fmt +
-          '&rows=80&path=' +
-          Uri.encodeComponent(cur)) as Map<String, dynamic>;
+      final r = await api.getJson(action.withInput(path)) as Map<String, dynamic>;
+      if (!mounted || active != path) return;
+      final text = r['text'] as String;
       setState(() {
         _toolResult
           ..clear()
-          ..['表格导出 (' + fmt + ')'] = r['text'];
-        _toolNote = '已导出 ' + (r['rows'] ?? 0).toString() + ' 行';
+          ..['表格导出'] = text;
+        status = _toolNote = action.label + ' · ' + r['rows'].toString() +
+            ' 行（最多前 80 行），可选中复制';
         tab = 4;
       });
     } catch (e) {
-      setState(() => _toolNote = '表格导出失败：' + e.toString());
+      if (mounted && active == path) setState(() => status = '表格导出失败：' + e.toString());
     }
   }
 
-  /// 曲线导出：png/svg/pdf/csv/peaks，全部由后端落盘到 工具数据/导出。
   /// 内嵌 CrystalWalk（WebView2，不跳浏览器）。
   Future<void> _openCrystalWalk() async {
     final dir = File(Platform.resolvedExecutable).parent.path;
@@ -2849,27 +3078,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 按导出动作表里的 URL 直接请求（表驱动按钮统一走这里）。
-  Future<void> _exportByUrl(String url) async {
-    try {
-      final r = await api.getJson(url) as Map<String, dynamic>;
-      final saved = r['saved'] ?? r['path'];
-      setState(() => status = '已导出：' + (saved ?? '').toString());
-    } catch (e) {
-      setState(() => status = '导出失败：' + e.toString());
-    }
-  }
-
-  Future<void> _exportCurve(String fmt) async {
-    try {
-      final r = await api.getJson('/api/export?fmt=' + fmt + '&save=1' + _expectedCurve)
-          as Map<String, dynamic>;
-      setState(() => status = '已导出：' + (r['path'] ?? '').toString());
-    } catch (e) {
-      setState(() => status = '导出失败：' + e.toString());
-    }
-  }
-
   Future<void> _genMolecule(String style) async {
     final smi = _smiCtrl.text.trim();
     if (smi.isEmpty) {
@@ -2917,9 +3125,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _fetchAtomInfo(int index) async {
+    final request = ++_atomRequest;
+    final source = cifName;
     try {
-      final request = ++_atomRequest;
-      final source = cifName;
       final r = await api.getJson('/api/structure/pick?index=$index') as Map<String, dynamic>;
       if (!mounted || request != _atomRequest || source != cifName ||
           editSel != index || r['index'] != index) return;
@@ -2934,6 +3142,7 @@ class _HomePageState extends State<HomePage> {
         if (r['element'] != null) _elCtrl.text = r['element'].toString();
       });
     } catch (e) {
+      if (!mounted || request != _atomRequest || source != cifName || editSel != index) return;
       setState(() => status = '读取原子信息失败：' + e.toString());
     }
   }
@@ -2955,9 +3164,9 @@ class _HomePageState extends State<HomePage> {
         h: structH,
       );
       await api.postJson(url, body);
-      setState(() => _geom3 = null);
+      setState(_invalidateStructure);
       await _loadGeometry3();
-      await loadStructureMeta(_lastCanvasSize?.width ?? 900,
+      if (_geom3 == null && !_fallbackTried) await loadStructureMeta(_lastCanvasSize?.width ?? 900,
           _lastCanvasSize?.height ?? 640);
       setState(() => status = '已应用：' + op);
     } catch (e) {
@@ -2968,9 +3177,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _undoEdit() async {
     try {
       await api.postJson('/api/structure/undo', {});
-      setState(() => _geom3 = null);
+      setState(_invalidateStructure);
       await _loadGeometry3();
-      await loadStructureMeta(_lastCanvasSize?.width ?? 900,
+      if (_geom3 == null && !_fallbackTried) await loadStructureMeta(_lastCanvasSize?.width ?? 900,
           _lastCanvasSize?.height ?? 640);
       setState(() => status = '已撤销');
     } catch (e) {
@@ -2981,9 +3190,9 @@ class _HomePageState extends State<HomePage> {
   Future<void> _redoEdit() async {
     try {
       await api.postJson('/api/structure/redo', {});
-      setState(() => _geom3 = null);
+      setState(_invalidateStructure);
       await _loadGeometry3();
-      await loadStructureMeta(_lastCanvasSize?.width ?? 900,
+      if (_geom3 == null && !_fallbackTried) await loadStructureMeta(_lastCanvasSize?.width ?? 900,
           _lastCanvasSize?.height ?? 640);
       setState(() => status = '已重做');
     } catch (e) {
@@ -3046,6 +3255,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickAtom(int index) async {
+    final request = ++_measureRequest;
+    final source = _structurePath;
     setState(() {
       if (pickedAtomIdx.contains(index)) {
         pickedAtomIdx.remove(index);
@@ -3062,8 +3273,10 @@ class _HomePageState extends State<HomePage> {
       if (pickedAtomIdx.length >= 3) q += '&k=' + pickedAtomIdx[2].toString();
       if (pickedAtomIdx.length >= 4) q += '&l=' + pickedAtomIdx[3].toString();
       final r = await api.getJson(q) as Map<String, dynamic>;
+      if (!mounted || request != _measureRequest || source != _structurePath) return;
       setState(() => measureResult = r);
     } catch (e) {
+      if (!mounted || request != _measureRequest || source != _structurePath) return;
       setState(() => status = '测量失败：' + e.toString());
     }
   }
@@ -3102,38 +3315,50 @@ class _HomePageState extends State<HomePage> {
 
   Widget _structureCanvas() {
     // 有本地几何就直接画（拖动零延迟）；没有才退回后端 PNG
-    if (_geom3 == null) {
+    if (_geom3 == null && !_geometryTried && cifName != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && _geom3 == null) _loadGeometry3();
+        if (mounted && !_geometryTried && _geom3 == null && cifName != null) _loadGeometry3();
       });
     }
     final g3 = _geom3;
     if (g3 != null && !g3.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(6),
-        child: Struct3View(
-          geometry: g3,
-          camera: _cam3,
-          selected: {
-            if (editSel != null) editSel!,
-            ...pickedAtomIdx,
-          },
-          onPick: (i) {
-            setState(() {editSel = i; _selectedSite = null;});
-            _pickAtom(i);
-            _fetchAtomInfo(i);
-          },
-          onDrag: (dx, dy) => setState(() => _cam3.drag(dx, dy)),
-          onWheel: (dy) => setState(() => _cam3.wheel(dy)),
-          onReset: () => setState(() => _cam3.reset()),
-          style: _structStyle,
+        child: RepaintBoundary(
+          child: StatefulBuilder(
+            builder: (context, redraw) => Struct3View(
+              geometry: g3,
+              camera: _cam3,
+              selected: {
+                if (editSel != null) editSel!,
+                ...pickedAtomIdx,
+              },
+              onPick: (i) {
+                setState(() {editSel = i; _selectedSite = null;});
+                _pickAtom(i);
+                _fetchAtomInfo(i);
+              },
+              // Only the viewport depends on the camera. Keep the project
+              // tree and the full site list out of each drag frame.
+              onDrag: (dx, dy) => redraw(() => _cam3.drag(dx, dy)),
+              onWheel: (dy) => redraw(() => _cam3.wheel(dy)),
+              onReset: () => redraw(_cam3.reset),
+              style: _structStyle,
+            ),
+          ),
         ),
       );
     }
     if (structPng == null) {
+      if (cifName == null) {
+        return Center(child: FilledButton.icon(onPressed: importCif, icon: const Icon(Icons.file_open_outlined), label: const Text('导入 CIF')));
+      }
+      if (_geometryTried && !_geometryPending && _fallbackTried) {
+        return Center(child: TextButton(onPressed: _loadGeometry3, child: const Text('重新载入结构')));
+      }
       final box = _lastCanvasSize ?? const Size(1200, 700);
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && structPng == null) {
+        if (mounted && structPng == null && _geom3 == null && _geometryTried && !_geometryPending && !_fallbackTried) {
           loadStructureMeta(box.width, box.height);
         }
       });
@@ -3289,6 +3514,8 @@ class _HomePageState extends State<HomePage> {
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: tok.dim2, height: 1.9)),
           const SizedBox(height: 18),
+          LearningWelcome(open:(track)=>_learning(track:track),manual:showManual),
+          const SizedBox(height:18),
           const Text('合成数据教学 · 开始或继续'),
           Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 6, children: [
             for (final entry in tutorialTitles.entries)
@@ -3536,13 +3763,22 @@ class _HomePageState extends State<HomePage> {
 
   List<Map<String, Object>> _commands() {
     return [
+      {'t': '语言与可选组件 · 首次启动向导 · Language and components · Setup', 'r': _setup},
       {'t': '样品与分析记录', 'r': _showProjects},
       {'t': '科研术语卡 · 归一化 峰面积 拟合误差 匹配分数 离线说明', 'r': () => showResearchTerms(context)},
       for (final entry in tutorialTitles.entries)
         {'t': '教学示例 · ${entry.value} · ${const {"raman":"拉曼光谱 寻峰 峰表","xrd":"晶体 衍射 粉末比对 合成谱","gem":"宝石学 相对密度 观察统计"}[entry.key]}',
          'r': () => _projectDialog(null, tutorialKind:entry.key)},
-      {'t': '经典专业工具', 'r': _launchLegacy},
+      {'t': '项目保护与迁移 · 增量快照 · 项目包', 'r': _protect},
       {'t': '数据目录', 'r': _chooseDataRoot},
+      if (_research) ...[
+        {'t': '导入数据 · 光谱、CIF 或表格', 'r': _importCurrent},
+        {'t': '检索 · 矿物和参考峰', 'r': () => _switchTab(3)},
+        {'t': '分析 · 光谱处理与批量任务', 'r': () => _switchTab(4)},
+      ],
+      // A project document and a tool file may refer to different samples.
+      // Expose file operations only while their target is visible.
+      if (!_research) ...[
       {'t': '绘图工作台', 'r': _openWorkbench},
       {'t': '打开工作表', 'r': _showSheet},
       {'t': '导入 CIF', 'r': importCif},
@@ -3568,7 +3804,7 @@ class _HomePageState extends State<HomePage> {
       {'t': '谱段替换', 'r': runReplace},
       {'t': '峰拟合（选中峰）', 'r': runFit},
       {'t': '元素周期表（选元素给曲线配色）', 'r': () async {
-          setState(() => tab = 2);
+          setState(() { _research = false; tab = 2; });
           final e = await _pickElementBig();
           if (e != null) _toggleElem(e);
         }},
@@ -3601,15 +3837,19 @@ class _HomePageState extends State<HomePage> {
       {'t': '生成 HTML 报告', 'r': makeReport},
       {'t': '开始批处理', 'r': startBatch},
       {'t': '查矿物信息库', 'r': searchMineral},
+      ],
+      {'t':'科研助手 · 查功能与参数','r':_researchAssistant},
+      {'t':'学习中心 · 互动课程 · 新手引导','r':_learning},
       {'t': '使用说明书', 'r': showManual},
       {'t': '环境自检（数据目录/库/可写）', 'r': showHealth},
-      {'t': '最近打开', 'r': showRecent},
+      {'t': '检查更新 · 下载新版本 · 安装包与绿色包', 'r': _showUpdates},
+      if (!_research) {'t': '最近打开', 'r': showRecent},
       {'t': '打开数据文件夹', 'r': () async {
         try {
           await api.getJson('/api/openfolder?which=data');
         } catch (_) {}
       }},
-      {'t': '切换主题（浅/深）', 'r': () async => widget.onToggleTheme()},
+      {'t': '切换主题（浅/深）', 'r': _toggleTheme},
       {'t': '切换到「结构」页', 'r': () => _switchTab(1)},
       {'t': '切换到「绘图」页', 'r': () => _switchTab(2)},
       {'t': '切换到「文件」页', 'r': () => _switchTab(0)},
@@ -3617,10 +3857,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _switchTab(int i) {
-    if (i == 1 && structPng == null) {
-      final box = _lastCanvasSize ?? const Size(1200, 700);
-      loadStructureMeta(box.width, box.height);
-    }
+    _research = false;
     setState(() {
       tab = i;
       _prev = null;
@@ -3641,7 +3878,12 @@ class _HomePageState extends State<HomePage> {
       builder: (c) => _PaletteDialog(
         tok: tok,
         controller: cmdQ,
-        items: _commands(),
+        english:_english,
+        items: _commands().map((item){
+          final label=item['t'] as String;
+          final name=_tr(label);
+          return name==label?item:<String,Object>{...item,'t':'$name · $label'};
+        }).toList(),
       ),
     );
     if (chosen != null) {
@@ -3900,7 +4142,11 @@ class _HomePageState extends State<HomePage> {
 
   /// 普通提示：只更新状态栏。
   void _notify(String msg) {
-    if (mounted) setState(() => status = msg);
+    if (!mounted) return;
+    setState(() => status = msg);
+    if (_research) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
+    }
   }
 
   /// 出错：状态栏 + 底部 SnackBar（可选重试）。审查里最集中的问题是
@@ -3991,11 +4237,9 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _rightInspector() {
-    return Container(
-      decoration: BoxDecoration(
-        color: tok.panel2,
-        border: Border(left: BorderSide(color: tok.line)),
-      ),
+    return Material(
+      color: tok.panel2,
+      shape: Border(left: BorderSide(color: tok.line)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -4301,11 +4545,9 @@ class _HomePageState extends State<HomePage> {
                     _section('导出图像', [
                       Wrap(spacing: 5, runSpacing: 5, children: [
                         ActionBar(items: [
-                          for (final a in buildExportActions(
-                                  tablePath: active ?? '',
-                                  smiles: _smiCtrl.text)
+                          for (final a in buildExportActions()
                               .where((x) => x.group == '曲线'))
-                            ActionDef(a.label, () => _exportByUrl(a.url)),
+                            ActionDef(a.label, () => doExport(a.format)),
                         ]),
                       ]),
                     ]),
@@ -4326,10 +4568,9 @@ class _HomePageState extends State<HomePage> {
                         _actionBtn('生成 3D', () => _genMolecule('3d')),
                         _actionBtn('交互 3D', _openMolecule3d),
                         ActionBar(items: [
-                          for (final a in buildExportActions(
-                                  smiles: _smiCtrl.text)
+                          for (final a in buildExportActions()
                               .where((x) => x.group == '分子'))
-                            ActionDef(a.label, () => _exportByUrl(a.url)),
+                            ActionDef(a.label, () => _saveMolecule(a)),
                         ]),
                       ]),
                       if (_moleculeInfo.isNotEmpty) ...[
@@ -4343,10 +4584,9 @@ class _HomePageState extends State<HomePage> {
                       Wrap(spacing: 5, runSpacing: 5, children: [
                         _actionBtn('载入当前文件前 80 行', _showSheet),
                         ActionBar(items: [
-                          for (final a in buildExportActions(
-                                  tablePath: active ?? '')
+                          for (final a in buildExportActions()
                               .where((x) => x.group == '表格'))
-                            ActionDef(a.label, () => _exportByUrl(a.url)),
+                            ActionDef(a.label, () => _exportTable(a)),
                           ActionDef('长→宽', () => _runSearchUrl(
                               '/api/table/reshape?mode=long2wide&path=' +
                                   Uri.encodeQueryComponent(active ?? ''))),

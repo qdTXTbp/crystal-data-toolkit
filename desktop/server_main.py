@@ -13,12 +13,12 @@ import threading
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
-    if argv[:1] == ["--legacy"]:
-        import jws2csv
-        sys.argv = [sys.argv[0], *argv[1:]]
-        return jws2csv.main()
-
+    if argv == ["--extension-worker"]:
+        from workbench.extension_worker import main as worker
+        return worker()
     ap = argparse.ArgumentParser()
+    if "--legacy" in argv:
+        ap.error("旧版 Tk 界面已停用，请使用新版工作台。")
     ap.add_argument("--port", type=int, default=0, help="0 = 让系统分配")
     ap.add_argument("--watch-parent", action="store_true")
     args = ap.parse_args(argv)

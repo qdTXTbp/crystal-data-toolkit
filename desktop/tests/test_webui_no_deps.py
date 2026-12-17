@@ -24,11 +24,16 @@ def check(label, cond, extra=""):
 
 
 files = sorted(f for f in os.listdir(WEBUI) if os.path.isfile(os.path.join(WEBUI, f)))
-html = io.open(os.path.join(WEBUI, "index.html"), encoding="utf-8").read()
-js = io.open(os.path.join(WEBUI, "app.js"), encoding="utf-8").read()
+pages = {"index.html":"app-v5-live.js","index-legacy.html":"app.js"}
+def read_local(name):
+    with io.open(os.path.join(WEBUI,name),encoding="utf-8") as f:
+        return f.read()
+html = "\n".join(read_local(page) for page in pages)
+js = "\n".join(read_local(script) for script in pages.values())
+js += "\n"+"\n".join(re.findall(r"<script>(.*?)</script>",html,re.S|re.I))
 
 print("=== 文件清单 ===")
-check("只有 index.html 与 app.js", files == ["app.js", "index.html"], files)
+check("仅含当前与经典界面的本地入口", files == sorted([*pages,*pages.values()]), files)
 check("没有 node_modules", not os.path.isdir(os.path.join(WEBUI, "node_modules")))
 check("没有 package.json", not os.path.exists(os.path.join(WEBUI, "package.json")))
 
@@ -49,9 +54,10 @@ check("没有绝对地址的接口", not re.search(r'https?://[^"]*/api/', js))
 print("=== 无构建步骤 ===")
 check("没有 .jsx/.ts/.vue 源文件",
       not [f for f in os.listdir(WEBUI) if f.endswith((".jsx", ".ts", ".tsx", ".vue", ".svelte"))])
-check("HTML 只引本地 app.js",
-      html.count("<script src=") == 1 and 'src="app.js"' in html,
-      re.findall(r"<script[^>]*>", html))
-
+for page,script in pages.items():
+    tags = re.findall(r"<script\b[^>]*\bsrc\s*=\s*['\"]?([^\s'\">]+)",read_local(page),re.I)
+    check(page + " 只引对应本地脚本", tags == [script],tags)
+    check(page + " 蓝白主题", all(k in read_local(page) for k in
+          ("--panel:#fff;","--accent:#1758d1;","--accentbg:#e5efff;")))
 print("\nWeb 前端约束自测：通过 %d 项，失败 %d 项" % (ok[0], ok[1]))
 sys.exit(1 if ok[1] else 0)

@@ -82,7 +82,10 @@ def main():
         return 1
     try:
         h = get("/api/health")
-        check("health 返回版本", h.get("version") == "4.1", h.get("version"))
+        from pathlib import Path
+        manifest = (Path(ROOT) / "flutter_ui/pubspec.yaml").read_text(encoding="utf8")
+        release = next(s.split()[1].split("+")[0] for s in manifest.splitlines() if s.startswith("version:"))
+        check("health 与桌面版本一致", h.get("version") == release.removesuffix(".0"), h.get("version"))
         check("health 带数据根", bool(h.get("data_root")))
 
         st = get("/api/state")
@@ -133,24 +136,15 @@ def main():
             tb = get("/api/table/export?fmt=markdown&rows=2&path=" + q)
             check("表格导出是 markdown",
                   tb.get("fmt") == "markdown" and "|" in tb.get("text", ""))
-            # 拿一个真实存在的非文本文件：导出目录里的 PNG
-            png_cand = None
-            exp_dir = os.path.join(ROOT, "工具数据", "导出")
-            if os.path.isdir(exp_dir):
-                for f in sorted(os.listdir(exp_dir)):
-                    if f.lower().endswith(".png"):
-                        png_cand = os.path.join(exp_dir, f)
-                        break
-            if png_cand:
-                try:
-                    get("/api/table/export?fmt=markdown&path="
-                        + urllib.parse.quote(png_cand))
-                    check("非文本表被拒绝", False)
-                except urllib.error.HTTPError as e:
-                    body = e.read().decode("utf-8", "replace")
-                    check("非文本表被拒绝", "只支持文本表" in body, body[:60])
-            else:
-                print("        （跳过非文本表检查：导出目录里没有 PNG）")
+            # Always exercise the binary rejection, including in a fresh profile.
+            png_cand = os.path.join(ROOT, "assets", "icon.png")
+            assert os.path.isfile(png_cand)
+            try:
+                get("/api/table/export?fmt=markdown&path=" + urllib.parse.quote(png_cand))
+                check("非文本表被拒绝", False)
+            except urllib.error.HTTPError as e:
+                body = e.read().decode("utf-8", "replace")
+                check("非文本表被拒绝", "只支持文本表" in body, body[:60])
             htm = get("/api/table/export?fmt=html&rows=2&path=" + q)
             check("表格导出是 HTML 三线表",
                   "<table" in htm.get("text", "") and "<th>" in htm.get("text", ""))

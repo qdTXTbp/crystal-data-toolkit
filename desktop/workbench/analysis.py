@@ -3,6 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
+from . import instruments
 import math
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -18,7 +19,11 @@ KINDS = {
     "structure": "晶体结构", "table": "数据表",
 }
 TEXT = curve_import.TEXT
-SPECTRUM = {".jws", ".spc", ".jdx", ".dx"}
+BINARY = {".jws", ".spc", ".jdx", ".dx"}
+SPECTRUM = BINARY | {".xlsx"}
+PARSERS = (("text","分隔文本",TEXT,instruments.text),
+           ("spectra","仪器光谱",BINARY,instruments.spectrum),
+           ("excel","单工作表 · 数值曲线",{".xlsx"},instruments.workbook))
 STRUCTURE = {".cif", ".cif2"}
 AXIS = {"uvvis": "波长 (nm)", "raman": "拉曼位移 (cm⁻¹)", "ir": "波数 (cm⁻¹)", "xrd": "2θ (°)"}
 MAX_POINTS = 150_000
@@ -53,6 +58,16 @@ def finite(value):
     return number
 
 
+def validate_axis(kind,title,column):
+    label = title.casefold()
+    angle = any(word in label for word in ("2θ", "2theta", "2-theta", "2 theta", "°"))
+    wave = any(word in label for word in ("cm-1", "cm⁻¹", "cm^-1", "拉曼", "raman", "波数"))
+    if (("nm" in label and kind != "uvvis") or (kind in ("xrd","uvvis") and wave) or (kind != "xrd" and angle)
+            or (kind == "ir" and ("raman" in label or "拉曼" in label))):
+        raise curve_import.CurveError("unit", 1, column,
+                                      "表头与所选物理量冲突，请检查数据类型和单位。")
+
+
 def parse_curve(content, mapping=None):
     return curve_import.parse(content, mapping=mapping, max_points=MAX_POINTS,
                               max_channels=MAX_CHANNELS)
@@ -70,13 +85,11 @@ def with_file(asset, parser):
 
 
 def read_series(asset, curve=None):
-    if asset["suffix"] in TEXT:
-        curve = curve or parse_curve(asset["content"], asset.get("mapping"))
-        label, xs, channels = curve.values()
-    else:
-        label, series = with_file(asset, legacy.read_any_series)
-        xs = list(series[0][1]) if series else []
-        channels = [(name, list(ys)) for name, _, ys in series]
+    read = instruments.reader(asset["suffix"])
+    return normalize_series(asset["kind"], *read(asset,curve))
+
+
+def normalize_series(kind,label,xs,channels):
     if not 3 <= len(xs) <= MAX_POINTS or not 1 <= len(channels) <= MAX_CHANNELS:
         raise ValueError("曲线需有 3–150,000 个采样点及 1–32 个强度通道。")
     if any(len(ys) != len(xs) for _, ys in channels):
@@ -90,9 +103,9 @@ def read_series(asset, curve=None):
         channels = [(name, ys[::-1]) for name, ys in channels]
     if any(right <= left for left, right in zip(xs, xs[1:])):
         raise ValueError("横坐标必须严格递增或递减，且不能重复。若是索引或峰表，请按数据表导入。")
-    if asset["kind"] == "uvvis" and xs[0] <= 0:
+    if kind == "uvvis" and xs[0] <= 0:
         raise ValueError("光谱波长应大于零。")
-    if asset["kind"] == "xrd" and not 0 <= xs[0] < xs[-1] <= 180:
+    if kind == "xrd" and not 0 <= xs[0] < xs[-1] <= 180:
         raise ValueError("粉末 XRD 请导入第一列为 2θ（度）、范围在 0–180° 内的曲线。")
     return label, xs, channels
 
@@ -131,8 +144,15 @@ def inspect(asset):
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
     if kind in AXIS and suffix in TEXT | SPECTRUM:
+        if suffix in TEXT:
+            from .large_spectrum import read
+            large = read(asset["content"], kind, asset.get("mapping"))
+            if large:
+                return large.metadata(asset.get("mapping"))
         curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
         label, xs, series = read_series(asset, curve)
+        if suffix==".xlsx":
+            validate_axis(kind,label,1)
         return {"quality": curve.metadata() if curve else None,
                 "mapping": asset.get("mapping"), "source_axis": label, "axis": AXIS[kind],
                 "range": [xs[0], xs[-1]], "points": len(xs),
@@ -215,10 +235,13 @@ def peak_result(asset, options, curve, xs, ys, channel, axis):
         curves.append(display_series(xs, processed, "扣背景后"))
     import bisect
     scale = max(map(abs, processed), default=0)
-    rows = []
+    rows, unresolved = [], []
     for index, peak in enumerate(sorted(found, key=lambda v: v["x"]), 1):
         pos = bisect.bisect_left(xs, peak["x"])
         pos = min(range(max(0, pos-1), min(len(xs), pos+1)), key=lambda i: abs(xs[i]-peak["x"]))
+        half = (processed[pos] + peak["base"]) / 2
+        if 0 < pos < len(xs)-1 and max(processed[pos-1], processed[pos+1]) <= half < processed[pos]:
+            unresolved.append(index)
         rows.append(dict(peak_id=index, x=peak["x"], raw_y=ys[pos], y=processed[pos],
                          fwhm=peak.get("fwhm"), prominence=peak["prominence"],
                          normalized_y=processed[pos] / scale if scale else None))
@@ -229,8 +252,13 @@ def peak_result(asset, options, curve, xs, ys, channel, axis):
                 rows[-1]["raw_y_error"] = curve.auxiliary[error][source]
             for col in curve.note_columns:
                 rows[-1][f"备注列{col}"] = curve.auxiliary[col][source]
+    warning = {}
+    if unresolved:
+        ids = "、".join(map(str, unresolved[:12]))
+        warning["warnings"] = [f"共 {len(unresolved)} 个峰仅有单点高于半高线（峰号 {ids}）。"
+                               "可能是尖峰或采样不足，请核对原谱，勿直接使用峰宽或鉴定物相。"]
     return {"channel": channel, "baseline": baseline, "distance": distance, "threshold": threshold}, {
-        "axis": axis, "series": curves, "rows": rows,
+        "axis": axis, "series": curves, "rows": rows, **warning,
         "normalization": {"divisor": scale, "method": "全谱处理强度的最大绝对值"},
         "summary": f"检出 {len(rows)} 个峰 · 归一化按全谱处理强度的最大绝对值计算"}
 
@@ -257,6 +285,7 @@ def baseline_comparison(asset, options, curve, xs, ys, channel, axis):
         line.update(label=label, sample=label, number=len(series)+1, style=spectral_views.symbol(len(series)))
         series.append(line)
         counts[key] = len(data["rows"])
+        warnings.extend(f"{label} · {message}" for message in data.get("warnings", []))
         for peak in data["rows"]:
             rows.append({"基线":label, **peak})
     summary = " · ".join(f"{BASELINES[k]} {n} 峰" for k,n in counts.items())
@@ -266,11 +295,11 @@ def baseline_comparison(asset, options, curve, xs, ys, channel, axis):
                         summary=summary+"。峰号按方法独立编号，归一化以各自全谱最大绝对强度为分母。")
 
 
-def spectrum_operation(asset, operation, options):
+def spectrum_operation(asset, operation, options, prepared=None):
     curve = None
-    if operation in ("peaks", "baselines") and asset["suffix"] in TEXT:
+    if prepared is None and operation in ("peaks", "baselines") and asset["suffix"] in TEXT:
         curve = parse_curve(asset["content"], asset.get("mapping"))
-    xs, ys, name, channel = selected_series(asset, options, curve)
+    xs, ys, name, channel = prepared if prepared is not None else selected_series(asset, options, curve)
     axis = AXIS[asset["kind"]]
     if operation == "absorption":
         from .gemology import absorbance
@@ -298,9 +327,17 @@ def spectrum_operation(asset, operation, options):
         shape = options.get("shape", "pseudo_voigt")
         background = options.get("background", "const")
         eta = {"gaussian": 0.0, "lorentzian": 1.0, "pseudo_voigt": None}
-        if shape not in eta or background not in ("none", "const", "linear"):
+        from .fit_profiles import SHAPES
+        from . import bounded_fit
+        if shape not in SHAPES or background not in ("none", "const", "linear", "exponential"):
             raise ValueError("不支持该峰型或背景模型。")
-        result = legacy.fit_multi_peak(xs, ys, lo=lo, hi=hi, max_peaks=max_peaks,
+        from . import fit_diagnostics
+        constraints=fit_diagnostics.constraints(options,lo,hi,max_peaks,shape)
+        advanced=background=="exponential" or bounded_fit.needed(shape,constraints)
+        if advanced:
+            result=bounded_fit.solve(xs,ys,lo,hi,distance,threshold,max_peaks,shape,background,constraints)
+        else:
+            result = legacy.fit_multi_peak(xs, ys, lo=lo, hi=hi, max_peaks=max_peaks,**constraints,
                                        fix_eta=eta[shape], background=background,
                                        plot={"baseline": "none", "smooth_window": 1,
                                              "peak_min_dist": distance, "peak_thresh_pct": threshold})
@@ -308,6 +345,8 @@ def spectrum_operation(asset, operation, options):
         x, signal, model = result["xs"], result["y"], result["fit"]
         residual = [a-b for a, b in zip(signal, model)]
         warnings = []
+        if result.get("residual_risk"):
+            warnings.append(result["residual_risk"])
         converged = fit["termination"] in ("step_tolerance", "stationary", "relative_cost")
         if not converged:
             warnings.append("达到迭代上限" if fit["termination"] == "iteration_limit" else "迭代停滞，未确认收敛")
@@ -322,25 +361,57 @@ def spectrum_operation(asset, operation, options):
             warnings.append("峰参数超出可解释范围，请调整区间")
         if any(b["center"] - a["center"] < (a["fwhm"] + b["fwhm"]) / 2 for a,b in zip(peaks, peaks[1:])):
             warnings.append("峰间距小于平均半高宽，存在重叠")
-        if shape == "pseudo_voigt" and any(min(pk["eta"], 1-pk["eta"]) < 1e-6 for pk in peaks):
+        if fit.get("boundary"):
+            labels={"center":"峰位","height":"峰高","fwhm":"半高宽","asymmetry":"不对称系数",
+                    "eta":"混合系数","lorentz_fraction":"洛伦兹宽度占比"}
+            for hit in fit["boundary"]:
+                if hit["seed"] is None:
+                    label="起始强度" if hit["parameter"]=="amplitude" else "衰减率"
+                    warnings.append(f"指数背景{label}触及边界，请核对采样密度或改用常数或无背景。")
+                else:
+                    warnings.append(f"初始峰 {hit['seed']} 的{labels[hit['parameter']]}触及边界，请复核约束。")
+        if not advanced and shape == "pseudo_voigt" and any(min(pk["eta"], 1-pk["eta"]) < 1e-6 for pk in peaks):
             warnings.append("混合系数触及边界，建议复核固定峰型")
-        curves = [display_series(x, signal, name), display_series(x, model, "拟合")]
+        diagnostics,criteria=fit_diagnostics.describe(fit,residual,constraints,warnings,x_mean=math.fsum(x)/len(x))
+        if background=="exponential":
+            bg=fit["background"]
+            diagnostics["background_note"]=(
+                f"实验性指数背景 A exp[−k(x−x₀)]，x₀ = {bg['origin']:.9g}（区间内最小采样坐标），"
+                f"A = {bg['amplitude']:.9g}，k = {bg['decay']:.9g}（横轴单位的倒数）。"
+                "背景沿横轴递增方向衰减，无常数项。")
+            if "residual_seed" in result:
+                seed=diagnostics["residual_seed"]=result["residual_seed"]
+                diagnostics["background_note"]+=(
+                    f" 自动初选 {seed['initial_count']} 峰，依据残差在 {seed['center']:.8g} 增补一个候选峰，"
+                    f"原谱重拟合后 BIC 降低 {seed['bic_gain']:.6g}。请核对新增峰的实验依据。")
+        if diagnostics.get("risk"):
+            warnings.append(diagnostics["risk"])
+        def full(values,label):
+            return dict(x=x,y=values,label=label)
+        curves = [full(signal, name),full(model, "拟合")]
         rows = []
         for index, (pk, component) in enumerate(ordered, 1):
-            curves.append(display_series(x, component, f"分量 {index}"))
+            curves.append(full(component, f"分量 {index}"))
             row = dict(peak_id=index, **pk)
             if warnings:
                 for key in row:
                     if key.endswith("_err"):
                         row[key] = None
             rows.append(row)
-        params = dict(channel=channel, lo=lo, hi=hi, max_peaks=max_peaks, distance=distance,
+        if not warnings:
+            note=fit_diagnostics.tail_overlap(peaks,shape)
+            if note:
+                diagnostics["overlap_note"]=note
+                warnings.append(note)
+        params = dict(channel=channel, lo=lo, hi=hi, max_peaks=max_peaks, distance=distance,**constraints,
                       threshold=threshold, shape=shape, background=background)
         return params, {
             "axis": axis, "series": curves, "rows": rows, "warnings": warnings,
-            "residual": display_series(x, residual, "实测 − 拟合"),
+            "residual": full(residual, "实测 − 拟合"),
             "background": {k:v for k,v in fit["background"].items() if not k.endswith("_err")},
-            "metrics": {"R²": fit["r2"], "RMSE": math.sqrt(sum(v*v for v in residual)/len(x)),
+            "fit_diagnostics":diagnostics,
+            **({"boundary":fit["boundary"],"solver":"bounded_lm"} if advanced else {}),
+            "metrics": {**criteria,"R²": fit["r2"], "RMSE": math.sqrt(sum(v*v for v in residual)/len(x)),
                         "迭代次数": fit["iterations"], "自由度": fit["n"]-fit["p"],
                         "收敛": "是" if converged else "未确认"},
             "termination": fit["termination"],
@@ -366,6 +437,10 @@ def crystal_table(asset, operation, structure=None):
     return {}, {"rows": rows, "summary": summary, "warnings": st["warnings"]}
 
 
+def powder_model(st, wavelength, hi):
+    return structurelib.powder_model(st, wavelength, hi)
+
+
 def diffraction(asset, options, measured=None):
     lo, hi = 5, 90
     if measured:
@@ -379,13 +454,7 @@ def diffraction(asset, options, measured=None):
     fwhm = number(options, "fwhm", 0.12, 0.02, 5)
     params = {"lo": lo, "hi": hi, "wavelength": wavelength, "fwhm": fwhm}
     st = read_structure(asset)
-    model = structurelib.build_model(st, max_images=0, merge_disorder=False)
-    occupied = {}
-    for atom in model["atoms"]:
-        key = tuple(round(atom[k], 6) for k in ("fx", "fy", "fz"))
-        occupied[key] = occupied.get(key, 0) + atom["occ"]
-        if occupied[key] > 1 + 1e-6:
-            raise ValueError("同一位置占位率之和超过 1，请复核 CIF。")
+    model = powder_model(st, wavelength, hi)
     sim = structurelib.powder_pattern(model, wavelength=wavelength, two_theta=(lo, hi), fwhm=fwhm)
     axis = AXIS["xrd"]
     sx, sy = sim["two_theta"], sim["intensity"]
@@ -470,7 +539,7 @@ def diffraction_difference(asset, options, measured, previous):
     my = [y * 100.0 / top for y in my]
 
     st = read_structure(asset)
-    model = structurelib.build_model(st, max_images=0, merge_disorder=False)
+    model = powder_model(st, wavelength, hi)
     sim = structurelib.powder_pattern(model, wavelength=wavelength, two_theta=(lo, hi), fwhm=fwhm)
     sx, sy = sim["two_theta"], sim["intensity"]
     aligned_sx = [x * align_scale + align_shift for x in sx]
@@ -538,9 +607,10 @@ def diffraction_difference(asset, options, measured, previous):
                   (f"手动比例 {intensity_scale:.4g}" if scale_mode == "manual" else
                    f"最小二乘比例 {intensity_scale:.4g}"))
     bg_suffix = " · 扣端点线性背景" if background == "linear_endpoints" else ""
-    curves = [display_series(eval_x, m_values, "实测 · 归一化" + bg_suffix),
-              display_series(eval_x, scaled, "模拟 · 对齐缩放" + bg_suffix)]
-    residual = display_series(eval_x, difference, "差值 · 实测 − 模拟")
+    # Independent extrema sampling destroys the common grid needed for subtraction.
+    curves = [{"x": eval_x, "y": m_values, "label": "实测 · 归一化" + bg_suffix},
+              {"x": eval_x, "y": scaled, "label": "模拟 · 对齐缩放" + bg_suffix}]
+    residual = {"x": eval_x, "y": difference, "label": "差值 · 实测 − 模拟"}
     residual["axis_label"] = "差值"
     warnings = list(st["warnings"])
     warnings.append("差值仅用于目视比较，不是精修、相含量或定量结果。")
@@ -563,6 +633,9 @@ def diffraction_difference(asset, options, measured, previous):
     }
     summary = (f"XRD 差值图：{grid_text} · {scale_text} · {background_text} · "
                f"{len(eval_x)} 点。差值仅用于目视比较，不是精修、相含量或定量结果。")
+    normalization = {"method": "区间内实测与模拟各自峰顶归一至 100，随后对齐、插值、按选项扣背景和缩放模拟强度",
+                     "measured_max": top}
     return params, {"axis": AXIS["xrd"], "ylabel": "归一化强度", "series": curves,
+                    "normalization": normalization,
                     "residual": residual, "rows": list((previous.get("data") or {}).get("rows", [])),
                     "warnings": warnings, "difference": info, "summary": summary}

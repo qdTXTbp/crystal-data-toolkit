@@ -45,6 +45,25 @@ class BatchPublication(unittest.TestCase):
                         self.save(case["style"])
         self.assertEqual(len(self.request("list")["templates"]),3)
 
+    def test_optional_attachments(self):
+        from PIL import Image
+        from xml.etree import ElementTree
+        record = self.db.result(self.project,self.source)
+        style = publication.template_style(dict(tiff=True,eps=True,docx=True,footnote="峰 & <Si>"))
+        with ZipFile(io.BytesIO(publication.build(record,"合成",style))) as bundle:
+            manifest = json.loads(bundle.read("manifest.json"))
+            for name in ("figure.eps","figure.tiff","table.docx"):
+                self.assertEqual(hashlib.sha256(bundle.read(name)).hexdigest(),manifest["sha256"][name])
+            self.assertTrue(bundle.read("figure.eps").startswith(b"%!PS-Adobe"))
+            with Image.open(io.BytesIO(bundle.read("figure.tiff"))) as image:
+                image.load()
+                self.assertLessEqual(abs(image.width - 85*300/25.4),1)
+                self.assertAlmostEqual(image.info["dpi"][0],300)
+            with ZipFile(io.BytesIO(bundle.read("table.docx"))) as word:
+                xml=ElementTree.fromstring(word.read("word/document.xml"))
+                self.assertIsNotNone(xml.find(".//{*}tblHeader"))
+                self.assertIn("峰 & <Si>", "".join(xml.itertext()))
+
     def test_custom_page(self):
         note = "拉曼 & 50% <Si> " + "校准 2θ cm⁻¹ " * 9
         spec = publication.template_style({"width": 103, "footnote":note, "family":"serif"})

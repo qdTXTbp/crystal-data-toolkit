@@ -260,7 +260,7 @@ def _model(xs, peaks):
 
 def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
                    max_iter=60, tol=1e-9, background="const", restarts=12,
-                   seed=12345):
+                   seed=12345, share_eta=None):
     """多峰拟合（Levenberg–Marquardt）+ 参数不确定度。
 
     guesses: [{"center": .., "height": .., "fwhm": .., "eta": ..}, ...]
@@ -280,6 +280,9 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
     n = len(xs)
     if n < 6 or not guesses:
         raise ValueError("数据点或峰数不足")
+    # Preserve coupled width/eta for legacy callers, allow independent constraints.
+    if share_eta is None:
+        share_eta = share_width
     bg_mode = str(background or "const").lower()
     bg_keys = []
     if bg_mode in ("const", "linear"):
@@ -298,7 +301,8 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
     def build_keys():
         keys = []
         for i in range(len(base_peaks)):
-            keys.append((i, "center"))
+            if not guesses[i].get("fixed", False):
+                keys.append((i, "center"))
             keys.append((i, "height"))
         if share_width:
             keys.append((0, "fwhm"))
@@ -306,7 +310,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
             for i in range(len(base_peaks)):
                 keys.append((i, "fwhm"))
         if fix_eta is None:
-            if share_width:
+            if share_eta:
                 keys.append((0, "eta"))
             else:
                 for i in range(len(base_peaks)):
@@ -343,7 +347,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
             w = theta[keys.index((0, "fwhm"))]
             for pk in out:
                 pk["fwhm"] = w
-        if fix_eta is None and share_width:
+        if fix_eta is None and share_eta:
             e = theta[keys.index((0, "eta"))]
             for pk in out:
                 pk["eta"] = e
@@ -505,7 +509,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
         out["background"][name] = theta[idx]
         out["background"][name + "_err"] = errs[idx]
     for i, pk in enumerate(peaks):
-        ci = keys.index((i, "center"))
+        ci = keys.index((i, "center")) if (i,"center") in keys else None
         hi = keys.index((i, "height"))
         wi = keys.index((i, "fwhm")) if (i, "fwhm") in keys else keys.index((0, "fwhm"))
         area = peak_area(pk["height"], pk["fwhm"], pk["eta"])
@@ -513,7 +517,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
         g_w = peak_area(pk["height"], 1.0, pk["eta"])
         # Delta method, including correlations and the free mixing fraction.
         gradient = {hi: g_h, wi: g_w}
-        eta_key = (0 if share_width else i, "eta")
+        eta_key = (0 if share_eta else i, "eta")
         if eta_key in keys:
             gradient[keys.index(eta_key)] = (peak_area(pk["height"], pk["fwhm"], 1)
                                                  - peak_area(pk["height"], pk["fwhm"], 0))
@@ -523,7 +527,7 @@ def fit_multipeaks(xs, ys, guesses, share_width=False, fix_eta=None,
         if variance < 0 or not math.isfinite(variance):
             out["covariance_valid"] = False
         out["peaks"].append({
-            "center": pk["center"], "center_err": errs[ci],
+            "center": pk["center"], "center_err": errs[ci] if ci is not None else None,
             "height": pk["height"], "height_err": errs[hi],
             "fwhm": pk["fwhm"], "fwhm_err": errs[wi],
             "eta": pk["eta"], "area": area, "area_err": area_err})

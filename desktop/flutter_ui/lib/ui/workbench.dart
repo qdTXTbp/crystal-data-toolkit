@@ -117,7 +117,7 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 7),
                               color: type == e.key
-                                  ? const Color(0xFFE9F0FC)
+                                  ? Theme.of(context).colorScheme.primaryContainer
                                   : Colors.transparent,
                               child: Text(e.value,
                                   style: TextStyle(
@@ -134,7 +134,7 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                   // 中：预览
                   Expanded(
                     child: Container(
-                      color: const Color(0xFFFBFCFE),
+                      color: Theme.of(context).colorScheme.surfaceContainer,
                       padding: const EdgeInsets.all(8),
                       child: FutureBuilder<Uint8List>(
                         future: _img,
@@ -223,8 +223,8 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                               child: const Text('导出 SVG')),
                           const Spacer(),
                           Text(_note,
-                              style: const TextStyle(
-                                  fontSize: 10, color: Color(0xFF7B8794))),
+                              style: TextStyle(
+                                  fontSize: 10, color: Theme.of(context).colorScheme.onSurfaceVariant)),
                         ],
                       ),
                     ),

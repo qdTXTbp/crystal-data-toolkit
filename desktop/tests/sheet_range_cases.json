@@ -1,0 +1,18 @@
+[
+  {"input":"A1","expected":[0,0,0,0]},
+  {"input":"AB100000","expected":[99999,27,99999,27]},
+  {"input":" B2 : R1C1 ","expected":[1,1,0,0]},
+  {"input":"AA5:R1C28","expected":[4,26,0,27]},
+  {"input":"r100000c1 : ab1","expected":[99999,0,0,27]},
+  {"input":"Z2:R3C26","expected":[1,25,2,25]},
+  {"input":"A1:AB100000","expected":[0,0,99999,27]},
+  {"input":"R100000C28:AA100000","expected":[99999,27,99999,26]},
+  {"input":"A01","expected":null},
+  {"input":"A100001","expected":null},
+  {"input":"AC1","expected":null},
+  {"input":"R1C29","expected":null},
+  {"input":"A","expected":null},
+  {"input":"1","expected":null},
+  {"input":"A 1","expected":null},
+  {"input":"$A$1","expected":null}
+]

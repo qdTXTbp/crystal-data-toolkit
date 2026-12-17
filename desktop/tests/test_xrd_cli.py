@@ -68,7 +68,7 @@ check("W–H 尺寸回到 80 nm（±10%）",
 check("应变回到 0.002", "0.00200" in out)
 
 rc2, out2 = run(["--xrd-peaks", p_sam])
-check("不给标准样也能算（不扣仪器展宽）", rc2 == 0)
+check("未校准仅显示原始峰宽", rc2 == 0 and "原始峰宽" in out2 and "nm" not in out2 and "微应变" not in out2)
 check("不给标准样时不打印标定行", "U=" not in out2)
 
 print("=== 坏输入 ===")

@@ -35,7 +35,7 @@ model = None
 for c in cands:
     try:
         st = SL.parse_cif(open(c, encoding="utf-8", errors="replace").read())
-        model = SL.build_model(st)
+        model = SL.powder_model(st, SL.CUKA, 80)
         break
     except Exception:      # noqa: BLE001
         continue

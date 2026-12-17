@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'peak_review.dart';
+import 'fit_parameters.dart';
+import 'dart:convert';
 
 class FitDialog extends StatefulWidget {
   const FitDialog(
@@ -42,10 +44,22 @@ class _FitDialogState extends State<FitDialog> {
   final fields = <String, TextEditingController>{};
   late final Map old = widget.parent?['params'] ?? {};
   late final Map meta = widget.asset['metadata'];
-  late final List range = meta['range'];
+  late final bool fromPrep = widget.parent?['operation'] == 'preprocess';
+  late final Map? preparation = fromPrep ? old : old['preparation'];
+  late final List range = fromPrep
+      ? [
+          widget.parent!['data']['rows'].first['x'],
+          widget.parent!['data']['rows'].last['x']
+        ]
+      : widget.parent?['data']?['prepared_range'] ?? meta['range'];
   late int channel = old['channel'] ?? 0;
   late String shape = old['shape'] ?? 'pseudo_voigt',
       background = old['background'] ?? 'const';
+  late bool shareWidth = old['share_width'] ?? false;
+  late bool shareEta = old['share_eta'] ?? false;
+  late final seeds = <Map<String, dynamic>>[
+    for (final row in old['initial_peaks'] ?? []) Map<String, dynamic>.from(row)
+  ];
   Map? source;
   String? error;
   bool saving = false;
@@ -81,10 +95,14 @@ class _FitDialogState extends State<FitDialog> {
       error = null;
     });
     try {
-      final data = await widget.api.postJson(
-          '/api/desktop/project/fit-source', {
+      final data =
+          await widget.api.postJson('/api/desktop/project/fit-source', {
         'project': widget.project,
         'asset': widget.asset['id'],
+        if (fromPrep)
+          'processedResult': widget.parent!['id']
+        else if (preparation != null)
+          'preparation': preparation,
         'channel': requested
       }) as Map;
       if (mounted && requested == channel) setState(() => source = data);
@@ -139,17 +157,30 @@ class _FitDialogState extends State<FitDialog> {
       for (final e in fields.entries) e.key: double.tryParse(e.value.text)
     };
     // An omitted distance on a new fit lets the engine cap its default at hi-lo.
-    final automatic =
-        widget.parent == null && fields['distance']!.text.trim().isEmpty;
+    final automatic = (widget.parent == null || fromPrep) &&
+        fields['distance']!.text.trim().isEmpty;
     if (automatic) values.remove('distance');
+    final hasEta = seeds.isEmpty
+        ? shape == 'pseudo_voigt'
+        : seeds.any((s) => (s['shape'] ?? shape) == 'pseudo_voigt');
     final options = <String, dynamic>{
       ...values,
       'channel': channel,
       'shape': shape,
+      if (shareWidth || old.containsKey('share_width'))
+        'share_width': shareWidth,
+      if (shareEta || old.containsKey('share_eta'))
+        'share_eta': hasEta && shareEta,
+      if (seeds.isNotEmpty || old.containsKey('initial_peaks'))
+        'initial_peaks': seeds,
       'background': background
     };
     final dirty = widget.parent != null &&
-        options.entries.any((e) => old[e.key] != e.value);
+        !fromPrep &&
+        options.entries.any((e) => e.key == 'initial_peaks'
+            ? seeds.any((r) => r.values.any((v) => v is num && !v.isFinite)) ||
+                jsonEncode(seeds) != jsonEncode(old['initial_peaks'] ?? [])
+            : old[e.key] != e.value);
     final lo = values['lo'], hi = values['hi'];
     final xs = source?['samples'] as List?;
     final valid = lo != null &&
@@ -176,6 +207,17 @@ class _FitDialogState extends State<FitDialog> {
     } else if (values['threshold']! < 0 || values['threshold']! > 100) {
       issue = '峰高阈值须在 0–100% 之间。';
     }
+    if (issue == null &&
+        (seeds.length > values['max_peaks']! ||
+            seeds.any((r) =>
+                ['center', 'height', 'fwhm']
+                    .any((k) => r[k] == null || !(r[k] as num).isFinite) ||
+                r['center'] < lo! ||
+                r['center'] > hi! ||
+                r['height'] <= 0 ||
+                r['fwhm'] <= 0))) {
+      issue = '检查初始峰数量、峰位范围和正数峰高、半高宽。';
+    }
     final warning = TextStyle(color: Theme.of(context).colorScheme.error);
     return PopScope(
         canPop: !saving,
@@ -189,12 +231,14 @@ class _FitDialogState extends State<FitDialog> {
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              if (widget.parent != null)
+                              if (widget.parent != null && !fromPrep)
                                 Text(
                                     '原结果 v${old["provenance"]?["version"] ?? "?"} · ${old["lo"]}–${old["hi"]} · ${widget.parent!["data"]["summary"]}'),
                               if (dirty)
                                 Text('原峰表和残差仅适用于原参数。重算将保存新版本。', style: warning),
-                              if (channels.length > 1)
+                              if (preparation != null)
+                                const Text('使用预处理谱 · 请检查是否仍需拟合背景。'),
+                              if (channels.length > 1 && preparation == null)
                                 DropdownButton<int>(
                                     isExpanded: true,
                                     value: channel,
@@ -210,7 +254,8 @@ class _FitDialogState extends State<FitDialog> {
                                       }
                                     }),
                               if (source != null) ...[
-                                Text('原谱 · 横向拖选区间，边界吸附至最近采样点'),
+                                Text(
+                                    '${preparation == null ? "原谱" : "处理谱"} · 横向拖选区间，边界吸附至最近采样点'),
                                 FitSourcePlot(
                                     source: source!,
                                     window: valid ? (lo, hi) : null,
@@ -225,7 +270,7 @@ class _FitDialogState extends State<FitDialog> {
                                               xs.first.toDouble(),
                                               xs.last.toDouble()),
                                           child: const Text('全谱')),
-                                      if (widget.parent != null)
+                                      if (widget.parent != null && !fromPrep)
                                         TextButton(
                                             onPressed: () => setState(() {
                                                   fields['lo']!.text =
@@ -251,7 +296,8 @@ class _FitDialogState extends State<FitDialog> {
                                           decoration: InputDecoration(
                                               labelText: labels[e.key],
                                               hintText: e.key == 'distance' &&
-                                                      widget.parent == null
+                                                      (widget.parent == null ||
+                                                          fromPrep)
                                                   ? '自动'
                                                   : null),
                                           onChanged: (_) =>
@@ -269,7 +315,13 @@ class _FitDialogState extends State<FitDialog> {
                                           child: Text('高斯峰')),
                                       DropdownMenuItem(
                                           value: 'lorentzian',
-                                          child: Text('洛伦兹峰'))
+                                          child: Text('洛伦兹峰')),
+                                      DropdownMenuItem(
+                                          value: 'voigt',
+                                          child: Text('Voigt 卷积')),
+                                      DropdownMenuItem(
+                                          value: 'split_gaussian',
+                                          child: Text('非对称高斯峰'))
                                     ],
                                     onChanged: (v) => setState(() {
                                           shape = v!;
@@ -283,6 +335,9 @@ class _FitDialogState extends State<FitDialog> {
                                       DropdownMenuItem(
                                           value: 'linear', child: Text('线性背景')),
                                       DropdownMenuItem(
+                                          value: 'exponential',
+                                          child: Text('指数衰减背景')),
+                                      DropdownMenuItem(
                                           value: 'none', child: Text('无背景项'))
                                     ],
                                     onChanged: (v) => setState(() {
@@ -290,6 +345,57 @@ class _FitDialogState extends State<FitDialog> {
                                           error = null;
                                         })),
                               ]),
+                              Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Checkbox(
+                                        value: shareWidth,
+                                        onChanged: (v) => setState(() {
+                                              shareWidth = v!;
+                                              error = null;
+                                            })),
+                                    const Text('共享半高宽'),
+                                    if (hasEta) ...[
+                                      Checkbox(
+                                          value: shareEta,
+                                          onChanged: (v) => setState(() {
+                                                shareEta = v!;
+                                                error = null;
+                                              })),
+                                      const Text('共享混合系数 η')
+                                    ]
+                                  ]),
+                              if (background == 'exponential')
+                                const Text(
+                                    '实验性 · A exp[−k(x−x₀)]，x₀ 为区间内最小采样坐标。'
+                                    '起始强度 A、衰减率 k 均非负，与各峰共同拟合，无常数项。'
+                                    '横轴递增时背景衰减，反向显示不改变计算。'),
+                              if (background == 'exponential' ||
+                                  shape == 'voigt' ||
+                                  shape == 'split_gaussian' ||
+                                  seeds.any((s) =>
+                                      s['shape'] != null ||
+                                      s['bounds'] != null ||
+                                      s['area_ratio'] != null))
+                                const Text(
+                                    '实验性约束拟合 · 初始峰序号按初始峰位升序确定，结果峰号按拟合峰位排列。'),
+                              PeakSeeds(
+                                  rows: seeds,
+                                  changed: () => setState(() => error = null),
+                                  add: !valid || seeds.length >= 8
+                                      ? null
+                                      : () => setState(() {
+                                            error = null;
+                                            seeds.add({
+                                              'center': (lo + hi) / 2,
+                                              'height': 1.0,
+                                              'fwhm':
+                                                  shareWidth && seeds.isNotEmpty
+                                                      ? seeds.first['fwhm']
+                                                      : (hi - lo) / 10,
+                                              'fixed': false
+                                            });
+                                          })),
                             ])))),
             actions: [
               if (error != null || issue != null)

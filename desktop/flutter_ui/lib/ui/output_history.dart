@@ -22,7 +22,9 @@ class OutputHistory extends StatefulWidget {
 class _OutputHistoryState extends State<OutputHistory> {
   bool busy = false;
   static const kinds = {
+    'gsas_xye': 'GSAS-II 交换文件',
     'publication': '图表包',
+    'panels': '多子图',
     'batch': '批次图表包',
     'report': '样品报告',
     'csv': 'CSV',
@@ -92,7 +94,7 @@ class _OutputHistoryState extends State<OutputHistory> {
   }
 
   Widget entry(Map item) {
-    final graph = ['publication', 'batch'].contains(item['kind']);
+    final graph = ['publication', 'batch', 'panels'].contains(item['kind']);
     return ExpansionTile(
         title: Text('${kinds[item["kind"]]} · ${item["created"]}'),
         subtitle: Text('${item["filename"]} · ${item["results"].length} 条记录'),

@@ -1,0 +1,14 @@
+[
+  {"formats":["html"],"ok":true},
+  {"formats":["html","pdf"],"ok":true},
+  {"formats":["pdf","html","docx"],"ok":true},
+  {"formats":["docx","tex","html"],"ok":true},
+  {"formats":["tex","pdf","html","docx"],"ok":true},
+  {"formats":[],"ok":false},
+  {"formats":["html","html"],"ok":false},
+  {"formats":["pdf","docx"],"ok":false},
+  {"formats":["HTML"],"ok":false},
+  {"formats":["html","markdown"],"ok":false},
+  {"formats":null,"ok":false},
+  {"formats":"html","ok":false}
+]

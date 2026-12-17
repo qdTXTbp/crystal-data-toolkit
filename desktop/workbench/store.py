@@ -8,6 +8,9 @@ import math
 from pathlib import PureWindowsPath
 import sqlite3
 from uuid import uuid4
+from threading import Lock
+
+_schema_lock = Lock()
 
 from . import analysis
 
@@ -68,14 +71,64 @@ def input_record(asset):
     metadata = json.loads(asset["metadata"])
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            "axis": metadata.get("axis"), "quality": metadata.get("quality")}
+            "axis": metadata.get("axis"), "quality": metadata.get("quality"),
+            **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
+
+
+class _Schema:
+    """Keep schema scripts in the caller's one transaction on all SQLite bindings.
+
+    Connection.executescript() implicitly commits pending work in Python's
+    legacy transaction mode. Use SQLite's own statement boundary check instead.
+    """
+    def __init__(self, connection):
+        self.execute = connection.execute
+
+    def executescript(self, sql):
+        start = 0
+        for i, char in enumerate(sql):
+            if char == ";" and sqlite3.complete_statement(sql[start:i+1]):
+                self.execute(sql[start:i+1])
+                start = i+1
+        if sql[start:].strip():
+            raise ValueError("样品库建表语句不完整。")
+
+
+def _verify_snapshot(db):
+    if db.execute("PRAGMA quick_check").fetchone()[0] != "ok" or db.execute("PRAGMA foreign_key_check").fetchone():
+        raise ValueError("样品库升级前的备份未通过校验。")
+    for content, size, digest in db.execute("SELECT content, size, sha256 FROM assets"):
+        if (not isinstance(content,bytes) or len(content)!=size or
+                hashlib.sha256(content).hexdigest()!=digest):
+            raise ValueError("升级前的样品原件校验失败，已取消升级。请从备份恢复。")
 
 
 class Projects:
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
-        with self.connect() as db:
+        with _schema_lock, self.connect() as db:
+            from .archive import TABLES
+            required = {*TABLES,"cif_index"}
+            tables_sql = "SELECT name FROM sqlite_master WHERE type='table'"
+            tables = {r[0] for r in db.execute(tables_sql)}
+            if not required <= tables:
+                # Serialize upgrades across processes, then recheck for a prior winner.
+                db.execute("BEGIN IMMEDIATE")
+                tables = {r[0] for r in db.execute(tables_sql)}
+                if "projects" in tables and not required <= tables:
+                    target = path.with_name(f"{path.name}.pre-v44-{uuid4().hex[:12]}.bak")
+                    pending = target.with_suffix(".partial")
+                    pending.touch(exist_ok=False)
+                    try:
+                        # The reserved writer cannot be its own backup source.
+                        with self.connect() as source, closing(sqlite3.connect(pending)) as dest:
+                            source.backup(dest)
+                            _verify_snapshot(dest)
+                        pending.rename(target)
+                    finally:
+                        pending.unlink(missing_ok=True)
+                db = _Schema(db)
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS projects (
                     id TEXT PRIMARY KEY, name TEXT NOT NULL, created TEXT NOT NULL
@@ -92,6 +145,26 @@ class Projects:
                     asset TEXT NOT NULL REFERENCES assets(id), operation TEXT NOT NULL,
                     params TEXT NOT NULL, data TEXT NOT NULL, engine TEXT NOT NULL, created TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS cif_index (
+                    asset TEXT PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE,
+                    digest TEXT NOT NULL, revision INTEGER NOT NULL, info TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS peak_library (
+                    id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version > 0),
+                    created TEXT NOT NULL, retired INTEGER NOT NULL CHECK (retired IN (0,1)),
+                    entry TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(id, version)
+                );
+                CREATE TABLE IF NOT EXISTS gem_library (
+                    id TEXT NOT NULL, version INTEGER NOT NULL CHECK (version > 0),
+                    created TEXT NOT NULL, retired INTEGER NOT NULL CHECK (retired IN (0,1)),
+                    entry TEXT NOT NULL, digest TEXT NOT NULL, PRIMARY KEY(id, version)
+                );
+                CREATE TABLE IF NOT EXISTS learning (
+                    lesson TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES tutorials(project),
+                    asset TEXT NOT NULL REFERENCES assets(id), result TEXT REFERENCES results(id),
+                    passed INTEGER NOT NULL DEFAULT 0 CHECK(passed IN (0,1)),
+                    updated TEXT NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS tutorials (
                     project TEXT PRIMARY KEY REFERENCES projects(id),
                     result TEXT NOT NULL REFERENCES results(id),
@@ -101,7 +174,8 @@ class Projects:
             """)
 
             db.execute("CREATE INDEX IF NOT EXISTS assets_hash ON assets(sha256,suffix)")
-            from . import batches, outputs
+            from . import batches, outputs, workflows
+            workflows.init(db)
             batches.init(db)
             outputs.init(db)
 
@@ -141,7 +215,7 @@ class Projects:
             row["params"] = json.loads(row["params"])
         return item
 
-    def import_file(self, project, filename, kind, content, mapping=None, conditions=None):
+    def import_file(self, project, filename, kind, content, mapping=None, conditions=None, *, sheet=None, derivation=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -154,6 +228,10 @@ class Projects:
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
         metadata = dict(analysis.inspect(asset), conditions=conditions)
+        if sheet is not None:
+            metadata["sheet"] = sheet
+        if derivation is not None:
+            metadata["derivation"]=derivation
         asset["metadata"] = pack(metadata)
         with self.connect() as db:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
@@ -165,6 +243,8 @@ class Projects:
                 (project, filename, kind, asset["sha256"])).fetchone(), "数据")
 
         previous = json.loads(stored.pop("metadata"))
+        if derivation is not None and previous.get("derivation")!=derivation:
+            raise ValueError("同名数据具有不同的来源记录。")
         if conditions and previous.get("conditions") != conditions:
             raise ValueError("同名原件已有不同的测量条件，请使用独立测次文件名。")
         if analysis.effective_mapping(previous) != analysis.effective_mapping(metadata):
@@ -189,18 +269,119 @@ class Projects:
         item["mapping"] = json.loads(item["metadata"]).get("mapping")
         return item
 
-    def calculate(self, project, asset_id, operation, options, parent=None, batch=None):
+    def calculate(self, project, asset_id, operation, options, parent=None, batch=None, *, workflow=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
+        sheet_reference = None
+        if isinstance(options, dict) and "sheet_reference" in options:
+            if operation not in ("sheet_table", "sheet_plot", "sheet_grid"):
+                raise ValueError("该方法不支持跨表重算。")
+            if parent or len(options) != 1:
+                raise ValueError("跨表重算不能混用父结果或覆盖参数。")
+            from .sheet_revisions import resolve
+            options, sheet_reference = resolve(self, project, asset, operation, options["sheet_reference"])
         previous = None
         if parent:
             previous = self.result(project, parent)
-            derived = ({previous["operation"],operation} == {"peaks","baselines"} or
+            derived = ((workflow and previous["operation"]=="peaks" and operation=="fit"
+                        and workflow["state"]["done"].get("peaks",{}).get("id")==parent
+                        and workflow["state"].get("peak_review") is not None) or
+                       (workflow and operation=="paper_table" and previous["operation"]=="sheet_table"
+                        and options.get("sources")==[previous["id"]]) or
+                       (operation=="absorption_bands" and previous["operation"]=="absorption") or
+                       (operation=="microscopy" and previous["operation"]=="gem") or
+                       (operation=="crystallite" and previous["operation"]=="fit") or
+                       (operation=="cell_refine" and previous["operation"]=="multiphase") or
+                       (operation=="peak_match" and previous["operation"] in ("peaks","fit")) or
+                       (previous["operation"]=="fit" and operation=="joint_fit") or
+                       (previous["operation"]=="preprocess" and operation in ("peaks","fit")) or
+                       {previous["operation"],operation} == {"peaks","baselines"} or
                        (operation == "difference" and
                         previous["operation"] in {"compare", "difference"}))
             if previous["asset"] != asset_id or (previous["operation"] != operation and not derived):
                 raise ValueError("父结果与当前文件或方法不匹配。")
-        if operation == "contrast":
+        if operation=="spectrum_window":
+            from .large_spectrum import calculate
+            params,data=calculate(asset,options)
+        elif operation=="extension":
+            from .extensions import calculate
+            params,data=calculate(self,asset,options,previous)
+        elif operation=="gem_report":
+            from .gem_report import calculate
+            params,data,inputs=calculate(self,asset,options,previous)
+        elif operation=="colorimetry":
+            from .colorimetry import calculate
+            params,data=calculate(asset,options)
+        elif operation=="absorption_bands":
+            from .absorption_bands import calculate
+            params,data=calculate(self,asset,previous,options)
+        elif operation=="microscopy":
+            from .microscopy import calculate
+            params,data=calculate(asset,options)
+        elif operation=="gsas_profile":
+            from .gsas_exchange import calculate
+            params,data=calculate(self,asset,options,inputs)
+        elif operation in ("width_standard","crystallite"):
+            from .line_width import calculate
+            params,data=calculate(self,asset,previous,options,inputs,operation)
+        elif operation=="cell_refine":
+            from .cell_refinement import calculate
+            params,data=calculate(self,asset,previous,options,inputs)
+        elif operation=="multiphase" and asset["kind"]=="xrd":
+            from . import xrd_phases
+            if set(options)=={"labels"}:
+                params,data=xrd_phases.annotate(self,previous,options,inputs)
+            else:
+                params,data=xrd_phases.calculate(self,asset,options,inputs)
+                if options.get("labels"):
+                    xrd_phases.repeat_labels(previous,params,data,inputs)
+        elif operation=="section" and asset["kind"]=="structure":
+            from .crystal_section import calculate
+            params,data=calculate(asset,options)
+        elif operation=="lattice" and asset["kind"]=="structure":
+            from .lattice import calculate
+            params,data=calculate(options,asset)
+        elif operation=="peak_match":
+            from .peak_library import match
+            source=previous
+            if previous and previous["operation"]=="peak_match":
+                old=previous["params"]
+                source=self.result(project,old["source_result"] if "source_result" in old else old["provenance"]["parent"])
+                if source["asset"]!=asset_id or source["params"]["provenance"]["output_sha256"]!=old["peak_sha256"]:
+                    raise ValueError("源峰表已变化，请重新选择。")
+                options=dict(library_id=old["library"]["id"],library_version=old["library"]["version"],
+                             tolerance=old["tolerance"])
+            params, data = match(self,asset,source,options)
+            params["source_result"]=source["id"]
+        elif operation=="spectral_stats":
+            from .spectral_statistics import calculate
+            params,data=calculate(self,asset,options,inputs)
+        elif operation=="spectral_map" and asset["kind"]=="table":
+            from .spectral_map import calculate
+            params,data=calculate(asset,options)
+        elif operation=="joint_fit":
+            from .joint_fit import calculate
+            params,data=calculate(self,asset,options,inputs)
+            if previous:
+                anchor=(previous["id"] if previous["operation"]=="fit" else previous["params"]["sources"][0]["id"])
+                if params["sources"][0]["id"]!=anchor:
+                    raise ValueError("联合拟合起始记录不符。")
+        elif operation=="preprocess":
+            from .preprocessing import calculate
+            params,data=calculate(asset,options)
+        elif operation=="paper_table":
+            from .paper_tables import compose
+            params,data=compose(self,project,asset,options,inputs)
+        elif operation=="sheet_grid" and asset["kind"]=="table":
+            from .grid_plots import calculate
+            params,data=calculate(asset,options)
+        elif operation in ("sheet_plot","sheet_table") and asset["kind"]=="table":
+            from .tables import sheet_result
+            params, data = sheet_result(asset,operation=="sheet_plot")
+        elif operation == "crystal_view" and asset["kind"]=="structure":
+            from .crystal_views import compare
+            params,data = compare(self,asset,options,inputs,input_record,single=True)
+        elif operation == "contrast":
             from .comparison import compare
             params, data = compare(self, asset, options, inputs, input_record)
         elif operation == "gem" and asset["kind"] == "gem":
@@ -209,7 +390,19 @@ class Projects:
         elif operation == "absorption" and asset["kind"] in {"uvvis","ir"}:
             params, data = analysis.spectrum_operation(asset, operation, options)
         elif operation in {"peaks", "fit", "baselines"} and asset["kind"] in analysis.AXIS:
-            params, data = analysis.spectrum_operation(asset, operation, options)
+            if operation=="fit" and workflow and previous and previous["operation"]=="peaks":
+                from .workflow_peak_review import fit
+                params,data=fit(self,asset,previous,options,workflow)
+            elif "preparation" in options or (previous and previous["operation"]=="preprocess"):
+                if operation=="baselines":
+                    raise ValueError("请在预处理阶段调整背景。")
+                from .preprocessing import downstream
+                params,data=downstream(asset,operation,options,previous)
+            else:
+                params, data = analysis.spectrum_operation(asset, operation, options)
+            if operation=="fit" and "reviewed_peaks" in options:
+                from .workflow_peak_review import replay
+                replay(self,asset,previous,options,params)
         elif operation in {"cell", "sites"} and asset["kind"] == "structure":
             params, data = analysis.crystal_table(asset, operation)
         elif operation in {"simulate", "compare"} and asset["kind"] == "structure":
@@ -247,6 +440,19 @@ class Projects:
             "revision": "desktop-2", "reference_library": None,
             "output_sha256": hashlib.sha256(pack(data).encode("utf-8")).hexdigest(),
         }
+        if sheet_reference is not None:
+            params["provenance"]["sheet_reference"] = sheet_reference
+        if operation=="extension" and params["kind"]=="reference":
+            params["provenance"]["reference_library"]=dict(id=params["id"],version=params["version"],
+                source=params["config"]["source"],digest=params["digest"])
+        if operation=="colorimetry":
+            params["provenance"]["reference_library"]=params["references"]
+        if operation=="gem_report" and params["reference"]:
+            params["provenance"]["reference_library"] = {
+                k:params["reference"][k] for k in ("id","version","digest")}
+        if operation=="peak_match":
+            params["provenance"]["reference_library"] = {
+                k:params["library"][k] for k in ("id","version","digest")}
         if parent:
             old = previous["params"]
             trace = params["provenance"]
@@ -255,8 +461,21 @@ class Projects:
             trace["changes"] = {k:[old.get(k), params.get(k)]
                                 for k in sorted((old.keys() | params.keys()) - {"provenance"})
                                 if old.get(k) != params.get(k)}
+        if workflow:
+            params["provenance"]["workflow"] = dict(run=workflow["id"], template=workflow["template"],
+                version=workflow["flow"]["version"], node=operation, revision=workflow["revision"])
         if batch:
             params["provenance"]["batch"] = batch
+            if asset["kind"] in ("raman","ir","uvvis"):
+                from .preprocessing import quality
+                screen=data.get("screening")
+                if not screen:
+                    _,ys,_,_=analysis.selected_series(asset,params)
+                    screen=quality(asset,ys)
+                flags=screen["flags"]+data.get("warnings",[])
+                if operation=="peaks" and not data.get("rows"):
+                    flags.append("未检出峰，请复核阈值。")
+                params["provenance"]["review"]=list(dict.fromkeys(flags))
         result = {"id": uuid4().hex, "project": project, "asset": asset_id, "operation": operation,
                   "params": pack(params), "data": pack(data),
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
@@ -267,6 +486,9 @@ class Projects:
                 (project, asset_id, operation)).fetchone()[0]
             result["params"] = pack(params)
             db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
+            if workflow:
+                from .workflows import checkpoint
+                checkpoint(db,workflow,result)
             if batch:
                 saved=db.execute("""UPDATE analysis_items SET status='done',result=?,error=NULL
                                     WHERE job=? AND asset=? AND status='pending'""",

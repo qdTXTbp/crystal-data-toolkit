@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'spectral_stats.dart';
 
 class ComparisonDialog extends StatefulWidget {
   const ComparisonDialog(
@@ -26,6 +27,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
   static const groups = {
     'project': '样品',
     'point': '测点',
+    'temperature_c':'温度',
     'direction': '方向',
     'polarization': '偏振',
     'treatment': '处理状态',
@@ -49,6 +51,19 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
   void initState() {
     super.initState();
     kind = kinds.first;
+  }
+
+  Future<void> statistics() async {
+    final items=selected.values.toList();
+    final base=items.indexWhere((i)=>i['project']==widget.project);
+    if(base<0){
+      setState(()=>error='请至少选择一条当前样品的记录。');
+      return;
+    }
+    items.insert(0,items.removeAt(base));
+    final result=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>SpectralStatsDialog(api:widget.api,items:items,catalog:widget.items,kind:kind,group:group));
+    if(mounted&&result!=null)Navigator.pop(context,result);
   }
 
   Future<void> submit() async {
@@ -102,6 +117,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
       cond['point'] ?? obs['测点'],
       cond['run'] ?? obs['测次'],
       cond['direction'],
+      if (cond['temperature_c']!=null)'${cond["temperature_c"]} °C',
       cond['polarization'],
       cond['treatment'] ?? obs['处理状态'],
       cond['intensity_unit'],
@@ -207,7 +223,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                       items: [
                         for (final e in groups.entries)
                           if (!gem ||
-                              !['direction', 'polarization'].contains(e.key))
+                              !['direction', 'polarization','temperature_c'].contains(e.key))
                             DropdownMenuItem(
                                 value: e.key, child: Text('按${e.value}'))
                       ],
@@ -263,6 +279,10 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
           TextButton(
               onPressed: busy ? null : () => Navigator.pop(context),
               child: const Text('取消')),
+          if(const {'ir','raman','uvvis'}.contains(kind))
+            OutlinedButton.icon(icon:const Icon(Icons.analytics_outlined),
+              onPressed:busy||selected.length<2||selected.length>limit?null:statistics,
+              label:const Text('光谱统计')),
           FilledButton(
               onPressed: busy || selected.length < 2 || selected.length > limit
                   ? null
@@ -300,7 +320,9 @@ class ComparisonPreview extends StatefulWidget {
       required this.api,
       required this.project,
       required this.result,
+      this.description,
       this.spectra = false});
+  final String? description;
   final bool spectra;
   final Api api;
   final String project, result;
@@ -331,7 +353,7 @@ class _ComparisonPreviewState extends State<ComparisonPreview> {
                 maxScale: 6,
                 child: Image.memory(snapshot.requireData,
                     fit: BoxFit.contain,
-                    semanticLabel:
-                        widget.spectra ? '光谱对照，曲线号对应下表' : '同尺度晶胞投影，图号对应下表')));
+                    semanticLabel: widget.description ??
+                        (widget.spectra ? '光谱对照，曲线号对应下表' : '同尺度晶胞投影，图号对应下表'))));
       });
 }

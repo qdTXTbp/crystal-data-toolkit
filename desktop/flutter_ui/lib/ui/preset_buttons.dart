@@ -79,7 +79,7 @@ class PresetButtons extends StatelessWidget {
         TextButton.icon(
             onPressed: () => use(context, false),
             icon: const Icon(Icons.folder_open_outlined),
-            label: Text(domain == 'publication' ? '加载版式' : '加载仪器映射')),
+            label: Text(domain=='xrd'?'加载仪器方案':domain != 'instrument' ? '加载版式' : '加载仪器映射')),
         TextButton.icon(
             onPressed: value == null ? null : () => use(context, true),
             icon: const Icon(Icons.bookmark_add_outlined),

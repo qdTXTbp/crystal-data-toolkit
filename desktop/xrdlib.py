@@ -78,6 +78,26 @@ def fit_instrument(peaks):
             "rmse": math.sqrt(ss_res / len(pts))}
 
 
+def checked_instrument(points):
+    """Validate the full interpolation interval, including any interior vertex."""
+    if len(points)<4 or len({a for a,_ in points})!=len(points):
+        raise ValueError("三系数拟合至少需要四个不同角度的标准峰，请核对重复项。")
+    if not all(0<a<180 and 0<w<2*min(a,180-a) for a,w in points):
+        raise ValueError("标准样 2θ、FWHM 或半高区间超出角度范围。")
+    model=fit_instrument(points)
+    u,v,w=(model[k] for k in "uvw")
+    lo=min(a for a,_ in points)
+    hi=max(a for a,_ in points)
+    test=[math.tan(math.radians(a/2)) for a in (lo,hi)]
+    if u and test[0]<-v/(2*u)<test[1]:
+        test.append(-v/(2*u))
+    if not all(0<u*t*t+v*t+w<180**2 for t in test):
+        raise ValueError("校准区间内出现非正或无效峰宽，请核对标准样和拟合范围。")
+    model.update(lo=lo,hi=hi,max_relative_error=max(
+        abs(f-caglioti_fwhm(a,u,v,w))/f for a,f in points))
+    return model
+
+
 def correct_instrument(fwhm_obs_deg, fwhm_inst_deg, mode="quadrature"):
     """扣除仪器展宽。
 

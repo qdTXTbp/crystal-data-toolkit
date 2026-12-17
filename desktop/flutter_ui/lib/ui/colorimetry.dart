@@ -1,0 +1,232 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../api.dart';
+import 'sample_browser.dart';
+
+const colorOp = 'colorimetry';
+const colorPath = '/api/desktop/gemology/colorimetry';
+
+class ColorimetryDialog extends StatefulWidget {
+  const ColorimetryDialog(
+      {super.key,
+      required this.api,
+      required this.asset,
+      required this.project,
+      this.previous});
+  final Api api;
+  final Map asset;
+  final String project;
+  final Map? previous;
+  @override
+  State<ColorimetryDialog> createState() => _ColorimetryState();
+}
+
+class _ColorimetryState extends State<ColorimetryDialog> {
+  late final Map old = widget.previous?['params'] ?? {};
+  late final Map meta = widget.asset['metadata'];
+  late final List channels = meta['channels'];
+  late String? lamp = old['illuminant'],
+      observer = old['observer'],
+      unit = old['unit'],
+      range = old['range'];
+  late String length =
+      (old['path_mm'] ?? meta['conditions']?['path_mm'] ?? '').toString();
+  late int channel = old['channel'] ?? 0;
+  bool busy = false, confirmed = false;
+  Map? preview;
+  String? error;
+  final resultKey = GlobalKey();
+
+  void change(VoidCallback update, {bool review = true}) => setState(() {
+        update();
+        if (review) confirmed = false;
+        preview = null;
+        error = null;
+      });
+  bool get ready =>
+      confirmed &&
+      lamp != null &&
+      observer != null &&
+      range != null &&
+      unit != null &&
+      length.trim().isNotEmpty;
+
+  Future<void> submit(bool save) async {
+    if (!ready || busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final path = double.tryParse(length.trim());
+      if (path == null || !path.isFinite || path <= 0)
+        throw const FormatException('光程须为正数，单位 mm。');
+      final result = await widget.api
+          .postJson(save ? '/api/desktop/project/analyze' : colorPath, {
+        'project': widget.project,
+        'asset': widget.asset['id'],
+        if (save) 'operation': colorOp,
+        if (save && widget.previous != null) 'parent': widget.previous!['id'],
+        'options': save
+            ? preview!['params']
+            : {
+                'illuminant': lamp,
+                'observer': observer,
+                'unit': unit,
+                'path_mm': path,
+                'channel': channel,
+                'range': range,
+                'confirmed': confirmed
+              }
+      });
+      if (!mounted) return;
+      if (save) {
+        Navigator.pop(context, result);
+        return;
+      }
+      preview = result;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && resultKey.currentContext != null)
+          Scrollable.ensureVisible(resultKey.currentContext!);
+      });
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget menu(String title, String? value, Map<String, String> labels,
+          ValueChanged<String> update) =>
+      SizedBox(
+          width: 290,
+          child: DropdownButtonFormField<String>(
+              key: ValueKey(title),
+              initialValue: value,
+              isExpanded: true,
+              decoration: InputDecoration(labelText: title),
+              items: [
+                for (final e in labels.entries)
+                  DropdownMenuItem(
+                      value: e.key,
+                      child: Text(e.value, overflow: TextOverflow.ellipsis))
+              ],
+              onChanged: (v) {
+                if (v != null) change(() => update(v));
+              }));
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final Map? data = preview?['data'];
+    return AlertDialog(
+        title: const Text('CIE 透射色度 · 实验性'),
+        content: SizedBox(
+            width: 720,
+            child: SingleChildScrollView(
+                child: AbsorbPointer(
+                    absorbing: busy,
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              '${widget.asset["name"]}　${meta["range"].first}–${meta["range"].last} nm',
+                              style: Theme.of(context).textTheme.titleMedium),
+                          const Text(
+                              '使用原始透过率。参比白取同一光源下的完全透射体，光程按本次测量记录，不换算厚度。'),
+                          const SizedBox(height: 16),
+                          Wrap(spacing: 14, runSpacing: 14, children: [
+                            menu(
+                                '强度通道',
+                                channel.toString(),
+                                {
+                                  for (final e in channels.asMap().entries)
+                                    e.key.toString(): e.value.toString()
+                                },
+                                (v) => channel = int.parse(v)),
+                            menu(
+                                '透过率单位',
+                                unit,
+                                {
+                                  'fraction': '透过率 T（0–1）',
+                                  'percent': '透过率 %T（0–100）'
+                                },
+                                (v) => unit = v),
+                            menu(
+                                '标准光源',
+                                lamp,
+                                {'D65': 'D65', 'D50': 'D50', 'A': 'A'},
+                                (v) => lamp = v),
+                            menu(
+                                '标准观察者',
+                                observer,
+                                {'2': 'CIE 1931 · 2°', '10': 'CIE 1964 · 10°'},
+                                (v) => observer = v),
+                            menu(
+                                '积分波段',
+                                range,
+                                {
+                                  'full': '360–830 nm · 全波段',
+                                  'visible': '380–780 nm · 截断估算'
+                                },
+                                (v) => range = v),
+                            SizedBox(
+                                width: 290,
+                                child: TextFormField(
+                                    initialValue: length,
+                                    decoration: const InputDecoration(
+                                        labelText: '光程 (mm)'),
+                                    onChanged: (v) =>
+                                        change(() => length = v))),
+                          ]),
+                          const SizedBox(height: 10),
+                          if (range == 'visible')
+                            Text('截断估算的白点也使用 380–780 nm，请单独比较。',
+                                style: TextStyle(color: colors.error)),
+                          const Text(
+                              '1 nm 间隔求和。原谱须覆盖所选范围，采样间距不得超过 5 nm。色度图只标位置，不模拟外观。'),
+                          CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: confirmed,
+                              title: const Text('已核对波长、透过率与参比条件，已排除发光贡献'),
+                              onChanged: (v) =>
+                                  change(() => confirmed = v!, review: false)),
+                          if (data != null) ...[
+                            Text(data['summary'],
+                                key: resultKey,
+                                style: Theme.of(context).textTheme.titleMedium),
+                            RecordTable(
+                                key: ObjectKey(data), rows: data['rows']),
+                            if (preview!['plot'] != null)
+                              Center(
+                                  child: Image.memory(
+                                      base64Decode(preview!['plot']),
+                                      height: 480)),
+                            for (final w in data['warnings'])
+                              Text(w,
+                                  style: TextStyle(
+                                      color: colors.onSurfaceVariant)),
+                            const Divider(),
+                            const SelectableText(
+                                'CIE 数据及光谱轨迹 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/'),
+                            for (final ref in preview!['params']['references'])
+                              SelectableText(
+                                  '${ref["file"]}　https://doi.org/${ref["doi"]}')
+                          ],
+                        ])))),
+        actions: [
+          if (error != null)
+            Text(error!, style: TextStyle(color: colors.error)),
+          if (busy) const LinearProgressIndicator(),
+          TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context),
+              child: const Text('取消')),
+          OutlinedButton(
+              onPressed: busy || !ready ? null : () => submit(false),
+              child: const Text('预览色度')),
+          FilledButton(
+              onPressed: busy || preview == null ? null : () => submit(true),
+              child: const Text('归档色度'))
+        ]);
+  }
+}

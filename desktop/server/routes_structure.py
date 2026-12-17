@@ -49,6 +49,16 @@ def post_cif(body):
     return {"path": p, "name": os.path.basename(p)}
 
 
+def _powder_input(model, hi):
+    st = model.get("_powder_source")
+    if st is not None and not STATE.get("edit_undo"):
+        return structurelib.powder_model(st, structurelib.CUKA, hi)
+    # Do not silently replay the source CIF after the user edits the model.
+    if model.get("mixed"):
+        raise ValueError("已编辑的混占结构不能按代表原子模拟，请复核位点或重置编辑。")
+    return model
+
+
 def xrd(q):
     p, model = _model()
     try:
@@ -57,7 +67,7 @@ def xrd(q):
         fwhm = float(q.get("fwhm", ["0.12"])[0])
     except Exception:      # noqa: BLE001
         lo, hi, fwhm = 5.0, 90.0, 0.12
-    res = structurelib.powder_pattern(model, two_theta=(lo, hi), fwhm=fwhm)
+    res = structurelib.powder_pattern(_powder_input(model, hi), two_theta=(lo, hi), fwhm=fwhm)
     def _hkl(r):
         try:
             return "%d%d%d" % (int(r["h"]), int(r["k"]), int(r["l"]))
@@ -118,16 +128,18 @@ def compare(q):
         tol = float(q.get("tol", ["0.3"])[0])
     except Exception:      # noqa: BLE001
         tol = 0.3
-    sim = structurelib.powder_pattern(model, two_theta=(lo, hi), fwhm=0.12)
+    sim = structurelib.powder_pattern(_powder_input(model, hi), two_theta=(lo, hi), fwhm=0.12)
     # 444 条反射里有大量 1% 以下的弱峰，匹配时纯属拖慢：先按相对强度截断
     sim["reflections"] = [r for r in sim["reflections"] if r.get("rel", 0) >= 1.0]
-    # 实测点也抽稀到 1500 点（匹配只看峰位，不需要原始采样密度）
-    step = max(1, len(xs) // 1500)
-    if step > 1:
-        meas = {"two_theta": list(xs)[::step],
-                "intensity": [100.0 * v / top for v in list(ys)[::step]],
-                "min": min(xs), "max": max(xs)}
-    key = (p, path, round(lo, 3), round(hi, 3), tol)
+    # Preserve narrow peaks on dense scans. Include the actual data in the cache
+    # key so editing a structure or replacing a scan at the same path invalidates it.
+    import hashlib
+    from array import array
+    fingerprint = hashlib.sha256()
+    for series in (meas["two_theta"], meas["intensity"], sim["two_theta"], sim["intensity"]):
+        fingerprint.update(len(series).to_bytes(8, "little"))
+        fingerprint.update(array("d", series))
+    key = (p, path, lo, hi, tol, fingerprint.digest())
     if _CMP["key"] == key:
         res, meas, sim = _CMP["res"], _CMP["meas"], _CMP["sim"]
     else:

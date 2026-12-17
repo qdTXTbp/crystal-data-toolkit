@@ -1,0 +1,15 @@
+[
+  {"q":"在软件里怎么建超胞？","key":"section"},
+  {"q":"配位多面体要怎么设置？","key":"section"},
+  {"q":"数据重采样在哪里做？","key":"preprocessing"},
+  {"q":"怎么去掉谱里的尖峰？","key":"preprocessing"},
+  {"q":"想对重叠峰做分峰怎么操作？","key":"fitting"},
+  {"q":"拟合时共享峰宽怎么设置？","key":"fitting"},
+  {"q":"晶胞精修该怎么开始？","key":"phases"},
+  {"q":"多相样品要怎么同时拟合？","key":"phases"},
+  {"q":"报告模板怎么新建或修改？","key":"reports"},
+  {"q":"导出报告时选什么格式？","key":"reports"},
+  {"q":"面扫描数据要怎么导入？","key":"mapping"},
+  {"q":"偏振拉曼测试怎么配置？","key":"mapping"},
+  {"q":"光谱处理软件里的去尖峰功能是做什么用的？","key":"preprocessing"}
+]

@@ -4,7 +4,7 @@
 标定与反推的算法在 test_speclib 里单独验证，这里只保证界面接得上。
 """
 import os, sys, tempfile, math, random
-sys.path.insert(0, r"F:/csv")
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 import tkinter as tk
 import jws2csv as J
 import speclib as S

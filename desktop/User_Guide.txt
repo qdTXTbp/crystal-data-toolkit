@@ -1,6 +1,6 @@
 ﻿Crystal Data Toolkit  User Guide
 (JASCO .jws conversion - Raman peak analysis - mineral identification)
-(guide version: 4.1)
+(guide version: 5.0)
 ============================================================
 
 In one sentence:
@@ -1019,9 +1019,9 @@ Geometry
 
 Diffraction quantification and size (new in v2.10)
   --xrd-peaks PEAKS.csv [--xrd-instrument STD.csv] [--wavelength 1.5406] [--xrd-k 0.9]
-        two-column peak table (2theta, FWHM): prints a per-peak apparent size, then the
-        Williamson-Hall size and strain. Give a standard sample and the instrument
-        broadening (Caglioti U/V/W) is calibrated and removed first.
+        Supply a two-column peak table (2theta, FWHM). Without a standard, only
+        widths are shown. With a standard, review the instrumental broadening
+        correction (Caglioti U/V/W) before interpreting size or strain.
   --xrd-qpa QPA.csv               RIR quantitative phase analysis (phase, intensity, RIR[, err])
   --xrd-crystallinity PATTERN.csv [--xrd-cryst-range 10,60]   crystallinity (SNIP envelope)
   --xrd-series FOLDER --series-peak 26.6 [--series-window 1.5]

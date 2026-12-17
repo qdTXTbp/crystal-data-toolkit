@@ -1,0 +1,288 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import '../api.dart';
+
+const gsasPath = '/api/desktop/crystallography/gsas';
+const gsasProfile = 'gsas_profile';
+
+class GsasExchangeDialog extends StatefulWidget {
+  const GsasExchangeDialog(
+      {super.key,
+      required this.api,
+      required this.project,
+      required this.asset,
+      required this.tables});
+  final Api api;
+  final String project;
+  final Map asset;
+  final List tables;
+  @override
+  State<GsasExchangeDialog> createState() => _GsasExchangeState();
+}
+
+class _GsasExchangeState extends State<GsasExchangeDialog> {
+  bool busy = false, confirmed = false, reading = false;
+  int channel = 0;
+  int? sigma;
+  String? table, reflections, weights, error;
+  Map? result;
+  late final Map metadata = widget.asset['metadata'];
+  late String wave =
+      metadata['conditions']?['wavelength_angstrom']?.toString() ?? '';
+  late List channels = metadata['channels'];
+  final bottom = GlobalKey();
+
+  void edit(VoidCallback fn) => setState(() {
+        fn();
+        confirmed = false;
+        result = null;
+        error = null;
+      });
+
+  Future<void> send(String action) async {
+    if (busy || !confirmed) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final wavelength = double.tryParse(wave.trim());
+      if (wavelength == null || !wavelength.isFinite || wavelength <= 0)
+        throw const FormatException('请填写波长，单位 Å。');
+      final saving = action == 'save';
+      final response = await widget.api
+          .postJson(saving ? '/api/desktop/project/analyze' : gsasPath, {
+        'project': widget.project,
+        'asset': widget.asset['id'],
+        if (saving) 'operation': gsasProfile else 'action': action,
+        'options': {
+          'channel': channel,
+          'wavelength': wavelength,
+          'confirmed': confirmed,
+          if (reading) 'table': table,
+          if (reading && reflections != null) 'reflections': reflections,
+          if (saving) ...{
+            'source_sha256': result!['params']['source_sha256'],
+            'table_sha256': result!['params']['table_sha256'],
+            if (reflections != null)
+              'reflections_sha256': result!['params']['reflections_sha256'],
+          },
+          if (!reading) 'weights': weights,
+          if (!reading && weights == 'sigma') 'sigma_channel': sigma,
+        }
+      });
+      if (!mounted) return;
+      if (saving) {
+        Navigator.pop(context, response);
+        return;
+      }
+      result = response;
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && bottom.currentContext != null)
+            Scrollable.ensureVisible(bottom.currentContext!);
+        });
+      }
+    }
+  }
+
+  Widget channelField(bool uncertainty) => DropdownButtonFormField<int>(
+      isExpanded: true,
+      initialValue: uncertainty ? sigma : channel,
+      decoration:
+          InputDecoration(labelText: uncertainty ? '强度标准差 σ 通道' : '实测强度通道'),
+      items: [
+        for (int i = 0; i < channels.length; i++)
+          DropdownMenuItem(
+              value: i,
+              child: Text('${i + 1} · ${channels[i]}',
+                  overflow: TextOverflow.ellipsis))
+      ],
+      onChanged: (v) => edit(() {
+            if (uncertainty) {
+              sigma = v;
+            } else {
+              channel = v!;
+            }
+          }));
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ready = reading
+        ? table != null
+        : weights == 'counts' ||
+            weights == 'sigma' && sigma != null && sigma != channel;
+    return AlertDialog(
+        title: const Text('GSAS-II 交换 · 实验性'),
+        content: SizedBox(
+            width: 650,
+            child: SingleChildScrollView(
+                child: AbsorbPointer(
+                    absorbing: busy,
+                    child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(widget.asset['name'],
+                              style: Theme.of(context).textTheme.titleMedium),
+                          const SizedBox(height: 12),
+                          SegmentedButton<bool>(
+                              segments: const [
+                                ButtonSegment(
+                                    value: false,
+                                    icon: Icon(Icons.file_upload_outlined),
+                                    label: Text('导出 XYE')),
+                                ButtonSegment(
+                                    value: true,
+                                    icon: Icon(Icons.file_download_outlined),
+                                    label: Text('读回精修谱'))
+                              ],
+                              selected: {
+                                reading
+                              },
+                              onSelectionChanged: (v) =>
+                                  edit(() => reading = v.single)),
+                          const SizedBox(height: 14),
+                          Text(reading
+                              ? '在 GSAS-II 的 Powder 导出中选 histogram CSV file，可加选同轮的 reflection list CSV file。先将两者按普通表格导入本样品。逐点核对角度、强度和 Q (Å⁻¹)。'
+                              : '在本机 GSAS-II 用 Topas XYE 读取导出的文件，并加载匹配的仪器参数。零强度点在该读取器中权重为零。'),
+                          const SizedBox(height: 14),
+                          channelField(false),
+                          const SizedBox(height: 14),
+                          TextFormField(
+                              initialValue: wave,
+                              decoration:
+                                  const InputDecoration(labelText: '单波长 λ (Å)'),
+                              onChanged: (v) => edit(() => wave = v)),
+                          const SizedBox(height: 14),
+                          if (reading) ...[
+                            if (widget.tables.isEmpty)
+                              const Text('当前样品中还没有 CSV 表格。')
+                            else
+                              DropdownButtonFormField<String>(
+                                  initialValue: table,
+                                  isExpanded: true,
+                                  decoration: const InputDecoration(
+                                      labelText: '已归档的 Powder CSV'),
+                                  items: [
+                                    for (final item in widget.tables)
+                                      DropdownMenuItem(
+                                          value: item['id'],
+                                          child: Text(
+                                              '${item["name"]} · ${item["sha256"].toString().substring(0, 8)}',
+                                              overflow: TextOverflow.ellipsis))
+                                  ],
+                                  onChanged: (v) => edit(() {
+                                        if (table != v) reflections = null;
+                                        table = v;
+                                      })),
+                            if (table != null && widget.tables.length > 1) ...[
+                              const SizedBox(height: 14),
+                              DropdownButtonFormField<String>(
+                                key: ValueKey('reflections-$table'),
+                                initialValue: reflections ?? '',
+                                isExpanded: true,
+                                decoration: const InputDecoration(
+                                    labelText:
+                                        '可选的反射表 · reflection list CSV file'),
+                                items: [
+                                  const DropdownMenuItem(
+                                      value: '', child: Text('仅复核整谱')),
+                                  for (final item in widget.tables)
+                                    if (item['id'] != table)
+                                      DropdownMenuItem(
+                                          value: item['id'],
+                                          child: Text(
+                                              '${item["name"]} · ${item["sha256"].toString().substring(0, 8)}',
+                                              overflow: TextOverflow.ellipsis))
+                                ],
+                                onChanged: (v) => edit(
+                                    () => reflections = v == '' ? null : v),
+                              ),
+                              if (reflections != null)
+                                const Text(
+                                    '支持常规 hkl，最多 12 相、5 万条反射。核对 d (Å) 与校正后 2θ (°)，不推断含量。'),
+                            ],
+                            const Text(
+                                '支持恒波长 PXC / PNC，单个 Histogram。不会读取 GPX 或执行外部程序。'),
+                          ] else ...[
+                            DropdownButtonFormField<String>(
+                                initialValue: weights,
+                                isExpanded: true,
+                                decoration:
+                                    const InputDecoration(labelText: '强度权重来源'),
+                                items: [
+                                  const DropdownMenuItem(
+                                      value: 'counts',
+                                      child: Text('原始整数计数 · 两列，按计数赋权')),
+                                  if (channels.length > 1)
+                                    const DropdownMenuItem(
+                                        value: 'sigma',
+                                        child: Text('有独立标准差 · 三列 X Y σ'))
+                                ],
+                                onChanged: (v) => edit(() => weights = v)),
+                            if (weights == 'sigma') ...[
+                              const SizedBox(height: 14),
+                              channelField(true),
+                              if (sigma == channel)
+                                Text('标准差和实测值不能用同一通道。',
+                                    style: TextStyle(color: colors.error))
+                            ]
+                          ],
+                          CheckboxListTile(
+                              contentPadding: EdgeInsets.zero,
+                              value: confirmed,
+                              title: Text(reading
+                                  ? '已核对同一原件、同轮精修、波长和 2θ 度'
+                                  : '已核对 2θ 度、波长和原始强度权重，未使用扣底或归一化数据'),
+                              onChanged: (v) => setState(() {
+                                    confirmed = v!;
+                                    result = null;
+                                  })),
+                          if (result case final Map r) ...[
+                            const Divider(),
+                            if (reading) ...[
+                              SelectableText(r['summary']),
+                              if (r['params']['phase_summary']
+                                  case final List phases)
+                                for (final phase in phases)
+                                  SelectableText(
+                                      '相 ${phase['相号']} · ${phase['相名']} · 谱内反射 ${phase['谱内反射数']} / ${phase['反射数']}'),
+                              for (final warning in r['warnings'])
+                                Text(warning),
+                              if (r['plot'] != null)
+                                Center(
+                                    child: Image.memory(base64Decode(r['plot']),
+                                        height: 320))
+                            ] else
+                              SelectableText(
+                                  '已导出 ${r["points"]} 点\n${r["path"]}\nSHA-256  ${r["sha256"]}'),
+                          ],
+                          if (error != null)
+                            Text(error!, style: TextStyle(color: colors.error)),
+                          if (busy) const LinearProgressIndicator(),
+                          SizedBox(key: bottom, height: 1)
+                        ])))),
+        actions: [
+          TextButton(
+              onPressed: busy ? null : () => Navigator.pop(context),
+              child: const Text('关闭')),
+          if (reading)
+            OutlinedButton(
+                onPressed:
+                    busy || !ready || !confirmed ? null : () => send('preview'),
+                child: const Text('核对并预览')),
+          FilledButton(
+              onPressed:
+                  busy || !ready || !confirmed || reading && result == null
+                      ? null
+                      : () => send(reading ? 'save' : 'export'),
+              child: Text(reading ? '归档结果' : '保存 XYE'))
+        ]);
+  }
+}

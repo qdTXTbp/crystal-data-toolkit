@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "id": "lab.twice",
+  "version": "1.0.0",
+  "kind": "algorithm",
+  "name": "双倍强度 · WebAssembly 演示",
+  "permissions": [
+    "series.read"
+  ],
+  "config": {
+    "wasm": "AGFzbQEAAAABBQFgAX8AAwIBAAUFAQEBgAEHFgIGbWVtb3J5AgAJdHJhbnNmb3JtAAAKNgE0AQF/AkADQCABIABPDQEgAUEQbCABQRBsKwMIRAAAAAAAAABAojkDCCABQQFqIQEMAAsLCwAjBG5hbWUCCQEAAgABbgEBaQMRAQACAARkb25lAQZyZXBlYXQ="
+  }
+}

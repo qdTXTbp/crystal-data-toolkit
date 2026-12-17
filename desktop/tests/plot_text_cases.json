@@ -1,0 +1,14 @@
+[
+  {"mark":{"kind":"text","x":0,"y":5,"label":"Min","side":"left","anchor":"left","size":6,"color":0},"valid":true},
+  {"mark":{"kind":"text","x":100,"y":5,"label":"Right axis","side":"right","anchor":"left","size":18,"color":5},"valid":true},
+  {"mark":{"kind":"text","x":0,"y":-2,"label":"NegY","side":"left","anchor":"center","size":12,"color":3},"valid":true},
+  {"mark":{"kind":"text","x":50,"y":10,"label":"峰值","side":"left","anchor":"center","size":12,"color":1},"valid":true},
+  {"mark":{"kind":"text","x":50,"y":5,"label":"Note","side":"left","anchor":"center","size":10},"valid":true},
+  {"mark":{"kind":"text","x":10,"y":20,"size":12},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"   "},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"12345678901234567890123456789012345678901"},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"Bad side","side":"top","size":12},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"Bad anchor","anchor":"middle","size":12},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"Float size","size":12.5},"valid":false},
+  {"mark":{"kind":"text","x":10,"y":20,"label":"Extra","rotation":15},"valid":false}
+]

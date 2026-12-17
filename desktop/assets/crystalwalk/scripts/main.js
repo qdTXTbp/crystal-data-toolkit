@@ -249,7 +249,7 @@ require([
       }
   } )(); 
   if(!bSupport){ 
-    menu.showWarningDialog({message : '<p> Oops, :-(<br />It seems that your browser does not support WebGL.</p><br/><p>Check out <a href="http://get.webgl.org/">WebGL</a>, or try installing the latest version of: </p><br/></p> <a href="https://www.google.com/chrome">Chrome</a> [ https://www.google.com/chrome ] </p></p><a href="https://www.mozilla.org/en-US/firefox">Firefox</a> [ https://www.mozilla.org/en-US/firefox ]</p>'});
+    menu.showWarningDialog({message: '<p>WebGL is unavailable. Use the native crystal view in the desktop app.</p>'});
     return; 
   }     
   
@@ -987,12 +987,6 @@ require([
     crystalRenderer.ssaoEffect(arg);
     unitCellRenderer.ssaoEffect(arg);
   }); 
-  menu.onDownloadProject(function(message, arg) { 
-    storeMechanism.downloadProject(arg);
-  });
-  menu.onSaveOnline(function(message, arg) { 
-    storeMechanism.saveOnline(arg);
-  }); 
   menu.onExportJSON(function(message, arg) { 
     storeMechanism.exportJSON(arg);
   });
@@ -1315,75 +1309,9 @@ require([
   ////////////////////
 
   
-  function loadJSON(callback) {   
-  
-    var xobj = new XMLHttpRequest(); 
+  // Offline desktop starts empty. Projects are opened explicitly via local JSON.
+  menu.progressBarFinish('ready');
+  document.documentElement.dataset.crystalWalkReady = '1';
 
-    xobj.overrideMimeType("application/json");
-    xobj.open('GET', 'settings.json', true); // Replace 'my_data' with the path to your file
- 
-    xobj.onreadystatechange = function () { 
-    
-      if (xobj.readyState == 4 ) {
-        // Required use of an anonymous callback as .open will NOT return a value but simply returns undefined in asynchronous mode
-       
-        // Required use of an anonymous callback as .open will NOT return a value but simply returns undefined in asynchronous mode
-        try{ 
-          if(xobj.responseText || xobj.responseText.length>0){ 
-            restoreMechanism.configureState(JSON.parse(xobj.responseText));
-          }
-        }
-        catch(err) { 
-        }
-      }
-    };
-    xobj.send(null);  
-  }
-
-  loadJSON();
-
-  // to read the json file
-   
-  var hash = window.location.hash.substr(1);
-  var service = 'https://cwgl.herokuapp.com' ; 
-  
-  if(hash.length>0){ 
-    var slug = hash.replace(/^#/, '');
-    
-    $.ajax(service + '/' + slug + '.json', {
-      method: 'GET',
-      beforeSend: function(xmlHttpRequest) {
-        xmlHttpRequest.withCredentials = true;
-      }
-    })
-    .done(function(res) {  
-      if(res){
-        menu.resetProgressBar('Loading JSON from database...',true);
-        if (res.data !== null) {
-            restoreMechanism.configureState(res.data, [
-            function(){
-            if(wereOnMobile === true){ 
-                menu.closeMenu({close : true});
-                menu.hideMenu(true);
-            
-                dollEditor.setVisibility(!wereOnMobile); 
-                hudCube.setVisibility(!wereOnMobile);
-                hudArrows.setVisibility(!wereOnMobile);
-                CubeEvent.enableCubeEvents = !wereOnMobile ;
-            }
-            },
-            function(){ menu.progressBarFinish('force'); },
-            ],
-            wereOnMobile
-            );  
-        }
-        else menu.progressBarFinish('ready');
-      }
-    }); 
-  } 
-  else{
-      menu.progressBarFinish('ready');
-  } 
-  
 });
  

@@ -207,7 +207,7 @@ check("反射带 hkl", any(r.get("hkl") for r in jx.get("reflections", [])),
 _st, xp, xct = get("/api/xrd?fmt=png")
 check("xrd 出 PNG", xp[:4] == bytes([137, 80, 78, 71]), xct)
 try:
-    post("/api/cif", {"path": "F:/csv/不存在.cif"})
+    post("/api/cif", {"path": os.path.join(ROOT, "tests", "不存在.cif")})
     check("坏 CIF 应 400", False)
 except urllib.error.HTTPError as exc:
     check("坏 CIF 400", exc.code == 400)

@@ -1,0 +1,557 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import '../api.dart';
+import 'updates.dart';
+
+const setupPath = '/api/desktop/setup';
+
+Future<Map?> openSetup(BuildContext context, Api api,
+    {required bool startup, required ValueChanged<bool> applyEnglish}) async {
+  final state = await api.postJson(setupPath, {'action': 'preferences'});
+  if (!context.mounted) return null;
+  final first = state['completed'] != true;
+  applyEnglish(state['language'] == 'en');
+  if (startup && !first) return null;
+  final result = await showDialog<Map>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) =>
+          FirstRunDialog(api: api, language: state['language'], first: first));
+  if (context.mounted && result != null)
+    applyEnglish(result['language'] == 'en');
+  return result;
+}
+
+class FirstRunDialog extends StatefulWidget {
+  const FirstRunDialog(
+      {super.key,
+      required this.api,
+      required this.language,
+      required this.first});
+  final Api api;
+  final bool first;
+  final String language;
+  @override
+  State<FirstRunDialog> createState() => _FirstRunDialogState();
+}
+
+class _FirstRunDialogState extends State<FirstRunDialog> {
+  late bool en = widget.language == 'en';
+  int page = 0;
+  String track = '';
+  bool loading = true, busy = false, auto = false, initialAuto = false;
+  String? error;
+  Map info = {}, task = {};
+  final selected = <String>{};
+  final local = <String, String>{};
+  Timer? timer;
+  bool get running => task['state'] == 'running';
+  bool get blocked => busy || running;
+  List get items => info['items'] ?? [];
+  String tr(String zh, String english) => en ? english : zh;
+  String title(Map p) => p[en ? 'en' : 'label'];
+  bool online(Map p) => p['network'] == true && !local.containsKey(p['key']);
+  List get chosen => items.where((p) => selected.contains(p['key'])).toList();
+  Future<Map> request(String action,
+          [Map<String, dynamic> extra = const {}]) async =>
+      await widget.api.postJson(setupPath, {'action': action, ...extra}) as Map;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final catalog = await request('catalog');
+      final settings = await updateRequest(widget.api, 'status');
+      if (!mounted) return;
+      info = catalog;
+      initialAuto = auto = settings['auto'] == true;
+      if (info['task']?['state'] == 'running') {
+        task = info['task'];
+        page = 4;
+        poll();
+      }
+      error = null;
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  void poll() {
+    timer?.cancel();
+    timer = Timer(const Duration(milliseconds: 450), () async {
+      if (!mounted) return;
+      try {
+        final status = await request('status');
+        if (!mounted) return;
+        setState(() {
+          task = status;
+          error = null;
+        });
+        if (running) {
+          poll();
+        } else {
+          final catalog = await request('catalog');
+          if (mounted) setState(() => info = catalog);
+        }
+      } catch (e) {
+        if (mounted) setState(() => error = e.toString());
+      }
+    });
+  }
+
+  Future<void> action(Future<void> Function() fn) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      await fn();
+    } catch (e) {
+      error = e.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> finish({bool skip = false}) => action(() async {
+        if (!skip && auto != initialAuto) {
+          await updateRequest(widget.api, 'configure', {'auto': auto});
+          initialAuto = auto;
+        }
+        final saved = await request('save', {'language': en ? 'en' : 'zh'});
+        if (mounted)
+          Navigator.pop(context, {...saved, 'track': skip ? '' : track});
+      });
+  Future<void> install() => action(() async {
+        final next = await request('install', {
+          'keys': selected.toList(),
+          'confirm': true,
+          'online': chosen.any((p) => online(p)),
+          'local': {
+            for (final k in selected)
+              if (local.containsKey(k)) k: local[k]
+          }
+        });
+        if (!mounted) return;
+        task = next;
+        page = 4;
+        poll();
+      });
+  Future<void> pick(Map p) => action(() async {
+        final result = await widget.api.getJson('/api/pick?kind=rruff');
+        final paths = result['paths'] as List;
+        if (!mounted || paths.isEmpty) return;
+        if (paths.length != 1 ||
+            paths.first.toString().split(RegExp(r'[/\\]')).last.toLowerCase() !=
+                p['filename'].toString().toLowerCase()) {
+          throw FormatException(
+              tr('请选择单个文件', 'Select one file') + ' · ' + p['filename']);
+        }
+        final String key = p['key'];
+        local[key] = paths.first;
+        selected.add(key);
+      });
+
+  Widget choice(String key, IconData icon, String label, String hint) =>
+      Card.outlined(
+          child: ListTile(
+              selected: track == key,
+              leading: Icon(icon),
+              title: Text(label),
+              subtitle: Text(hint),
+              trailing: Icon(track == key
+                  ? Icons.radio_button_checked
+                  : Icons.radio_button_off),
+              onTap: () => setState(() => track = key)));
+
+  Widget language() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('欢迎使用晶体数据处理工具', 'Welcome to Crystal Data Toolkit'),
+            style: Theme.of(context).textTheme.headlineSmall),
+        const SizedBox(height: 8),
+        Text(tr('先选择语言。你可以随时从右上角「工具与设置」重新打开向导。',
+            'Choose a language. Reopen this wizard from Tools and settings at any time.')),
+        const SizedBox(height: 18),
+        for (final english in [false, true])
+          Card.outlined(
+              child: ListTile(
+                  selected: en == english,
+                  title: Text(english ? 'English' : '简体中文'),
+                  subtitle: Text(english
+                      ? 'Setup, navigation and classic tools. Some scientific dialogs and courses remain in Chinese.'
+                      : '完整中文工作台、分析工具和实操课程'),
+                  trailing: Icon(en == english
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_off),
+                  onTap: () => setState(() => en = english))),
+        const SizedBox(height: 10),
+        Text(tr('无需账户。跳过向导将保存当前语言，直接进入离线工作台。',
+            'No account required. Skip to save this language and open the offline workspace.'))
+      ]);
+
+  String name(String key) => switch (key) {
+        '入门' => tr('入门 · 在谱线上找到两座峰', 'Start with two Raman peaks'),
+        '光谱' => tr('光谱 · 基线与拟合', 'Spectroscopy and fitting'),
+        '晶体与衍射' => tr('晶体 · 从 CIF 读出晶胞', 'Crystal structure and XRD'),
+        '宝石与报告' => tr('宝石 · 写第一条观察记录', 'Gem observations'),
+        '工作流' => tr('工作流 · 连接扣底与寻峰', 'Workflow · Baseline and peak finding'),
+        _ => tr('直接进入工作台', 'Open the workspace')
+      };
+  Widget training() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('想从哪一步开始？', 'Where would you like to start?'),
+            style: Theme.of(context).textTheme.titleLarge),
+        Text(tr('完成设置后打开所选课程。进入实操时才创建合成教学样品，不会改动科研文件。',
+            'Courses open after setup. Practice uses local synthetic samples. Course content is in Chinese.')),
+        choice('', Icons.space_dashboard_outlined, name(''),
+            tr('以后用 Ctrl+K 搜索学习中心', 'Find Learning center with Ctrl+K later')),
+        for (final e in {
+          '入门': Icons.flag_outlined,
+          '光谱': Icons.show_chart,
+          '晶体与衍射': Icons.view_in_ar,
+          '宝石与报告': Icons.diamond_outlined,
+          '工作流': Icons.account_tree_outlined
+        }.entries)
+          choice(
+              e.key,
+              e.value,
+              name(e.key),
+              e.key == '入门'
+                  ? tr('推荐新用户 · 首课约 5 分钟', 'Recommended · about 5 min')
+                  : tr('从这一方向的未完成课程继续', 'Resume the first unfinished lesson'))
+      ]);
+
+  Widget package(Map p) {
+    final String k = p['key'];
+    final installed = p['state'] != 'missing';
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      CheckboxListTile(
+          title: Text(title(p)),
+          value: installed || selected.contains(k),
+          subtitle: Text('${p["size"]}　' +
+              (installed
+                  ? (p['state'] == 'ready'
+                      ? tr('已存在，保留原文件', 'Present · kept as is')
+                      : tr('文件不全，请检查数据目录', 'Incomplete · check data directory'))
+                  : local[k] ??
+                      (online(p)
+                          ? 'RRUFF · ${p["filename"]}'
+                          : tr('随程序提供，离线生成', 'Included · works offline')))),
+          onChanged: installed
+              ? null
+              : (v) => setState(() {
+                    if (v!) {
+                      selected.add(k);
+                    } else {
+                      selected.remove(k);
+                    }
+                  })),
+      if (!installed && p['network'] == true)
+        Wrap(children: [
+          TextButton.icon(
+              icon: const Icon(Icons.open_in_browser, size: 17),
+              label: Text(tr('浏览器获取', 'Get via browser')),
+              onPressed: () => action(() async {
+                    await request('website', {'key': k});
+                  })),
+          TextButton.icon(
+              icon: const Icon(Icons.folder_open, size: 17),
+              label: Text(tr('选择本机 ZIP', 'Select local ZIP')),
+              onPressed: () => pick(p)),
+          if (local.containsKey(k))
+            TextButton(
+                onPressed: () => setState(() {
+                      local.remove(k);
+                      selected.remove(k);
+                    }),
+                child: Text(tr('移除选择', 'Clear selection')))
+        ])
+    ]);
+  }
+
+  Widget options() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('可选组件', 'Optional components'),
+            style: Theme.of(context).textTheme.titleLarge),
+        Text(tr('不选也能使用核心功能。安装时将保留已有文件。',
+            'Core features work without extras. Existing files are kept.')),
+        SelectableText(info['path'] ?? ''),
+        for (final p in items)
+          if (p['network'] != true) package(p),
+        ExpansionTile(
+            title: Text(tr('RRUFF 矿物参考库', 'RRUFF reference data')),
+            subtitle: Text(tr('按需联网或导入 ZIP，大小为估计值',
+                'Optional downloads or local ZIP files · estimated sizes')),
+            children: [
+              Text(tr('仅连接 RRUFF 获取所选数据，不上传样品。需要网页验证时可点「浏览器获取」，下载原名 ZIP 再导入。',
+                  'Only selected packages are requested. No samples are sent. If challenged, download in a browser and select the ZIP with its original filename.')),
+              for (final p in items)
+                if (p['network'] == true) package(p)
+            ]),
+        SwitchListTile(
+            title: Text(tr('自动检查新版本', 'Check for updates automatically')),
+            subtitle: Text(tr('启动时至多每天访问一次 GitHub，不自动安装。',
+                'Contact GitHub at startup at most once a day. No automatic installation.')),
+            value: auto,
+            onChanged: (v) => setState(() => auto = v))
+      ]);
+
+  Widget confirm() =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tr('确认设置', 'Review setup'),
+            style: Theme.of(context).textTheme.titleLarge),
+        ListTile(
+            leading: const Icon(Icons.language),
+            title: Text(en ? 'English' : '简体中文')),
+        ListTile(
+            leading: const Icon(Icons.school_outlined),
+            title: Text(name(track))),
+        ListTile(
+            leading: const Icon(Icons.update),
+            title: Text(auto
+                ? tr('已开启自动检查', 'Automatic checks on')
+                : tr('仅手动检查更新', 'Manual update checks'))),
+        if (chosen.isEmpty) Text(tr('不安装额外组件。', 'No optional components.')),
+        for (final p in chosen)
+          ListTile(
+              title: Text(title(p)),
+              leading: Icon(online(p)
+                  ? Icons.cloud_download_outlined
+                  : Icons.folder_outlined),
+              subtitle: Text(local[p['key']] ??
+                  (online(p)
+                      ? 'www.rruff.net · ${p["size"]}'
+                      : tr('离线生成', 'Create offline')))),
+        if (chosen.isNotEmpty) SelectableText(info['path']),
+        if (chosen.any((p) => online(p)))
+          Text(tr('确认后将联网下载勾选的 RRUFF 数据包并建立本机索引。',
+              'Confirm to download the selected RRUFF archives and index them locally.'))
+      ]);
+
+  Widget progress() {
+    final total = task['total'] ?? 0;
+    String label(String k) => title(items.firstWhere((p) => p['key'] == k));
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(
+          running
+              ? tr('正在安装', 'Installing')
+              : task['state'] == 'cancelled'
+                  ? tr('已停止安装', 'Installation stopped')
+                  : tr('安装结果', 'Installation results'),
+          style: Theme.of(context).textTheme.titleLarge),
+      if (running) ...[
+        if (task['key'] != null) Text(label(task['key'])),
+        Text(tr(
+            const {
+                  'prepare': '准备',
+                  'download': '正在下载',
+                  'verify': '核对压缩包',
+                  'index': '建立索引',
+                  'copy': '复制文件'
+                }[task['stage']] ??
+                '处理中',
+            task['stage'] ?? 'Preparing')),
+        LinearProgressIndicator(
+            value: task['stage'] == 'download' && total > 0
+                ? ((task['received'] as num) / total).clamp(0, 1).toDouble()
+                : null),
+        if (total > 0)
+          Text(
+              '${(task["received"] / 1048576).toStringAsFixed(2)} / ${(total / 1048576).toStringAsFixed(2)} MiB')
+      ],
+      for (final k in task['done'])
+        ListTile(
+            leading: const Icon(Icons.check_circle_outline),
+            title: Text(label(k))),
+      for (final f in task['failed'])
+        ListTile(
+            leading: const Icon(Icons.warning_amber),
+            title: Text(label(f['key'])),
+            subtitle: Text(f['stage'] == 'browser' || f['stage'] == 'download'
+                ? tr('下载未完成。返回组件页重试，或在浏览器下载后选择本机 ZIP。',
+                    'Download failed. Retry or download in a browser and select a local ZIP.')
+                : tr('安装失败。请检查存储空间、已有文件或 ZIP 内容。',
+                        'Check free space, existing files or ZIP contents.') +
+                    ' (${f["stage"]})')),
+      if (!running && task['remaining'].isNotEmpty)
+        Text(tr('未安装', 'Not installed') +
+            ' · ' +
+            (task['remaining'] as List).map((k) => label(k)).join('、')),
+      SelectableText(info['path'] ?? '')
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final title = [
+      tr('语言 / Language', 'Language / 语言'),
+      tr('新手引导', 'Quick start'),
+      tr('组件与更新', 'Components and updates'),
+      tr('确认', 'Review'),
+      tr('安装', 'Install')
+    ][page];
+    final colors = Theme.of(context).colorScheme;
+    final stepIcon = const [
+      Icons.translate,
+      Icons.school_outlined,
+      Icons.extension_outlined,
+      Icons.fact_check_outlined,
+      Icons.download_outlined
+    ][page];
+    return PopScope(
+        canPop: !blocked,
+        child: AlertDialog(
+            title:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                if (page == 0)
+                  Image.asset('assets/logo.png', key: const Key('setup-logo'),
+                    width: 44, height: 44, semanticLabel: 'Crystal Data Toolkit')
+                else DecoratedBox(
+                    decoration: BoxDecoration(
+                        color: colors.primary,
+                        borderRadius: BorderRadius.circular(10)),
+                    child: Padding(
+                        padding: const EdgeInsets.all(9),
+                        child:
+                            Icon(stepIcon, color: colors.onPrimary, size: 22))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: Text('${page < 4 ? "${page + 1} / 4　" : ""}$title',
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            color: colors.onPrimaryContainer,
+                            fontWeight: FontWeight.w600))),
+              ]),
+              const SizedBox(height: 16),
+              if (loading)
+                const LinearProgressIndicator()
+              else
+                Row(children: [
+                  for (int i = 0; i < 4; i++) ...[
+                    if (i > 0) const SizedBox(width: 6),
+                    Expanded(
+                        child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 160),
+                            height: 4,
+                            decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(2),
+                                color: i <= page
+                                    ? colors.primary
+                                    : colors.primaryContainer)))
+                  ]
+                ])
+            ]),
+            content: SizedBox(
+                width: 630,
+                child: SingleChildScrollView(
+                    key: ValueKey(page),
+                    child: AbsorbPointer(
+                        absorbing: busy,
+                        child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (!loading)
+                                [
+                                  language,
+                                  training,
+                                  options,
+                                  confirm,
+                                  progress
+                                ][page](),
+                              if (error != null)
+                                Text(error!,
+                                    style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error))
+                            ])))),
+            actions: [
+              if (running) ...[
+                if (error != null)
+                  TextButton(
+                      onPressed: poll, child: Text(tr('重新连接', 'Reconnect'))),
+                TextButton(
+                    onPressed: busy
+                        ? null
+                        : () => action(() async {
+                              await request('cancel');
+                              poll();
+                            }),
+                    child: Text(tr('取消安装', 'Cancel installation')))
+              ] else ...[
+                if (page == 0) ...[
+                  TextButton(
+                      onPressed: busy ? null : () => Navigator.pop(context),
+                      child: Text(widget.first
+                          ? tr('下次提醒', 'Remind me later')
+                          : tr('取消', 'Cancel'))),
+                  if (widget.first)
+                    TextButton(
+                        onPressed: busy ? null : () => finish(skip: true),
+                        child: Text(tr('跳过向导', 'Skip setup'))),
+                  if (info.isEmpty && !loading)
+                    TextButton(
+                        onPressed: () => action(load),
+                        child: Text(tr('重试', 'Retry')))
+                ],
+                if (page > 0 && page < 4)
+                  TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => setState(() {
+                                page--;
+                                error = null;
+                              }),
+                      child: Text(tr('上一步', 'Back'))),
+                if (page < 3)
+                  FilledButton(
+                      onPressed: busy || loading || info.isEmpty
+                          ? null
+                          : () => setState(() {
+                                page++;
+                                error = null;
+                              }),
+                      child: Text(tr('下一步', 'Next'))),
+                if (page == 3 && chosen.isNotEmpty)
+                  FilledButton(
+                      onPressed: busy ? null : install,
+                      child: Text(chosen.any((p) => online(p))
+                          ? tr('确认联网并安装', 'Download and install')
+                          : tr('确认离线安装', 'Install offline'))),
+                if (page == 4)
+                  TextButton(
+                      onPressed: busy
+                          ? null
+                          : () => action(() async {
+                                final catalog = await request('catalog');
+                                if (!mounted) return;
+                                info = catalog;
+                                selected.removeWhere((k) => !items.any((p) =>
+                                    p['key'] == k && p['state'] == 'missing'));
+                                page = 2;
+                              }),
+                      child: Text(tr('返回组件页', 'Review components'))),
+                if (page == 4 || page == 3 && chosen.isEmpty)
+                  FilledButton(
+                      onPressed: busy ? null : () => finish(),
+                      child: Text(track.isEmpty
+                          ? tr('完成设置', 'Finish setup')
+                          : tr('完成并开始学习', 'Finish and start learning')))
+              ]
+            ]));
+  }
+}

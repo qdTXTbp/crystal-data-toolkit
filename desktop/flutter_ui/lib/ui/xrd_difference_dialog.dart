@@ -42,7 +42,7 @@ class _XrdDifferenceDialogState extends State<XrdDifferenceDialog> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                      const Text('从当前已保存的比对结果派生一张新图，原比对记录不变。'),
+                      const Text('保留原比对记录。实测与模拟分别按区间峰顶归一至 100，仅在对齐后的重合区间计算。强度比例用于扣背景后的模拟谱，1:1 保留归一化比例。'),
                       const SizedBox(height: 12),
                       DropdownButtonFormField<String>(
                           key: const Key('difference-grid'),

@@ -123,3 +123,457 @@ git diff --check
   - CNB：`https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases`
 - 安装包由 `desktop/packaging/installer.iss`（Inno Setup 6）构建，中文向导、默认用户目录安装；已在隔离目录实测静默安装、启动主窗口与卸载清理。绿色包解压后运行 `CrystalDataToolkit/晶体数据处理工具.exe`。两包均未签名，Windows 可能提示未知发布者。
 - 两平台 Release 附件 HEAD 均返回 200 且 Content-Length 与本地文件一致；CNB 资产 API 的 SHA-256 与本地完全一致；GitHub 上传状态为 uploaded。发布提交 `174742f` 包含全部代码、测试、品牌与 README，`v4.1` 标签指向该提交；本次发布记录作为其后的纯文档提交追加到 main，不移动 v4.1 标签。
+
+## 2026-12-17 · DSH → Codex 阶段交还（最终接手先读这里）
+
+### 交还时状态
+
+- 仓库根 `F:/new tool`，分支 `main`，HEAD `cdd937c17bff7f941a47bca4ddc9e4c287c572b2`；两个远端 `origin/main` 与 `cnb/main` 在交还前均指向该提交。
+- `v4.1` 标签指向发布提交 `174742f`（包含全部代码、测试、品牌、README 与发布文档）；之后 `71cded6` 仅补发布记录，`cdd937c` 仅把旧发布脚本的 User-Agent 改为新仓库名。
+- 本次交还按用户要求**不新增提交、不新增推送**。相对 HEAD，工作树仅本文件 `desktop/docs/HANDOFF.md` 有未提交修改；其余源码、测试、发布内容已存在于交还前的提交中。交还后停止写入。
+- 远端：`origin https://github.com/qdTXTbp/crystal-data-toolkit.git`，`cnb https://cnb.cool/qdTXTbp/crystal-data-toolkit.git`。GitHub 原地改名（旧 v3.0 历史已合并保留）；CNB 旧 `qdTXTbp/raman-spectrum-toolkit` 已归档并标明迁移，新 `crystal-data-toolkit` 为活跃仓库。
+
+### 本阶段全部改动
+
+1. **保留并入库既有工作台升级**：Codex 之前完成并在工作树中的 U1–U4、R1–R3、R5、R6、E1–E4 功能全部保留，没有重做；包括样品/测点/测次导航、列映射与质检、拟合/基线/残差、CIF/XRD、宝石观察、出版排版、跨样品对照、模板批次、备份恢复、术语卡与教学步骤。
+2. **补齐 R4 显式 XRD 差值图**：
+   - `workbench/analysis.py` 新增 `diffraction_difference`：必须先给出 grid（measured/uniform + grid_step）、scale_mode（none/least_squares/manual + intensity_scale）、background（none/linear_endpoints）；固定顺序为统一网格 → 背景 → 比例 → 实测减模拟；差值只用于目视比较，不输出精修/定量结论。
+   - `workbench/store.py` 支持由 `compare` 派生 `difference`，并沿 difference 父链找到原始 compare 进行复算；旧结果不改。`workbench/app.py` 增加 `difference` 标签；`workbench/publication.py` 支持主图 + hkl 刻线 + 差值三层，图注含 metrics 与 caveat；比对参数记录 `alignment_shift` / `alignment_scale`。
+   - Flutter 新增 `flutter_ui/lib/ui/xrd_difference_dialog.dart`，比较结果上提供“生成 XRD 差值图”；`projects.dart`、`peak_review.dart` 接入状态与参数，峰图中 hkl 刻线和差值共存；`main.dart` 等已有修改保留。
+3. **全功能测试资产**：新增 `tests/test_xrd_difference.py`、`flutter_ui/test/xrd_difference_test.dart`；新增真实启动源码后端的 `tests/test_desktop_http_e2e.py`（认证、导入/问题、全分析链、发布包、导出历史、批次、备份恢复、三类教学/差值/宝石/吸光度等 HTTP 端到端）。修正 `tests/test_research_workflow.py` 等既有功能套件并入回归。
+4. **测试基础设施修正**：`packaging/smoke_desktop.py` 过期“九份附件”计数改为必要附件集合；补入显式差值场景；`check` 辅助函数支持 detail。新增 `tests/test_desktop_http_e2e.py` 的 HTTPError 显式关闭。
+5. **徽章品牌**：以用户提供的 1254×1254 透明底“蓝白几何莲花徽章”为唯一来源 `desktop/assets/logo.png`；`desktop/assets/make_icon.py` 改为从 logo 生成 `assets/icon.png`（512）、`icon.ico`（16–256 七档）、`icon_64.b64`、`flutter_ui/assets/logo.png`、Windows Runner `app_icon.ico`、`webui/assets/icon.png`；`embed_icon.py` 修正相对路径并支持更新已有 `_APP_ICON_B64`，经典窗口内嵌图标同步。Flutter 顶栏/欢迎页/加载页、Web 顶栏、README 头部使用该徽章；`packaging/server.spec` 设置 exe 图标。
+6. **发布与打包**：README 更新英文名 `Crystal Data Toolkit`、GitHub/CNB Releases 下载与安装说明；新增 `desktop/packaging/installer.iss`（Inno Setup 6，简体中文语言文件 `ChineseSimplified.isl`）、发布脚本 User-Agent 更新；本地产物在 `_desktop_build/release-v4.1/`，含绿色目录 `CrystalDataToolkit/`、安装包和绿色 ZIP。
+7. **文档**：更新 `docs/API.md`（XRD 显式差值图等）、`docs/升级实施记录.md`、`docs/全功能测试报告-2026-12-15.md` 与本文件。
+
+### 已执行测试与真实结果
+
+- Python：在 `desktop` 下以合成数据和隔离临时目录运行 20 个模块，**56 项通过**（`Ran 56 tests in 66.641s, OK`）。含 `test_xrd_difference`、`test_tutorial_progress`、`test_desktop_http_e2e`、`test_baseline_comparison`、`test_batch_mapping`、`test_batch_publication`、`test_column_roles`、`test_crystal_views`、`test_fit_source`、`test_import_issues`、`test_output_history`、`test_project_source`、`test_reference`、`test_result_tables`、`test_research_workflow`、`test_spectral_views`、`test_workspace_archive`、`test_publication`、`test_curve_import`、`test_peak_quality`。
+- Flutter：`flutter test --no-pub` 最终 **149 项全部通过**（含新增 `branding_test.dart` 2 项与 `xrd_difference_test.dart` 4 项）。
+- 打包冒烟：以当前源码重建的 `_desktop_build/徽章版-20261215` 运行 `packaging/smoke_desktop.py`，**51/51 通过**（新增显式 XRD 差值项，包含附件集合检查）。
+- 安装包：`CrystalDataToolkit-v4.1-windows-setup.exe` 在隔离目录实测静默安装成功、组件齐全、安装后的窗口与 `CrystalServer` 可启动、卸载后目录清理；未做真实用户的交互式向导验收。
+- 静态检查：`git diff --check` 通过；新增/独立界面文件（`xrd_difference_dialog.dart`、`peak_review.dart`、`projects.dart`、`xrd_difference_test.dart` 等）`dart analyze` 仅有 `material.dart` 弃用 info；`main.dart` 保留原有的 5 条 warning（unused/dead code 等，非本阶段引入），未清理。
+- 发布校验：GitHub Release 附件为 `uploaded` 且大小一致；CNB Release 为最新且资产的 SHA-256 与本地一致；两平台下载链接 HEAD 返回 200，Content-Length 分别 65,311,604 与 91,551,637 字节。
+
+### 已发布产物
+
+- GitHub：`https://github.com/qdTXTbp/crystal-data-toolkit`；Release `https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v4.1`。
+- CNB：`https://cnb.cool/qdTXTbp/crystal-data-toolkit`；Release `https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases`。
+- 两平台附件名：`CrystalDataToolkit-v4.1-windows-setup.exe`（SHA-256 `9079db43643cc7e815541ffefa3883e9969cb0dd62d4f10460d291720655f8c0`）与 `CrystalDataToolkit-v4.1-windows-portable.zip`（SHA-256 `64814456500ba94d31e7d73f55fb0db2f5d8e0ea4c8a0221245b9bba93f72097`）。未签名，Windows 可能提示未知发布者。
+
+### 未完成事项与已知问题
+
+- 未做真实专业样品/独立参考值/两位专业人员复核；所有数值回归均来自合成数据或仓库附带的合成教学样例，不能当作真实鉴定准确率或许可验收。
+- 未在未装 Python/Flutter 的独立纯净 Windows 机器断网验收；未做 1280×720、1920×1080、4K 与 100%/150%/250% 缩放的实机布局与键盘可达性、纸面打印/灰度辨识、5+5 用户任务验收。
+- 未运行全部 101 个历史 Python 测试文件（部分依赖旧版外部库或真实数据）；本轮跑的是 20 个功能/基础模块 56 项，加全套 Flutter 149 项。
+- `desktop/flutter_ui/pubspec.yaml` 版本仍是 `0.1.0`，与产品内部 `_MANUAL_VERSION = 4.1` 和发布标签 `v4.1` 不一致；如继续发布，应先决定是否统一版本来源。
+- CNB 旧仓库 `qdTXTbp/raman-spectrum-toolkit` 未能通过 API 删除（根组规则 412），已归档并标注迁移；新 CNB 仓库只重建了 v4.1 Release 与全部 Git 标签，v2.6–v3.0 的旧 Release 对象/历史附件仍可从 GitHub 或归档的旧 CNB 仓库查到，旧 CNB 彻底删除需账号用户网页端操作。旧 CNB Git 历史备份在 `_desktop_build/cnb-old-repo-backup.git`。
+- `main.dart` 既有 5 条 analyzer warning 未处理；旧测试包 `_desktop_build/本地验证版-研究工作台`、`_desktop_build/全功能测试版-20261215` 及根 `DesktopRelease` 仍是旧图标/旧代码，不要拿它们代替 `徽章版-20261215` 或 Release v4.1 资产。
+- 当前工作树未提交的只有这份 HANDOFF 更新；后续若修改源码，请在用户授权范围内提交并推送，不要移动已发布的 `v4.1` 标签，必要时以新版本标签发布。
+
+### 下一步任务（按优先级）
+
+1. 独立复核本文件末尾状态、`git status`、远端 `main`/`v4.1` 与 Release 资产；确认未提交项仅 HANDOFF。
+2. 视用户要求从 CNB 网页删除已归档旧仓库；不把 API 412 当作删除成功。
+3. 处理版本号不一致与既有 analyzer warnings（若用户要求），再按验收清单补：纯净机断网安装、DPI/缩放实机、打印灰度、真实样品/专业复核、用户任务研究。
+4. 若再发版：按 `desktop/packaging` 的现有脚本重建 Flutter/后端，更新 `_desktop_build/release-v4.1` 之外的新版本目录，运行冒烟/安装/卸载与安全测试；创建新标签和新 Release，不覆盖 v4.1 资产。
+
+### 重建要点
+
+- Flutter：`F:/toolchains/flutter/bin/flutter.bat build windows --release --no-pub --dart-define=API_BASE=__AUTO__`（在 `desktop/flutter_ui`）。
+- 后端：在 `desktop`：`python3.15 -B -m PyInstaller packaging/server.spec --noconfirm --distpath <新目录> --workpath <新目录>`。
+- 发布目录用 `desktop/packaging/publish_desktop.ps1 -Engine <CrystalServer目录> -Output <新目录>`，随后把 `README.md`、`desktop/使用说明.txt`、`desktop/User_Guide.txt` 放入包根；绿色 ZIP 与安装包流程见 `installer.iss` 和 `_desktop_build/release-v4.1`。
+- 发布凭证不在仓库内；不要再读取或回显令牌。
+
+## 2026-12-17 · Codex 接回
+
+接手时 HEAD cdd937c，只有本文件有未提交更新。两端 main 与 v4.1 对应提交已核对，GitHub 附件名称、大小和 uploaded 状态一致。CNB Release 接口匿名访问 401，未读取凭证，未复验附件哈希。保留交还记录，未提交、推送、打包、改标签或处理远端仓库。
+
+已修改 workbench/analysis.py、workbench/publication.py、flutter_ui/lib/ui/xrd_difference_dialog.dart、tests/test_xrd_difference.py，修复长谱公共网格保存并新增 difference.csv。flutter_ui/lib/main.dart、lib/ui/desktop_shell.dart、test/branding_test.dart 接入实际空白欢迎页教学入口，flutter_ui/pubspec.yaml 与产品版本对齐。另更新 docs/API.md、升级实施记录.md。工作树为最新状态。
+
+python3.15 -B -m unittest test_xrd_difference 通过 5 项。flutter test --no-pub 指定 xrd_difference_test.dart、branding_test.dart、tutorial_test.dart 通过 8 项。Dart 静态分析无错误，main.dart 原有 5 条警告仍在。尚未做全量回归和打包验证。后续重点核对 15 万点实测网格的保存、重开和绘图性能，及蓝图 R4 独立反射基准。旧抽稀记录需从原比对重新派生才能获得完整逐点文件。
+
+## 2026-12-17 · Codex 连续升级 v4.2 → v5.0 首批
+
+用户已确认连续开发，阶段不等待试用，GSAS-II 和 AI 为可选接入。核心离线可用，外发研究数据逐次确认。仓库仍在 main cdd937c，保留前面所有本地修改，禁止提交、推送和发布。当前未切产品版本。
+
+v4.2 工作树新增 workbench/documents.py、tables.py、word_table.py，Flutter ui/documents.dart、sheet_editor.dart、sheet_plot.dart。接入 projects、publication、routes_desktop、store、server.spec。新增 test_desktop_documents.py 和 documents_test.dart，扩展 tutorial_test.dart、test_batch_publication.py。具体入口和接口见同目录实施记录及 API 末尾。注意未跟踪文件。
+
+专项 Python 6 项通过（test_desktop_documents、test_batch_publication.BatchPublication 的 test_optional_attachments 与 test_rules），Flutter 9 项通过（documents、tutorial、sample_browser、batch_publication）。改动的 6 个 Dart 文件分析只有 material 弃用提示。尚未完整回归、打包、实机和独立基准验收。
+
+下一步继续 v4.2。普通表目前以全表传输和本机草稿为主，公式为快照，联动图只支持单 X 单 Y。优先做分块与增量存储、公式依赖及待重算、有效数字和误差列、图形属性与多子图编辑。随后 v4.3 光谱处理和约束拟合，v4.4 晶体与宝石学，v5.0 工作流、可选助手及扩展、报告，最后集中回归打包。不得将此阶段标为 v5.0 完成。
+
+## 2026-12-17 · v4.2 第二批联动与出版
+
+本次仍在 F:\new tool\desktop 原工作树，未提交或发布。上一条记录中的快照公式和单 Y 限制已更新。workbench/tables.py 新增按依赖重算、循环检测、派生表制图制表。store.py、app.py、publication.py 注册 sheet_plot / sheet_table 和误差棒、对数轴渲染。Flutter 的 sheet_editor、sheet_plot、projects、documents、publication 接入联动公式、有效数字、多 Y、样式及结果预览。接口见 docs/API.md 末尾。
+
+专项核对 test_desktop_documents 6 项及 Flutter documents、tutorial、sample_browser、batch_publication 共 10 项通过。相关 Dart 静态检查只有 material 弃用提示。未跑全量回归。旧公式需主动修改后才联动，草稿仍全表传输，当前只做同单位共轴。下一批优先多子图排版与统一图形定义、双轴和局部放大、分块传输。继续按计划进入 v4.3、v4.4、v5.0，不用等确认，持续追加交接。
+
+## 2026-12-17 · v4.2 第三批多子图与双轴
+
+仍在 F:\new tool\desktop，保留未提交修改，未提交、推送、部署或覆盖发布产物。新增 workbench/figures.py、flutter_ui/lib/ui/figure_panels.dart，修改 publication.py、outputs.py、routes_desktop.py、projects、output_history 和 preset_buttons。已接入多结果拼版、复用版式、导出和历史回查。tables.py、sheet_editor、sheet_plot 增加右Y及两侧独立刻度，单侧单位约束不变。API.md 末尾有请求示例。
+
+Cospan 任务 dsh-261217055237-35f05d，短标签 fig42-rect，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted 只读，done。仅派发矩形合成规则，返回 8 组 JSON，脚本检查数量、类型、几何真值后纳入 tests/figure_rects.json，8/8 通过。无研究数据或凭据。
+
+最近专项检查 Python test_figure_panels、test_desktop_documents、test_batch_publication.BatchPublication.test_optional_attachments 共 13 项通过；另核对过 test_xrd_difference 的单图出版测试。Flutter figure_panels、documents、batch_publication 共 10 项通过，8 个 Dart 文件静态检查仅有 Material 导入弃用提示。已看双图合成预览，核对 SVG/PDF 宽度、300/600 dpi 像素、跨项目隔离、版本与包哈希、右轴误差和定位。未全量回归、未测试实际打印、复杂结构或长文本在窄版的视觉适配。下一步接续 v4.2 局部放大、断轴、图形标注及分块传输，后续继续 v4.3、v4.4、v5.0，最后统一验证、微调及打包。
+
+## 2026-12-17 · v4.2 第四批图形标注与分块传输
+
+F:\new tool\desktop 原工作树继续，未提交或发布。workbench/plot_marks.py、tables.py、publication.py 与 Flutter plot_marks、sheet_plot、sheet_editor 接入原始坐标参考线、阴影、箭头、左轴局部放大、X 断轴。workbench/sheet_pages.py 与 Flutter sheet_transfer 负责分块读取、差异块上传和公式分块回传，表格草稿以 revision 避免并发覆盖。协议见 API.md 末尾。
+
+DeepSeek 批次 fig42-marks，dsh-261217060234-baf19b，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted 只读，done。只给合成规则，10/10 组 JSON 经检查后纳入 tests/plot_mark_cases.json。Cospan 提示运行期间新增 workbench/plot_marks.py，该文件由本轮 Codex 同步编写。
+
+Python 专项 test_plot_marks、test_sheet_pages、test_desktop_documents、test_figure_panels 共 17 项通过。Flutter plot_marks、sheet_transfer、documents、figure_panels 共 10 项通过。Dart 静态检查仅 Material 导入弃用信息。另运行 python3.15 -B tests/verify_sheet_wire.py F:\toolchains\flutter\bin\cache\dart-sdk\bin\dart.exe，10 万行真实本机接口联调通过。已查看合成图，未做全量回归及打印实测。
+
+范围限制见升级实施记录。当前每图最多一处 X 断轴和一个放大窗口，标注入口在派生表编辑器。下一步继续 v4.2 轴刻度和线型、跨图共享范围、热图等专业图形及工作台剩余交互，随后推进 v4.3 光谱、v4.4 晶体宝石、v5.0 工作流。保持原开发约束。
+
+## 2026-12-17 · v4.2 第五批专业图形
+
+F:\new tool\desktop 原工作树。workbench/grid_plots.py 与 flutter_ui/lib/ui/grid_plot.dart 新增 sheet_grid，接入 store、app、publication、projects 和打包依赖。旧版 charts.py 热图和瀑布入口保留。tables、plot_marks、sheet_editor、sheet_plot 增加刻度、线型、不透明度和点形状。figures、routes_desktop、figure_panels 支持共享横轴或左轴及同步范围。API.md 末尾说明限制。
+
+DeepSeek 只读 restricted 任务 fig42-grid，ID dsh-261217061507-a64791，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，done。24 条合成测点逐行核对坐标唯一性、真值与缺失位置后纳入 tests/xyz_grid.json。未发送真实数据。
+
+专项 Python test_grid_plots、test_figure_panels、test_plot_marks、test_desktop_documents 合计 19 项通过，Flutter grid_plot、figure_panels、plot_marks、documents 合计 11 项通过。已检查四图拼版实际输出，Dart 相关文件静态检查只有 Material 弃用提示，git diff --check 通过。未全量回归或打包，未提交推送。下一批优先补 v4.2 论文制表（多样品合并表、括号不确定度与三线表编辑）、工作台剩余交互，再进入 v4.3 预处理与约束拟合。保持 v4.4、v5.0、最终验证及交付完整目标。
+
+## 2026-12-17 · v4.2 第六批论文制表
+
+在 F:\new tool\desktop 的 workbench/paper_tables.py、tablekit.py、flutter_ui/lib/ui/paper_table.dart 及项目、出版、结果追踪和路由完成多来源三线表。API.md 已记录预览、归档、导出及版面限制。可从论文表跳回来源，清单保留原件哈希。合表仅按顺序追加，不判定对应峰。
+
+Cospan fig42-su，dsh-261217062611-8782df，工作区 F:\new tool\desktop，restricted 只读 deepseek-official/deepseek-flash，done。只发合成规则，10/10 个舍入样例核验后纳入 tests/uncertainty_cases.json。任务期间报告的 tablekit.py 改动为 Codex 同步开发所致。
+
+专项 Python 三线表、拼版、附件和文档 19 项通过，tablekit_more 31 项通过，Flutter 三线表、批量出版、拼版、样品浏览及教程 8 项通过。检查单图和拼版，静态分析只有 Material 弃用提示，git diff --check 通过。未全量回归、打包、提交或推送。接续工作台交互与重启恢复，然后推进 v4.3、v4.4、v5.0。
+
+## 2026-12-17 · v4.2 第七批文档交互
+
+workbench/documents.py、Flutter documents、projects 与文档、教程测试已更新。Python 文档 7 项、Flutter 文档和教程 7 项通过，包含 10 文档切换、恢复、拖动、键盘和输入焦点。Dart 分析仅见 Material 弃用提示，git diff --check 通过。尚待真实桌面高 DPI、长时交互、出版物理尺寸及全量回归。接续 v4.3，保留 v4.2 未覆盖项，不宣称正式版验收。
+
+## 2026-12-17 · v4.3 第一批光谱处理
+
+工作区 F:\new tool\desktop。新增 workbench/preprocessing.py、Flutter preprocessing.dart，接入 projects、fit_dialog、documents、batch_dialog、store、analysis、publication、figures、batches、result_tables、app 和 routes_desktop。项目中拉曼、IR 和 UV–Vis 可预览并归档原谱派生的处理链，调整参数生成新版本，主谱可继续寻峰、分峰拟合及保存模板。查看 API.md 末尾了解入口和限制。三面板出图用全网格，原有导入上限仍为 15 万点，拟合窗口上限仍为 5000 点。实验性，未完成专业基准和百万点验收。
+
+Cospan sp43-grid，dsh-261217064136-b39955，工作区 F:\new tool\desktop，restricted 只读 deepseek-official/deepseek-flash，done。只发合成规则。8/8 组线性插值样例经脚本独立核算并以逆序输入实测，纳入 tests/spectral_grids.json。半步线性插值会使高斯拟合峰高改变（本例从 1 到约 0.9923），因此将流程结果与同一网格独立拟合作对照，不能当作原谱精度验收。
+
+Python test_preprocessing、test_fit_source、test_batch_publication、test_figure_panels 共 21 项通过。Flutter preprocessing、fit_dialog、tutorial、batch_publication 共 8 项通过。静态检查所查页面仅 Material 弃用提示，git diff --check 通过。未全量回归、打包、提交或推送。接续 v4.3 约束拟合、统计和批量流程，再推进 v4.4 与 v5.0；保留 v4.2 余项和最后集中验收。
+
+## 2026-12-17 · v4.3 第二批约束与诊断
+
+speclib.py 和 jws2csv.py 保留已有调用，新增可选的初始峰与独立共享 η。桌面 workbench/fit_diagnostics.py、analysis、publication、Flutter fit_dialog、fit_parameters 和 projects 接通人工增删及数值修改峰位、固定峰位、分别共享峰宽或 η、自由参数区间与矩阵、信息准则和出版 CSV。参数详情见 API.md。
+
+本批专项 Python test_preprocessing、test_fit_source、test_paper_tables 共 15 项通过，含合成双峰、强制固定、共享参数、矩阵及出版清单核对。Flutter fit_dialog、preprocessing、tutorial 共 5 项通过，含添加、修改、固定、删除人工峰。Dart 分析仅见 Material 弃用信息，git diff --check 通过。尚未做全量回归、专业基准、打包或发布，无提交、推送。下一步继续 v4.3 面积比、参数边界、混合与非对称峰型、真正 Voigt、联合拟合和统计。不要把当前伪 Voigt 当作真正 Voigt。v4.4、v5.0 以及 v4.2 余项与正式版验收仍在计划内。
+
+## 2026-12-17 · 追加任务 软件自动更新
+
+F:\new tool\desktop。workbench/updates.py 和 windows_release.py、server/routes_desktop.py、Flutter main 与 ui/updates、packaging/server.spec 已接通手动检测、可选启动检查、两种包下载和进度、取消、镜像回退、校验和打开目录。GitHub 是正式版元数据源；单独 GitHub 附件传输本机未完整通过，CNB 同名包及自动回退已经实测成功。当前版本仍取 pubspec.yaml 4.1.0，正式发布时必须同步安装包版本，发布两个同名规则附件且要有 GitHub SHA-256。未运行任何安装包。专项 test_desktop_updates 7 项、Flutter updates、branding、fit_limits、fit_dialog 共 9 项通过。静态检查无新错误，main.dart 旧警告及 Material 弃用提示仍在。未打包发布。
+
+## 2026-12-17 · v4.3 第三批高级分峰
+
+新增 workbench/fit_profiles.py、bounded_fit.py 与 Flutter fit_limits.dart，接入 fit_diagnostics、analysis、result_tables、fit_dialog、fit_parameters、peak_review。已完成 Voigt 卷积、非对称高斯、逐峰独立峰型、初值上下界、面积比、触边抑制和重新编辑。保留传统算法路径。专项 test_bounded_fit、test_preprocessing、test_fit_source 共 14 项通过，含独立数值积分、合成 Voigt 反算及双峰面积约束。Flutter 结果见软件更新记录。Cospan sp43-limits，dsh-261217065839-bd3581，工作区 F:\new tool\desktop，restricted 只读 deepseek-official/deepseek-flash，done。只发合成规则，10/10 个 JSON 边界用例核验后纳入 tests/fit_limits.json，另补零半高宽下限的测试。
+
+未做实测专业基准、全量回归或部署。下一步继续 v4.3 跨样品共享参数、分区联合拟合、光谱统计与面扫描，再做 v4.4、v5.0 和最终验收。保持原工作树、不提交推送。
+
+## 2026-12-17 · v4.3 第四批联合拟合
+
+在 F:\new tool\desktop 的 workbench/joint_fit.py、Flutter joint_fit.dart 和项目、出版、诊断、表格及路由完成分区和跨样品联合拟合。界面从单次拟合进入。联合结果支持编辑、复算、回到来源、分段残差 CSV 与三线表。最后一次 Python test_joint_fit、test_bounded_fit、test_preprocessing、test_fit_source、test_paper_tables、test_desktop_updates 合计 30 项通过。Flutter joint_fit、paper_table、fit_dialog 共 5 项通过。git diff --check 通过。未执行全量测试、封装或正式发布，没有提交或推送。
+
+下一步优先复用已有 comparison、speclib 与 jws2csv 的对照统计能力，继续 v4.3 峰参数变化、积分窗、偏振拉曼、PCA 与扫描数据等项目，之后 v4.4 与 v5.0。保留原开发约束。
+
+## 2026-12-17 · v4.3 第五批光谱统计和面扫描
+
+已接入 workbench/spectral_bands.py、spectral_statistics.py、spectral_map.py 与 Flutter spectral_options.dart、spectral_stats.dart。由样品对照打开光谱统计，普通表格进入光谱面扫描。Python test_spectral_statistics、test_grid_plots、test_baseline_comparison 共 12 项通过，Flutter spectral_statistics、spectral_comparison、grid_plot、tutorial 共 7 项通过。另核对经典聚类路径及 git diff --check。
+
+Cospan 工作区 F:\new tool\desktop，restricted 只读 deepseek-official/deepseek-flash。sp43-map dsh-261217072702-6b3547 done，首版 XY 互换，未采用。续作 sp43-map-fix dsh-261217072750-25f043 done，脚本核对 45/45 行后纳入 tests/synthetic_raman_scan.csv。仅传合成规则。下一步继续 v4.3 自建峰库与批处理，再做 v4.4、v5.0 和集中验收。未提交、部署、打包或发布。
+
+## 2026-12-17 · v4.3 第六批峰库
+
+新增 workbench/peak_library.py 和 Flutter peak_library.dart。已接入 routes_desktop、Projects、archive、publication、projects、documents。样品库升级前自动备份，样品库备份格式扩至 4。Python test_peak_library、test_spectral_statistics、test_tutorial_progress、test_output_history、test_research_workflow 共 16 项通过，Flutter peak_library 与 spectral_statistics 共 4 项通过，定向分析仅 Material 弃用提示。未运行全量回归、真实研究数据验证与打包。无提交、推送或发布。下一步梳理批处理的目录导入、统计和出版链路，继续 v4.4 和 v5.0。
+
+## 2026-12-17 · v4.3 第七批批处理
+
+workbench/batch_summary.py、batches.py、routes_desktop 及 Flutter batch_tools.dart、batch_dialog.dart 已接入目录导入与批次统计。Python test_batch_summary、test_batch_mapping、test_batch_publication 14 项通过，Flutter batch_tools、batch_publication、peak_library 9 项通过。前一批 test_research_workflow 中含 100 份任务注入 5 项失败与恢复验证。git diff --check 通过。未运行 Windows 原生选目录交互、实测基准与全量回归。目录仅当前层。继续 v4.4 晶体学、XRD 和宝石学，后续 v5.0 及最终验收。批处理跨步骤自由编排留给工作流。未提交或推送。
+
+## 2026-12-17 · v4.4 第一批晶胞几何
+
+新增 workbench/lattice.py、Flutter lattice.dart、tests/lattice_cases.json 及对应测试。Cospan xt44-cell dsh-261217075101-1d1fd6，F:\new tool\desktop，restricted 只读 deepseek-official/deepseek-flash，done，合成夹具 8/8 组脚本核对后采用。Python 晶胞几何 4 项通过（含度量张量交叉核对），XRD 差值 5 项通过。Flutter lattice 和 xrd_difference 共 6 项通过。git diff --check 通过。合成用例不可替代独立参考 CIF。继续晶体切片、周期测量与 CIF 检索。无提交、打包或推送。
+
+## 2026-12-17 · v4.4 第二批晶面切片与测量
+
+新增 workbench/crystal_section.py、coordination.py 及 Flutter crystal_section.dart。已接入切片预览、归档、改参、图像和透明背景导出。Python test_crystal_section、test_lattice、test_batch_publication 共 15 项通过，Flutter crystal_section、lattice、batch_publication 共 7 项通过。合成测试覆盖正八面体、立方体、共线与部分占位、透明 PNG/TIFF。git diff --check 通过。仍需独立专业基准、全量回归与 Windows 实机测试。继续 CIF 索引、结构差异、XRD、宝石学和 v5.0。未提交或推送。
+
+## 2026-12-17 · v4.4 第三批本机结构索引和联动对照
+
+workbench/cif_index.py、crystal_views.py、structurelib.py、store.py 与 Flutter cif_index.dart、crystal_sync.dart 已接通。升级前备份改用 .pre-v44-随机串.bak，覆盖缺峰库或索引表的旧库。Python test_cif_index、test_crystal_views、test_peak_library 共 8 项，Flutter cif_index、crystal_section、lattice 共 5 项通过。git 根 F:/new tool，git diff --check 通过。未验证千原子帧率和独立专业基准。下阶段优先 XRD 多相叠加、仪器参数和几何精修，再推进宝石学、v5.0 以及最终集中验收。未提交、推送或部署。
+
+## 2026-12-17 · v4.4 第四批 XRD 多相对照
+
+已接入 workbench/xrd_phases.py、分析与出版注册、仪器预设和 Flutter xrd_phases.dart。XRD 模拟与实测叠加仍为实验性。峰库和多相复算已修正。Cospan 批次 xt44-profile，ID dsh-261217080637-232607，done，cwd F:\new tool\desktop，restricted 只读，deepseek-official/deepseek-flash。8/8 合成输入已审查纳入 tests/xrd_profile_cases.json。后续晶胞最小二乘精修、不确定度和具备仪器条件的晶粒尺寸分析应独立验证，不能用显示权重做定量。
+
+## 2026-12-17 · 学习中心和专业使用资料
+
+唯一源码根 F:/new tool，工作目录 desktop。保护已有未提交修改，未提交、推送、部署、打包或替换旧产物。欢迎页、菜单、Ctrl+K、手册和教学工作台已连通。保留旧教程。Python 新增 learning、lessons、handbook、learning_docs 与备份 schema 5。Flutter 新增 learning_center、learning_experiments、lesson_models、lesson_coach，projects.dart 复用原参数窗。docs/专业使用说明书.md、工具实操课程.md、说明书与实操课程.html、说明书与实操课程.pdf 已生成。修改课程内容后同步调用 learning_docs.markdown()、markdown(True)、html()，再用浏览器按 A4 打印 HTML，关闭默认页眉页脚，核对目录页码。临时打印核对文件位于忽略的 flutter_ui/build/printcheck-71a6。
+
+定向验证合计 Python 12 项通过（test_learning、test_tutorial_progress、test_peak_library、test_xrd_phases，遍历 16 课与备份还原）。Flutter 11 项通过（learning_center、tutorial、xrd_difference、xrd_phases，涵盖 16 项互动、找峰弹窗、取消、答题、窄屏检索、复习和欢迎页）。Dart 定向分析无错误，main.dart 保留 5 条警告。Edge 本机离线检查 33 个条目、48 个选项与跳转，PDF 34 页。未逐课人工操作全部桌面窗口，未做全量回归、独立专业精度、性能、干净机及安装验收。继续 v4.4 XRD 精修、仪器展宽与 GSAS-II，再完善宝石学、v5.0 工作流、报告、助手和插件，最后集中验收。
+
+## 2026-12-17 · v4.4 第五批 晶胞精修
+
+新增 workbench/cell_refinement.py、flutter_ui/lib/ui/cell_refinement.dart、tests/test_cell_refinement.py 及对应界面测试。新方法 cell_refine 已注册，table 原件或 XRD 的 multiphase 父版本可进入。核对了七晶系合成真值和三斜晶胞协方差的有限差分。为避免极小残差下舍入误差造成误报，收敛前完成末次微小修正并更新雅可比。Cospan xt44-hkl / dsh-261217084149-819572 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。36/36 输入已纳入 tests/refine_hkl_cases.json。下一批先核对与复用现有 xrdlib 的 Scherrer、Williamson–Hall 和仪器展宽修正，禁止缺条件输出定量结论，再推进 GSAS-II、宝石学和 v5.0。
+
+## 2026-12-17 · 首次设置、语言与可选组件
+
+唯一 Git 根 F:/new tool，当前工作目录 desktop。workbench/first_run.py、server/routes_desktop.py、server/routes_files.py、jws2csv.py、Flutter first_run.dart、desktop_language.dart、desktop_shell.dart、main.dart 已接入。按 Windows 用户保存向导完成状态，启动与手动重开共用 openSetup。默认离线，不自动勾选组件。英文覆盖设置、主导航与经典工具，课程和科研弹窗仍有中文。RRUFF 官方站可能返回验证页，已提供浏览器获取及本地导入。不得绕过站点验证。Cospan ui-first-en / dsh-261217084856-5288e2 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。42/42 翻译键已校验并审阅。
+
+定向验证 Python test_first_run、test_cell_refinement、test_xrd_phases、test_lattice、test_learning、test_desktop_updates 共 30 项通过。Flutter first_run、cell_refinement、lattice、xrd_phases、updates、learning_center 共 18 项通过，含首次显示、重启不再弹窗、从设置重开、离线安装及网络确认。Dart 定向分析无错误，main.dart 仍有 5 个既有警告。说明书 HTML、Markdown 和 PDF 已同步，临时渲染在忽略的 flutter_ui/build/printcheck-setup。git diff --check 通过。未做真实 RRUFF 整包安装、完整回归、独立科研基准、Windows 干净机或打包。未提交、推送、部署、覆盖发布产物。继续 v4.4 仪器展宽、GSAS-II 与宝石学，随后 v5.0。
+
+## 2026-12-17 · v4.4 第六批
+
+F:/new tool，工作区 F:/new tool/desktop。新增 workbench/line_width.py、flutter_ui/lib/ui/line_width.dart 及对应测试，沿用 xrdlib.py。表格或 XRD 拟合 → 预览 → 归档 → 复算 → 出版已接入。修复预览缺失 publication 导入，旧命令缺标准样不报告尺寸。学习中心 width 练习及首次设置合成文件已同步。Cospan xt44-width / dsh-261217090421-7e29a1 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。10/10 已纳入 tests/width_cases.json。
+
+Python test_line_width、test_cell_refinement、test_xrd_phases、test_first_run、test_learning 合计 26 通过。旧脚本 test_xrd_cli、test_xrdlib 7 + 20 项通过。Flutter line_width、first_run、cell_refinement、xrd_phases、learning_center 共 17 通过。Dart 定向分析仅 6 条 Material 导入弃用提示。HTML 35 条目录和练习通过，PDF 36 页，临时渲染在 flutter_ui/build/printcheck-width。未做整库回归、真实标样验证、干净机或打包。未提交、推送、部署或替换发布产物。下一步独立 GSAS-II 交换适配器，不能从外部 .gpx 反序列化对象。本机未找到可直接调用的 GSAS-II。继续宝石学和平台整合。
+
+## 2026-12-17 · v4.4 第七批与蓝白主题
+
+用户最新要求是统一蓝白主题。唯一 Git 根 F:/new tool，桌面工作区 F:/new tool/desktop。Flutter 继续从 theme.dart 的 Tok 和 buildTheme 取色，弹窗等用 ColorScheme，不要为新功能单设主题。首次设置和学习中心、旧网页入口及离线资料已统一。继续保留有科学含义的配色、告警和深色模式。安装组件向导输出带 v44-2 后缀，已有用户文件不覆盖。说明书 18 章、实操 17 节，GSAS-II 位于第 12 章。PDF 为 36 页 A4，SHA-256 B485557478CD655F76A0BCF7E0021A94490108E76D1392C17B5D12CC30D23375。Flutter 界面检查图位于忽略目录 flutter_ui/build/{welcome-blue,route-blue}.png。
+
+workbench/gsas_exchange.py 与 flutter_ui/lib/ui/gsas_exchange.dart 从粉末 XRD 原件进入，支持 XYE 和 Powder CSV 文件交换，不调用可执行文件，不反序列化 .gpx。真实 GSAS-II 软件与标样尚未联调，正式版前需验证。Cospan xt44-gsas-csv / dsh-261217092143-2737a8 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash，12/12 样例经校验进入 tests/gsas_synthetic.csv。
+
+定向 Python 31 项通过（第六批五个模块加 test_gsas_exchange、test_output_history），另有命令行及 XRD 核心 27 项、网页 15 项通过。Flutter action_bar、mol_editor、workbench、blue_theme、gsas_exchange、first_run、learning_center、line_width、cell_refinement、xrd_phases 共 47 项通过。Dart 定向分析仅 15 条 Material 弃用信息。HTML 离线跳转与答题、PDF 分页和新内容已核对。既有工作树保留，未提交、推送、部署、打包。下一批先审查已有 gemology 与观察档案，再补显微标尺与测量、吸收窗口、色度标准及跨技术对照，继续 v5.0。全部功能完成后安排整库回归、性能、DPI、外部科学基准和干净机验证。
+
+## 2026-12-17 · v4.4 第八批
+
+源码 F:/new tool/desktop。新增 workbench/microscopy.py、absorption_bands.py 和 Flutter 同名模块。带照片的观察记录和已存吸光度换算结果可直接进入。已更新 API、实施记录和蓝白手册，新增「在显微图上量出真实长度」「从透过谱找出两条吸收带」两节自动核验实操，练习文件在首次设置 v44-3。40 页 PDF SHA-256 B436F835AC51284764FFF4DB4947CF53DE0AC2FEA6A153948D81F005A45F4673，临时渲染在 flutter_ui/build/printcheck-gem。
+
+Cospan xt44-micro / dsh-261217093427-15b44c / done / 9 组和 xt44-band / dsh-261217094030-f4c155 / done / 6 组，均为 F:\new tool\desktop、restricted 只读、deepseek-official/deepseek-flash。定向 Python test_microscopy、test_absorption_bands、test_first_run、test_learning、test_research_workflow 合计 23 项通过。Flutter microscopy、absorption_bands、first_run、learning_center、blue_theme 共 16 项通过。Dart 无定向分析错误，8 条 Material 导入弃用信息。HTML 跳转与练习通过。尚缺真实照片及标尺、仪器光谱和独立专业复核，保留实验性。未整库回归、打包或提交。继续色度计算与标准数据核对、跨技术关联、参考库和平台整合。
+
+## 2026-12-17 · v4.4 第九批
+
+唯一源码 F:/new tool，桌面工作区 F:/new tool/desktop。新增 workbench/colorimetry.py、flutter_ui/lib/ui/colorimetry.dart、tests/test_colorimetry.py 和对应 Flutter 测试。UV–Vis–NIR 原件 → CIE 透射色度。assets/cie 收录五份 CIE 官方 CSV、原样元数据、署名许可及 .gitattributes，保留原始字节以便校验。packaging/server.spec 已含 assets 目录，尚未实际打包核验。neutral 练习与启动可选组件共用中性滤光片.csv。手册 21 章、实操 20 节，42 页 PDF SHA-256 BD57671101BC2CD08244B957B586CB52E4165366EEC37441BC116DF66FDAD3E2，临时渲染 flutter_ui/build/printcheck-cie。
+
+本轮最终定向 Python 28 项通过（第八批测试加 test_colorimetry），Flutter 17 项通过（第八批测试加 colorimetry）。Dart 仅 10 条 Material 导入弃用信息，HTML 41 条目录与答题通过，PDF 核对目录和新增页面。标准白点、Lab 算例和中性样例已核对。未验证实物、真实仪器、全量回归、干净机或发布包。未暂存、提交、推送、部署或覆盖发布产物。继续检查已有 comparison、spectral_statistics、peak_library 和 gemology 模块，补跨技术测点与处理前后关联、宝石参考库和联合对照报告，再推进 v5.0。
+
+## 2026-12-17 · v4.4 第十批
+
+仅在 F:/new tool/desktop 开发。workbench/gem_report.py、gem_library.py、reference_store.py 及 Flutter 对应入口已接通。文档及课程共 22 章、21 课，PDF SHA-256 D5240AF01A72A8AE94B36537699A5A5E4E922D535FA9FE69F9627E9AE9224864。首次设置提供 v44-4。Cospan xt44-gem-ref / dsh-261217095853-faa5d4 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash，合成区间边界 12/12 采纳，tests/gem_reference_cases.json。
+
+test_gem_report、test_peak_library、test_learning、test_first_run 共 20 项通过，后补样例 test_first_run、test_research_workflow 共 10 项通过。Flutter gem_report、learning_center、blue_theme、first_run 共 16 项通过。未全量回归或验证真实样品。未提交、推送或打包。下一步从 workbench/batches.py、store.calculate 及已有结果版本机制接入 v5.0 可视化工作流，不要重复做峰表、批处理和报告。
+
+## 2026-12-17 · v5.0 第一批
+
+工作区 F:/new tool/desktop，Git 根 F:/new tool。workbench/workflows.py、server/routes_desktop.py、store.py、archive.py 和 flutter_ui/lib/ui/workflows.dart 已接入，备份 schema 7。项目 → 科研工作流。旧状态按原始分支参数判定能否继续使用，同一任务通过 revision 防并发写入。模板可通过剪贴板 JSON 迁移。教学内容 23 章、22 课，首次设置手册 v50-1，合成练习 v44-4。A4 手册共 46 页，SHA-256 D2AFCD4A4BAFF1C79ACF5AEF6065A34C0EF11C073A91407920B0504D64D45F02。临时 PDF 检查在 flutter_ui/build/printcheck-wfc。
+
+Cospan xt50-links / dsh-261217101019-b49caf / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash，采纳 12/12 条合成连线规则，Python 与 Flutter 共用 tests/workflow_edges.json。test_workflows、test_learning、test_first_run、test_gem_report、test_peak_library、test_research_workflow 合计 30 项通过。Flutter workflows、gem_report、learning_center、first_run、blue_theme 共 18 项通过。HTML 45 个入口及交互通过，PDF 检查目录及新增页。Dart 分析仅 Material 导入弃用信息。未全量回归、正式科研验证、干净机验证、打包、暂存、提交、推送或部署。
+
+继续 v5.0 处理多原件、样品对照与统计、排版报告及批量导出。先复用 batches、publication、outputs、comparison 和 spectral_statistics，核对跨原件通道、列映射和单位，避免未确认的自动导出。后续还有可选智能助手、隔离扩展、增量备份及集中验收。
+
+## 2026-12-17 · v5.0 第二批
+
+仅在 F:/new tool/desktop 开发，根目录 F:/new tool。新增 workbench/workflow_groups.py、flutter_ui/lib/ui/workflow_groups.dart、tests/test_workflow_groups.py、tests/workflow_windows.json、flutter_ui/test/workflow_groups_test.dart。入口为样品 → 科研工作流 → 保存模板 → 多样品工作流。server/routes_desktop.py 增加 /api/desktop/workflows/groups，备份 schema 8。任务包含多项目子项，输出历史挂基准项目。现有多样品统计与导出在工作流对话框中调用，尚未作为可自由接线的排版或报告节点。队列按节点暂停，正在执行的计算不强杀，批量导出尚无中途取消。
+
+Cospan xt50-window / dsh-261217102057-896a24 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。9/9 条合成窗口用例采纳，寻峰与拟合共用。Python test_workflow_groups、test_workflows、test_batch_summary、test_batch_mapping、test_learning、test_first_run、test_output_history 共 31 项通过，实验条件显示调整后重跑其中 10 项通过。100 份短谱压力样例验证 95+5 换件且成功编号不变。Flutter workflows、workflow_groups、gem_report、learning_center、first_run、blue_theme 共 19 项通过。Dart 定向分析仅见 Material 弃用提示。蓝白手册 24 章、23 课，首次设置 v50-2，HTML 47 个入口核验通过，PDF 48 页 SHA-256 0AF41A5CA0AE20D51BEF1D421D155C638A853F9E0A3263A170A54941D04558C1。未全量回归、实机科研验证、打包、暂存、提交、推送或部署。
+
+后续继续 v5.0 的可复用报告模板、排版与导出节点、导出进度及取消、可选助手与隔离扩展、增量备份及集中验收。复用 publication、outputs、workflows、workflow_groups、word_table 和当前统计入口。保护已有 209 项工作树变更。
+
+## 2026-12-17 · v5.0 第三批
+
+唯一仓库 F:/new tool，开发目录 F:/new tool/desktop。workbench/report_nodes.py、report_jobs.py、workflow_reports.py 和 flutter_ui/lib/ui/report_dialog.dart 已接入单原件与多样品工作流。模板 schema 2 可保存 layout、report、export 分支，schema 1 兼容；SQLite 备份仍为 schema 8。报告导出需人工确认，模板不能保存 confirmed 或文件路径。服务内任务可轮询、取消，终态保留有限记录，重启后请核对本机输出历史。测试样例位于忽略的 flutter_ui/build/wr-report-check。未改变开发依赖或部署环境。
+
+Cospan xt50-formats / dsh-261217103350-80a9ac / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash，tests/workflow_formats.json 采纳 12/12 条合成用例。test_report_nodes、test_workflows、test_workflow_groups、test_output_history、test_learning、test_first_run 共 30 项通过。Flutter report_dialog、workflow_groups、workflows、learning_center、first_run、blue_theme 共 19 项通过。Dart 仅 6 条 Material 导入弃用提示。教学中心 25 章、24 课，离线 HTML 49 个入口验证通过，A4 手册 50 页，首次设置手册 v50-3，PDF SHA-256 17E9095ECB2627EFB6777CCA18F4156535B5B32C2EA133E34E1DAC94A50C684C。已用本机 Word 和 PDF 检查 2 页合成样例；本机 Tectonic 离线基础包缺失，未验证 LaTeX 编译。未全量回归、实样独立复核、干净机测试、打包、暂存、提交或上传。
+
+后续优先实现 v5.0 可选科研助手。先核对现有离线手册、工作流 validate、报告方法与结果来源，再做本地查找与流程草稿、已归档结果解释及建议追溯。接入外部模型时先展示实际发送范围并逐次确认，默认不发送原件、个人信息或凭据，不直接操作科研数据。仍需扩展隔离、增量备份、完整项目包及统一验收。
+
+## 2026-12-17 · v5.0 第四批完成 · 可选科研助手（实验性）
+
+本轮 Git 根 F:/new tool，全部开发及测试在 F:/new tool/desktop。保留原有 216 项变更，未暂存、提交、推送、打包或部署。新增 workbench/assistant.py、assistant_queries.py、assistant_models.py、flutter_ui/lib/ui/research_assistant.dart、tests/test_assistant.py、tests/assistant_queries.json、flutter_ui/test/research_assistant_test.dart。入口为 Ctrl+K → 科研助手，或项目工具条 → 科研助手。API 见 docs/API.md 第四批。流程草稿交给现有工作流编辑器，增加尖峰处理选项。新课程 assist 和安装向导的 v50-4 手册已同步。
+
+Cospan 批次均在 F:\new tool\desktop，restricted 只读，deepseek-official/deepseek-flash，仅提供合成问句规则和术语。xt50-find / dsh-261217104934-bca5e0 / done 生成 12 条，其中 11 条满足字面匹配，保留另 1 条自然同义问法。xt50-find-fix / dsh-261217104958-293462 / done 补 1 条。合计 13 条首次命中目标章节，纳入回归夹具。
+
+Python test_assistant、test_learning、test_workflows、test_first_run 初轮修正后 22 项通过，补充晶体、宝石和色度案例后单跑 test_assistant 8 项通过，合计 23 个不同测试。Flutter research_assistant、workflows、learning_center、blue_theme 13 项通过。Dart 定向分析无错误，main.dart 尚有既有警告及导入提示，Material 弃用提示留待统一升级。模型提供方全程使用模拟响应，未使用实际凭据或发送科研数据。未全量回归、真实样品独立复核或干净机测试。HTML 51 个入口，PDF 52 页（第 1、27、52 页已目检），SHA-256 8C30BE356D67CAC4FDD357C6FC9EE4ADCF35345706AE3A432ECEFD92714EE5D6。
+
+下一批优先 v5.0.3 扩展与插件。先核对已有导入器、可选组件、打包入口与 GSAS-II 适配器，再统一注册信息、版本和权限声明。第三方默认禁用，执行必须隔离进程并限制输入输出，不能将进程分离等同于完整系统沙箱。之后继续项目包交换、增量备份与异常恢复。保留既有工作流和离线功能，不做发布操作。
+
+## 2026-12-17 · v5.0 第五批完成 · 扩展与插件（实验性）
+
+已核对 Git 根 F:/new tool。仅在 F:/new tool/desktop 开发，保留开始时的 223 项工作树变更。无暂存、提交、上传、部署及发布产物替换。新入口为项目 → 扩展管理，API 见 docs/API.md 第五批。workbench/instruments.py、analysis.py 统一分隔文本、光谱文件和单表 XLSX 接口，formula_engine.py 从 tables.py 抽出安全公式计算。extension_contract.py、extensions.py、extension_worker.py 分别提供清单、注册与归档、单次独立运行。Flutter 入口为 ui/extensions.dart 和 projects.dart。工作台已加入五类模板，图形复用出版，分析和解析支持派生曲线，参考库保留来源。备份只保留科研结果，不带本机授权。
+
+本机 .extension-runtime 已按 packaging/extension-runtime.txt 安装锁定版 Wasmtime，未改全局环境。新检出按 docs/extensions/README.md 准备。源码独立进程与 server_main.py --extension-worker 入口均跑通。已核验 PyInstaller 收集模块、DLL 和许可证，未实际打包或执行冻结程序。需在最终打包阶段实测子进程启动、超时、无开发环境和中英文路径。限制包括模块内存、燃料、时限和无宿主导入，进程隔离不等同于完整系统沙箱。保留旧版清单以支持独立环境复算。
+
+Cospan xt50-manifest / dsh-261217110533-c49afd / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。只发虚构字段规则。12/12 个清单用例通过，含 3 个合法边界和 9 个拒绝案例，保存于 tests/extension_manifests.json。
+
+Python test_extensions、test_desktop_documents、test_curve_import、test_project_source、test_sheet_pages 合计 25 项通过，test_learning、test_assistant、test_first_run、test_batch_mapping 共 22 项通过。末次补充派生追踪后重跑 test_extensions 8 项通过。Flutter extensions、learning_center、blue_theme 合计 10 项通过。Dart 定向分析仅有 Flutter Material 弃用提示。HTML 53 个入口及 78 个选项已验证。首次设置手册 v50-5。PDF 手册 27 章、26 课，共 54 页，目检第 1、28、54 页。SHA-256 E5E32862C29D62CC0AD2E67476C530A06D9F4F88B800A31BCBF8918D5419B4E8。未全量回归、实样基准复核、干净机验证及正式打包。
+
+下一批优先推进项目保护。先复核 workbench/archive.py、documents.py、store.py、outputs.py、数据目录迁移和既有恢复入口，做好增量快照、异常退出恢复及完整项目包。保持样品库备份向后兼容，迁移不自动信任插件。后续继续补齐全计划差距并集中验收。
+
+## 2026-12-17 · v5.0 第六批完成 · 项目保护与迁移
+
+Git 根 F:/new tool，唯一开发目录 F:/new tool/desktop。保留既有未提交改动，未暂存、提交、推送、部署或覆盖发布件。入口为工作台 → 项目保护与迁移。详见 docs/API.md 第六批。后端 workbench/project_package.py、protection.py、archive.py、outputs.py 与 server/routes_desktop.py、routes_files.py。前端 flutter_ui/lib/ui/project_protection.dart、recovery_session.dart、projects.dart 和 main.dart。切换数据目录需先核对独立恢复副本，原库损坏时仍可打开恢复。全库快照默认启用，保留最近 12 个自动点及手动点。备份在本机未加密，需另存异盘。注意关联项目可能带入整组样品，缺失导出件会标注。外部配置、授权和凭据不迁移。
+
+Cospan xt50-output / dsh-261217112255-6db754 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅发送合成文件名规则。复核纳入 tests/protection_filenames.json 共 16/16，合法 6 项，拒绝 10 项。
+
+定向通过 Python 43 项、Flutter 18 项及 test/recovery_process_probe.dart 原生子进程探针。Dart 定向分析无错误，仍有提示及警告。离线手册 28 章、27 课，56 页 PDF SHA-256 823F8262C3AF71FD1C19B45E3630F3DF327992F25E16C42DE8F7132B09482828。尚未开展全回归、真实研究样品和独立基准、安装版故障恢复、干净机及性能验收。
+
+下一批先核对百万点光谱的分块导入、多级预览和全量计算与导出。注意 analysis.MAX_POINTS、extension_contract 及上传体积边界，保持旧算法和扩展输入限制，禁止把显示抽稀结果当作全量科研数据。
+
+## 2026-12-17 · v5.0 第七批完成 · 百万点大谱图（实验性）
+
+唯一源码根 F:/new tool，工作区 F:/new tool/desktop。保留全部原修改，无暂存、提交、推送、部署或替换发行包。项目 → 导入到样品 → 原始数据。workbench/large_spectrum.py 承担大谱图解析、缓存、窗口统计、分段显示、派生和 CSV。server/routes_desktop.py、workbench/analysis.py、store.py、app.py 接入。Flutter ui/large_spectrum.dart、curve_import.dart 和 projects.dart 提供区间输入、拖动放大、上一区间、全谱、通道、导出与派生。范围与返回值见 docs/API.md 第七批。32 MiB 文件上限，2–8 列纯数值文本，支持至百万点。原有拟合等需选择至多 15 万点派生，具体算法仍有各自限制。原件、数值块及拼合矩阵并非全程流式驻留。
+
+修复 core/peaks.py 平滑平台右缘偏移，并在 workbench/analysis.py 增加单点峰复核。workbench/fit_diagnostics.py、publication.py、ui/fit_parameters.dart 对单谱线性背景坐标原点高相关进行独立说明，保留原始协方差。未更改既有结果。新增 test_large_spectrum.py、large_spectrum_test.dart。Cospan xt50-bounds / dsh-261217114310-325609 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅传六个虚构点和规则，12/12 个边界样例核算通过，8 合法、4 拒绝，纳入 tests/large_spectrum_bounds.json。
+
+Python 38+9 项、Flutter 8+5 项定向通过。Dart 定向分析仅 Material 导入弃用提示。后端合成百万点一轮 0.360 秒，尚未正式验收。学习指南 v50-7，手册第 3 章已补充，PDF 56 页 A4，复核第 4 页。SHA-256 A2903D3F1E7EBF88918643EA25E5C3E521B3C119F2D609B20B36F6273030BA0A。临时 PDF 校样留在 flutter_ui/build 中。
+
+后续优先逐条核对原升级计划与已实现功能，补足工作台绘图和晶体结构交互等缺口，保持蓝白主题。大谱图还需在固定 Windows 机器做冷启动交互实测、内存峰值、并发取消及更多真实仪器格式验证。独立科学基准、全回归、迁移、干净机和安装包验收仍待集中进行。
+
+## 2026-12-17 · v5.0 第八批完成 · 晶胞视角、示例工程和迁移验证
+
+根 F:/new tool，工作目录 F:/new tool/desktop。开始时 251 项工作树变更，保留用户修改，未暂存、提交、推送或部署。v4.1 仍为 174742fb739e8c6ff7697f7de9d303f58ef6770f。新增 workbench/crystal_camera.py，接入 crystal_views、store、app、publication、server/routes_desktop.py 和 Flutter crystal_sync、projects、publication。camera 为绝对转角，panel 保留未二次旋转的起始坐标。注意旧记录无 camera。单晶胞和 2–6 图对照均可调整、保存新版本并出版，支持有符号方向、裁切提示、透明背景和逐原子坐标表。
+
+Cospan xt50-orbit / dsh-261217115642-bec29b / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅给虚构数值与旋转规则，10/10 向量脚本核算后纳入 tests/orbit_vectors.json，Python 和 Flutter 均使用。
+
+workbench/example_project.py 只创建临时合成库，调用真实工作流、出版、项目包和恢复。首次设置新增 example 可选组件，项目保护可打开为独立副本。固定工程 docs/示例工程/科研工作台-合成示例-v50-8.crystalproject，SHA-256 D725490BB2ED30ABE0139C6DBD523B8D10F9150C3641308F479D945242282341。每次动态生成标识符不同，勿以动态包摘要替换固定包校验值。新增 orbit 合成硅实操，离线手册 v50-8 共 28 章、28 课。57 页 A4 PDF SHA-256 74E3E132B3A16D6FC08B709DC7E60F50C34C9D86156D5F6147D26FAC1B0E83A3，目检第 1、12、41、57 页。
+
+测试与限制详见 docs/验证报告-v5.0.md 和 docs/迁移指南.md。通过 Python 43 项、Flutter 28 项和 tests/verify_v41_migration.py。迁移探针只在 tests 临时目录内生成旧库、旧备份与出版包，校验固定标签，未切换分支。真实旧库、安装版与干净机仍待测。未做全量回归和打包。
+
+后续优先核对科研制图余项。已存在 sheet_plot、plot_marks、figure_panels、grid_plot、spectral_views、晶体视角，避免重做。重点复核图上各对象双击编辑、让交互预览与出版一致、复杂图形标注及工作流末端排版和报告的连接。随后按总体要求推进专业算法说明、独立数据与集中验收，保留蓝白主题。
+
+## 2026-12-17 · v5.0 第九批 · 数据表联动图
+
+继续使用 F:\new tool\desktop。新增主图文字和现有图形标签双击编辑，见 flutter_ui/lib/ui/{sheet_editor,sheet_plot,plot_marks}.dart 和 workbench/{plot_marks,publication}.py。使用原始坐标，右键打开的对话框可将点击位置换算到另一侧 Y 轴，手填值保留。独立文字不随峰顶自动重定位，局部放大图不接受新建文字。峰号绘制移至 plot_marks.peak_labels，降序和反向均保留原编号。
+
+Cospan xt50-text / dsh-261217121540-c97de4 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。12/12 合成对象独立检查后纳入 tests/plot_text_cases.json，5 个合法、7 个应拒绝。未提供科研数据或凭据。
+
+定向 Python 15+10、轴样式独立脚本 13、Flutter 11 通过。Dart 分析 3 条 Material 弃用信息。离线指南 v50-9，保持第八批示例工程路径不变。A4 手册 57 页，检查第 6、7 页，PDF SHA-256 5089BCE6B31A75FBA714229EDFC36FA98C8AE62DDE115E2F892ED60E221120E7。未全回归、打包或发布。
+
+### 第九批续 · 科研算法说明已接入
+
+新增 workbench/algorithm_guide.py 为单一内容来源。markdown() 和 html() 分别生成 docs/科研算法说明.md 与 docs/科研算法说明.html。首次运行 setup 的 methods 组件使用同一生成器，不依赖随包携带 docs 文件夹。改动内容需同步生成两份文档，已安装的学习资料不覆盖，按版本换名。合成手算例核对在 tests/test_method_examples.py。
+
+本批合并去重后，Python 37 项（制图 15、学习与向导 11、手算 11），另有 test_axis_style 13 项。Flutter 18 项，Dart 定向分析合计 4 条 Material 弃用提示。Edge 中检查了蓝白算法页面及 4 个搜索情形。详情见 docs/验证报告-v5.0.md。
+
+下一步按 v4.2–v5.0 原验收表核对剩余交互与数据规模要求，重点检查大表、百万点谱图的分析与显示边界、工作台多文档恢复、同步图窗、快捷键与可选扩展。已有单份和多样品工作流的排版报告节点、后台导出取消、结构视角、自动更新、引导、手册与示例工程，先查实际实现和定向用例。功能齐备后再集中回归、固定机性能与独立基准、打包验收。所有改动保留在原工作树，未暂存或提交。
+
+## 2026-12-17 · v5.0 第十批 · 大谱图与文档恢复
+
+唯一源码 F:\new tool，工作目录 F:\new tool\desktop。原始数据页的 LargeSpectrum 和新增 spectrum_comparison.dart 已支持同一原件多通道的同步缩放与实测点定位。服务端 workbench/large_spectrum.py 和 server/routes_desktop.py 接入 probe、compare、CSV、派生和历史重算。升序 X 与原始采集序号不同，注意比较者映射顺序。主通道在前。各通道的屏幕抽稀点不同，禁止按下标配对。单通道历史结构保留。大谱图的常规分析仍通过 3–150,000 点派生曲线进入。
+
+workbench/documents.py、flutter_ui/lib/ui/documents.dart 及 projects.dart 通过原有 .layout 存储各源文档与结果文档的 spectrum 视图，关闭恢复保留。只写视图参数，强度再次从原件读取。原件和结果页隔离，历史区间结果打开原始数据时可从其 params 恢复。过期视图跳过。离线手册 v50-10，57 页 A4，检查第 4、5 页，PDF SHA-256 A00AC8E28AD42055294674E5C3CCEEFAF7B21DEA8022E8105600F5293AC3B7AB。
+
+Cospan xt50-probe / dsh-261217123502-1a65e7 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。输入只含自拟数字与定位规则。tests/spectrum_probe_cases.json 12/12 独立核算通过，8 个有效与 4 个越界。
+
+定向核对 Python 18+11、Flutter 13 项、真实本机 HTTP 联调 1 项通过。命令 python3.15 -B tests/verify_spectrum_wire.py F:\toolchains\flutter\bin\flutter.bat，使用临时库、合成数据及短期本机会话，测试完成自动清理。本次百万点双通道从质检至 Flutter 测试首帧 800 ms。单轮不作为固定机正式验收。分析 5 条 Material 弃用提示，未全回归、打包、提交或推送。
+
+下一批继续按原 v5.0 目标查缺，重点关注常规数据表与大表的编辑状态恢复、分屏参考窗和跨文件视图联动，检查真实 UI 入口和快捷键。多图排版已有共享轴和范围同步，本批覆盖同一大谱文档内各通道。专用分析和发布前验收按既有计划继续。
+
+## 2026-12-17 · v5.0 第十一批 · 大表导航、位置恢复及跨文件参考
+
+Git 根 F:/new tool。所有开发和测试均在 F:/new tool/desktop 及其子目录。保留原有修改，未暂存、提交、推送或部署。
+
+- 表格改动在 flutter_ui/lib/ui/sheet_grid.dart、sheet_range.dart、sheet_editor.dart、documents.dart、projects.dart 和 workbench/documents.py。state.sheetViews 最多 256 个位置，使用原件 SHA-256、当前草稿 revision、表格尺寸隔离。无草稿为 revision 空串。新增位置不改变草稿内容哈希。Ctrl+G 定位、范围方向、Ctrl+Home/End、Shift 方向键、F2、Ctrl+C/V/Z/Y/S、拖选和边缘滚动。仅构建可见行列和少量缓冲，仍保留完整内存表。撤销栈不跨会话。
+- 分屏在 spectrum_reference.dart 和 projects.dart、documents.dart，复用 large_spectrum.dart 原有绘图器及服务端 preview/probe。主窗驱动参考窗，仅限同一项目的同技术大谱原件视图。参考读数按自身采样网格查找，ΔX 不是峰位漂移。workbench/large_spectrum.py 只缓存最近两份按摘要、技术与映射区分的只读解析结果。
+- Cospan xt50-range / dsh-261217124820-3b69b5 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。只传合成地址规则，16/16 独立核对通过，8 个合法、8 个应拒绝，存入 tests/sheet_range_cases.json。
+- 定向 Python 34 项、Flutter 25 项。另跑 tests/verify_sheet_wire.py（参数顺序为 F:\toolchains\flutter\bin\dart.bat 和 F:\toolchains\flutter\bin\flutter.bat），以及 tests/verify_spectrum_wire.py（只传 flutter.bat）。验证 10 万数据行及多谱读数，细节见 docs/验证报告-v5.0.md。Dart 分析 9 条 Material 导入弃用信息。离线指南 v50-11，57 页 A4，复核第 3、5 页，PDF SHA-256 D562CDFDAE53C30B2B4186ED3D096E948D56A1923F169023BF72F5C6F00513B2。
+- 下一步对照原计划检查科研表格的不确定度显示、引用与数据版本关联，以及制图的交互和导出差距。已有 paper_table 括号不确定度和 Y 误差棒，不要重做。继续按功能齐备后再集中测试的顺序，保留实验性标记。尚未完成独立实样、正式性能、干净机与打包验收。
+
+## 2026-12-17 · v5.0 第十二批 · 科研表格不确定度与结果联动
+
+继续使用 Git 根 F:/new tool，工作目录 F:/new tool/desktop。保留原工作树，未提交、推送、打包或部署。
+
+- flutter_ui/lib/ui/sheet_uncertainty.dart、sheet_editor.dart、sheet_grid.dart 和 paper_table.dart 实现列级括号或 ± 预览、拆对保护及三线表「沿用数据表」。workbench/tables.py 保存规则并在重算公式后验证，paper_tables.py 读取经校验的原文，复用 tablekit.format_uncertainty。误差列本身不代表不确定度，须用户确认。旧版本默认分列。原始精度文本在新模式的 source_rows.csv 和 XLSX 原始数值页保留。
+- workbench/sheet_revisions.py、store.py、server/routes_desktop.py 和 flutter_ui/lib/ui/{sheet_revisions,projects}.dart 计算保存后的派生表重算建议。只跟踪 sheet_table、sheet_plot 和 sheet_grid，网格图按全部绘图参数区分。GET project 增加 sheetRecalculations。重算通过 options.sheet_reference 校验项目内的祖先、输入和结果摘要。跨表引用写入 provenance.sheet_reference，不复用同一资产的 parent。手动创建新论文表与出版包，历史成果不变。草稿不触发已归档结果重算。
+- Cospan 工作区 F:\new tool\desktop，restricted、readonly、deepseek-official/deepseek-flash。xt50-unc / dsh-261217130454-183c24 / done / 14 组合成十进制用例全部采用。xt50-branches / dsh-261217131514-3d5bd8 / done / 8 组来源分支用例全部采用。两个只读作业的工作树提示对应 GPT 同期创建的 sheet_uncertainty.dart 与 sheet_revisions.py。只发送合成规则，结果由脚本独立验算后写入 tests/sheet_uncertainty_cases.json 和 tests/sheet_revision_cases.json。
+- Python 定向 43 项，独立脚本 40 项，Flutter 11 项均通过，范围见验证报告。离线指南 v50-12，57 页 A4，核对第 5 页。PDF SHA-256 79C7F985D4FBD5802B60F6CED2DE2A849C56253F85846315302897BAC9E73BC1。
+- 下一步继续核对交互制图与出版的一致性，重点检查联动图误差棒、双轴、刻度和标注在缩放、断轴、局部放大中的差别。已有 paper_table、sheet_plot、plot_marks、grid_plots、figure_panels，避免重建。再检查工作流末端图表和报告连接。多进程并发、整机交互、实样、完整回归和打包验收仍待后续，保留实验性边界。
+
+## 2026-12-17 · v5.0 第十三批 · 固定视野、工作流和安装器隔离
+
+唯一源码根 F:/new tool，工作目录 F:/new tool/desktop。用户要求加速，先补功能，再集中回归。已新增 docs/升级进度-v5.0.md，列出 15 个功能方向及 8 类交付物，勿把开发批次数作为验收百分比。
+
+- 制图见 flutter_ui/lib/ui/{sheet_frame,sheet_plot,plot_marks,sheet_editor}.dart 和 workbench/{sheet_limits,plot_marks,tables,publication}.py。X 列 limits 为可选原始范围，data.plot_limits 为已算主图范围。旧结果不补写。临时缩放后点击「固定当前视野」，也可在「行列操作 → 出图范围」直接设置或全部自动。缺失点、断轴、双轴、误差棒和放大图已做针对性核对。
+- 工作流见 workbench/{workflows,workflow_groups,workflow_reports,store}.py 与 flutter_ui/lib/ui/{workflows,workflow_peaks,workflow_groups,report_dialog}.dart。拟合节点复用拟合引擎约束及 PeakLimits，预处理新增重采样、比较和导数。已存派生表支持 quality 分支到 sheet_plot、sheet_grid、sheet_table，再从 sheet_table 生成 paper_table。报告导出保留来源引用。数据表工作流不读草稿，多样品不自动合并读数。
+- Cospan xt50-segments / dsh-261217132324-af0f12 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅发送合成规则。12/12 核对通过，采用 tests/sheet_segment_cases.json。
+- Python 针对性 80 项、Flutter 22 项通过，见验证报告。指南 v50-13，57 页 A4，已核对第 6、24 页，PDF SHA-256 DD904BB1D1C43D43920C295263EECBBE5C5FDA3E1A82E2970CB333568FD38CA7。
+- packaging/installer.iss 取消旧目录硬编码。python3.15 -B packaging/build_windows.py 默认仅预检。实际构建须先统一 flutter_ui/pubspec.yaml 和 jws2csv.py 的版本，在功能与集中回归完成后使用 --build 5.0 生成新的独立候选目录。源版本仍为 4.1.0。未生成实际应用包、提交、发布、部署或覆盖已有产物。测试仅临时合成安装器，未执行。
+- 下一步优先完成独立参考资料的来源和数值核验。当前 git ls-files 未发现受跟踪的 CIF。核对现有合成晶胞、36 条反射、20 组峰和 CIE 参考记录，避免重复建设。重点补足七晶系独立 CIF 与测量参考、真实仪器条件和可验证的外部数据。继续核对任意拼版接入报告、工作流末端、安装环境及更新器。实样、固定机性能、完整回归、Windows 10/11 干净机和正式发布验收仍未完成。
+
+## 2026-12-17 · v5.0 第十四批 · 多智能体并行接力
+
+唯一根 F:/new tool，Windows 工作区 F:/new tool/desktop。继续先功能后全回归，不触碰发布目录、旧安装、已发布标签或无关未提交内容。此批未提交、推送或部署。源版本仍为 4.1.0。
+
+- 工作流已接入每份报告 1 张 2–8 子图拼版。workbench/{report_nodes,workflow_groups,workflow_reports}.py、Flutter report_dialog 与 figure_panels 负责来源解析、预览、编号、嵌图和 0000.zip。修复网格子包横轴反向丢失。文档恢复涉及 documents.py、documents.dart、projects.dart，closedAt 仅在关闭记录使用。12 份同名文档组件核对已通过。
+- 更新器在 updates.py、windows_release.py、updates.dart。修复缓存过期、断线恢复与 Windows curl 等待响应时取消。安装器入口 packaging/build_windows.py 仍默认仅预检，真实构建待集中回归后再做。增加 x64 CRT、离线资源、证书、敏感文件及同名输出防护。CrystalWalk 仍依赖 WebView2。更新器退出后需重新下载，无断点续传。
+- 晶体学在 structurelib.py、workbench/{analysis,xrd_phases}.py。15 份外部 CIF、Gemmi 0.7.5 参考生成器与冻结数值在 tests/crystal_refs。通过 45 条反射和周期测量。异常占位在独立变体、合成输入和跨对称位置上核对。色度在 workbench/colorimetry.py 与 tests/cie_reference，已核对 942 对轨迹坐标和 594 组 Colour 0.4.7 参考值。两项结果均为数值核对，真实混占、宝石透射和仪器基准仍需补充。
+- Cospan 任务 xt50-occ / dsh-261217135031-d886cb / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅发合成规则，JSON 10/10 验收，已纳入 tests/cif_occupancy_cases.json。每组分别核对同元素及异元素的共享位点。
+- 本批合计 110 项 Python 和 29 项 Flutter 定向测试、136 项结构引擎自检通过。指南 v50-14，57 页 A4，PDF SHA-256 8bc456b71375142a20c82fd654438b4232b3c46b72b664e42958e7c1b1ac5e51。见[验证记录](验证报告-v5.0.md)和[进度清单](升级进度-v5.0.md)。生成晶体参考的临时依赖位于 Git 忽略的 tests/.ref14，独立于运行时，普通回归不需要它。
+- 下批按用户要求继续并行。优先检查光谱独立基准与缺陷、出版版式尺寸与实物字体核查、旧版项目迁移和离线恢复环节。继续梳理真实功能缺口。待功能齐备后集中回归和实机性能，统一版本并构建新目录下的绿色包与安装器，不自动发布。
+
+## 2026-12-17 · 第十五批 · 多智能体交接
+
+源码根 F:/new tool，唯一开发目录 F:/new tool/desktop。保护已有改动和 v4.1 标签。未提交、推送、部署或覆盖发行包。源码版本仍为 4.1.0。
+
+- 主线完成 workbench/gem_windows.py、gem_report 相关界面、导出及历史复用。按实测完整通道与归档条件核对同一测点的特征窗。workbench/line_width.py 校验表头含义、单位和归档标准样。参见 [API](API.md)、[XRD 展宽](XRD展宽验证.md)。
+- Cospan 在 F:\new tool\desktop，xt50-pair-bands / dsh-261217140514-6ba82a / done / restricted 只读 / deepseek-official/deepseek-flash。只给合成规则，独立脚本逐组核对结构、9 点、基线、方向、唯一极值、梯形积分和差值，8/8 采纳为 tests/gem_band_cases.json。只读任务期间文件变化提示涉及 tests/nist_gauss 的三个公开数据文件，同步负责光谱的智能体确认由其独立下载并核对。
+- 并行工作包括光谱拟合与助手来源授权、出版版式与交互性能、旧库与冻结服务。结果和测试分组见[验证报告](验证报告-v5.0.md)。离线手册和算法资料 v50-15，57 页手册 SHA-256 3f371f0f56dd8f98ce7e05297d84a9e574c5e88471a86585c05397ceba650966。
+- 开发机冻结服务仅核对后端。自动审批以 blocked by policy 拒绝递归删除这次的临时冻结副本，F:/new tool/_desktop_build/冻结验证 be389417e92745deaf92c6558c6a00b4 仍占约 241 MiB，Git 已忽略。不要作为发行产物使用。真实模型、物理断网、实际打印、固定机交互、真实样品、全量回归、绿色版和安装器仍待核验。
+- 下批继续并行核对工作流、表格绘图、光谱统计及备份恢复功能。保持按功能做必要核对、统一回归后再生成候选包的顺序。
+
+## 2026-12-17 · 第十六批 · 四路并行
+
+Windows 源码根 F:/new tool，工作区 F:/new tool/desktop。原改动及 v4.1 标签保留，未暂存、提交、推送或部署。接手前继续核对 Git 路径及工作树，避免在旧目录执行。
+
+- 主线为 workflows、workflow_groups、workflow_reports、absorption_bands 和对应 Flutter 对话框。ir 和 uvvis 可从质检进入吸光度及吸收带工作流，只接受显式输入单位。沿用原吸收窗算法与窗口编辑控件。模板、跨项目执行、按依赖重算、出版及使用边界见 [API](API.md)。
+- 并行完成 spectral_noise、spectral_statistics、spectral_bands 的无峰窗筛查，sheet_editor 和 sheet_plot 的活动格定位，protection 的试恢复和损坏降级。复核后补入红外光程冲突检查和助手的筛查方法说明。
+- Cospan 在 F:\new tool\desktop，xt50-abs-flow / dsh-261217142242-979a58 / done / restricted 只读 / deepseek-official/deepseek-flash。只发合成规则，核验技术与单位组合、每组 9 点、方向、非负单峰、唯一极值、还原吸光度和面积。6/6 采纳为 tests/absorption_workflow_cases.json。只读期间提示的 spectral_noise.py 是并行光谱智能体新增的文件。
+- 97 项 Python、48 项 Flutter 定向检查通过，见[分组记录](验证报告-v5.0.md)。已更新 v50-16 手册与算法资料，PDF 57 页，SHA-256 2dabc21e1d66c079c55f31976a91305a41321c9534e974762338bd07ff24d5df。上批被冻结副本清理审批拒绝的临时目录仍保留。
+- 后续先对照[进度表](升级进度-v5.0.md)核查跨表同步视图、报告与外部计算器交换、迁移和自动更新实际入口。真实研究数据须另获授权。实机性能测量、统一全回归、正式版本号、绿色版、安装器及干净机验证仍未完成。
+
+## 2026-12-17 · 第十七批 · 多智能体功能收尾
+
+核实 Git 根 F:/new tool，工作区 F:/new tool/desktop。v4.1 标签保留，清单仍为 4.1.0，未暂存、提交、推送、安装或发布。源码包含此前大量未提交修改。跨工具接手前须先复核。
+
+- Flutter 表格新增 sheet_compare，编辑数据表时从跨表对照进入，同项目两表的 X 缩放、平移、最近点与返回主表已接入。保留各自 Y 和只读的参考快照，不跨项目、不自动换单位。
+- GSAS-II 见 workbench/gsas_exchange.py、gsas_reflections.py、同名 Flutter 入口与[验证](GSAS交换验证.md)。整谱可选带同轮反射表。GSAS-II 未检出，合成导出只用于格式与几何核对。更新器已增加落盘、手动离线与打开目录前复验。GitHub 首次未完成后通过 CNB 下载公开 v4.1 绿色 ZIP，已校验并清理测试文件。见[下载记录](更新验证.md)。
+- 主线 workbench/tex_report.py、publication.py 和 workflow_reports.py，出版子包增加独立 tables.tex，工作流保留 report.tex 与 figures。测试 tests/verify_tex_export.py 可复查 5 份 XeTeX 编译。本次使用官方 Tectonic v33 资源，临时缓存位于 Git 忽略的 flutter_ui/build/tex-17-559f/runtime，可临时设置进程 TECTONIC_CACHE_DIR。应用和打包不依赖该目录。首启学习资料 v50-17，57 页手册 SHA-256 b360b90163ec3db60fd836c568370dcb835930d49c6e65873726341b09e15526。
+- Cospan xt50-tex-glyph / dsh-261217143128-491d5d / done / restricted 只读 / deepseek-official/deepseek-flash / F:\new tool\desktop。仅合成规则。核对 JSON 字段、编号顺序、中文列名唯一性、长度和目标转义字符，8/8 采纳为 tests/tex_glyph_cases.json，已实际编译。
+- [本批记录](验证报告-v5.0.md)共 97 个 Python、51 个 Flutter 定向检查。下批按[剩余项](升级进度-v5.0.md)分别审查蓝图与操作入口，若无重大漏项则进入固定机交互性能和集中回归。先确认当前程序、构建目录和性能脚本路径。保留旧产物。不要将开发机结果当作 Windows 10/11 断网干净机验收，真实样品与校准未核对的专业功能继续标记实验性。
+
+## 第十八批交接　2026-12-17
+
+源为 F:\new tool\desktop，Git 根 F:\new tool。保护所有未提交修改和 v4.1 标签。未提交、推送、安装、部署或覆盖发布产物。当前仍是开发版本。优先查看[进度](升级进度-v5.0.md)、[工作台](工作台验收清单.md)、[科研](科研功能验收清单.md)、[平台](平台验收清单.md)与[验证报告](验证报告-v5.0.md)。
+
+本批已接入六种表格转换、主题持久化、第五条课程入口、尖峰逐点确认、同谱方法比较、取消与恢复、版本差异。补 4 份公开混占结构并修正薄层计量与坐标。开发机 Profile 两类速度门槛均通过，完整包及干净机另验。详见[实施记录](升级实施记录.md)与[接口](API.md)。
+
+Cospan 工作区 F:\new tool\desktop，restricted 只读，deepseek-official/deepseek-flash，xt50-perf-gate，dsh-261217144355-c4e9c8，done。仅派发合成性能门槛用例，6/6 复核通过，落在 tests/performance_threshold_cases.json。并发变化提示对应探针自动清理的临时目录，未纳入任何外部补丁。
+
+下一批接工作流导入、审阅峰到拟合和制图交互，准备隔离旧版脚本的测试数据。功能合并后集中回归，统一更新离线手册、版本与候选包。实验室实物、Windows 10/11 干净机和纸面核对仍需独立证据。
+
+## 第十九批交接　2026-12-17
+
+已完成空项目工作流导入到质检、峰表逐样品复核到拟合、联动图拖动标注、经典衍射混占修复及隔离测试入口。详见[验证报告](验证报告-v5.0.md)、[接口](API.md)和三份验收清单。沿用第十八批工作目录和安全约束。第十九批由三个并行分支及主线复核完成，未追加外部数据派发。
+
+当前清点 Python 81 个 unittest 模块、81 个独立脚本，Flutter 78 个测试文件。这里仅完成定向核对。避免直接 unittest discover 导入独立 GUI 脚本。下一轮按功能收尾、集中回归修复、候选包与独立环境验收继续。待补工作流统计独立连接、布局与结构窗口边界、更新手册和课程、版本一致性、Windows 实机、真实仪器及专业复核。不得把软件自测当作独立实验结论。
+
+## 第二十批交接　2026-12-17
+
+Windows 源码为 F:\new tool\desktop。Flutter 5.0.0、经典引擎 5.0、Windows 5.0.0.0 已统一，构建预检通过。v4.1 标签指向 174742fb739e8c6ff7697f7de9d303f58ef6770f。工作树未提交，未推送或部署。已接入侧栏换位、Windows 独立结构窗口、工作流独立统计，相关兼容字段见 API.md。手册源 handbook.py、lessons.py、learning_docs.py，算法说明源 algorithm_guide.py。新版离线手册 28 章、31 课、60 页，PDF SHA-256 e0ee167551b4731cf5498318d64ad6144ce8db9f1c715f73ed7e955e700593ce。
+
+Cospan xt50-quiz20 / dsh-261217150158-b00506 / done / F:\new tool\desktop / restricted 只读 / deepseek-official/deepseek-flash。仅向模型提供合成题目规则，无工程文件和真实样品。3/3 题按字段、数量和正确答案核对后纳入课程。已开始第 21 批，需核对两个隔离 Python 回归进程、Flutter 全量结果与静态检查。构建验证须使用独立候选目录，勿覆盖发布版。
+
+## 第二十一批交接　2026-12-17
+
+主仓库 F:\new tool，开发目录 desktop。已清理旧安装程序、旧版临时验证程序、历史 UI 截图及可再生缓存，均使用回收站。未删除历史数据库、示例、发布说明、Git 备份、回归样例和 v4.1 标签。原 Start.cmd 的通配符入口已停用，后续须通过候选验证生成本地启动记录。当前用户明确要求全部完成后再上传 GitHub 和 CNB，仍有正式验收未完成，不要提前提交、推送或发布。
+
+蓝白科研工作台已设为常驻首页。Ctrl+O 归入当前样品，旧窗口权限已关闭。Flutter 基线 340 项通过，Python 82 模块共 416 项及 54 个非弹窗脚本通过。不要在用户桌面单独运行旧 Tk 测试，run_isolated.py 默认列出并排除 27 个历史模块。未把这些排除项计作通过。见验证报告、升级实施记录和 API。
+
+## 第二十二批交接 · 2026-12-17 本地候选已验证
+
+接手以本节和[验证报告末节](验证报告-v5.0.md)为准。唯一开发目录为 F:\new tool\desktop。v4.1 在原提交上保留，当前未提交修改需保留。已按用户指示暂缓 GitHub 与 CNB 上传，全部验收完成前不要推送或发布。
+
+- 从根目录 Start.cmd 启动。已核对 verified-v5.0.json 指向 candidate-v5.0-a479l4ap。蓝白工作台和新版图标已进包，历史图形脚本仅在隔离桌面复测。勿将旧目录、旧数据库或本机凭据带入交付物。初次使用不自动合并旧数据库。
+- 第二十二批包括每列独立的显示偏移、图注和导出记录，项目包校验顺序、Windows 退出保存、安装包与绿色包检查。初次引导与三套合成练习、60 页手册、示例工程已随包提供。中间构建已移入回收站，保留工作台和用户数据。
+- 本机汇总为 Flutter 348 项、Python 425 项及独立脚本 81 个通过，含修复后复跑。旧 Tk 脚本仅用 python3.15 -B tests/run_isolated.py --suite compatibility。新建候选后在使用前执行 python3.15 -B packaging/verify_candidate.py <新候选目录> --window --record。不要在已写入研究数据的候选上做清理或复位。
+- 下一步按[升级进度](升级进度-v5.0.md)补固定机性能、干净系统迁移与卸载、真实科研数据和纸面输出复核。实验性结论暂不升级。
+
+## 第二十三批交接 · 2026-12-18
+
+最新用户规则优先。每阶段结束清理无用备份与可再生成文件，保留研究数据、唯一副本、版本证据和必要回退材料。源码与 README 可在不拖慢开发的情况下提前同步 GitHub 和 CNB 开发分支。全部检查和测试通过后再集中制作交付包。不要把测试编译视作发布，不要复制本机配置、真实项目或凭据到仓库。
+
+当前 Start.cmd 保持指向第二十二批已验证目录。新规则前已启动的第二十三批中间构建仅用于核对，未改入口。已移除重复引擎、PyInstaller 临时文件、旧面板探针调试缓存与测试缓存，共 560814754 字节，移入回收站。保留 LaTeX 离线资源及测量报告。
+
+启动时更新提示和自动检查节流、数据根与主题原子保存、同名 CIF 切换、三维视口重绘均已修复。见[性能测量](交互性能测量.md)及[验证报告](验证报告-v5.0.md)。下一轮继续补真实安装迁移、前台性能、科研和打印验收，避免重复打包。上传时同步 README 与验证状态，留意独立开发分支和本机主工作树的差别。

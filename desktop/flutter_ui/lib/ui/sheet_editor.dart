@@ -1,0 +1,1177 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'sheet_grid.dart';
+import 'sheet_conversion.dart';
+import 'sheet_conversion_dialog.dart';
+import 'sheet_range.dart';
+import 'sheet_uncertainty.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../api.dart';
+import 'sheet_plot.dart';
+import 'sheet_frame.dart';
+import 'sheet_offset.dart';
+import 'sheet_transfer.dart';
+
+typedef SheetRows = List<List<String>>;
+typedef Columns = List<Map<String, dynamic>>;
+typedef Snapshot = (SheetRows, Columns, bool);
+
+class SheetEditor extends StatefulWidget {
+  const SheetEditor(
+      {super.key,
+      required this.api,
+      required this.project,
+      this.onViewport,
+      this.initialView,
+      this.references = const [],
+      this.pinnedSource,
+      required this.asset});
+  final Map? initialView;
+  final List<Map> references;
+  final String? pinnedSource;
+  final ValueChanged<Map<String, dynamic>?>? onViewport;
+  final Api api;
+  final String project;
+  final Map asset;
+  @override
+  State<SheetEditor> createState() => _SheetEditorState();
+}
+
+class _SheetEditorState extends State<SheetEditor> {
+  final undo = <Snapshot>[], redo = <Snapshot>[];
+  final vertical = ScrollController(), horizontal = ScrollController();
+  SheetRows rows = [];
+  Columns columns = [];
+  int r = 0, c = 0, endR = 0, endC = 0;
+  int get top => math.min(r, endR);
+  int get bottom => math.max(r, endR);
+  int get left => math.min(c, endC);
+  int get right => math.max(c, endC);
+  bool header = false, busy = true;
+  String status = '', hash = '';
+  bool chart = false;
+  Map issues = {};
+  bool live(int j) => columns[j]['live'] == true;
+  bool get plotPending => columns.indexed.any((entry) =>
+      issues.containsKey('${entry.$1}') &&
+      const {'X', 'Y', '右Y', '误差'}.contains(entry.$2['role']));
+  String shown(int i, int j) {
+    final raw = rows[i][j];
+    if (header && i == 0) return live(j) ? columns[j]['formula'] : raw;
+    if (issues.containsKey('$j')) return '待重算';
+    if (columns[j]['uncertainty'] case final Map rule) {
+      if (!canPair(columns, j)) return '请检查误差列';
+      if (issues.containsKey('${j + 1}')) return '待重算';
+      return sheetMeasurement(
+          raw, rows[i][j + 1], rule['digits'], rule['mode']);
+    }
+    if (raw.trim().isEmpty) return '—';
+    final digits = columns[j]['digits'];
+    final n = double.tryParse(raw);
+    return digits != null && n != null && n.isFinite
+        ? n.toStringAsPrecision(digits)
+        : raw;
+  }
+
+  Columns remap(int at, int removed, int added) {
+    for (final boundary in {at, at + removed}) {
+      if (boundary > 0 && columns[boundary - 1]['uncertainty'] != null) {
+        throw FormatException('操作会拆开 C$boundary 和 C${boundary + 1}，请先恢复分列。');
+      }
+    }
+    final defs = <Map<String, dynamic>>[];
+    for (int j = 0; j < columns.length; j++) {
+      if (j >= at && j < at + removed) continue;
+      final col = columns[j];
+      if (!live(j)) {
+        defs.add(col);
+        continue;
+      }
+      final expr = (col['formula'] as String)
+          .replaceAllMapped(RegExp(r'\bC([1-9][0-9]*)\b'), (m) {
+        final ref = int.parse(m[1]!) - 1;
+        if (ref >= at && ref < at + removed)
+          throw FormatException('C${j + 1} 依赖 C${ref + 1}，请先修改公式或固定为数值。');
+        return ref < at ? m[0]! : 'C${ref + 1 + added - removed}';
+      });
+      defs.add({...col, 'formula': expr});
+    }
+    if (added > 0) defs.insert(at, {'role': '普通', 'unit': ''});
+    return defs;
+  }
+
+  double? progress;
+  late final transfer = SheetTransfer(call, (fraction) {
+    if (mounted && busy) setState(() => progress = fraction);
+  });
+
+  Future<void> syncSheet() async {
+    draftSaved = false;
+    issues = {};
+    if (!dirty) {
+      await transfer.discard(original!.$1);
+      return;
+    }
+    final targets = [
+      for (int i = 0; i < columns.length; i++)
+        if (live(i)) i
+    ];
+    if (targets.isNotEmpty) {
+      rows = [for (final row in rows) List<String>.of(row)];
+      for (final j in targets) {
+        issues['$j'] = '尚未完成重算';
+        for (int i = 0; i < rows.length; i++) {
+          rows[i][j] = header && i == 0 ? columns[j]['formula'] : '';
+        }
+      }
+    }
+    final reply = await transfer.write('draft', rows, columns, header);
+    for (final j in targets) {
+      final values = reply['updates']['$j'] as List;
+      final start = header ? 1 : 0;
+      if (values.length != rows.length - start)
+        throw const FormatException('公式返回行数不符。');
+      for (int i = start; i < rows.length; i++) {
+        rows[i][j] = values[i - start];
+      }
+    }
+    transfer.base = rows;
+    issues = reply['issues'] ?? {};
+    draftSaved = true;
+  }
+
+  Snapshot? original;
+  bool get dirty => original != null && snapshot != original;
+  bool draftSaved = false;
+  static const roles = ['普通', 'X', 'Y', '右Y', 'Z', '误差', '标签', '分组', '备注'];
+  static const path = '/api/desktop/tables';
+  Snapshot get snapshot => (rows, columns, header);
+
+  Future<dynamic> call(String action,
+          [Map<String, dynamic> extra = const {}]) =>
+      widget.api.postJson(path, {
+        'action': action,
+        'project': widget.project,
+        'asset': widget.asset['id'],
+        ...extra
+      });
+  @override
+  void initState() {
+    super.initState();
+    horizontal.addListener(queueView);
+    vertical.addListener(queueView);
+    load();
+  }
+
+  @override
+  void dispose() {
+    if (!busy) remember();
+    debounce?.cancel();
+    gridFocus.dispose();
+    vertical.dispose();
+    horizontal.dispose();
+    super.dispose();
+  }
+
+  Future<void> load() async {
+    try {
+      final reply = await transfer.open();
+      if (!mounted) return;
+      hash = reply['sha256'];
+      if (hash != widget.asset['sha256'])
+        throw const FormatException('原件校验不一致');
+      rows = reply['rows'];
+      header = reply['sheet']?['header'] ?? false;
+      columns = [
+        for (var j = 0; j < rows.first.length; j++)
+          Map<String, dynamic>.from(
+              reply['sheet']?['columns']?[j] ?? {'role': '普通', 'unit': ''})
+      ];
+      original = snapshot;
+      if (reply['draft'] case final Map saved) {
+        replace(
+            saved['rows'],
+            [
+              for (final col in saved['columns']) Map<String, dynamic>.from(col)
+            ],
+            first: saved['header']);
+        issues = saved['issues'] ?? {};
+        status = '已恢复本机草稿，撤销可返回原件。';
+        draftSaved = true;
+      }
+      transfer.base = rows;
+      restoreView();
+    } catch (e) {
+      status = e.toString();
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  void restore(Snapshot state) {
+    rows = state.$1;
+    columns = state.$2;
+    header = state.$3;
+    r = math.min(r, rows.length - 1);
+    endR = math.min(endR, rows.length - 1);
+    c = math.min(c, columns.length - 1);
+    endC = math.min(endC, columns.length - 1);
+    status = '';
+  }
+
+  void replace(SheetRows data, Columns defs, {bool? first}) {
+    if (data.isEmpty ||
+        defs.isEmpty ||
+        defs.length > 128 ||
+        data.length > 150001 ||
+        data.length * defs.length > 3000000) {
+      throw const FormatException('请保留至少一行一列，最多 128 列、150001 行、300 万格。');
+    }
+    if (!identical(defs, columns)) {
+      for (int j = 0; j < defs.length; j++) {
+        if (defs[j]['uncertainty'] != null && !canPair(defs, j)) {
+          throw FormatException('请先将 C${j + 1} 的不确定度显示恢复分列，再调整角色或单位。');
+        }
+      }
+    }
+    undo.add(snapshot);
+    while (undo.length > 20 ||
+        undo.length > 1 &&
+            undo.fold<int>(0, (n, s) => n + s.$1.length * s.$2.length) >
+                6000000) {
+      undo.removeAt(0);
+    }
+    redo.clear();
+    restore((data, defs, first ?? header));
+  }
+
+  Future<String?> input(String label, {String value = '', String? hint}) async {
+    var text = value;
+    return showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+                title: Text(label),
+                content: SizedBox(
+                    width: 460,
+                    child: TextFormField(
+                        initialValue: value,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                            helperText: hint, helperMaxLines: 5),
+                        onChanged: (v) => text = v,
+                        onFieldSubmitted: (v) => Navigator.pop(ctx, v))),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(ctx, text),
+                      child: const Text('确定'))
+                ]));
+  }
+
+  void updateCells(String Function(int, int) value, int lastRow, int lastCol) {
+    if (lastRow >= rows.length || lastCol >= columns.length)
+      throw const FormatException('超出表格范围，请先插入足够的行列。');
+    for (int j = left; j <= lastCol; j++) {
+      if (live(j)) throw FormatException('C${j + 1} 是公式列，请先修改公式或固定为数值。');
+    }
+    final data = List<List<String>>.of(rows);
+    for (int i = top; i <= lastRow; i++) {
+      data[i] = List.of(rows[i]);
+      for (int j = left; j <= lastCol; j++) {
+        data[i][j] = value(i, j);
+      }
+    }
+    replace(data, columns);
+  }
+
+  Future<void> editSeries(int index) async {
+    final col = columns[index];
+    int color = col['color'] ??
+        (columns
+                .take(index)
+                .where((v) => const ['Y', '右Y'].contains(v['role']))
+                .length %
+            traceColors.length);
+    double line = (col['line'] ?? 1.35).toDouble();
+    bool markers = col['markers'] ?? false;
+    String marker = col['marker'] ?? 'circle', dash = col['dash'] ?? 'solid';
+    double opacity = (col['opacity'] ?? 1).toDouble();
+    final unit = (col['unit'] ?? '').toString().trim();
+    var input = col['yOffset']?.toString() ?? '';
+    double offset = 0;
+    String? issue;
+    String? checkOffset() {
+      final text = input.trim();
+      final value = text.isEmpty ? 0.0 : double.tryParse(text);
+      if (value == null || !value.isFinite) return '请输入有限数，或留空取消偏移。';
+      if (value == 0 && text.split(RegExp('[Ee]')).first.contains(RegExp('[1-9]'))) {
+        return '数值太小，无法表示。';
+      }
+      offset = value;
+      final x = columns.indexWhere((e) => e['role'] == 'X');
+      final log = x >= 0 &&
+          columns[x]['axes']?[col['role'] == '右Y' ? 'y2Log' : 'yLog'] == true;
+      final errors = index + 1 < columns.length && columns[index + 1]['role'] == '误差';
+      for (int i = header ? 1 : 0; i < rows.length; i++) {
+        final raw = double.tryParse(rows[i][index]);
+        if (raw == null || !raw.isFinite) continue;
+        final error = errors ? double.tryParse(rows[i][index + 1]) ?? 0.0 : 0.0;
+        final problem = shiftedPointIssue(raw + value, error, log);
+        if (problem != null) return '第 ${i + 1} 行 $problem';
+      }
+      return null;
+    }
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+            builder: (ctx, refresh) => AlertDialog(
+                    scrollable: true,
+                    title: Text('C${index + 1} 曲线属性'),
+                    content: Column(mainAxisSize: MainAxisSize.min, children: [
+                      Wrap(children: [
+                        for (int i = 0; i < traceColors.length; i++)
+                          IconButton(
+                              icon: Icon(
+                                  i == color
+                                      ? Icons.check_circle
+                                      : Icons.circle,
+                                  color: traceColors[i]),
+                              onPressed: () => refresh(() => color = i))
+                      ]),
+                      DropdownButton<String>(
+                          value: dash,
+                          isExpanded: true,
+                          items: [
+                            for (final e in const {
+                              'solid': '实线',
+                              'dash': '虚线',
+                              'dot': '点线',
+                              'dashdot': '点划线'
+                            }.entries)
+                              DropdownMenuItem(
+                                  value: e.key, child: Text(e.value))
+                          ],
+                          onChanged: (v) => refresh(() => dash = v!)),
+                      TextFormField(
+                          key: const Key('series-y-offset'),
+                          initialValue: input,
+                          onChanged: (v) => input = v,
+                          decoration: InputDecoration(
+                            labelText: '纵向偏移 ΔY',
+                            suffixText: unit,
+                            helperText: '显示值 = 原值 + ΔY。原表和统计不变，留空或 0 取消。',
+                            helperMaxLines: 2,
+                            errorMaxLines: 3,
+                            errorText: issue,
+                          )),
+                      Text('不透明度 ${(opacity * 100).round()}%'),
+                      Slider(
+                          min: .1,
+                          max: 1,
+                          value: opacity,
+                          divisions: 18,
+                          onChanged: (v) => refresh(() => opacity = v)),
+                      Text('线宽 ${line.toStringAsFixed(2)}'),
+                      Slider(
+                          min: .5,
+                          max: 4,
+                          value: line,
+                          onChanged: (v) => refresh(() => line = v)),
+                      SwitchListTile(
+                          title: const Text('标记采样点'),
+                          value: markers,
+                          onChanged: (v) => refresh(() => markers = v)),
+                      if (markers)
+                        DropdownButton<String>(
+                            value: marker,
+                            isExpanded: true,
+                            items: [
+                              for (final e in const {
+                                'circle': '圆形',
+                                'square': '正方形',
+                                'triangle': '三角形',
+                                'diamond': '菱形',
+                                'cross': '交叉'
+                              }.entries)
+                                DropdownMenuItem(
+                                    value: e.key, child: Text(e.value))
+                            ],
+                            onChanged: (v) => refresh(() => marker = v!))
+                    ]),
+                    actions: [
+                      TextButton(
+                          onPressed: () => Navigator.pop(ctx),
+                          child: const Text('取消')),
+                      FilledButton(
+                          onPressed: () {
+                            issue = checkOffset();
+                            if (issue != null) {
+                              refresh(() {});
+                            } else {
+                              Navigator.pop(ctx, true);
+                            }
+                          },
+                          child: const Text('应用'))
+                    ])));
+    if (ok == true)
+      replace(
+          rows,
+          [...columns]..[index] = {
+              ...({...col}..remove('yOffset')),
+              if (offset != 0) 'yOffset': offset,
+              'line': line,
+              'markers': markers,
+              'dash': dash,
+              'marker': marker,
+              'opacity': opacity,
+              'color': color
+            });
+  }
+
+  Future<void> run(String action,
+      {int? editing,
+      List? movedMarks,
+      Map<String, String>? markDefaults,
+      Map<String, List<double>>? capture,
+      String? Function(Map)? validateText}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      status = '';
+    });
+    try {
+      final before = snapshot;
+      switch (action) {
+        case '定位':
+          final address =
+              await input('定位单元格或区域', hint: '例如 B12、R100000C2、A2:C20。表头也占一行。');
+          if (address == null || !mounted) return;
+          final range = parseSheetRange(address, rows.length, columns.length);
+          if (range == null)
+            throw const FormatException('地址无效或超出表格范围。请使用 B12 或 R12C2 等格式。');
+          selection = range;
+          revealAfterLayout(r, c);
+          queueView();
+        case '撤销':
+          redo.add(snapshot);
+          restore(undo.removeLast());
+        case '重做':
+          undo.add(snapshot);
+          restore(redo.removeLast());
+        case '首行为表头':
+          replace(rows, columns, first: !header);
+        case '复制':
+          final block = rows
+              .getRange(top, bottom + 1)
+              .map((row) => row.sublist(left, right + 1).join('\t'))
+              .join('\n');
+          await Clipboard.setData(ClipboardData(text: block));
+        case '粘贴':
+          final text = (await Clipboard.getData('text/plain'))?.text;
+          if (text == null) return;
+          final block = text
+              .replaceAll('\r\n', '\n')
+              .replaceFirst(RegExp(r'\n$'), '')
+              .split('\n')
+              .map((line) => line.split('\t'))
+              .toList();
+          if (block.any((v) => v.length != block.first.length))
+            throw const FormatException('粘贴区域列数不一致。');
+          updateCells((i, j) => block[i - top][j - left],
+              top + block.length - 1, left + block.first.length - 1);
+        case '编辑 / 填充':
+          final v = await input('编辑 / 填充选区', value: rows[top][left]);
+          if (v != null) updateCells((i, j) => v, bottom, right);
+        case '查找替换':
+          final find = await input('在选区中查找');
+          if (find == null || find.isEmpty || !mounted) return;
+          final value = await input('替换为');
+          if (value != null)
+            updateCells(
+                (i, j) => rows[i][j].replaceAll(find, value), bottom, right);
+        case '类型转换':
+          final plan = await showDialog<SheetConversionPlan>(
+              context: context,
+              barrierDismissible: false,
+              builder: (_) => SheetConversionDialog(
+                  rows: rows,
+                  columns: columns,
+                  selection: selection,
+                  header: header));
+          if (plan != null && mounted) {
+            replace(plan.rows, columns);
+          }
+        case '插入行':
+          replace(
+              [...rows]..insert(bottom + 1, List.filled(columns.length, '')),
+              columns);
+        case '删除行':
+          replace([...rows]..removeRange(top, bottom + 1), columns,
+              first: top == 0 ? false : header);
+        case '插入列':
+          replace([
+            for (final row in rows) [...row]..insert(right + 1, '')
+          ], remap(right + 1, 0, 1));
+        case '删除列':
+          replace([
+            for (final row in rows) [...row]..removeRange(left, right + 1)
+          ], remap(left, right - left + 1, 0));
+        case '筛选保留':
+          final keyword =
+              await input('保留 C${c + 1} 含关键字的行', hint: '生成可撤销的子表，标题行保持不变。');
+          if (keyword == null || keyword.isEmpty) return;
+          final matches = rows
+              .skip(header ? 1 : 0)
+              .where((row) => row[c].contains(keyword))
+              .toList();
+          if (matches.isEmpty) throw const FormatException('没有符合条件的行。');
+          replace([if (header) rows.first, ...matches], columns);
+        case '升序':
+        case '降序':
+          final body = rows.skip(header ? 1 : 0).toList();
+          final numeric =
+              body.every((v) => double.tryParse(v[c])?.isFinite == true);
+          body.sort((a, b) =>
+              (action == '升序' ? 1 : -1) *
+              (numeric
+                  ? double.parse(a[c]).compareTo(double.parse(b[c]))
+                  : a[c].compareTo(b[c])));
+          replace([if (header) rows.first, ...body], columns);
+        case '列单位':
+          final unit = await input('C${c + 1} 单位', value: columns[c]['unit']);
+          if (unit != null)
+            replace(rows, [...columns]..[c] = {...columns[c], 'unit': unit});
+        case '移动标注':
+          final x = columns.indexWhere((c) => c['role'] == 'X');
+          if (x < 0 || movedMarks == null) return;
+          replace(
+              rows, [...columns]..[x] = {...columns[x], 'marks': movedMarks});
+        case '标注与局部放大':
+          final x = columns.indexWhere((e) => e['role'] == 'X');
+          if (x < 0 || columns.where((e) => e['role'] == 'X').length != 1)
+            throw const FormatException('请先指定一列 X。');
+          final y = columns[c]['role'] == 'Y'
+              ? c
+              : columns.indexWhere((e) => e['role'] == 'Y');
+          final defaults = <String, String>{};
+          void range(int column, String a, String b) {
+            if (column < 0) return;
+            final offset = seriesOffset(columns[column]);
+            double? low, high;
+            for (var i = math.max(top, header ? 1 : 0); i <= bottom; i++) {
+              final raw = double.tryParse(rows[i][column]);
+              if (raw == null || !raw.isFinite) continue;
+              final value = raw + offset;
+              if (!value.isFinite) throw const FormatException('标注坐标超出有限范围。');
+              low = math.min(low ?? value, value);
+              high = math.max(high ?? value, value);
+            }
+            if (low != null) defaults[a] = low.toString();
+            if (high != null && high != low) defaults[b] = high.toString();
+          }
+          if (markDefaults == null) {
+            range(x, 'x', 'end');
+            range(y, 'y', 'top');
+            if (columns[c]['role'] == '右Y' && defaults.containsKey('y')) {
+              range(c, 'rightY', 'rightTop');
+            }
+          }
+          final marks = await showDialog<List>(
+              context: context,
+              builder: (_) => PlotMarksDialog(
+                  initial: columns[x]['marks'] ?? [],
+                  defaults: markDefaults ?? defaults,
+                  editing: editing,
+                  validateText: validateText,
+                  hasRight: columns.any((e) => e['role'] == '右Y')));
+          if (marks != null)
+            replace(rows, [...columns]..[x] = {...columns[x], 'marks': marks});
+        case '出图范围':
+          final x = columns.indexWhere((col) => col['role'] == 'X');
+          if (x < 0 || columns.where((col) => col['role'] == 'X').length != 1)
+            throw const FormatException('请指定一列 X。');
+          final next = await editSheetFrame(context, columns[x],
+              columns.any((col) => col['role'] == '右Y'), capture);
+          if (next == null) return;
+          final updated = {...columns[x]}..remove('limits');
+          if (next.isNotEmpty) updated['limits'] = next;
+          replace(rows, [...columns]..[x] = updated);
+        case '坐标轴':
+          final x = columns.indexWhere((e) => e['role'] == 'X');
+          if (x < 0 || columns.where((e) => e['role'] == 'X').length != 1)
+            throw const FormatException('请指定一列 X。');
+          final axes = Map<String, dynamic>.from(columns[x]['axes'] ?? {});
+          final raw = <String, String>{
+            for (final name in ['x', 'y', 'y2'])
+              name: (columns[x]['ticks']?[name] as List?)?.join(', ') ?? ''
+          };
+          final ticks = <String, List<double>>{};
+          String error = '';
+          void apply(BuildContext ctx, StateSetter refresh) {
+            ticks.clear();
+            for (final e in raw.entries) {
+              if (e.value.trim().isEmpty) continue;
+              final nums = e.value
+                  .trim()
+                  .split(RegExp(r'[,，\s]+'))
+                  .map(double.tryParse)
+                  .toList();
+              if (nums.length > 24 ||
+                  nums.any(
+                      (n) => n == null || !n.isFinite || n.abs() > 1e300) ||
+                  nums.indexed
+                      .any((p) => p.$1 > 0 && p.$2! <= nums[p.$1 - 1]!) ||
+                  (axes['${e.key}Log'] == true && nums.first! <= 0)) {
+                refresh(() => error =
+                    '${e.key.toUpperCase()} 刻度需要 1–24 个递增数值，对数轴只能输入正数。');
+                return;
+              }
+              ticks[e.key] = nums.cast<double>();
+            }
+            final issue = frameIssue(
+                columns[x]['limits'] ?? {},
+                axes,
+                columns[x]['marks'] ?? [],
+                ticks,
+                columns.any((col) => col['role'] == '右Y'));
+            if (issue != null) {
+              refresh(() => error = issue);
+              return;
+            }
+            Navigator.pop(ctx, true);
+          }
+          final ok = await showDialog<bool>(
+              context: context,
+              builder: (ctx) => StatefulBuilder(
+                  builder: (ctx, refresh) => AlertDialog(
+                          scrollable: true,
+                          title: const Text('坐标轴'),
+                          content:
+                              Column(mainAxisSize: MainAxisSize.min, children: [
+                            for (final item in const {
+                              'xLog': 'X 轴对数刻度',
+                              'yLog': 'Y 轴对数刻度',
+                              'xReverse': 'X 轴反向',
+                              'yReverse': 'Y 轴反向',
+                              'y2Log': '右 Y 轴对数刻度',
+                              'y2Reverse': '右 Y 轴反向'
+                            }.entries)
+                              SwitchListTile(
+                                  title: Text(item.value),
+                                  value: axes[item.key] == true,
+                                  onChanged: (v) =>
+                                      refresh(() => axes[item.key] = v)),
+                            const Text('右轴列角色为右Y。自定义刻度按原始数值递增填写，逗号分隔，留空自动。'),
+                            for (final k in raw.keys)
+                              TextFormField(
+                                  initialValue: raw[k],
+                                  decoration: InputDecoration(
+                                      labelText:
+                                          '${k == "y2" ? "右 Y" : k.toUpperCase()} 刻度'),
+                                  onChanged: (s) => raw[k] = s),
+                            if (error.isNotEmpty)
+                              Text(error,
+                                  style: TextStyle(
+                                      color:
+                                          Theme.of(context).colorScheme.error))
+                          ]),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx),
+                                child: const Text('取消')),
+                            FilledButton(
+                                onPressed: () => apply(ctx, refresh),
+                                child: const Text('应用'))
+                          ])));
+          if (ok == true)
+            replace(
+                rows,
+                [...columns]
+                  ..[x] = {...columns[x], 'axes': axes, 'ticks': ticks});
+        case '曲线属性':
+          if (!const ['Y', '右Y'].contains(columns[c]['role']))
+            throw const FormatException('请先选中 Y 或右Y 列。');
+          await editSeries(c);
+        case '不确定度显示':
+          final j = columns[c]['role'] == '误差' ? c - 1 : c;
+          if (!canPair(columns, j)) {
+            throw const FormatException('请选择 Y、右Y 或 Z 列，右邻须为误差列，单位一致或误差单位留空。');
+          }
+          final i = header && r == 0 ? 1 : r;
+          final rule = await chooseUncertainty(
+              context,
+              j,
+              columns[j]['uncertainty'],
+              i < rows.length ? rows[i][j] : '',
+              i < rows.length ? rows[i][j + 1] : '');
+          if (rule == null) return;
+          final updated = {...columns[j]}..remove('uncertainty');
+          if (rule.isNotEmpty) updated['uncertainty'] = rule;
+          replace(rows, [...columns]..[j] = updated);
+        case '有效数字':
+          final digits = await input('C${c + 1} 有效数字',
+              value: columns[c]['digits']?.toString() ?? '',
+              hint: '1–15 位，留空恢复原始显示。复制和导出保留原值。');
+          if (digits == null) return;
+          final n = int.tryParse(digits);
+          if (digits.isNotEmpty && (n == null || n < 1 || n > 15))
+            throw const FormatException('有效数字应为 1–15 位。');
+          replace(rows, [...columns]..[c] = {...columns[c], 'digits': n});
+        case '固定为数值':
+          if (!live(c) || issues.containsKey('$c'))
+            throw const FormatException('请选择计算成功的公式列。');
+          replace(rows, [...columns]..[c] = {...columns[c], 'live': false});
+        case '重算':
+          await syncSheet();
+        case '修改公式':
+        case '公式列':
+          final edit = action == '修改公式';
+          if (edit && (columns[c]['formula'] ?? '') == '')
+            throw const FormatException('请先选择有公式记录的列。');
+          final expr = await input(edit ? '修改 C${c + 1} 公式' : '追加计算列',
+              value: edit ? columns[c]['formula'] : '',
+              hint:
+                  '例如 (C2-mean(C2))/sd(C2) 或 sqrt(C1**2+C2**2)。修改数据后自动重算。若有标题请先勾选首行为表头。');
+          if (expr == null) return;
+          if (expr.trim().isEmpty || expr.length > 256)
+            throw const FormatException('请输入 1–256 个字符的公式。');
+          if (edit) {
+            replace(
+                rows,
+                [
+                  ...columns
+                ]..[c] = {...columns[c], 'formula': expr.trim(), 'live': true});
+          } else {
+            replace([
+              for (final row in rows) [...row, '']
+            ], [
+              ...columns,
+              {'role': '普通', 'unit': '', 'formula': expr.trim(), 'live': true}
+            ]);
+          }
+        case '保存派生版本':
+          final result = await transfer.write('save', rows, columns, header);
+          if (mounted) {
+            forget();
+            Navigator.pop(context, result['id']);
+          }
+        case '保留草稿关闭':
+          if (!draftSaved) {
+            await transfer.write('draft', rows, columns, header);
+            draftSaved = true;
+          }
+          if (mounted) {
+            remember();
+            finished = true;
+            Navigator.pop(context);
+          }
+        case '关闭':
+          if (!dirty ||
+              await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) =>
+                          AlertDialog(title: const Text('放弃未保存的编辑？'), actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('返回')),
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('放弃'))
+                          ])) ==
+                  true) {
+            if (dirty) await transfer.discard(original!.$1, closing: true);
+            if (mounted) {
+              if (dirty)
+                forget();
+              else
+                remember();
+              finished = true;
+              Navigator.pop(context);
+            }
+          }
+        default:
+          if (roles.contains(action)) {
+            final next = {...columns[c], 'role': action};
+            if (!const {'Y', '右Y'}.contains(action)) next.remove('yOffset');
+            replace(rows, [...columns]..[c] = next);
+          }
+      }
+      if (snapshot != before && action != '重算') await syncSheet();
+      if (mounted && !finished && (snapshot != before || action == '重算'))
+        remember();
+    } catch (e) {
+      status = e.toString();
+    } finally {
+      if (mounted) {
+        setState(() => busy = false);
+        if (!finished && rows.isNotEmpty) gridFocus.requestFocus();
+      }
+    }
+  }
+
+  final gridFocus = FocusNode(debugLabel: 'sheet-grid');
+  Timer? debounce;
+  bool finished = false;
+  SheetRange get selection => (r, c, endR, endC);
+  set selection(SheetRange value) {
+    r = value.$1;
+    c = value.$2;
+    endR = value.$3;
+    endC = value.$4;
+  }
+
+  Map<String, dynamic>? lastView;
+
+  void queueView() {
+    if (finished || widget.onViewport == null || original == null) return;
+    debounce?.cancel();
+    debounce = Timer(const Duration(milliseconds: 400), remember);
+  }
+
+  void remember() {
+    debounce?.cancel();
+    if (finished ||
+        widget.onViewport == null ||
+        original == null ||
+        (dirty && !draftSaved)) return;
+    int first(ScrollController sc, double step, int limit, String key) {
+      if (!sc.hasClients)
+        return (lastView?[key] as int? ?? 0).clamp(0, limit - 1);
+      return (sc.offset / step).ceil().clamp(0, limit - 1);
+    }
+
+    final state = SheetLocation(
+            selection,
+            first(vertical, SheetGrid.rowHeight, rows.length, 'firstRow'),
+            first(horizontal, SheetGrid.cellWidth, columns.length, 'firstCol'),
+            chart)
+        .encode(hash, transfer.revision ?? '', rows.length, columns.length);
+    if (lastView != null && state.keys.every((k) => state[k] == lastView![k]))
+      return;
+    lastView = state;
+    widget.onViewport!(state);
+  }
+
+  void forget() {
+    finished = true;
+    debounce?.cancel();
+    widget.onViewport?.call(null);
+  }
+
+  void jump(ScrollController sc, double pixels) {
+    if (!sc.hasClients) return;
+    sc.jumpTo(pixels.clamp(0.0, sc.position.maxScrollExtent).toDouble());
+  }
+
+  void restoreView() {
+    final state = SheetLocation.read(widget.initialView, hash,
+        transfer.revision ?? '', rows.length, columns.length);
+    if (state == null) return;
+    selection = state.selection;
+    chart = state.chart;
+    lastView = state.encode(
+        hash, transfer.revision ?? '', rows.length, columns.length);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || finished) return;
+      jump(vertical, state.firstRow * SheetGrid.rowHeight);
+      jump(horizontal, state.firstCol * SheetGrid.cellWidth);
+    });
+  }
+
+  Future<void> compareSheets() async {
+    final cell = await showDialog<(int, int)>(
+        context: context,
+        builder: (_) => SheetCompareDialog(
+            api: widget.api,
+            project: widget.project,
+            source: widget.asset,
+            tables: widget.references,
+            pinned: widget.pinnedSource,
+            rows: rows,
+            columns: columns,
+            header: header,
+            draft: dirty,
+            initialCell: (endR, endC)));
+    if (!mounted || cell == null) return;
+    selectRange((cell.$1, cell.$2, cell.$1, cell.$2), reveal: true);
+  }
+
+  void selectRange(SheetRange next, {bool reveal = false}) {
+    if (busy || finished) return;
+    setState(() {
+      selection = next;
+    });
+    gridFocus.requestFocus();
+    if (reveal) revealAfterLayout(endR, endC);
+    queueView();
+  }
+
+  // The range text can wrap and the plot can change height on selection.
+  // Wait for the new viewport before measuring the last visible row.
+  void revealAfterLayout(int i, int j) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || finished || i >= rows.length || j >= columns.length)
+        return;
+      showCell(i, j);
+    });
+  }
+
+  void showCell(int i, int j) {
+    void ensure(ScrollController sc, int index, double size,
+        [double gutter = 0]) {
+      if (!sc.hasClients) return;
+      final extent = sc.position.viewportDimension - gutter;
+      final first = index * size;
+      if (first < sc.offset)
+        jump(sc, first);
+      else if (first + size > sc.offset + extent)
+        jump(sc, first + size - extent);
+    }
+
+    ensure(vertical, i, SheetGrid.rowHeight);
+    ensure(horizontal, j, SheetGrid.cellWidth, SheetGrid.gutter);
+  }
+
+  KeyEventResult gridKey(FocusNode node, KeyEvent e) {
+    if (e is KeyUpEvent || busy || rows.isEmpty || finished)
+      return KeyEventResult.ignored;
+    final keyboard = HardwareKeyboard.instance;
+    final ctrl = keyboard.isControlPressed, shift = keyboard.isShiftPressed;
+    final key = e.logicalKey;
+    if (keyboard.isAltPressed || keyboard.isMetaPressed)
+      return KeyEventResult.ignored;
+    final action = ctrl
+        ? {
+            LogicalKeyboardKey.keyA: '全选',
+            LogicalKeyboardKey.keyC: '复制',
+            LogicalKeyboardKey.keyV: '粘贴',
+            LogicalKeyboardKey.keyZ: shift ? '重做' : '撤销',
+            LogicalKeyboardKey.keyY: '重做',
+            LogicalKeyboardKey.keyG: '定位',
+            LogicalKeyboardKey.keyS: '保存派生版本'
+          }[key]
+        : {
+            LogicalKeyboardKey.f2: '编辑 / 填充',
+            LogicalKeyboardKey.f5: '定位',
+            LogicalKeyboardKey.enter: '编辑 / 填充',
+            LogicalKeyboardKey.numpadEnter: '编辑 / 填充',
+          }[key];
+    if (action != null) {
+      if (e is KeyRepeatEvent) return KeyEventResult.handled;
+      if (action == '全选') {
+        selectRange((0, 0, rows.length - 1, columns.length - 1));
+      } else if (!(action == '撤销' && undo.isEmpty ||
+          action == '重做' && redo.isEmpty ||
+          action == '保存派生版本' && (!dirty || issues.isNotEmpty))) {
+        run(action);
+      }
+      return KeyEventResult.handled;
+    }
+    final nr = rows.length - 1, nc = columns.length - 1;
+    int i = endR, j = endC;
+    final page = vertical.hasClients
+        ? math.max(1,
+            (vertical.position.viewportDimension / SheetGrid.rowHeight).floor())
+        : 1;
+    switch (key) {
+      case LogicalKeyboardKey.arrowDown:
+        i = ctrl ? nr : i + 1;
+      case LogicalKeyboardKey.arrowUp:
+        i = ctrl ? 0 : i - 1;
+      case LogicalKeyboardKey.arrowRight:
+        j = ctrl ? nc : j + 1;
+      case LogicalKeyboardKey.arrowLeft:
+        j = ctrl ? 0 : j - 1;
+      case LogicalKeyboardKey.home:
+        j = 0;
+        if (ctrl) i = 0;
+      case LogicalKeyboardKey.end:
+        j = nc;
+        if (ctrl) i = nr;
+      case LogicalKeyboardKey.pageUp:
+        i -= page;
+      case LogicalKeyboardKey.pageDown:
+        i += page;
+      default:
+        return KeyEventResult.ignored;
+    }
+    i = i.clamp(0, nr);
+    j = j.clamp(0, nc);
+    selectRange(shift ? (r, c, i, j) : (i, j, i, j), reveal: true);
+    return KeyEventResult.handled;
+  }
+
+  Widget grid() => Focus(
+      focusNode: gridFocus,
+      autofocus: true,
+      onKeyEvent: gridKey,
+      child: SheetGrid(
+          rows: rows.length,
+          columns: columns,
+          shown: shown,
+          selection: selection,
+          select: selectRange,
+          focus: gridFocus,
+          vertical: vertical,
+          horizontal: horizontal,
+          edit: (i, j) {
+            selectRange((i, j, i, j));
+            run('编辑 / 填充');
+          }));
+  @override
+  Widget build(BuildContext context) => PopScope(
+      canPop: !busy && !dirty,
+      child: AlertDialog(
+          title: Text('数据表 · ${widget.asset["name"]}'),
+          content: SizedBox(
+              width: 1200,
+              height: 680,
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (busy) LinearProgressIndicator(value: progress),
+                    if (rows.isNotEmpty) ...[
+                      Wrap(
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            for (final a in [
+                              '撤销',
+                              '重做',
+                              '定位',
+                              '复制',
+                              '粘贴',
+                              '编辑 / 填充',
+                              '公式列'
+                            ])
+                              TextButton(
+                                  onPressed: busy ||
+                                          a == '撤销' && undo.isEmpty ||
+                                          a == '重做' && redo.isEmpty
+                                      ? null
+                                      : () => run(a),
+                                  child: Text(a)),
+                            for (final menu in {
+                              '行列操作': [
+                                '插入行',
+                                '删除行',
+                                '插入列',
+                                '删除列',
+                                '升序',
+                                '降序',
+                                '筛选保留',
+                                '查找替换',
+                                '类型转换',
+                                '列单位',
+                                '坐标轴',
+                                '出图范围',
+                                '标注与局部放大',
+                                '曲线属性',
+                                '不确定度显示',
+                                '有效数字',
+                                '修改公式',
+                                '固定为数值',
+                                '重算'
+                              ],
+                              '列角色': roles
+                            }.entries)
+                              PopupMenuButton<String>(
+                                  enabled: !busy,
+                                  onSelected: run,
+                                  itemBuilder: (_) => [
+                                        for (final a in menu.value)
+                                          PopupMenuItem(
+                                              value: a, child: Text(a))
+                                      ],
+                                  child: Padding(
+                                      padding: const EdgeInsets.all(8),
+                                      child: Text('${menu.key} ▾'))),
+                            FilterChip(
+                                label: const Text('联动图'),
+                                selected: chart,
+                                onSelected: busy
+                                    ? null
+                                    : (v) {
+                                        setState(() => chart = v);
+                                        queueView();
+                                        gridFocus.requestFocus();
+                                      }),
+                            if (widget.references.isNotEmpty)
+                              TextButton.icon(
+                                  onPressed: busy || plotPending
+                                      ? null
+                                      : compareSheets,
+                                  icon: const Icon(Icons.compare_arrows),
+                                  label: const Text('跨表对照')),
+                            FilterChip(
+                                selected: header,
+                                label: const Text('首行为表头'),
+                                onSelected: busy ? null : (_) => run('首行为表头')),
+                          ]),
+                      Text(
+                          '${rows.length} 行 × ${columns.length} 列 · R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1} · 拖选或 Shift 点选 · Ctrl+G 定位 · F2 编辑'),
+                      if (issues.isNotEmpty)
+                        Text(
+                            '待重算 · C${int.parse(issues.keys.first) + 1} · ${issues.values.first}',
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error)),
+                      if ((columns[c]['formula'] ?? '') != '')
+                        Text(
+                            '${live(c) ? "联动公式" : "历史公式快照"} · ${columns[c]["formula"]}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis),
+                      if (chart && plotPending)
+                        const Text('坐标或误差列待重算，联动图暂不可用。')
+                      else if (chart)
+                        Flexible(
+                            child: AbsorbPointer(
+                                absorbing: busy,
+                                child: SheetPlot(
+                                    rows: rows,
+                                    columns: columns,
+                                    header: header,
+                                    selected: endR,
+                                    selectedColumn: endC,
+                                    editAxes: () => run('坐标轴'),
+                                    capture: (frame) =>
+                                        run('出图范围', capture: frame),
+                                    moveMarks: (marks) =>
+                                        run('移动标注', movedMarks: marks),
+                                    editMark: (i, defaults, validate) => run(
+                                        '标注与局部放大',
+                                        editing: i,
+                                        markDefaults: defaults,
+                                        validateText: validate),
+                                    edit: (j) {
+                                      selectRange((endR, j, endR, j),
+                                          reveal: true);
+                                      run('曲线属性');
+                                    },
+                                    pickColumn: (j) => c = endC = j,
+                                    pick: (i) => selectRange((i, c, i, c),
+                                        reveal: true)))),
+                      Expanded(
+                          key: const ValueKey('sheet-viewport'),
+                          child: AbsorbPointer(absorbing: busy, child: grid())),
+                    ],
+                    if (status.isNotEmpty)
+                      Text(status,
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
+                  ])),
+          actions: [
+            if (dirty)
+              TextButton(
+                  onPressed: busy ? null : () => run('保留草稿关闭'),
+                  child: Text(draftSaved ? '已暂存 · 保留草稿关闭' : '保留草稿关闭')),
+            TextButton(
+                onPressed: busy ? null : () => run('关闭'),
+                child: const Text('关闭')),
+            FilledButton(
+                onPressed: busy || !dirty || issues.isNotEmpty
+                    ? null
+                    : () => run('保存派生版本'),
+                child: const Text('保存派生版本'))
+          ]));
+}

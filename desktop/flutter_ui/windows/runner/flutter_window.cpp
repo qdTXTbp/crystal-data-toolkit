@@ -1,11 +1,19 @@
 #include "flutter_window.h"
 
 #include <optional>
+#include <flutter/method_channel.h>
+#include <flutter/method_result_functions.h>
+#include <flutter/standard_method_codec.h>
+
+namespace {
+constexpr UINT kWorkspaceFlushed = WM_APP + 0x51;
+constexpr UINT_PTR kCloseTimer = 0x4354;
+}  // namespace
 
 #include "flutter/generated_plugin_registrant.h"
 
-FlutterWindow::FlutterWindow(const flutter::DartProject& project)
-    : project_(project) {}
+FlutterWindow::FlutterWindow(const flutter::DartProject& project, bool workspace)
+    : project_(project), workspace_(workspace) {}
 
 FlutterWindow::~FlutterWindow() {}
 
@@ -51,6 +59,37 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  // Some Windows hosts destroy the top-level HWND without delivering
+  // AppLifecycleListener.onExitRequested. Drain the workspace first. Never
+  // destroy an engine from inside its own reply callback.
+  if (workspace_ && flutter_controller_ && !close_ready_) {
+    if (closing_ && (message == kWorkspaceFlushed ||
+                     (message == WM_TIMER && wparam == kCloseTimer))) {
+      KillTimer(hwnd, kCloseTimer);
+      close_ready_ = true;
+      PostMessageW(hwnd, WM_CLOSE, 0, 0);
+      return 0;
+    }
+    if (message == WM_CLOSE) {
+      if (closing_) return 0;
+      closing_ = true;
+      // A stalled engine must not block exit or be marked clean by native code.
+      if (SetTimer(hwnd, kCloseTimer, 5000, nullptr)) {
+        using Value = flutter::EncodableValue;
+        flutter::MethodChannel<Value> channel(
+            flutter_controller_->engine()->messenger(), "crystal/workspace",
+            &flutter::StandardMethodCodec::GetInstance());
+        const auto resume = [hwnd]() { PostMessageW(hwnd, kWorkspaceFlushed, 0, 0); };
+        channel.InvokeMethod("prepareClose", nullptr,
+            std::make_unique<flutter::MethodResultFunctions<Value>>(
+                [resume](const Value*) { resume(); },
+                [resume](const std::string&, const std::string&, const Value*) { resume(); },
+                resume));
+        return 0;
+      }
+      close_ready_ = true;
+    }
+  }
   // Give Flutter, including plugins, an opportunity to handle window messages.
   if (flutter_controller_) {
     std::optional<LRESULT> result =

@@ -5,13 +5,19 @@ from statistics import mean, stdev
 from . import analysis, spectral_views
 from .gemology import NUMERIC
 
-GROUPS = {"project":"样品","point":"测点","direction":"测量方向","polarization":"偏振",
+GROUPS = {"temperature_c":"温度","project":"样品","point":"测点","direction":"测量方向","polarization":"偏振",
           "treatment":"处理状态","all":"所有选中记录"}
 
 
 def catalog(db):
     result=[]
     with db.connect() as conn:
+        prepared={}
+        for row in conn.execute("SELECT id,asset,params FROM results WHERE operation='preprocess' ORDER BY rowid DESC"):
+            spec=json.loads(row["params"])
+            if not spec.get("derivative"):
+                prepared.setdefault(row["asset"],[]).append(dict(id=row["id"],channel=spec["channel"],
+                    version=spec["provenance"]["version"],smooth=spec["smooth"],baseline=spec["baseline"]))
         rows=conn.execute("""SELECT a.project,a.id,a.name,a.kind,a.metadata,p.name AS sample
             FROM assets a JOIN projects p ON a.project=p.id ORDER BY a.rowid DESC""")
         for row in rows:
@@ -19,7 +25,7 @@ def catalog(db):
                 continue
             meta=json.loads(row["metadata"])
             result.append({**{k:row[k] for k in ("project","id","name","kind","sample")},
-                           "channels":meta.get("channels",[]),"conditions":meta.get("conditions",{}),
+                           "prepared":prepared.get(row["id"],[]),"channels":meta.get("channels",[]),"conditions":meta.get("conditions",{}),
                            "observation":meta.get("observation",{})})
     return {"items":result}
 
@@ -60,10 +66,12 @@ def compare(db, primary, options, inputs, record_input):
         obs=meta.get("observation") or {}
         point=cond.get("point") or obs.get("测点") or "未知"
         treatment=cond.get("treatment") or obs.get("处理状态") or "未知"
-        key={"project":sample,"point":point,"all":"全部","treatment":treatment}.get(group) or cond.get(group) or "未知"
+        key={"temperature_c":str(cond["temperature_c"])+" °C" if cond.get("temperature_c") is not None else "未知","project":sample,"point":point,"all":"全部","treatment":treatment}.get(group) or cond.get(group) or "未知"
         reason=str(item.get("exclude") or "").strip()[:200]
         row={"样品":sample,"测点":point,"分组":key,"方向":cond.get("direction") or "未知",
              "偏振":cond.get("polarization") or "未知","状态":treatment,"来源":asset["name"]}
+        if group=="temperature_c":
+            row["温度 (°C)"]=cond.get("temperature_c")
         if is_gem:
             value=obs.get(field)
             row.update(obs)

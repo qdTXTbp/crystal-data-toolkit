@@ -2,7 +2,7 @@
 """CrystalWalk（MIT）内嵌：把上游 WebGL 界面装进本工具的窗口里。
 
 代码来源：https://github.com/gvcm/CWAPP （MIT，F. Bardella 等）
-原样放在 assets/crystalwalk，未做修改，LICENSE 保留。
+离线适配版位于 assets/crystalwalk，保留上游许可，禁用遥测与网络共享。
 
 三个约束互相打架，只能这么解：
   1. CrystalWalk 是 WebGL 应用，只能在浏览器内核里跑 —— 用系统自带 WebView2。

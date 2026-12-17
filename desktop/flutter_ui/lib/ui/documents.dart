@@ -1,0 +1,462 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../api.dart';
+import 'sample_browser.dart';
+import 'peak_review.dart';
+import 'comparison.dart';
+
+const views = {'source': '原始数据', 'plot': '图与分析', 'table': '结果表'};
+
+class OpenDocument {
+  OpenDocument(this.asset, this.result, this.view,
+      {Map? spectrum, this.closedAt}) {
+    this.spectrum = spectrum;
+  }
+  int? closedAt;
+  Map? _spectrum;
+  Map? get spectrum => _spectrum;
+  set spectrum(Map? value) {
+    // Queued autosaves and simultaneous source/result tabs must never share
+    // a mutable comparison-channel list with a live spectrum widget.
+    _spectrum = value == null
+        ? null
+        : Map.unmodifiable({
+            ...value,
+            if (value['compare'] is List)
+              'compare': List.unmodifiable(value['compare'] as List)
+          });
+  }
+  final String asset;
+  final String? result;
+  String view;
+  String get id => result ?? asset;
+  Map<String, dynamic> snapshot() =>
+      {'asset': asset, 'result': result, 'view': view,
+       if (closedAt != null) 'closedAt': closedAt,
+       if(spectrum!=null)'spectrum':spectrum};
+}
+
+class DocumentLayout {
+  final tabs = <OpenDocument>[];
+  final closed = <OpenDocument>[];
+  final sheetViews = <String, Map>{};
+  void rememberSheet(String asset, Map? location) {
+    sheetViews.remove(asset);
+    if (location == null) return;
+    sheetViews[asset] = Map.unmodifiable(location);
+    if (sheetViews.length > 256) sheetViews.remove(sheetViews.keys.first);
+  }
+  String? active, pinned;
+  double left = 248, right = 218, ratio = .5;
+  // Legacy width fields belong to the tree and properties respectively.
+  bool hideTree = false, hideInfo = false, treeRight = false;
+
+  void swapPanels() => treeRight = !treeRight;
+  void resetPanels() {
+    left = 248;
+    right = 218;
+    ratio = .5;
+    treeRight = hideTree = hideInfo = false;
+  }
+  OpenDocument? find(String? id) => tabs.where((e) => e.id == id).firstOrNull;
+
+  DocumentLayout([Map? state]) {
+    if (state == null) return;
+    for (final e in (state['sheetViews'] as Map? ?? {}).entries) {
+      rememberSheet(e.key, e.value);
+    }
+    for (final item in state['tabs'] ?? []) {
+      tabs.add(OpenDocument(item['asset'], item['result'], item['view'],spectrum:item['spectrum']));
+    }
+    for (final item in state['closed'] ?? []) {
+      closed.add(OpenDocument(item['asset'], item['result'], item['view'],
+          spectrum: item['spectrum'], closedAt: item['closedAt']));
+    }
+    active = state['active'];
+    pinned = state['pinned'];
+    left = (state['left'] ?? left).toDouble();
+    right = (state['right'] ?? right).toDouble();
+    ratio = (state['ratio'] ?? ratio).toDouble();
+    treeRight = state['treeRight'] == true;
+    hideTree = state['hideTree'] ?? false;
+    hideInfo = state['hideInfo'] ?? false;
+  }
+  Map<String, dynamic> snapshot() => {
+        'tabs': [for (final t in tabs) t.snapshot()],
+        'closed': [for (final t in closed) t.snapshot()],
+        if (sheetViews.isNotEmpty) 'sheetViews': {...sheetViews},
+        'active': active,
+        'pinned': pinned,
+        'left': left,
+        'right': right,
+        'ratio': ratio,
+        'hideTree': hideTree,
+        'treeRight': treeRight,
+        'hideInfo': hideInfo
+      };
+
+  void open(OpenDocument doc) {
+    final old = find(doc.id);
+    if (old == null) {
+      if (tabs.length >= 256) throw const FormatException('请先关闭部分文档。');
+      final recent = closed
+          .where((t) => t.id == doc.id && t.asset == doc.asset)
+          .firstOrNull;
+      doc.spectrum ??= recent?.spectrum;
+      final index = recent?.closedAt ?? tabs.length;
+      doc.closedAt = null;
+      tabs.insert(index.clamp(0, tabs.length), doc);
+    } else {
+      old.view = doc.view;
+    }
+    active = doc.id;
+    closed.removeWhere((t) => t.id == doc.id);
+  }
+
+  void close(OpenDocument doc) {
+    final i = tabs.indexOf(doc);
+    if (i < 0) return;
+    tabs.removeAt(i);
+    doc.closedAt = i;
+    closed.add(doc);
+    if (closed.length > 32) closed.removeAt(0);
+    if (pinned == doc.id) pinned = null;
+    if (active == doc.id)
+      active = tabs.isEmpty ? null : tabs[i.clamp(0, tabs.length - 1)].id;
+  }
+}
+
+class PanelGrip extends StatelessWidget {
+  const PanelGrip({super.key, required this.move, required this.save});
+  final ValueChanged<double> move;
+  final VoidCallback save;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onHorizontalDragUpdate: (d) => move(d.delta.dx),
+          onHorizontalDragEnd: (_) => save(),
+          onHorizontalDragCancel: save,
+          child: const SizedBox(width: 12, child: VerticalDivider(width: 12))));
+}
+
+class DocumentShortcuts extends StatelessWidget {
+  const DocumentShortcuts(
+      {super.key,
+      required this.layout,
+      required this.busy,
+      required this.select,
+      required this.close,
+      required this.child});
+  final DocumentLayout layout;
+  final bool busy;
+  final ValueChanged<OpenDocument> select, close;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Focus(
+      autofocus: true,
+      onKeyEvent: (_, event) {
+        final keyboard = HardwareKeyboard.instance;
+        if (busy ||
+            event is! KeyDownEvent ||
+            !keyboard.isControlPressed ||
+            keyboard.isAltPressed ||
+            keyboard.isMetaPressed ||
+            FocusManager.instance.primaryFocus?.context
+                    ?.findAncestorWidgetOfExactType<EditableText>() !=
+                null) {
+          return KeyEventResult.ignored;
+        }
+        final key = event.logicalKey;
+        final shift = keyboard.isShiftPressed;
+        final current = layout.find(layout.active);
+        if (shift &&
+            key == LogicalKeyboardKey.keyT &&
+            layout.closed.isNotEmpty) {
+          select(layout.closed.last);
+        } else if (current != null && key == LogicalKeyboardKey.tab) {
+          final index = layout.tabs.indexOf(current);
+          select(layout.tabs[(index + (shift ? -1 : 1)) % layout.tabs.length]);
+        } else if (!shift &&
+            key == LogicalKeyboardKey.keyW &&
+            current != null) {
+          close(current);
+        } else {
+          return KeyEventResult.ignored;
+        }
+        return KeyEventResult.handled;
+      },
+      child: child);
+}
+
+class DocumentBar extends StatelessWidget {
+  const DocumentBar(
+      {super.key,
+      required this.layout,
+      required this.label,
+      required this.select,
+      required this.close,
+      required this.change,
+      required this.busy});
+  final DocumentLayout layout;
+  final String Function(OpenDocument) label;
+  final ValueChanged<OpenDocument> select, close;
+  final ValueChanged<VoidCallback> change;
+  final bool busy;
+  @override
+  Widget build(BuildContext context) {
+    final current = layout.find(layout.active);
+    Widget button(String tip, IconData icon, VoidCallback? action) =>
+        IconButton(
+            tooltip: tip,
+            icon: Icon(icon, size: 18),
+            onPressed: busy ? null : action);
+    void tree() => change(() => layout.hideTree = !layout.hideTree);
+    void info() => change(() => layout.hideInfo = !layout.hideInfo);
+    return LayoutBuilder(builder: (_, size) {
+      final compact = size.maxWidth < 500;
+      return SizedBox(
+        height: 46,
+        child: Row(children: [
+          if (!compact) ...[
+            button('显示或收起样品树', Icons.account_tree_outlined, tree),
+            button('显示或收起属性', Icons.tune, info),
+          ],
+          PopupMenuButton<String>(
+              tooltip: '侧栏布局',
+              enabled: !busy,
+              icon: const Icon(Icons.view_sidebar_outlined, size: 18),
+              onSelected: (action) {
+                switch (action) {
+                  case 'tree': tree();
+                  case 'info': info();
+                  case 'swap': change(layout.swapPanels);
+                  case 'reset': change(layout.resetPanels);
+                }
+              },
+              itemBuilder: (_) => [
+                if(compact)...[
+                  PopupMenuItem(value:'tree',child:Text(layout.hideTree?'显示样品树':'收起样品树')),
+                  PopupMenuItem(value:'info',child:Text(layout.hideInfo?'显示属性':'收起属性')),
+                ],
+                PopupMenuItem(value:'swap',child:Text(
+                    '${size.maxWidth<900?"宽屏时":""}样品树移至${layout.treeRight?"左":"右"}侧')),
+                const PopupMenuItem(value:'reset',child:Text('恢复默认侧栏与分屏比例'))
+              ]),
+          button(
+              layout.pinned == null ? '固定当前文档作对照' : '取消固定',
+              layout.pinned == null
+                  ? Icons.vertical_split
+                  : Icons.close_fullscreen,
+              current == null
+                  ? null
+                  : () => change(() => layout.pinned =
+                      layout.pinned == null ? current.id : null)),
+          button('恢复关闭的文档 (Ctrl+Shift+T)', Icons.restore_page_outlined,
+              layout.closed.isEmpty ? null : () => select(layout.closed.last)),
+          if (layout.tabs.isNotEmpty)
+            PopupMenuButton<OpenDocument>(
+                tooltip: '全部文档 (Ctrl+Tab / Ctrl+Shift+Tab)',
+                enabled: !busy,
+                icon: const Icon(Icons.expand_more),
+                onSelected: select,
+                itemBuilder: (_) => [
+                      for (final t in layout.tabs)
+                        PopupMenuItem(value: t, child: Text(label(t)))
+                    ]),
+          Expanded(child: _TabStrip(bar: this))
+        ]));
+    });
+  }
+}
+
+class _TabStrip extends StatefulWidget {
+  const _TabStrip({required this.bar});
+  final DocumentBar bar;
+  @override
+  State<_TabStrip> createState() => _TabStripState();
+}
+
+class _TabStripState extends State<_TabStrip> {
+  static const extent = 196.0;
+  final scroll = ScrollController();
+  (DocumentLayout, String?, int)? last;
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bar = widget.bar;
+    final layout = bar.layout;
+    final tabs = layout.tabs;
+    final current = layout.find(layout.active);
+    final index = current == null ? -1 : tabs.indexOf(current);
+    final identity = (layout, layout.active, index);
+    if (last != identity && index >= 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !scroll.hasClients || last != identity) return;
+        final p = scroll.position;
+        final start = index * extent;
+        final end = start + extent - p.viewportDimension;
+        if (start < p.pixels || end > p.pixels) {
+          scroll.jumpTo((start < p.pixels ? start : end)
+              .clamp(0.0, p.maxScrollExtent)
+              .toDouble());
+        }
+      });
+    }
+    last = identity;
+    return ReorderableListView.builder(
+        scrollController: scroll,
+        scrollDirection: Axis.horizontal,
+        itemExtent: extent,
+        buildDefaultDragHandles: false,
+        onReorderItem: (from, to) {
+          if (bar.busy ||
+              from == to ||
+              from >= tabs.length ||
+              to >= tabs.length) return;
+          bar.change(() => tabs.insert(to, tabs.removeAt(from)));
+        },
+        itemCount: tabs.length,
+        itemBuilder: (_, i) {
+          final t = tabs[i];
+          final selected = t == current;
+          final colors = Theme.of(context).colorScheme;
+          return Padding(
+              key: ValueKey('document-${t.id}'),
+              padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+              child: Material(
+                  color: selected
+                      ? colors.secondaryContainer
+                      : colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Row(children: [
+                    ReorderableDragStartListener(
+                        index: i,
+                        enabled: !bar.busy,
+                        child: const MouseRegion(
+                            cursor: SystemMouseCursors.grab,
+                            child: Tooltip(
+                                message: '拖动排列标签',
+                                child: SizedBox(
+                                    width: 24,
+                                    height: 38,
+                                    child: Icon(Icons.drag_indicator,
+                                        size: 17))))),
+                    if (t.id == layout.pinned)
+                      const Icon(Icons.push_pin, size: 14),
+                    Expanded(
+                        child: Semantics(
+                            selected: selected,
+                            button: true,
+                            child: Tooltip(
+                                message: bar.label(t),
+                                child: InkWell(
+                                    onTap:
+                                        bar.busy ? null : () => bar.select(t),
+                                    child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: Text(bar.label(t),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                color: selected
+                                                    ? colors
+                                                        .onSecondaryContainer
+                                                    : null,
+                                                fontWeight: selected
+                                                    ? FontWeight.bold
+                                                    : null))))))),
+                    IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        constraints: const BoxConstraints.tightFor(
+                            width: 32, height: 36),
+                        padding: EdgeInsets.zero,
+                        tooltip: selected ? '关闭文档 (Ctrl+W)' : '关闭文档',
+                        onPressed: bar.busy ? null : () => bar.close(t)),
+                  ])));
+        });
+  }
+}
+
+class ReferencePane extends StatefulWidget {
+  const ReferencePane(
+      {super.key,
+      required this.api,
+      required this.project,
+      required this.doc,
+      this.source,
+      required this.title});
+  final Widget? source;
+  final Api api;
+  final String project, title;
+  final OpenDocument doc;
+  @override
+  State<ReferencePane> createState() => _ReferencePaneState();
+}
+
+class _ReferencePaneState extends State<ReferencePane> {
+  late final Future<dynamic> result = widget.api.getJson(
+      '/api/desktop/project/result?id=${widget.project}&result=${widget.doc.result}');
+  @override
+  Widget build(BuildContext context) {
+    final doc = widget.doc;
+    return ListView(children: [
+      Text('固定对照 · ${widget.title}',
+          style: Theme.of(context).textTheme.titleSmall),
+      if (doc.view == 'source')
+        widget.source ?? SourceView(api: widget.api, project: widget.project, asset: doc.asset)
+      else
+        FutureBuilder<dynamic>(
+            future: result,
+            builder: (context, s) {
+              if (s.hasError) return Text(s.error.toString());
+              if (!s.hasData) return const LinearProgressIndicator();
+              final r = s.requireData;
+              if (r['project'] != widget.project ||
+                  r['id'] != doc.result ||
+                  r['asset'] != doc.asset) return const Text('对照文档不匹配');
+              final data = r['data'] as Map<String, dynamic>;
+              return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(data['summary'].toString()),
+                    if (doc.view == 'plot' &&
+                        (data['sheet_plot'] == true ||
+                            data['grid_plot'] != null ||
+                            data['preprocessing'] != null ||
+                            data['joint_fit'] != null ||
+                            data['multiphase'] != null || data['gem_report'] != null || data['colorimetry'] != null || data['absorption_bands'] != null || data['microscopy'] != null || data['gsas_profile'] != null || data['line_width'] != null || data['cell_refinement'] != null ||
+                            data['section'] != null ||
+                            data['evidence'] != null ||
+                            data['spectral_stats'] != null ||
+                            data['paper_table'] != null ||
+                            data['projection'] != null ||
+                            data['spectral_view'] != null))
+                      ComparisonPreview(
+                          api: widget.api,
+                          project: widget.project,
+                          description: data['summary']?.toString(),
+                          result: doc.result!)
+                    else if (doc.view == 'plot' &&
+                        (data['series'] as List? ?? []).isNotEmpty)
+                      PeakReview(data: {
+                        ...data,
+                        if (data['rows']?.isNotEmpty == true &&
+                            !['x', 'center', 'pred', 'two_theta']
+                                .any((k) => data['rows'][0][k] != null))
+                          'rows': []
+                      })
+                    else
+                      RecordTable(rows: data['rows'] ?? []),
+                  ]);
+            })
+    ]);
+  }
+}

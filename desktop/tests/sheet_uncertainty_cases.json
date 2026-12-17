@@ -1,0 +1,16 @@
+[
+  {"value":"10.2684","sigma":"0.0036","digits":1,"bracket":"10.268(4)","plusminus":"10.268 ± 0.004"},
+  {"value":"-12.35","sigma":"0.25","digits":1,"bracket":"-12.4(3)","plusminus":"-12.4 ± 0.3"},
+  {"value":"23.456","sigma":"0.96","digits":1,"bracket":"23(1)","plusminus":"23 ± 1"},
+  {"value":"-0.00000004","sigma":"0.0000005","digits":1,"bracket":"0.0000000(5)","plusminus":"0.0000000 ± 0.0000005"},
+  {"value":"1.2345e3","sigma":"2.6e0","digits":1,"bracket":"1235(3)","plusminus":"1235 ± 3"},
+  {"value":"42.195","sigma":"0","digits":1,"bracket":"42.195 ± 0","plusminus":"42.195 ± 0"},
+  {"value":"9.96","sigma":"0.5","digits":1,"bracket":"10.0(5)","plusminus":"10.0 ± 0.5"},
+  {"value":"5.43102","sigma":"0.00012","digits":2,"bracket":"5.43102(12)","plusminus":"5.43102 ± 0.00012"},
+  {"value":"0.000012345","sigma":"0.00000034","digits":2,"bracket":"0.00001235(34)","plusminus":"0.00001235 ± 0.00000034"},
+  {"value":"12.34","sigma":"0.996","digits":2,"bracket":"12.3(10)","plusminus":"12.3 ± 1.0"},
+  {"value":"7.8","sigma":"0.1","digits":2,"bracket":"7.80(10)","plusminus":"7.80 ± 0.10"},
+  {"value":"3.14159e-2","sigma":"2.65e-4","digits":2,"bracket":"0.03142(27)","plusminus":"0.03142 ± 0.00027"},
+  {"value":"2.3455","sigma":"0.0125","digits":2,"bracket":"2.346(13)","plusminus":"2.346 ± 0.013"},
+  {"value":"-0.0001234","sigma":"0.0005","digits":2,"bracket":"-0.00012(50)","plusminus":"-0.00012 ± 0.00050"}
+]

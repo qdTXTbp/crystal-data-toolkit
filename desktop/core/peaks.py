@@ -49,7 +49,18 @@ def find_peaks(xs, ys, min_distance=20.0, window=9, thresh_pct=3.0):
     cand = []
     for i in range(1, n - 1):
         if sm[i] >= sm[i - 1] and sm[i] > sm[i + 1]:
-            cand.append(i)
+            # A narrow peak can produce a flat moving-average top. Use the
+            # strongest measured sample on that top, resolving ties centrally.
+            left = i
+            while left > 0 and sm[left - 1] == sm[i]:
+                left -= 1
+            if left == 0:
+                continue
+            if left == i:
+                cand.append(i)
+            else:
+                middle = (left + i) / 2
+                cand.append(max(range(left, i+1), key=lambda k: (ys[k], -abs(k-middle))))
     scored = []
     for i in cand:
         left_min = sm[i]

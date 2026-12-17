@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 class DemoApi extends Api {
   DemoApi() : super('http://localhost');
   int step = 1, exports = 0;
+  Map layout = {};
   Map<String, dynamic> get guide => {
         'project': 'p',
         'kind': 'raman',
@@ -27,6 +28,10 @@ class DemoApi extends Api {
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
     if (path.endsWith('/source')) return {...body, 'note': 'demo', 'rows': []};
+    if (path.endsWith('/documents')) {
+      layout = body['state'];
+      return layout;
+    }
     expect(path, endsWith('/tutorial'));
     if (body['action'] == 'step') {
       step = body['step'];
@@ -53,6 +58,7 @@ class DemoApi extends Api {
       'id': 'p',
       'name': 'demo',
       'tutorial': guide,
+      'documents': layout,
       'assets': [
         <String, dynamic>{
           'id': 'a',
@@ -102,6 +108,17 @@ void main() {
 
     await open();
     await click('下一步 · 复核结果');
+    expect(api.layout['active'], 'r');
+    expect(api.layout['tabs'], hasLength(2));
+    await tester.tap(find.byTooltip('固定当前文档作对照'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('document-a')));
+    await tester.pumpAndSettle();
+    expect(api.layout['active'], 'a');
+    expect(find.textContaining('固定对照 · '), findsOneWidget);
+    await tester.tap(find.byTooltip('取消固定'));
+    await tester.pumpAndSettle();
+    await click('继续引导');
     await click('科研术语卡');
     expect(find.textContaining('匹配分数 · 怎样复核候选'), findsOneWidget);
     await click('返回');

@@ -1,6 +1,6 @@
 ﻿晶体数据处理工具 · Crystal Data Toolkit  使用说明书
 （JASCO .jws 光谱转换 · 拉曼峰分析 · 矿物鉴定）
-（说明书版本：4.1）
+（说明书版本：5.0）
 ============================================================
 
 一句话介绍：
@@ -746,7 +746,7 @@
 衍射定量与尺寸（v2.10 新增）
   --xrd-peaks 峰表.csv [--xrd-instrument 标准样.csv] [--wavelength 1.5406] [--xrd-k 0.9]
         峰表两列（2θ, 半高宽）：打印逐峰表观尺寸，并给 Williamson–Hall 的尺寸与应变。
-        给标准样就先用它标定仪器展宽（Caglioti U/V/W）再扣掉。
+        不给标准样只显示原始峰宽。给标准样时用 Caglioti U/V/W 扣除仪器展宽。
   --xrd-qpa 定量表.csv           RIR 定量相分析（相名, 强度, RIR[, 强度误差]）
   --xrd-crystallinity 谱.csv [--xrd-cryst-range 10,60]   结晶度（SNIP 包络法）
   --xrd-series 目录 --series-peak 26.6 [--series-window 1.5]

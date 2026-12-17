@@ -4,8 +4,10 @@
 用户要求：CIF 的选取方式要和光谱侧一致——加到同一个列表里管，
 不要再单开一个"先点查看再弹文件框"的入口。
 """
-import sys, glob, os
-sys.path.insert(0, r"F:/csv")
+from pathlib import Path
+import sys, os
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import tkinter as tk
 import jws2csv as J
 
@@ -14,8 +16,8 @@ def check(label, cond, extra=""):
     if cond: ok[0] += 1; print("  [OK] %s %s" % (label, extra))
     else: ok[1] += 1; print("  [FAIL] %s %s" % (label, extra))
 
-cif = sorted(glob.glob(r"F:/csv/工具数据/晶体结构/*.cif"))[0]
-csv = r"C:/Users/qdTXTbp/AppData/Local/Temp/rs/分峰示例.csv"
+cif = str(ROOT / "tests" / "cordierite_refs" / "堇青石_低堇青石_1527410.cif")
+csv = str(ROOT / "示例数据" / "demo.csv")
 
 def fake_mainloop(self):
     app = self

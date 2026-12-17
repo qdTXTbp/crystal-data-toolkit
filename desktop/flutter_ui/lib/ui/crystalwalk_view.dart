@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -25,7 +26,8 @@ class CrystalWalkView extends StatefulWidget {
 }
 
 class _CrystalWalkViewState extends State<CrystalWalkView> {
-  final _controller = WebviewController();
+  WebviewController? _controller;
+  StreamSubscription<WebErrorStatus>? _errors;
   var _ready = false;
   String _error = '';
 
@@ -35,22 +37,52 @@ class _CrystalWalkViewState extends State<CrystalWalkView> {
     _boot();
   }
 
+  bool hasOfflineHeader(File page) {
+    if (!page.existsSync()) return false;
+    final file = page.openSync();
+    try {
+      // Reject an old installation mixed with pre-offline assets.
+      final head = String.fromCharCodes(file.readSync(1024));
+      return head.contains('http-equiv="Content-Security-Policy"') &&
+          head.contains("default-src 'none'") &&
+          head.contains("connect-src 'self'") &&
+          head.contains("form-action 'none'");
+    } finally {
+      file.closeSync();
+    }
+  }
+
   Future<void> _boot() async {
     try {
       final ver = await WebviewController.getWebViewVersion();
-      if (ver == null) {
-        setState(() => _error = '这台机器没有 WebView2 运行时。\n'
-            '装一次 Edge WebView2 Runtime 就能用内嵌三维。');
+      if (!mounted) return;
+      if (ver == null || ver.trim().isEmpty) {
+        setState(
+            () => _error = '本机缺少 WebView2 Runtime。\n可先用样品中的「晶胞视角」离线查看 CIF。');
         return;
       }
-      await _controller.initialize();
-      await _controller.setBackgroundColor(const Color(0xFF11161D));
       final url = CrystalWalkView.entryUrl(widget.exeDir);
-      if (!File.fromUri(Uri.parse(url)).existsSync()) {
-        setState(() => _error = '找不到 CrystalWalk 资源：\n' + url);
+      final page = File.fromUri(Uri.parse(url));
+      if (!hasOfflineHeader(page)) {
+        setState(() => _error = 'CrystalWalk 离线资源缺失或版本不一致，请检查程序目录。');
         return;
       }
-      await _controller.loadUrl(url);
+      // The plugin cannot be disposed before initialize() has succeeded.
+      final controller = WebviewController();
+      await controller.initialize();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      _controller = controller;
+      _errors = controller.onLoadError.listen((_) {
+        if (mounted) setState(() => _error = '无法加载 CrystalWalk 离线页面，请检查程序目录。');
+      });
+      await controller.setPopupWindowPolicy(WebviewPopupWindowPolicy.deny);
+      if (!mounted) return;
+      await controller.setBackgroundColor(const Color(0xFF11161D));
+      if (!mounted) return;
+      await controller.loadUrl(url);
       if (mounted) setState(() => _ready = true);
     } catch (e) {
       if (mounted) setState(() => _error = '三维视图启动失败：$e');
@@ -59,7 +91,8 @@ class _CrystalWalkViewState extends State<CrystalWalkView> {
 
   @override
   void dispose() {
-    _controller.dispose();
+    _errors?.cancel();
+    _controller?.dispose();
     super.dispose();
   }
 
@@ -80,6 +113,7 @@ class _CrystalWalkViewState extends State<CrystalWalkView> {
     if (!_ready) {
       return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
-    return Webview(_controller);
+    return Webview(_controller!,
+        permissionRequested: (_, __, ___) => WebviewPermissionDecision.deny);
   }
 }

@@ -67,6 +67,12 @@ def history(store, project):
     return {"items":list(items.values())}
 
 
+def valid_filename(filename):
+    return (isinstance(filename,str) and bool(re.fullmatch(
+            r"[a-zA-Z0-9_一-鿿-]{1,120}\.(?:zip|html|csv|json|jsonl|tsv|xy|xye)",filename,re.I|re.ASCII))
+            and not re.fullmatch(r"(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])",filename.split(".")[0],re.I))
+
+
 def inspect(store, project, key, folder, result=None):
     with store.connect() as db:
         output = store.require(db.execute("SELECT * FROM outputs WHERE project=? AND id=?",
@@ -76,7 +82,7 @@ def inspect(store, project, key, folder, result=None):
                 ON r.id=l.result WHERE l.output=? AND l.result=? AND r.project=?""",
                 (key,result,project)).fetchone(), "关联结果")
     filename = output["filename"]
-    if not re.fullmatch(r"[\w-]+\.(?:zip|html|csv|json)", filename):
+    if not valid_filename(filename):
         raise ValueError("无效的导出文件名。")
     path = folder / filename
     if path.is_symlink() or path.resolve().parent != folder.resolve():
@@ -89,7 +95,7 @@ def inspect(store, project, key, folder, result=None):
         if info["actual"] != output["sha256"]:
             return dict(info,status="changed")
         info["status"] = "verified"
-        if result and output["kind"] in ("publication", "batch"):
+        if result and output["kind"] in ("publication", "batch", "panels"):
             with ZipFile(stream) as archive:
                 if output["kind"] == "batch":
                     entry = link["entry"]

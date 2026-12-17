@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'batch_tools.dart';
 
 const batchPath = '/api/desktop/project/batch';
 
@@ -15,6 +16,8 @@ class BatchDialog extends StatefulWidget {
 class _BatchDialogState extends State<BatchDialog> {
   List templates = [], jobs = [], files = [];
   Map? job, spec;
+  List extensions = [];
+  List<double>? window;
   final selected = <String>{};
   String? template, error;
   bool running = false, loading = false, stop = false;
@@ -57,6 +60,8 @@ class _BatchDialogState extends State<BatchDialog> {
     final response = await call('preview', {'template': id});
     files = response['items'];
     spec = response['spec'];
+    extensions = response['extensions'] ?? [];
+    window = null;
     template = id;
     job = null;
     selected.clear();
@@ -86,15 +91,51 @@ class _BatchDialogState extends State<BatchDialog> {
     }
   }
 
+  Future<void> folder() async {
+    final paths =
+        (await widget.api.getJson('/api/pick?kind=dir'))['paths'] as List;
+    if (!mounted || paths.isEmpty) return;
+    final candidates = await batchPaths(paths.single, extensions);
+    if (!mounted) return;
+    final imported = await showDialog<Set<String>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => BatchFolder(
+            api: widget.api,
+            paths: candidates,
+            project: widget.project,
+            spec: spec!));
+    if (!mounted || imported == null) return;
+    await preview(template!);
+    selected.retainAll(imported);
+    if (selected.length < imported.length) error = '部分导入文件与模板不符，请检查文件列表中的原因。';
+  }
+
+  Future<void> summary() async {
+    Future<Map> read(List<double>? bounds) => call(
+        'summary', {'job': job!['id'], if (bounds != null) 'window': bounds});
+    final data = await read(window);
+    if (!mounted) return;
+    final chosen = await showDialog<Map>(
+        context: context,
+        builder: (_) => BatchSummary(initial: data, read: read));
+    if (chosen != null)
+      window = (chosen['window'] as List?)
+          ?.cast<num>()
+          .map((v) => v.toDouble())
+          .toList();
+  }
+
   Future<void> exportCompleted() async {
-    final result = await call('export', {'job': job!['id']});
+    final result = await call(
+        'export', {'job': job!['id'], if (window != null) 'window': window});
     if (!mounted) return;
     unawaited(showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
                 title: Text('已导出 ${result["exported"]} 份图表包'),
                 content: SelectableText(
-                    '跳过 ${result["skipped"]} 个未成功项。批次清单和图表包已保存至\n${result["path"]}'),
+                    '跳过 ${result["skipped"]} 个未成功项。汇总 CSV、批次清单和图表包已保存至\n${result["path"]}'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
@@ -123,6 +164,8 @@ class _BatchDialogState extends State<BatchDialog> {
   @override
   Widget build(BuildContext context) {
     final items = job?['items'] as List? ?? [];
+    final reviews =
+        items.where((v) => (v['review'] as List? ?? []).isNotEmpty).length;
     int count(String status) =>
         items.where((v) => v['status'] == status).length;
     return PopScope(
@@ -173,9 +216,11 @@ class _BatchDialogState extends State<BatchDialog> {
                                 : (id) => work(() async {
                                       job = await call('status', {'job': id});
                                       template = job!['template'];
+                                      window = null;
                                     })),
                       if (job == null && spec != null) ...[
-                        Text('${spec!["operation"]} · ${spec!["options"]}'),
+                        Text('${spec!["operation"]} · ${spec!["options"]}',
+                            maxLines: 2, overflow: TextOverflow.ellipsis),
                         if (spec!['publication'] case final Map style)
                           Text(
                               '${style["width"]} mm · ${style["dpi"]} dpi · ${style["font"]} pt · 表格 ${style["decimals"]} 位小数 · ${style["mono"] ? "黑白" : "彩色"}'),
@@ -187,6 +232,12 @@ class _BatchDialogState extends State<BatchDialog> {
                       if (job != null) ...[
                         Text(
                             '成功 ${count("done")} · 待处理 ${count("pending")} · 失败 ${count("failed")} · 已取消 ${count("cancelled")}'),
+                        if (window != null)
+                          Text('导出峰位统计窗 · ${window!.first} – ${window!.last}'),
+                        if (reviews > 0)
+                          Text('成功项中有 $reviews 份需复核',
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error)),
                         if (stop && running)
                           const Text('当前文件处理完后暂停，已保存的结果将保留。'),
                       ],
@@ -220,18 +271,28 @@ class _BatchDialogState extends State<BatchDialog> {
                                   itemCount: items.length,
                                   itemBuilder: (_, i) {
                                     final item = items[i];
+                                    final flags = item['review'] as List? ?? [];
                                     return ListTile(
                                         dense: true,
                                         title: Text(item['name']),
-                                        subtitle: item['error'] == null
-                                            ? null
-                                            : SelectableText(item['error']),
-                                        leading: Icon(switch (item['status']) {
-                                          'done' => Icons.check_circle_outline,
-                                          'failed' => Icons.error_outline,
-                                          'cancelled' => Icons.cancel_outlined,
-                                          _ => Icons.schedule
-                                        }),
+                                        subtitle: flags.isNotEmpty
+                                            ? SelectableText(flags.join(' · '))
+                                            : item['error'] == null
+                                                ? null
+                                                : SelectableText(item['error']),
+                                        leading: flags.isNotEmpty
+                                            ? Icon(Icons.warning_amber,
+                                                color: Theme.of(context)
+                                                    .colorScheme
+                                                    .error)
+                                            : Icon(switch (item['status']) {
+                                                'done' =>
+                                                  Icons.check_circle_outline,
+                                                'failed' => Icons.error_outline,
+                                                'cancelled' =>
+                                                  Icons.cancel_outlined,
+                                                _ => Icons.schedule
+                                              }),
                                         onTap: loading || item['result'] == null
                                             ? null
                                             : () => Navigator.pop(
@@ -247,6 +308,14 @@ class _BatchDialogState extends State<BatchDialog> {
                     onPressed: () => setState(() => stop = true),
                     child: const Text('暂停'))
               else ...[
+                if (job == null && extensions.isNotEmpty)
+                  TextButton(
+                      onPressed: loading ? null : () => work(folder),
+                      child: const Text('从目录导入')),
+                if (count('done') > 0)
+                  TextButton(
+                      onPressed: loading ? null : () => work(summary),
+                      child: const Text('批次汇总')),
                 if (job != null)
                   TextButton(
                       onPressed:

@@ -312,3 +312,515 @@ POST /api/batch/cancel 置取消标志，当前文件跑完后停（不会硬杀
 ### 教学进度与备份
 
 `POST /api/desktop/project/tutorial` 的 kind 可为 raman、xrd、gem。action 默认 create，新建独立示例。start 继续同类最近创建的示例，无记录才新建。step 使用 project 和整数 step（1 核对原件、2 复核结果、3 出版图表）。响应包括 project、result、asset、kind、step、exported。教学项目的 `GET /api/desktop/project?id=...` 也在 tutorial 中返回此对象。exported 表示该结果有单份出版包的导出记录，不代表文件仍存在。备份格式 3 增加 tutorials 表，仍能读取格式 1 和 2。旧版示例保留原记录，不凭项目名推断进度。
+
+### XRD 差值逐点数据
+
+新生成的 difference 结果以相同的完整 2θ 网格保存两条处理曲线和差值。实测与模拟分别按各自区间最大值归一到 100，随后对齐、插值到共同范围、应用所选背景策略与模拟强度比例。1:1 表示不再额外缩放。data.normalization.measured_max 记录原始实测最大值。
+
+出版包增加带 SHA-256 的 difference.csv，依次为 2θ（°）、处理后实测强度、处理后模拟强度及两者之差。table.csv 仍为反射表。旧结果若抽稀后坐标不一致或未保存全部点，图注与报告提示从原比对重新生成，包内省略逐点文件。
+
+### v4.2 开发中 · 工作台与数据表
+
+- GET /api/desktop/project 增加 documents，本机无布局时返回空对象。POST /api/desktop/documents 以 project 读取，附 state 则保存。tabs 每项包含 asset、可空 result、view（source、plot、table）。active 与 pinned 使用 result 或原件 asset 的 ID。另存 left、right、ratio、hideTree、hideInfo。项目外引用和重复标签会被拒绝。
+- POST /api/desktop/tables 使用 project、asset 和 action。open 返回普通表的 rows、sha256、sheet 和可空 draft。原始文本按现有导入规则忽略注释和空行。formula 接收矩形字符串数组 rows、布尔 header、表达式 expression，返回不含表头的 values。C1 起算，支持 +、-、*、/、**、abs、sqrt、log、log10、exp、sin、cos 和整列 mean、sd（样本）、sum、min、max、median。无效值阻止整列写入。
+- draft 或 save 需附 sha256、rows、header、columns。列定义含 role、unit、可选 formula。draft 只暂存，discard 按来源及哈希丢弃草稿。save 在当前项目新建 UTF-8 CSV，metadata.sheet 含 parent、source_sha256、columns 和 header。单表最多 150001 行、128 列、300 万格、32 MiB CSV。草稿与布局存储在项目库旁的 .drafts 和 .layout 本机 SQLite 文件，不进入原始库备份。需迁移时先保存正式版本。
+- 出版请求增加 tiff、eps、docx 开关（查询参数 1/0，模板中布尔值）。开启后分别增加 figure.tiff、figure.eps、table.docx，继承结果和版式，纳入 manifest.json 校验。Word 每表最多 63 列。默认关闭，旧包不额外增加文件。
+
+### v4.2 开发中 · 联动计算与派生图表
+
+- POST /api/desktop/tables 的 columns 支持 live、formula、digits（1–15 位有效数字，仅编辑器显示）、color（0–5）、line（0.5–4）、markers，X 列 axes 包含 xLog、yLog、xReverse、yReverse。未声明 live 的旧公式保持快照。draft 返回按零基列索引字符串组织的 updates、issues，updates 排除表头。无效或循环列清空派生数据并标记待重算，save 重新计算且拒绝保存无效公式。
+- POST /api/desktop/project/analyze 的 operation 新增 sheet_plot、sheet_table，asset 必须为已归档派生表。前者要求单 X、多 Y 同单位，误差紧接对应 Y，使用绝对对称误差。图表保留原行顺序，缺失处断线。对数轴要求数据和对应误差下限均为正。结果沿用现有图表包、报告与复算路径。
+
+### v4.2 开发中 · 多子图与独立右轴
+
+- POST /api/desktop/figures 用 project、action（preview 或 export）、width（70–220 mm）、height（70–420 mm）、panels（2–8 个同项目结果）。每项含 result、x、y、w、h，左上角为原点，毫米为单位，宽高至少 60 × 50 mm，允许相接，禁止越界和重叠。按数组顺序编号 A–H。shared=true 时底部预留 14 mm，限同方法、同曲线名称与样式的单面曲线图。支持 mono、dpi（300 或 600）、font（6–12 pt）、family、line、eps、tiff。预览返回 image（Base64 PNG），不登记历史。导出返回 path、bytes、output，归档类型为 panels，各结果关联到同一多子图包。
+- 示例请求体 `{"action":"preview","project":"项目ID","width":180,"height":90,"panels":[{"result":"结果ID1","x":0,"y":0,"w":90,"h":90},{"result":"结果ID2","x":90,"y":0,"w":90,"h":90}]}`。包内 layout.json 保存标号、位置、结果及版本，manifest.json 保存 SHA-256，caption.txt 按标号追溯，分图目录含 record.json、table.csv、table.xlsx 和适用时的 difference.csv。个人预设 domain=panels，客户端保存时省略 result，套用时子图数量须相同。
+- POST /api/desktop/tables 支持列角色 右Y，X 列 axes 新增 y2Log、y2Reverse 布尔值。sheet_plot 必须有一列 X 和至少一列左侧 Y。同侧单位一致，误差列紧跟目标列，单位为空或与其一致。对数轴逐侧检查数值及误差下界。双轴结果增加 ylabel_right 和 series[].side（left/right），单轴结果沿用旧字段。
+
+### v4.2 开发中 · 图形标注与表格分块
+
+POST /api/desktop/tables 的 X 列可选 marks 数组。坐标按原始数值填写，不先取对数或倒序。最多 12 个对象，kind 与必填参数如下。
+
+| kind | 参数 | 用途 |
+| --- | --- | --- |
+| text | x、y、label | 主图文字，按 side 指定的 Y 轴解释坐标 |
+| line | x | 竖直参考线 |
+| band | x、end | 阴影区间 |
+| arrow | x、y | 指向左轴坐标的箭头 |
+| break | x、end | 隐藏开区间，端点保留 |
+| inset | x、end、y、top | 放大左轴曲线，corner 可选 tl、tr、bl、br，默认 tr |
+
+区间严格升序，label 是单行文本，最长 40 字符，仅 text 必填。每张图最多一处 X 断轴和一张放大图。sheet_plot 在生成结果时验证横坐标、可见性、断轴冲突、放大范围和对数定义域。marks 与 mark_range 写入结果，series、表格与 CSV 保留完整记录。断轴只作用于显示。
+
+分块协议仍使用 POST /api/desktop/tables，旧版不带 paged 的整表请求保持兼容。所有请求携带 project 和 asset，open 以外还带 sha256。
+
+1. open 传 paged=true，返回 pageSize（2048）、revision、rows，可能含 draft。各自超过一块时只返回首块、总行数 count 和 ticket。
+2. page 以 ticket 和 offset 获取后续行。offset 是从零起算的行偏移，取 pageSize 的整数倍。最后一块可传 release=true 释放缓存。传输票据按库、项目、原件和哈希隔离，闲置 10 分钟后失效。
+3. stage 发送变化块的 offset 和 rows，首块返回写入 ticket，后续共用。仅暂存，未完成上传不改变 SQLite 草稿。draft 或 save 使用 revision、count、columns、header、changes（变化块起点数组）及有上传时的 ticket。未变化块取自对应草稿或原表。修改过的行数含表头。空 changes 可直接复用已同步行。
+4. draft 返回新 revision。大表公式结果的 computed 包含 keys（零基公式列索引字符串）和按行排列的 rows，不含表头，续传同 page。小表继续用 updates。discard 可带 revision 防止覆盖别的窗口更新。
+
+### v4.2 开发中 · 曲线属性、同步范围与网格制图
+
+- POST /api/desktop/tables 的 columns 新增角色 Z（网格读数）。曲线列支持 dash（solid、dash、dot、dashdot）、opacity（0.1–1）、marker（circle、square、triangle、diamond、cross），markers 控制是否显示。X 列的 ticks 对象可选 x、y、y2，各为 1–24 个原始刻度值，要求严格递增，对数轴要求正值。缺省自动。断轴内的刻度不显示，出版拒绝范围内无可见自定义刻度的设置。
+- POST /api/desktop/figures 可选 linked 对象，x 和 y 分别控制共享横轴和左纵轴，键缺省表示独立，值 null 表示总范围，[下限,上限] 表示同步缩放。例 `"linked":{"x":[400,750],"y":null}`。preview 返回 ranges，含各共享轴的 full、view、log；导出 layout.json 留存同样信息。个人预设只保留共享开关。限曲线，横轴断轴不能共享 X 范围。检查刻度方向及对数配置，派生表比对非空单位，其他曲线按轴说明及方法等检查。仍需用户判断实验条件是否可比。
+- POST /api/desktop/project/analyze 用 operation=sheet_grid 和派生表 asset。X、Y、Z 各一列，X/Y 必须有限且组合唯一，Z 可留空。options.mode 为 heatmap、contour、surface 或 waterfall，palette 为 viridis、cividis、magma、coolwarm、gray，levels 为 2–24，azimuth 为 −180 至 180，elevation 为 5–85，xReverse 和 yReverse 为布尔值。返回 data.grid_plot 包含升序 x、y、matrix（按 Y 为行，X 为列）、missing、minimum、maximum、labels 和视图参数，缺测为 null。data.rows 按原表顺序保留，原结果可复算及作为 parent 生成新版本。
+- X/Y 各至少两个位置，展开不超过 30 万格。热图按相邻坐标中点分格，超过 2 万格的色块在矢量文件内栅格化。曲面最多 5 万个网格单元，等高线与曲面均不跨缺测单元连接。瀑布图按真实 Y 位置排列，最多 256 条。网格轴为线性，与联动曲线的反向、对数和标注分别设置。
+
+### v4.2 论文三线表与多样品来源
+
+POST /api/desktop/tables/paper 只读预览。传 project、asset 和平铺的选项，返回可选字段、表头、前 30 行、行数、来源标签和警告。保存用 POST /api/desktop/project/analyze，operation 为 paper_table，选项放在 options，重新编辑可传 parent 指向上一版本。
+
+sources 为同项目 1–32 个互异结果 ID，首项属于当前资产。按选取顺序追加，校验操作、坐标轴、选中字段单位及归一化等信息，不做单位换算或自动峰匹配。禁止嵌套论文表。labels 可按 ID 指定唯一的样品名（最多 80 字），title 最多 100 字，note 最多 240 字。fields 按序选列，支持 alias 和 decimals（0–12）。mode 为 separate、bracket 或 plusminus，digits 为不确定度有效位数 1 或 2。
+
+出版读取同一结果，含 table.csv、table.tex、table.xlsx（另有原始数值和行来源）、source_rows.csv、sources.json 及清单。最多 63 列时默认附 table.docx，可关闭。图中最多 16 行，每格最多 8 行文字，过宽时仅显示部分列。完整数据请使用表格文件。
+
+### v4.2 文档恢复历史
+
+documents.state 可选 closed 数组，格式同 tabs，按关闭先后排列，最多 32 项。旧布局缺省为空。两数组合并检查项目归属与唯一性，active 和 pinned 只能引用打开的标签。全部关闭允许 active 为 null。布局缓存仅存引用与视图，不存样品内容。
+
+### v4.3 光谱预处理（实验性）
+
+POST /api/desktop/spectroscopy/preview 请求示例
+```json
+{"project":"p","asset":"a","options":{"channel":0,"spikes":"mark","sigma":8,"step":0,"smooth":"sg","window":7,"compare":"median","baseline":"adaptive","degree":2,"normalize":"max","derivative":0}}
+```
+仅 raman、ir、uvvis。预览无写库，返回规范化 options、summary、warnings、候选总数 count、前 100 项 candidates 和 base64 PNG image。传同一 options 至 POST /api/desktop/project/analyze，operation=preprocess，重新编辑时传 parent。归档保留全网格 rows、原坐标候选与修复前后值、归一化分母及质量筛查。按点坐标递增计算，界面 series 仅预览，出版图按完整 rows 绘制。允许跨图共 X，不允许预处理多面板共享 Y 或共享图例。
+
+1. channel 从 0 起，spikes 默认 mark，可选 none、repair。检测阈值 sigma 为 1–100 倍，默认 8，连续候选最多 2 点。检测需至少 7 点。仅修复有两侧有效邻点的候选，按实际 X 线性插值。
+2. step 为横轴单位的步长，默认 0 保留坐标。正值从最小 X 开始线性插值，不超出原范围，不足整步的尾段舍弃。3–150000 点，不做抗混叠滤波。
+3. smooth 可选 none、sg、mean、median、haar，compare 默认 off，或同组另一种方法。前两条处理链共用其它参数，各自拟合背景并归一化。窗口 window 为 3–101 奇数，二次 SG 至少 5 点，三级 Haar 至少 8 点。平滑与 AsLS、SNIP 要求等间距。
+4. baseline 为 none、linear、asls、snip、poly、adaptive。后两者 degree 为 1–6。normalize 选 none、max、area、l2。derivative 选 0、1、2。差值 removed 为同网格原谱减扣底后的强度，计算在归一化与求导之前。
+5. parent 为预处理结果时可用 operation=peaks 或 fit，沿用通道及主处理谱，禁止导数谱、再次寻峰扣底。拟合前 POST /api/desktop/project/fit-source 可传 processedResult 引用同一项目和样品的预处理结果，或 preparation（拟合版本保留的预处理参数）。复算与模板批处理从原件按 preparation 重建。批次 items 新增 review 字符串数组，保存在新批次结果的 params.provenance 和导出包 batch.json 中，旧记录缺省为空。
+
+### v4.3 拟合初值、参数约束和诊断
+
+原 project/analyze 的 fit 选项增加 share_width、share_eta（默认均 false）和 initial_peaks（默认 []）。例如
+```json
+{"lo":0,"hi":100,"shape":"pseudo_voigt","max_peaks":2,"share_width":true,"share_eta":false,"initial_peaks":[{"center":22,"height":4,"fwhm":5,"fixed":true},{"center":71,"height":8,"fwhm":5,"fixed":false}]}
+```
+空列表保持自动寻峰。手动初值按峰位排序，不允许重复峰位，数量不超过 max_peaks（1–8），共享宽度须输入相同初始宽度。fixed 仅固定该峰的中心，固定项不占自由参数，标准误为空。只有伪 Voigt 可共享混合系数。原经典脚本调用未指定 share_eta 时沿用原耦合行为。
+
+data.fit_diagnostics 包含 n、free、rss、parameters 和可用时的 covariance、correlation；矩阵行列与 parameters 同序。parameters 中 value、se、low、high 为估计值、标准误及局部线性正态近似的 95% 区间。高风险拟合可能返回 unavailable。metrics 在可定义时增加 AIC、BIC、AICc。有效诊断随出版包输出 fit-parameters.csv、fit-covariance.csv、fit-correlation.csv 并计入清单哈希。
+
+### 软件更新 · Windows
+
+POST /api/desktop/updates。action=status 只读返回 current（随包 pubspec.yaml 的版本）、auto、last（最近成功检查的 Unix 秒数）、checking、error、available、release 与 task。configure 携带布尔 auto；startup 仅在已启用且首次检查或距上次尝试至少 24 小时时联网；check 主动查询项目 GitHub Releases/latest。版本仅允许 v 主次版本或三段数字，忽略 v 前缀、缺省补零。跳过草稿及预发布。使用 https://docs.github.com/en/rest/releases/releases#get-the-latest-release 所述正式版元数据及附件 digest。未取得可信元数据时不下载。
+
+download 携带 tag（必须与最近检查一致）、kind=setup 或 portable，source=auto（默认）、github 或 cnb。自动模式仅在 GitHub 传输连接失败时从本项目 CNB 镜像重头下载，由同一份 GitHub 元数据核验。仅允许 CrystalDataToolkit-{tag}-windows-setup.exe 与 CrystalDataToolkit-{tag}-windows-portable.zip。忽略外部提供的 URL 和路径。大小上限 2 GiB。task.state 为 idle、downloading、cancelled、downloaded 或 failed，进度为 received / total。cancel 申请停止，folder 仅浏览已验证下载的目录。成功后提供 path 与 sha256。不会从 API 启动安装或覆盖当前安装。
+
+### v4.3 高级峰型与约束
+
+fit 的整体 shape 及每个 initial_peaks 项的可选 shape 均支持 gaussian、lorentzian、pseudo_voigt、voigt、split_gaussian。bounds 为按字段指定的上下界，例如 {"center":[18,22],"height":[1,15],"fwhm":[0.5,7]}。要求含初值且下限严格小于上限，峰高和宽度下限为正。共享宽度取各上下界交集。area_ratio 为正数，表示相对于初始峰位最小分量的全线面积倍数。基准峰不可设置该值，从属分量也不能同时限制峰高。峰位顺序变化后 seed_id 仍表示初始顺序。
+
+高级模式结果 solver=bounded_lm，boundary 列出触边的初始峰序号与参数，触边或秩不足抑制误差与区间。Voigt 返回高斯标准差 sigma、洛伦兹半宽 gamma 和 lorentz_fraction（洛伦兹 FWHM 占两分量 FWHM 之和的比例）。非对称高斯返回左右半宽 left_hwhm、right_hwhm 与 asymmetry。混合峰的形状、整线面积和不确定度随原有峰表及出版包导出。
+
+### v4.3 分区与跨样品联合拟合
+
+POST /api/desktop/spectroscopy/fits 传 project、asset，返回同类单次拟合的本地目录 items，包含项目、结果、版本、通道、区间与样品信息。POST /api/desktop/project/analyze 的 operation=joint_fit。示例 options 为 {"sources":[{"project":"p1","id":"r1"},{"project":"p2","id":"r2"}],"link_center":true,"link_width":true}。首项必须来自当前项目资产，parent 可为该单次拟合或以它为起点的上次联合拟合。
+
+允许 2–6 个区段、每段 10–5000 点、合计最多 15000 点及 64 个自由参数。检查来源输出与原件哈希，同内容同通道的闭区间不得相交。要求强度单位、技术类型及预处理链相符。共享 XRD 参数还要求明确且相同的波长。共享对应峰时初始分量数一致，按各段初始峰位升序配对。对应的固定中心须一致，共享约束须有交集。两项共享开关均关闭时为分区拟合，各段独立优化参数，共用等权残差方差估计。返回 joint_fit 数组，保留各段的测点、输入、拟合、背景、残差、RMSE 与结果来源。出版包增加 segment-1.csv 等逐点文件。
+
+### 光谱统计与面扫描（v4.3 实验性）
+
+POST /api/desktop/project/analyze 沿用 project、asset、operation、options。spectral_stats 的 items 为 2–32 条 {project,id,channel,result?,angle?,exclude?}，首条锚定当前项目，result 指同源同通道的预处理结果。group 可按 project、point、temperature_c、direction、polarization、treatment、all 分组。mode=bands 或 polar 时传 lo、hi、baseline=linear|none、polarity=positive|negative，可附 secondary={lo,hi}。polar 仅拉曼，需至少三个不同实测方向（度），metric=height|area|height_ratio|area_ratio。mode=pca 可设共同 lo、hi，normalize 默认 true，cut 为 0–2 或省略。出版包包含得分、pca-loadings.csv、correlation.csv、cosine.csv、cluster-leaves.csv、cluster-merges.csv。
+
+spectral_map 以 table 为输入。layout=long 时 header 布尔值，columns 为从 1 开始的 X、Y、光谱横坐标、强度列号。wide 固定前两列为 X、Y，其余为光谱坐标数值表头。传 technique=raman|ir|uvvis、space=μm|mm|nm|px、unit 强度单位及同上单窗。metric=position|height|area|width，mode=heatmap|contour|surface，palette=viridis|cividis|magma|gray。最多 150 万读数、10 万测点与 30 万网格单元。
+
+### 自建特征峰库与对照（v4.3 实验性）
+
+POST /api/desktop/spectroscopy/library 支持 action=list（kind、query、offset、include_retired 可选，每页 50 条）、history（id）、save（entry，修订另传 id、version）、retire 和 restore（id、version）。entry 含 kind=raman|ir|uvvis、title、citation、conditions 和 positions（1–100 个不重复的有限数值，拉曼与红外用 cm⁻¹，UV–Vis–NIR 用 nm）。修订时拒绝过期版本。停用不删除旧数据。
+
+POST /api/desktop/project/analyze 的 operation=peak_match，parent 必须为同一原件的 peaks 或 fit，options 包含 library_id、library_version、tolerance（横轴单位，0 < 值 ≤ 50）。在分析范围中最大化一对一命中数，其次最小化总绝对偏差。返回匹配、实测未解释、参考未检出和范围外记录。params.library 固定版本和完整快照，出版包附 peak-reference.json。
+
+### 批次汇总及目录导入（v4.3）
+
+POST /api/desktop/project/batch 的 preview 返回 extensions。桌面端用 /api/pick?kind=dir 选目录，按模板扩展名筛选，非递归，至多 500 份。确认模板列映射及强度单位后每 10 份调用既有 project/import，执行前复用批次兼容性检查。只预选本次接收且兼容的条目。
+
+action=summary 或 export 接收 project、job，可选 window=[lo,hi]（仅 peaks 和 fit）。汇总行记录状态、失败原因、复核提示、结果引用和哈希。仅全窗覆盖、单一峰位且无提示的已完成项贡献峰位均值和样本标准差。export 输出 batch-summary.csv、batch.json（statistics 与 summary_sha256）及逐份成功包。窗口参数在本次导出中保存，不改原批次。
+
+### 晶胞几何（v4.4 实验性）
+
+POST /api/desktop/crystallography/lattice 接收 hkl、uvw（必填）以及 hkl2、uvw2、wavelength（可选，Å）。各组三指数为三个不全为零的整数。手输模式传 cell=[a,b,c,α,β,γ]（Å、度）和 system（triclinic、monoclinic、orthorhombic、tetragonal、trigonal_hex、trigonal_rhombo、hexagonal、cubic）。单斜默认 b 唯一轴。也可传 project、asset 引用本机 CIF，保留其原晶胞。返回 params、data.lattice 和 data.rows。通过 project/analyze 的 lattice 操作可归档 CIF 计算。
+
+### 晶面切片与原子测量（v4.4 实验性）
+
+POST /api/desktop/crystallography/section 接收 project、asset、options。hkl 三指数必填，reps 三个正整数（各 1–12，超胞最多 60000 原子位置），thickness 为空表示全深度，否则为正厚度 Å，offset 为相对超胞中心沿单位倒易法向的有符号偏移 Å。预览 atoms 各行为序号、标签、元素、原胞平移、占位、投影 X/Y 与法向深度。project/analyze 的 section 可附 selected（按顺序选择 0–4 个当前切片序号，起始为 1）、radius（以 A 为中心 0–12 Å，不含 0）、element（可选邻位元素）。输出表格包含原子、对称操作、平移和超胞分数坐标。出版包附 section-geometry.json。单图 publication 支持 transparent=1 透明 PNG、TIFF、SVG、PDF，预览仍用白底，EPS 除外。
+
+### 本机 CIF 索引与结构差异（v4.4 实验性）
+
+POST /api/desktop/crystallography/index，action=index 时按原件哈希和索引版本每次最多解析 16 份，返回 total、remaining、processed。rebuild=true 仅在重建首批传入。action=search 接收 query（样品或文件名）、formula（忽略空白，区分大小写和元素顺序）、elements（空格分隔的元素，全部包含）、group（空间群符号或编号）、offset、ranges（a/b/c/alpha/beta/gamma/volume 对应 [下限,上限]，可用 null 表示无界）。每页 50 份。比较结果 contrast 的结构行增加原胞参数、相对首图差值和元素变化。
+
+### v4.4 第四批 · 实测 XRD 与多相刻线
+
+POST /api/desktop/project/analyze 传 project、asset（已归档的实测 XRD）、operation=multiphase、options。phases 为 1–6 条 {project,id,weight}，id 指向 CIF，内容相同的相不重复加入。instrument 含 name、wavelength（Å，0.5–3）、zero（°，−2 至 2）、fwhm（°，0.02–5）、eta（0–1）。可选 caglioti 数组提供 U、V、W，角度相关展宽启用后覆盖固定 FWHM。原件有波长记录时校验一致性。仪器模板经 POST /api/desktop/project/presets 以 domain=xrd 读写。
+
+options 可传 channel、lo、hi（2θ，°）、background（none、linear 或 snip）、tolerance（默认 0.15°）、threshold（实测峰高百分数，默认 5）、cutoff（相内刻线百分数，默认 1）及 distance（实测最小峰距，默认 0.1°）。data.multiphase 含公共 x、measured、calculated（含背景）、background、residual、phases、peaks 和 labels。逐相归一与权重叠加仅供定性观察。不得据此推断相含量。
+
+以原多相结果为 parent 并只传 options.labels（不超过 12 个互异的反射号）另存标注，校验原件与源结果。省略 options 为复算，输入和刻线身份一致才继承标注。出版包增加 xrd-profile.csv 和 xrd-observed.csv。另修复 peak_match 复算，params.source_result 指向源峰表，原库版本变化时仍拒绝使用新版本替换。
+
+### 学习中心与实操验证 · 2026-12-17
+
+POST /api/desktop/learning。全部在本机执行。原有 /api/manual、/api/desktop/project/tutorial 保持兼容。
+
+| action | 请求 | 响应与副作用 |
+|---|---|---|
+| catalog | 无附加参数 | chapters、lessons、progress。题库不预发答案，无教学样品写入 |
+| start | lesson（课程键） | 返回 project、asset、original、result、passed、updated 等。按 raman、xrd、gem 建立或续用指定合成项目，数据表与面扫描另建练习原件 |
+| verify | lesson、result（已保存结果 ID） | 核对教学项目、输出 SHA-256 和本课目标。返回 ok、feedback，通过后登记 result |
+| answer | lesson、answer（从 0 起的整数） | 返回 ok、feedback、passed。须先完成实操并答对才授予通过记录，复习答错保留既有记录 |
+| export | 无附加参数 | 保存独立 UTF-8 HTML 到本机数据目录下的学习资料，重名另存，返回 path。离线答题不写数据库 |
+
+备份 schema 5 新增 learning，恢复时核对课程、教学项目类型、原件和结果归属，保留旧格式读取分支。课程与手册源见 workbench/lessons.py、handbook.py，Markdown 和 HTML 由 learning_docs.py 同源生成。
+
+### v4.4 第五批 · 晶胞参数精修
+
+POST /api/desktop/crystallography/refine 只预览，传 project、asset、options，可选 parent。返回 params、data。POST /api/desktop/project/analyze 增加 operation=cell_refine 归档同一方案，复算传 parent 指向已归档精修结果且省略 options。修改方案时传全量 options。
+
+- 普通表格原件传 options.system（沿用 lattice 八种轴设置）、wavelength（Å）、zero（°，默认为 0，范围 ±2°）、fit_zero（默认 false）、header（默认 true）、columns（h、k、l、2θ、可选 u(2θ)，1 起列号，默认 [1,2,3,4]）。2θ 与 u 用度，最多 2000 条记录。示例 {"system":"cubic","wavelength":1.5406,"columns":[1,2,3,4,5],"fit_zero":true}。
+- 实测 XRD 需 parent 指向同原件的 multiphase 结果。options 含 system、phase（从 1 起）、reflections（唯一候选反射号列表）、fit_zero。波长、初始零点、实测峰位、hkl 及 CIF 引用均取自原记录，验证源数据摘要和各输入哈希。平顶、多解、非等价指数重合不可用。
+- data.rows 存逐条峰位和残差，data.cell_refinement 含 parameters、covariance、condition、iterations、rmse、dof、weighted、reduced_chi2。协方差按 a b c α β γ V 零点排序，固定量不报告标准不确定度。无输入不确定度且等权残差接近机器精度时 covariance=null。出版包含残差图、逐条反射、cell-parameters.csv 和可估计时的 cell-covariance.csv。
+
+### 首次启动与可选数据组件 · 2026-12-17
+
+POST /api/desktop/setup 使用 action 选择操作。
+
+| action | 请求 | 行为 |
+|---|---|---|
+| preferences | 无 | 返回 language、completed。首次采用已有经典语言偏好或系统语言，不写入文件 |
+| save | language=zh 或 en | 本机用户目录 CrystalDataToolkit/welcome.json 原子保存语言和完成标记 |
+| catalog | 无 | 返回 path、items、task。状态 missing、ready、partial 反映目标文件存在性，不主动联网 |
+| install | keys、confirm=true、online、local | 逐项后台安装，keys 限 guide、samples 和既有 RRUFF 固定清单。local 可传包键到绝对 ZIP 路径的映射，须与官方文件同名。需联网的包要求 online=true |
+| status / cancel | 无 | 返回 state、stage、done、failed、remaining，下载时含 received、total。取消在下一个检查点停止，保留已完成项 |
+| website | key | 由用户点击，交给默认浏览器打开固定清单中的 RRUFF HTTPS 链接 |
+
+GET /api/pick?kind=rruff 选择 ZIP。安装目标为本机数据根目录下的学习资料和 RRUFF数据包。导入参考包前检查大小、ZIP 条目、CRC 和可索引内容，不执行包内程序。已有文件不覆盖。该检查不证明第三方数据的真实性。更新开关沿用 POST /api/desktop/updates 的 status、configure，不自动下载安装程序。
+
+### v4.4 · 仪器展宽与晶粒尺寸（实验性）
+
+POST `/api/desktop/crystallography/width`。传 `{"action":"standards"}` 列出本机可用校准 items，包含 project、id、版本及条件。预览传 project、asset、operation、options 和可选 parent，返回 params、data、plot（Base64 PNG），不写入结果。POST `/api/desktop/project/analyze` 用同一请求归档。重复计算传原结果 parent 和相同 operation，省略 options。修改后重算应提供完整 options。
+
+- `width_standard` 需要普通表格，至少四个不同角度。options 示例 `{"instrument":"Demo","standard":"S1","shape":"gaussian","wavelength":1.5406,"columns":[1,2],"header":true,"unit":"deg"}`。列号从 1 开始，第一列指定 2θ 度，unit 只控制 FWHM 输入列，可用 deg、rad。shape 支持 gaussian 或 lorentzian。波长用 Å。每表至多 2000 峰。data.line_width 给出 uvw、lo、hi、rmse、usable 与 max_relative_error。
+- `crystallite` 样品示例 `{"instrument":"Demo","standard":"S1","mode":"column","shape":"gaussian","wavelength":1.5406,"columns":[1,2,3],"header":true,"unit":"deg","confirmed":true,"margin":0,"k":0.9,"wh_model":"quadratic"}`。第三列为逐峰仪器 FWHM。mode 改为 fixed 时取两列并传 instrument_deg、lo、hi（均为度）。reference 模式取两列并传 reference 对象的 project 和 id，standard 源自所选校准。仪器、峰形、波长须一致。margin 为最小可分辨宽度差（度），实际取其与两倍校准 RMSE 的较大者。confirmed 必须经用户确认。
+- 从已归档 XRD fit 进入，以该结果作 parent，省略表格选项。fits 可提供以此结果开头的 1–64 个同原件、同通道、互不重叠的拟合 ID。仅用已收敛、无警告、未固定峰且不共享宽度的纯高斯或洛伦兹峰。可选校准引用或固定宽度。
+- data.rows 保留原因及空值。W–H 用等权回归，wh_model 为 linear 或 quadratic。data.line_width.wh 含 power、slope、intercept、slope_se、intercept_se、r2、condition、dof、size_nm 和 strain。少于三峰或病态时 wh 为空，尺寸和应变不可判定时分别返回 null。出版包追加 line-width.json，有回归时追加 williamson-hall.csv。
+- 学习接口沿用 `/api/desktop/learning`，新增 width 课程和 broadening 章节。离线向导安装到带 v44-2 后缀的目录和 HTML 文件，保留此前安装内容。
+
+### v4.4 · GSAS-II 本地粉末谱交换（实验性）
+
+POST `/api/desktop/crystallography/gsas`。要求 project、XRD 原件 asset、action 和 options。所有通道号从 0 开始。导出与回读均使用原件全点，原件逆序时按原有曲线解析规则统一升序。只接受 0–180° 内的严格递增 2θ 和非负强度。
+
+- export 示例 `{"action":"export","project":"…","asset":"…","options":{"confirmed":true,"channel":0,"wavelength":1.5406,"weights":"counts"}}`。仅在确认原始整数计数时使用 counts。独立标准差使用 weights 为 sigma 和不同的 sigma_channel。返回 path、points、output、sha256。结果写到「分析结果」，带来源哈希注释的 .xye 可通过项目导出历史复查。零强度点在目标读取器中权重为零。
+- 回读前将单个 Powder CSV 作为普通表格导入同一样品。preview 传 options 的 table（归档表格 ID）、channel、wavelength（Å）、confirmed。返回 params、summary、warnings、plot。POST `/api/desktop/project/analyze` 传 operation 为 gsas_profile 和同样的 options，另带预览返回的 source_sha256 和 table_sha256。可选同样品反射表，详见第十七批。支持 parent 原参重算。归档记录各原件哈希，data.gsas_profile 每点依次为 2θ、实测、权重、计算、背景、Q、实测减计算。Q 按外部导出值保留，并用波长、仪器 Zero 及原件 2θ 作一致性筛查。正权重点计算未加权 RMSE。结果 CSV 和出版包 gsas-profile.csv 提供逐点表。
+- 仅支持 PXC 或 PNC 的单 Lam。要求单谱、全网格、波长一致，2θ 和实测强度须与原件一致或与六位有效数字舍入一致。不读取 GPX，不运行脚本，不声明精修收敛。参考 [GSAS-II XYE 读取器](https://gsas-ii.readthedocs.io/en/latest/_modules/GSASII/imports/G2pwd_xye.html) 及 [Powder CSV 导出器](https://gsas-ii.readthedocs.io/en/latest/_modules/GSASII/exports/G2export_csv.html)。
+
+### v4.4 · 显微测量与吸收带
+
+POST `/api/desktop/gemology/microscopy`，project 和 asset 指向已有照片的宝石观察原件。action 为 image 时返回方向校正后的 width、height、原照片 photo_sha256 以及去除元数据的显示用 Base64 JPEG。左上角外边缘为原点，x 向右、y 向下。action 为 preview 时传 options，例 `{"photo_sha256":"…","confirmed":true,"calibration":{"unit":"μm","length":100,"source":"图内标尺，明场","points":[[10,20],[110,20]]},"items":[{"kind":"length","label":"A","points":[[10,30],[50,40]]}]}`。只允许等比例共面测量，单位为 μm、mm 或 nm。length 两点、angle 三点（中点是顶点）、area 为 3–128 个有序顶点，首尾自动闭合，禁止自交。最多 64 个对象。返回 params、data，归档存储方向、尺寸、像素坐标、比例、压缩显示副本和原图哈希。出版包另含 microscopy.json。
+
+POST `/api/desktop/gemology/bands`，传 project、asset、parent、options。parent 为已归档的 UV–Vis–NIR 或红外 absorption 换算结果或其 absorption_bands 结果。例 `{"auto":true,"threshold":5,"distance":20,"baseline":"linear","windows":[{"label":"A","lo":430,"hi":490}]}`。阈值为吸光度极差百分比，间距与边界沿用原横轴单位。自动候选上限 40，手工窗口上限 24。linear 按端点连线扣底，none 取零基线。返回 params、data、plot。出版包新增 absorbance.csv、absorption-windows.json。
+
+两种结果均使用 POST `/api/desktop/project/analyze` 归档。传 project、asset、parent、operation（microscopy 或 absorption_bands）和预览返回的完整 params 作为 options。沿用 parent 原参数复算可省略 options。学习中心新增 micrometer、optical，离线练习包名称更新到 v44-3，保留旧文件。
+
+### v4.4 · CIE 透射色度（实验性）
+
+POST `/api/desktop/gemology/colorimetry` 预览，传 project、UV–Vis–NIR 原件 asset 和 options。示例 `{"channel":0,"unit":"percent","path_mm":1,"observer":"2","illuminant":"D65","range":"full","confirmed":true}`。observer 为字符串 2 或 10，illuminant 为 D65、D50、A。unit 为 percent 或 fraction。path_mm 是本次实测光程，不作为厚度校正系数。range 为 full（360–830 nm，471 点）或 visible（380–780 nm，401 点，明确标记截断估算）。不外推，积分段内间隔超过 5 nm 或透过率超范围时拒绝。confirmed 要求核对参比、单位与非发光条件。
+
+预览返回 params、data、plot。归档通过 POST `/api/desktop/project/analyze`，operation 为 colorimetry，options 使用预览的 params。data.rows 分别给出样品和白点的 X、Y、Z、x、y、L*、a*、b*。零透射的 x、y 返回 null。data.colorimetry 含计算网格、透过率、逐点贡献、白点和光谱轨迹。params.references 与 provenance.reference_library 记录两份 CIE 表名、DOI 和 SHA-256。出版包包含 cie-integration.csv、cie-conditions.json 和 cie-references.md。用户须保留 CIE 数据及其光谱轨迹的署名和 CC BY-SA 4.0 许可信息。
+
+### v4.4 宝石参考库与联合对照
+
+POST `/api/desktop/gemology/references` 支持 list（query、offset、include_retired，每页 50）、history（id）、save（entry，更新须带 id、version）、retire 和 restore（id、version）。entry 必填 title、citation、conditions。ranges 的 ri、biref、density 为两端包含的有限区间，只有 biref 可以为零。可另附多色性、长波荧光、短波荧光、包裹体类别、备注。至少一组区间或一项定性观察。
+
+POST `/api/desktop/gemology/report` 预览，参数示意如下。返回 params、data、plot（PNG Base64）。归档走 `/api/desktop/project/analyze`，operation 为 gem_report，options 使用预览返回的 params。修改已存报告可另传 parent。
+
+```json
+{"project":"P","asset":"A","options":{"items":[{"id":"A"},{"id":"B","channel":0}],"mode":"overview","confirmed":false}}
+```
+
+同一样品 2–12 份不重复 gem、raman、ir、uvvis 原件，首项与 asset 一致，通道从 0 开始，共不超过 300 万个点。mode 另可为 point、direction、treatment，需两个取值且其他维度相同。按首次出现顺序分 A、B。可选 reference 为 references 返回的 id、version、digest，且至少有一份观察。confirmed 为人工核对适用条件后的布尔值。历史报告按父版本重算。备份 schema 6 增加 gem_library，兼容 1–5。
+
+### v5.0 工作流开发预览
+
+POST `/api/desktop/workflows` 接受 action。list 加 project 返回全库 templates 和本项目 runs。validate 只校验 spec。save 接受 title、spec，同名更新需 base 为最新模板 id，重复保存相同内容复用最新版本。示例使用原始拉曼谱的第一通道。
+
+```json
+{"action":"save","title":"线性扣底和寻峰","spec":{"schema":1,"kind":"raman","channel":0,"nodes":[{"op":"quality","from":"source","options":{}},{"op":"preprocess","from":"quality","options":{"baseline":"linear"}},{"op":"peaks","from":"preprocess","options":{"threshold":7}}]}}
+```
+
+start 传 project、asset、template。status 传 project、run。step、pause、resume、review、revise 均需额外传当前整数 revision，revise 还需 template。各次请求返回最新任务记录，state.done 按节点索引。step 每次只执行一个未完成节点。质检出现警告后需人工复核并 review。分析失败查 state.error，修正后 step 重试。暂停在节点边界生效。重复或并发写入以修订号校验。新版本的结果保留 provenance.workflow，含 run、template、version、node、revision。
+
+支持 raman、ir、uvvis、xrd、structure、gem。source 隐式存在，quality 必选。每种操作最多一个节点。光谱可选 preprocess 后接 peaks、fit，亦可直接接 quality。XRD 实测只可从 quality 接 peaks、fit。结构可接 cell、simulate。宝石观察接 gem。参数键及范围以 workbench/workflows.py 的 FIELDS、LIMITS、CHOICES 为准。仅在本机交换白名单 JSON，禁止脚本、路径或原件内容混入。备份 schema 7 新增 workflow_templates、workflow_runs，保留 1–6 恢复入口。
+
+### v5.0 多样品工作流和对照包
+
+POST `/api/desktop/workflows/groups`。project 始终为基准样品，group 为当前多样品任务 id，模板需先在 workflows 端点保存。所有操作在本机进行。
+
+| action | 主要字段 | 行为 |
+|---|---|---|
+| list | project | 返回基准样品下的 groups |
+| catalog | template、asset | 返回基准项和同类候选的 items，reason 非空表示不能加入 |
+| start | template、asset、items | 原子建立 2–100 项任务，第一项须为基准原件。返回任务、固定模板及所有子项 |
+| status | group | 恢复每项的 steps、revision、status、warnings、error、results 和替换历史 replaced |
+| step | group、run、revision | 在指定子项执行下一步。待人工复核项或失败项须先处理 |
+| review | group、run、revision | 确认质检提示，警告仍保留，后续用 step |
+| retry | group、run、revision | 仅重试该项的失败节点 |
+| alternatives / replace | group、run、revision，替换另传 asset | 仅对失败项选择同一样品内的兼容原件，保留旧记录，新项从质检开始 |
+| summary | group、operation，可选 field、window、confirmed、style | 按当前归档结果预览统计，返回 token、rows、n、mean、sd、completed |
+| export | 与 summary 相同，另传 token | 校验最新进度、节点、条件和版式，按编号写入本机新 ZIP |
+
+```json
+{"action":"start","project":"P1","asset":"A","template":"T","items":[{"project":"P1","asset":"A"},{"project":"P2","asset":"B"}]}
+```
+
+模板、输入、项目归属和版本固定。进度按原件和节点保存，停止发送 step 即暂停，恢复后只跑 pending。组内记录必须从组接口操作。对照时使用选定分析节点，只打包整条工作流已完成的原件。peaks 和 fit 可传 window 闭窗，cell 统计 V_Å³，gem 的 field 选相对密度、双折射实测值、折射率下限或上限。confirmed 仅在指定指标且已人工确认条件时为 true。警告、未覆盖全窗、多峰歧义、缺读数和不可比测法不参与统计。n 按原件计，样本标准差分母 n − 1。style 沿用 publication.template_style。
+
+```json
+{"action":"summary","project":"P1","group":"G","operation":"peaks","window":[460,470],"confirmed":true,"style":{"width":85,"dpi":300,"mono":false}}
+```
+
+导出包包含 report.html、batch-summary.csv、workflow.json 和逐份编号 ZIP。导出历史挂在基准项目，关联结果限本项目，其他样品的结果引用及校验值见清单。schema 8 新增 workflow_groups，兼容 1–7，恢复时核对成员及换件历史。
+
+### v5.0 工作流输出分支与报告任务
+
+工作流模板 schema 1 兼容保留。schema 2 在原 nodes 外增加唯一 output 分支。顺序固定为分析结果 → layout → report → export。通过原 `POST /api/desktop/workflows` 的 validate、save 或模板 JSON 交换。output 不属于自动计算步骤，修改版式或格式不使上游计算失效。
+
+```json
+{"schema":2,"kind":"raman","channel":0,"nodes":[{"op":"quality","from":"source","options":{}},{"op":"peaks","from":"quality","options":{"threshold":7}}],"output":[{"op":"layout","from":"peaks","options":{"width":90,"dpi":300,"mono":false}},{"op":"report","from":"layout","options":{"kind":"experiment","window":[460,470]}},{"op":"export","from":"report","options":{"formats":["html","pdf","docx","tex"]}}]}
+```
+
+layout 可接本模板已存在的分析节点，选项沿用 publication.template_style。report.kind 可选 experiment、supplement、comparison。寻峰与拟合可传 window，宝石观察可选 field。formats 必须包括 html，其他格式可选且不能重复。模板不保存路径、确认状态或执行权限。
+
+`POST /api/desktop/workflows/groups` 的 summary、export 和 export_start 接受 project 加 group，或 project 加 single（单原件 run id）。schema 2 的报告设置从已保存模板读取，冲突时拒绝。旧版可在请求中附 operation、style、kind、formats、window 或 field。统计确认 confirmed 每次独立选择，默认 false。
+
+1. summary 返回报告标题 report_title、目录 sections、格式 formats、汇总和 token。确认后再提交 export_start，参数与预览相同并携带 token。原同步 export 仍可用。
+2. export_start 返回 job。以 project、job 调 export_status 或 export_cancel。进度字段为 completed、total 和 message。状态包括 queued、running、cancelling、committing、done、failed、cancelled。取消在生成子包、报告和 PDF 分页间检查。committing 后不接受取消。
+3. done 的 result 包含 path、output、exported、skipped。在本机登记输出前，先校验任务修订号，出现异常则清理临时文件。每个样品库仅允许一个后台报告任务。任务状态仅在本次服务进程内可查询，已登记输出可从历史核验。
+4. ZIP 包含 report.html、可选 report.pdf、report.docx、report.tex 和配套 figures、batch-summary.csv、workflow.json 及编号子包。workflow.json 的 reports 保存各格式 SHA-256。实验记录和论文附表中，每份寻峰结果展示前 32 行，模拟反射展示前 24 行，完整表保留在对应子包。
+
+### v5.0 第四批 · 离线科研助手与可选复核
+
+`POST /api/desktop/assistant` 接收 JSON。复用本机桌面服务认证。所有 action 都不改原件、结果、工作流和模型配置。
+
+| action | 必要字段 | 返回与行为 |
+| --- | --- | --- |
+| search | query | 1–300 字。在离线手册中查找，返回 terms 和最多三个 hits，含章节入口、相关段落和课程标题 |
+| draft | project、asset、query | 根据原件类型起草，返回经 workflows.validate 校验的 spec。默认首通道，schema 1 为分析流程，含排版、报告、导出时为 schema 2。不会自动保存或执行 |
+| note | project、result、intent | intent 取 method、caption、report、risk。返回 title、text、warnings、notice、created 和 trace，含结果 ID、版本、原件及输出 SHA-256、关键参数、参数摘要等 |
+| preview | note 字段、provider、可选 model 和 include_metrics | 返回 endpoint、model、payload、digest、ticket、provider。仅在本地构造完整正文。digest 是 payload 的 UTF-8 字节 SHA-256 |
+| discard | ticket | 取消时丢弃当前票据。无效票据也返回 discarded=true |
+| send | 与 preview 相同的来源及选项，另传 ticket、digest、confirmed=true | 先重读归档并重新校验，再核对绑定。返回 note 字段、推荐复核项 checks 与带请求摘要的 review。单次请求，不跟随重定向，不自动重试 |
+
+默认关闭线上复核。provider 取 deepseek 或 ollama。DeepSeek 使用 [官方 Chat Completions](https://api-docs.deepseek.com/) 的 deepseek-flash，确认后才从服务进程环境取 DEEPSEEK_API_KEY，仅用于认证头。Ollama 使用 [本机 Chat 接口](https://docs.ollama.com/api/chat) 的 127.0.0.1:11434，需另填已安装的模型名，不接受任意 URL 或 cloud 标签。本机服务是否转发由其自身决定，使用前请核实 [离线配置](https://docs.ollama.com/faq)。
+
+每次人工确认前展示地址、模型、完整正文及其摘要。正文只有固定指令、候选清单代码及说明、任务类别、原件类型、方法、缺项名和警告数。include_metrics 仅在布尔值为 true 时附加枚举与有限数值白名单，含部分方法参数及可用的 RMSE、R²、峰数、体积等。个人字段、原件、逐点数据、记录标识、自由文本、原始问句和认证信息不进入正文。票据仅在内存中保留五分钟，至多 24 份，绑定数据库、项目、结果、参数和实际请求。响应正文上限 64 KiB，只接收 1–3 个不同的候选代码，以本地文案显示。失败时保留离线草稿。
+
+工作流预处理节点新增可选字段 spikes。none 跳过，mark 仅标记，repair 修复派生谱。省略沿用 mark。
+
+### v5.0 第五批 · 仪器数据与扩展
+
+`POST /api/desktop/extensions` 复用桌面服务认证。清单、示例及约束见 [扩展开发指南](extensions/README.md)。前端可用 `GET /api/pick?kind=extension` 选择本机 JSON，按 UTF-8 读取，最多 256 KiB。
+
+| action | 参数 | 行为 |
+|---|---|---|
+| catalog | 无 | 返回 native 曲线解析器、installed 本机注册信息与 examples 教学清单 |
+| inspect | source 清单字符串 | 校验协议 1、字段、ID、语义版本、权限与配置。返回可供核对的摘要和版本，不安装、不运行模块 |
+| install | source、digest，更新时另加 previous | digest 为规范 JSON 的 SHA-256。更新时 previous 必须等于已安装摘要，仅允许更高版本。每次安装后均关闭 |
+| set | id、digest、enabled，启用时另加 confirmed=true | 只修改本机同一版本的开关，禁用不影响已归档结果 |
+| run | project、asset、id、digest、可选 channel | 核对当前启用的版本、类型和原件，运行后返回 result ID。曲线通道从 0 开始。解析器输入为整张仪器表文本 |
+| materialize | project、result | 解析与算法返回新的 asset ID，格式导出返回 path 和 output。图形和参考库走现有出版入口 |
+
+规范 JSON 使用 UTF-8、键名排序、紧凑分隔符、保留非 ASCII 字符。权限只允许 parser 的 table.read 或其他类别的 series.read。扩展库保存在本机项目数据库旁的独立 .extensions.sqlite3 文件。样品库备份保留分析结果和来源，不包含可执行模块或启用开关。归档 operation 为 extension，params 记录 ID、名称、版本、清单摘要、有效配置和通道，WebAssembly 只留模块长度及哈希。派生资产 metadata.derivation 关联源资产、结果及摘要，后续分析保留该来源。导出前重新核对原件、结果与文件哈希。
+
+工作台内置曲线读取器共用横轴、通道、有限值和采样点数检查。原 project/import 现支持 .xlsx 单表数值曲线，首行为列名，第一列 X，其余 1–32 个 Y 通道，3–150000 个采样点。遇到公式、缺值、重复通道名、单位冲突或多工作表需处理后重试。经典工具继续保留原有 Excel 读取方式。
+
+### v5.0 第六批 · 项目保护与迁移
+
+POST /api/desktop/project/protection，JSON 的 action 决定操作。所有恢复都在数据目录的“恢复副本”下新建独立子目录。成功后由用户核对并切换，当前库不会被覆盖。
+
+- catalog 返回 automatic、retention、folder、compressed、points、drafts、recent 和 unreadable。recent 有值时含 id、name、draft。automatic 操作需传布尔 enabled。
+- tick 在启动和运行每 10 分钟时调用，可返回 skipped。snapshot 手动创建全库恢复点。新增和复用的块大小按压缩前字节统计。recover 需传恢复点 id，返回 path、counts、unavailable、copy。
+- preview 必须显式给 project，单项目传 ID，全库传 null。返回 review、projects、counts、files、unavailable。export 要求同一 project、review 和 confirmed=true，缺失或变更的导出件须确认 allow_missing=true 才能略过。内容变化时需重新预览。输出位于“项目包”目录。
+- GET /api/pick?kind=project 选择 .crystalproject。import 传 path，返回值同 recover。学习验收通过 /api/desktop/learning 核对独立副本和原始散列。
+
+项目包沿用 schema 8 归档，protection.json 版本 1 校验清单、布局、草稿、个人预设和登记的输出文件。旧 .crystalbackup 仍使用原接口。选中一个项目时可能包含关联项目的全部样品及相关共享参考资料。只有全库带个人预设。项目包和本地快照均未加密。
+
+### v5.0 第七批 · 百万点大谱图与区间统计（实验性）
+
+POST /api/desktop/project/check 与 /project/import 继续使用原参数。满足条件的大谱图质检返回 large=true，样品元数据保存 large、quality、range、channels 和 points。支持严格单调的规则数值文本，150001–1000000 点，最多 32 MiB，2–8 列，首行可为表头。支持逗号、分号、制表符或空白分列。无引号、注释、额外误差列和备注映射，缺值策略为 reject。常规输入继续使用旧解析器。
+
+POST /api/desktop/spectroscopy/window 使用 project、asset 和 action。原始文件每次按 SHA-256 核对，通道编号 channel 从 0 开始。
+- preview 可选 lo、hi、budget（默认 2048，范围 64–4096）。返回 sha256、axis、channels、channel、label、total、low、high、lo、hi、count、x、y、step 和 stats。lo、hi 返回区间内实测首尾坐标。step 为 1 时逐点，否则按分段保留极值和首末点。stats 内 minimum、maximum、peak_x、mean 和 area 始终按整个选区计算。peak_x 取最大强度对应的最小 X，area 为按 X 升序的有符号梯形积分，不扣底，不向边界插值。区间须在原谱内且至少含两点。
+- export 和 derive 必须提交预览的 sha256、channel、lo、hi。两者都使用 spectrum_window 保存区间统计、原件散列与参数。可通过 project/analyze 及 parent 复算。export 按升序分块写出选区全部实测点，返回 record、points、path、output，关联导出历史。derive 限 3–150000 点，返回 record 和新 asset 标识，保留测量条件以及 metadata.derivation 中的来源文件、区间、通道、结果及散列。
+- 原有分析与扩展的点数上限保持。大谱图可派生选区后再做预处理、寻峰和拟合。单点超半高的峰给出复核提示。单谱拟合在只出现背景截距和斜率高度相关时以横轴均值为原点复核。若消除高相关，fit_diagnostics.background_note 记录说明，相关矩阵和协方差仍为原坐标。
+
+### v5.0 第八批 · 晶胞视角、投影与示例工程
+
+POST /api/desktop/crystallography/view 对 project、asset 指向的 CIF 做只读预览。options 省略 items 时查看单晶胞。提供 items 时需 2–6 项，每项含 project 和 id，首项必须对应当前原件。返回 params 和 data，不生成结果记录。正式保存仍用 POST /api/desktop/project/analyze，operation 为 crystal_view（单份）或 contrast（结构对照）。再次保存可传 parent 保留旧版。
+
+- direction 接受 001 等三位数字字符串、空格分隔的三个带符号整数或三元素整数数组。各项绝对值 ≤999，不得全为零。观察者在直接晶格方向 +[uvw]，向上为 c 轴在视平面的投影，平行时取 b 轴。palette 为 accessible、element 或 mono。
+- camera 的 yaw、pitch、roll 分别绕视图固定轴 Y、X、Z 按序旋转，范围 −180° 至 180°，默认零。zoom 在 0.1–4 之间，默认 1。仅接受有限数值。多图共享倍率。切换起始晶向会重建各晶胞的直接晶格参考系。
+- data.projection.panels 中的 corners 和 atoms 始终基于起始晶向，以晶胞中心为原点。camera 记录后续转角。显示和出版时只应用一次旋转，按深度从远至近绘制。span 为已经计入缩放的正方形视野边长（Å）。旧记录缺省 camera 时使用原有投影。
+- 出版包增加 projected-sites.csv，列出图号、原投影序号、元素、视图 X、Y、深度和中心是否在视野内。序号从各图 atoms[0] 对应的 1 开始，含视野外的点。正深度指向观察者，屏幕 X 向右、Y 向上。校验值见 manifest.json。
+- 首次设置组件键 example。仅在用户选中并确认后离线生成，使用新的独立教学库，项目包恢复自检通过后才放入“学习资料”。项目保护 catalog 发现当前版本本地合成工程时返回 example 路径。客户端以 import 操作将它导入独立副本，不切换或改写现有库。
+
+### v5.0 第九批 · 主图文字与峰号
+
+`POST /api/desktop/tables` 的 X 列 `marks` 支持下列对象，与旧标注合计不超过 12 个。写入草稿和保存派生表时检查字段，执行 `sheet_plot` 时按数据检查范围。
+
+```json
+{"kind":"text","x":532.0,"y":71.5,"label":"T = 71.5%","side":"right","anchor":"right","size":9,"color":0}
+```
+
+- 必填 x、y 为绝对值不超过 1e300 的有限数，使用原始单位。label 为 1–40 个可打印 Unicode 字符，不能全为空白。文字按字面绘制。
+- side 取 left（默认）或 right，后者须有右轴曲线。y 限于对应侧所有可见数据点的最小与最大读数之间，不把误差棒计入范围。x 在整图范围内且不得落入断轴开区间。对数轴值必须为正。
+- anchor 取 left、center（默认）或 right。size 为 6–18 的整数字号，默认 9 pt。color 为 0–5 的整数，默认 0，沿用曲线色板。黑白出版时统一用深灰。靠边时只移动文字绘制位置，存档坐标不变。
+- 出版的寻峰与拟合曲线图保留原 peak_id，按最终图框宽高和字形分行避让。过密时图面省略部分编号，结果行及表格顺序不变。
+
+### v5.0 第九批 · 离线算法说明
+
+`POST /api/desktop/setup` 的 catalog 增加 `methods`，network 为 false。确认安装可传 `{"action":"install","keys":["methods"],"confirm":true}`，通过 status 查看任务。按当前版本生成 `学习资料/科研算法说明-v50-9.html`。文件仅含内置说明和合成示例，不读取样品或发送网络请求。已有目标文件时拒绝覆盖。原 guide、samples、example 和参考库组件独立选择。
+
+### v5.0 第十批 · 大谱图同步对照、实测定位和文档恢复
+
+`POST /api/desktop/spectroscopy/window` 继续兼容单通道。范围及通道均针对同一已归档大谱原件。支持单个 X 和最多 7 个强度通道。通道顺序沿用导入映射。
+
+- `preview`、`probe`、`export`、`derive` 可加 `compare`，为从 0 开始的对照通道编号列表。主通道 `channel` 始终排首位，所选编号不能重复。省略或空数组沿用单通道。
+- `preview` 保留原顶层字段。选对照后增加 comparisons，按 compare 顺序逐项返回 channel、label、x、y、step、stats。budget 为每条曲线的显示点数上限。各曲线保留自己的分段极值，不能按预览数组下标配对读数。统计和 CSV 使用同一区间的全部实测点。
+- `probe` 只读。须提供 sha256、channel、lo、hi、target。可选 shift 为 −1、0 或 1，默认 0。在闭区间内找最近的实测点，等距时取较小 X，再按横轴升序偏移一个点。定位或步进越界会拒绝。返回 sha256、x、sample、hasLower、hasHigher、values。sample 从 1 开始，按原采集顺序编号，不含表头和空行。values 的每项含 channel、label、column（原始列，从 1 开始）和 y。
+- 多通道保存的 spectrum_window 结果每通道一行，含通道序号和原始列号，两者从 1 开始。params.compare 及派生 metadata.derivation.compare 从 0 开始。CSV 按原映射通道号写固定表头 Intensity_CHn，先主通道再对照，避免将仪器文本当作电子表格公式。单通道继续写 Intensity。派生分析曲线仍限区间内 3–150,000 个实测点。
+- `POST /api/desktop/documents` 的 tabs 和 closed 项新增可选 spectrum，含 sha256、channel、lo、hi，可加 compare 和 target。保存时校验原件、范围及通道，拒绝附带采样数组。读取时忽略过期谱图视图，保留其他布局和文档。恢复后再请求原件读数。缩放历史仅保存在当前图窗。
+
+示例为已预览主通道 2 和对照通道 1 后定位某个 X，需要替换实际标识和摘要。
+
+```json
+{"action":"probe","project":"project-id","asset":"asset-id","sha256":"original-sha256","channel":1,"compare":[0],"lo":400,"hi":600,"target":464.2,"shift":0}
+```
+
+### v5.0 第十一批 · 表格编辑位置与跨文件谱图参考
+
+`POST /api/desktop/documents` 的 state 可选 sheetViews。以同一项目的 table 资产 ID 为键，最多 256 项。仅保存位置和显示选项。省略该字段的历史布局仍可打开。
+
+```json
+{
+  "sheetViews": {
+    "table-asset-id": {
+      "sha256": "replace-with-source-sha256",
+      "revision": "",
+      "rows": 100001,
+      "cols": 2,
+      "r": 100000,
+      "c": 1,
+      "endR": 99999,
+      "endC": 1,
+      "firstRow": 99985,
+      "firstCol": 0,
+      "chart": false
+    }
+  }
+}
+```
+
+- sha256 与资产摘要一致。revision 取 `POST /api/desktop/tables` 的分块 open 或 draft 响应，空字符串表示无草稿。草稿版本为 64 位小写十六进制。rows、cols 含表头在内，仍受 150001 行、128 列和 300 万格限制。
+- r、c 是固定端，endR、endC 是活动端。均为从 0 开始的整数，可反向选择。firstRow、firstCol 为恢复目标首行、首列，chart 为布尔值。用户在定位框输入的行列号从 1 开始。仅滚动或移动选区不写入草稿，也不改变草稿 revision。
+- 保存时校验资产归属、哈希、字段和边界。恢复时若版本或表格尺寸变化，编辑器忽略旧位置。布局与草稿分别存储，项目包和增量恢复点可带回二者。撤销栈仅在当前编辑会话中有效。
+- 分屏参考谱复用 `POST /api/desktop/spectroscopy/window` 的 preview 和 probe，仅查询当前项目内固定原件。仅同技术、同横轴的大谱原件页支持跟随。主窗横轴与参考谱实测范围求交后请求，未测部分留白。ΔX 为参考最近实测点 X 减主图定位 X，不用于推断谱峰漂移。关闭跟随可恢复参考文档自己的范围。
+
+### v5.0 第十二批 · 数据表不确定度与派生版本重算
+
+- `POST /api/desktop/tables` 的 columns 项可带 `"uncertainty":{"mode":"bracket","digits":2}`，省略表示关闭。mode 也可为 plusminus，digits 仅限整数 1、2。该列须为 Y、右Y 或 Z，右邻为误差列且误差单位留空或与该列相同。此规则优先于显示用 digits，不替换原始单元格。draft 可以暂存待修正的数值。save 先重算公式，再检查成对列的非空值是否为有效十进制数，误差不得为负。支持科学计数输入，去首尾空白后至多 128 字符，指数至多 4 位，须可转换为有限浮点且非零不能下溢为零。
+- sheet_table、sheet_plot 和 sheet_grid 结果按需附 data.sheet_uncertainty，按估计值字段名记录规则，参与输出摘要。三线表预览 `POST /api/desktop/tables/paper` 和归档 paper_table 的 mode 新增 sheet。fields[].uncertainty 表示该列可沿用。只合并明确设置的列，至少选择一个估计值，跨样品要求所用列规则一致。舍入取已校验派生 CSV 的十进制原文，误差缺失显示原读数并警告，误差为零保留原文并标 ± 0。paper_table.raw_rows 在该模式保存所选原文字段，XLSX 原始数值页按文本保留精度。旧模式保持兼容。
+- `GET /api/desktop/project?id=…` 新增 sheetRecalculations 数组。target 为待算派生表 ID，asset、result、version 为来源资产、结果和版本，operation 为 sheet_plot、sheet_table 或 sheet_grid，mode 为网格类型或 null。values 表示 CSV 摘要变化，columns 表示表头开关或列定义变化。按祖先链最近同类已存结果生成，网格图按整组显示参数独立匹配。仅归档的表进入判断，不改变历史结果。
+- 在 `POST /api/desktop/project/analyze` 使用 target 作 asset、原 operation 和 `"options":{"sheet_reference":"来源结果 ID"}`，不传 parent 或其他选项。服务重查当前项目、分支、来源结果摘要和逐代资产哈希。新版本按新表列设置和完整数据重算，网格图沿用原配置。params.provenance.sheet_reference 包含任务、来源 output_sha256 和从直接父表到来源表的 ancestors。跨资产引用独立于同资产 parent。已有结果、论文表和出版包不自动改写。
+
+### v5.0 第十三批 · 固定出图范围及工作流节点
+
+- `POST /api/desktop/tables` 的 X 列可指定 limits，例如 `{"x":[400,800],"y":[0,1],"y2":[1,100]}`。各轴可独立省略，值为原始单位的递增上下限，最大绝对值 1e300，对数轴须为正。表格编辑器的「固定当前视野」读取主图并反变换至原始单位。仅保存到新派生版本，未固定的临时视野不影响输出。
+- 新建 sheet_plot 时生成 data.plot_limits，记录实际主图范围。自动 X 取有效横坐标两端，Y 按左右轴分别计入有效误差端点并在轴坐标上向两端各扩展 5%，常数列单独扩展。断轴内点不参与自动范围。每条曲线范围内至少有一个采样点，断轴两侧都须有点。自定义刻度至少一项可见，标注不得被固定范围隐藏。旧结果没有 plot_limits 时沿用原有自动范围。单图 manifest.json 和 caption.txt 记录范围，拼版共享轴采用最终联动范围。完整结果和表格行不裁剪。
+- 工作流 preprocess 节点补充 sigma、compare、degree、step 和 derivative，导数支路禁止作为寻峰或拟合输入。fit 支持 voigt、split_gaussian、background、share_width、share_eta 和 initial_peaks。每个初始峰沿用 center、height、fwhm、fixed、shape、bounds、area_ratio 规则，最多 8 个且受 max_peaks 限制。批量复用前先核对各样品的区间和单位。
+- 模板 kind 为 table 时，只接受已存派生表，channel 为 0。quality 可连接 sheet_plot、sheet_table、sheet_grid，sheet_table 可连接 paper_table。网格参数沿用 grid_plots.options，论文表只接受 mode 和 digits，来源 ID 由工作流运行时注入。运行记录 state.sheet_sha256 另存列定义和派生来源摘要。跨项目多样品核对表头预览、单位、列角色、公式和不确定度规则。报告列示读数，不自动计算跨表统计量。工作流图件按派生表实际 X 方向输出，分项清单附 plot_limits 和 xReverse。
+
+### v5.0 第十四批 · 报告拼版、会话恢复、色度与下载
+
+- `POST /api/desktop/documents` 的 state.closed 条目可保存 closedAt，取值为原标签零基序号 0–255，历史条目缺省时恢复到末尾。仅在读取旧布局时逐条跳过失效、跨样品和重复引用。保存仍严格验证，过期的 pinned 不转指其他文档。
+- `POST /api/desktop/workflows/groups` 可使用 schema 2 中 layout.options.plate，无固定输出的任务可传 style.plate。沿用多子图毫米版式，panels 含 2–8 个对象。每个对象只含 item、op、x、y、w、h。item 为任务中从 1 开始的原件序号，op 必须为已声明的分析节点，不能是 quality。序号和操作组合不可重复，不接受路径或结果 ID。每个来源必须已完成并可复核。summary 增加 plate 来源数组和 plate_image（Base64 PNG）。导出须使用本次预览 token。四格式报告以图 1 嵌入组合图，0000.zip 保存出版图、坐标及各子图数据，常规编号子包继续保留。
+- `POST /api/desktop/updates` 仍沿用原操作。检查失败、系统时钟回拨到 last 之前或距成功检查已满 24 小时时，release 为 null，available 为 false。cancel 可能先返回 task.cancelling，清理后以 task.state 为准。自动模式只对传输异常尝试换源，校验失败不会换源。恢复查询仅重复 status，不会重复提交下载。
+- 透射色度保留显式光程、标准光源、观察者和透过率单位。明确的横纵轴单位冲突、原始测量点覆盖不全或间隔超过 5 nm 时拒绝积分。按通道排除导入时补点，原始大谱图走完整分辨率通道。
+- 单相衍射、多相叠加及差值图统一按源位点展开后验证占位率，超出同一位置允许的 1 + 10⁻⁶ 或遇到未知占位时停止模拟。单相和差值图也在枚举前检查倒易格及求和规模。原始位点表仍可查阅。
+
+## 2026-12-17 · 第十五批兼容增量
+
+- 宝石联合对照沿用 `POST /api/desktop/gemology/report` 及 `project/analyze` 的 `operation=gem_report`。在原有 options 内可增加 `"windows":[{"kind":"raman","name":"R1","lo":458,"hi":470,"polarity":"positive"}],"bands_confirmed":false`。最多 9 窗，raman、ir 用 cm⁻¹，uvvis 用 nm。positive 表示正峰，negative 表示负谷。缺省不生成新表。bands_confirmed 只允许在已设窗口的分组模式勾选，确认前请人工核对通道、峰归属与实验条件。确认不替代程序检查。
+- data.bands 给出每条谱的实测点数、最大采样间距、采样极值、半高宽、峰高、全窗面积、单位与复核说明。data.band_shifts 限同技术、各组单谱的 B − A 位置和宽度差。仪器和纵轴单位须齐全一致，拉曼还要求激光波长，其他技术要求光程。已记录的温度、偏振、积分时间和拉曼功率须一致。缺失条件、未确认、平顶、缺测等风险时保留复核原因，差值为 null。出版包按内容增加 gem-bands.csv、gem-band_shifts.csv。未选窗口的历史报告沿用原结构。
+- fit 与工作流 fit 节点的 background 可为 exponential。data.background 返回 origin、amplitude、decay，data.fit_diagnostics.background_note 给出诊断。背景命中边界时 boundary 对应的 seed 为 null。自动补入候选峰时 residual_seed 记录 center、initial_count、bic_gain。联合拟合逐段估计背景。详见[光谱核对](光谱独立验证.md)。
+- 仪器展宽表格入口返回 params.column_labels。2θ 峰位列固定为度，峰宽按声明同为度或弧度。表头与含义、单位冲突将被拒绝。复用已经保存的标准样时也检查原表。新增最大相对峰宽偏差指标，详见[展宽核对](XRD展宽验证.md)。
+- 智能助手仅从允许字段组装模型请求。发送前重新核对联合拟合等关联结果摘要，失败或无效的发送也消耗本次确认。重试需重新预览。离线学习资料的手册与算法 HTML 使用 v50-15 后缀。
+
+## 2026-12-17 · 第十六批 · 光谱工作流、信噪与恢复
+
+### 吸收分析工作流
+
+`POST /api/desktop/workflows` 继续支持 schema 1 和 2。仅 ir 与 uvvis 类型可从 quality 连接 absorption，再从 absorption 连接 absorption_bands。示例模板可传给 action=validate 或 save 的 spec。
+
+```json
+{"schema":1,"kind":"uvvis","channel":0,"nodes":[
+  {"op":"quality","from":"source","options":{}},
+  {"op":"absorption","from":"quality","options":{"unit":"percent"}},
+  {"op":"absorption_bands","from":"absorption","options":{"auto":false,"windows":[{"label":"P1","lo":500,"hi":508}],"baseline":"linear"}}
+]}
+```
+
+- unit 必填，absorbance 为已换算的 A，fraction 为透过率比例，percent 为百分数。吸光度只取质检后的原通道，禁止连接平滑或导数结果。执行前核对显式表头、记录单位及补值和掩蔽状态。大谱须先派生完整实测区间。批次还检查指定窗口在所有原谱覆盖范围内。
+- auto 默认 true，threshold 默认 5%，distance 默认 0，baseline 为 linear 或 none。windows 至多 24 个，不得重复。auto=false 时至少提供一窗。窗口使用 UV 波长 nm 或 IR 波数 cm⁻¹。来源结果编号和摘要由服务填充，不能作为模板输入。重新设窗只重算吸收带，更改输入单位使换算及下游均需重算。
+- schema 2 的排版可接上述任一节点。选吸收带输出时，工作流汇总列出吸收窗数及待复核窗口数，报告逐谱列实际参数、来源版本和窗口明细，跨窗不求均值。
+
+### 光谱统计与项目保护
+
+- `/api/desktop/project/analyze` 的 spectral_stats 在 bands、polar 模式可传 `"noise_window":{"lo":20,"hi":27,"minimum":5}`。无峰区须与主窗、对照窗完全分离，至少 8 个实测点，minimum 须为正数。未选此项沿用原筛查流程。data.spectral_stats.noise_rejected 为原始序号，出版附 spectral-noise.csv。已记录测量条件冲突时暂停跨谱强度汇总并拒绝偏振强度图。
+- `POST /api/desktop/project/protection` 新增 `{"action":"verify","id":"恢复点编号"}`，按真实恢复流程在本机临时目录验证，成功返回 id、verified、counts 和 unavailable。不会切换库。catalog 中单条摘要不可读时该项含 summary_unreadable=true。增量库不可访问时返回 vault_unreadable=true、live_unreadable、unreadable=true、automatic=false，仍可导入独立项目包。
+
+## 2026-12-17 · 第十七批 · 交换与出版
+
+- `POST /api/desktop/crystallography/gsas` 的 preview 在原 options 内可加 reflections，值为同样品反射表普通 CSV 的归档 ID。与整谱的 Histogram 需一致。回读时使用预览返回参数，含 source_sha256、table_sha256 及可选 reflections_sha256。返回结果 data.gsas_reflections 保存所有反射，data.rows 按外部相号分组，data.metrics 保留正权重点 RMSE 与反射统计。最多 12 相、50000 条常规三指数反射，d 与校正角度使用 0.02° 一致性界限并计入导出舍入。未指定反射表仍可读单谱。参见[交换限制与操作](GSAS交换验证.md)。
+- `POST /api/desktop/updates` 新增 `{"action":"verify"}`。只重读本次会话下载的文件，不接收用户路径或摘要，无网络请求。下载写完进入 task.verifying=true 后可取消。verify 和 folder 都核对摘要，成功的 task.rechecked 为 Unix 秒。失配会撤销成功状态，保留原有文件，不打开目录。参考[更新验证](更新验证.md)。
+- 出版 ZIP 在原 table.tex 和可选 statistics.tex 之外，新增自包含的 tables.tex。与同次结果、有效位数和统计一致，文件摘要纳入 manifest.json。带外部反射表的结果还含 gsas-reflections.csv。工作流 report.tex 继续使用 figures 目录，多页表头重复，长标识符可折行。参见[编译方法](LaTeX导出验证.md)。
+- 跨表对照复用 `/api/desktop/tables` 的 open、page 和原件校验。只读会话不写库，不换算单位，不在当前表与参考表之间传播 Y 轴范围。
+
+## 第十八批　兼容扩展
+
+- POST /api/theme 继续接受 theme 或 name。保存失败会返回错误。表格类型转换在 Flutter 中预览并写入草稿，沿用派生 CSV 接口，未更改列角色、单位或原件。
+- POST /api/desktop/project/analyze 的预处理 options 在 spikes=repair 时可传 `spike_review={sha256,channel,sigma,repair:[{x,before}]}`。仅允许当前前 100 个候选中的原始点，空列表保留所有点，null 清空人工选择。更改阈值或通道需重新预览，禁止跨样品套用人工位置。
+- 同一分析入口的 spectral_stats 支持 `{mode:"methods",channel:0,display:"native",versions:[{id,version,output_sha256},…]}`。同原件同通道 2–4 份预处理结果。归档补 settings_sha256，复算检查。导数阶次需一致，归一化不同仅可用 shape。出版包保留 spectrum-original.csv、各自网格的 preprocess-vN.csv 和 preprocess-methods.json。差值为归一化和求导前同网格原谱减扣底谱。
+- POST /api/desktop/workflows 的 cancel 和 resume 传 project、run、revision。组路径 /api/desktop/workflows/groups 传 project、group、members，members 须按原序完整传入每个 {run,revision}。同一事务核验并更新，取消保留已归档结果，恢复后手动继续。
+- GET /api/desktop/project/result?id=项目&result=当前&compare=基线 返回 baseline、current、rows。对照同原件版本，校验原件及输出摘要。存档条件和参数没有独立签名。峰表按行号比较，不配准峰位。省略 compare 沿用旧格式。
+
+## 第十九批　峰表复核与经典衍射
+
+工作流允许 peaks → fit。连接后不接受独立的 initial_peaks、threshold 和 distance。POST /api/desktop/workflows 执行 step 到此处返回 state.peak_review，含原件、通道、来源峰表、版本、行、排除原因、选择上限和 token。复核后向同一任务的 step 传当前修订号及 `peak_selection={token,ids:[峰号]}`。空选不运行，无可用候选时明确失败。已保存的 params.reviewed_peaks 记录原峰号、来源与摘要。上游变动后重新复核。
+
+多样品入口 POST /api/desktop/workflows/groups 中 status=review 且 needs_peaks=true 的成员，按当前组、成员及修订号调用 action=peak_candidates 读取复核内容，随后通过 step 提交同样的 peak_selection。每份原件单独确认，不能复用其他成员的选择。
+
+旧 GET /api/xrd 和 /api/xrd/compare 保持响应结构。未编辑的 CIF 按载入时的独立物种位置计算，已编辑的混占视图需先复核或重置。超占位、展开规模超限均拒绝模拟。对照使用所有实测点，缓存键纳入实测和模拟曲线内容。标注拖动、导入原件入口沿用现有接口。
+
+## 第二十批　布局、课程与独立统计
+
+- POST /api/desktop/documents 增加可选布尔字段 state.treeRight，默认 false。true 在宽屏把树放右侧，left 和 right 继续记录树和属性的宽度。晶胞独立窗口走本机父子进程管道，无 HTTP 端点。
+- POST /api/desktop/learning 保留已有课程键。新增 identifier、methods 与 review_fit。start 返回的 original 在 methods 指向第一份预处理结果，review_fit 另返回供编辑的 spec。verify 仅对指定教学工程中的已存结果判定，answer 在实操通过后登记进度。
+- 工作流 schema 2 允许 output 以 `{"op":"statistics","from":"peaks","options":{"group_by":"temperature_c","window":[8,12]}}` 开头，其后 layout.from=statistics，report.options 保存 kind，末项 export。上游可为 peaks、fit、cell、gem。group_by 支持 project 或 all，光谱与宝石还支持 point、direction、treatment，光谱可选 temperature_c。光谱须给闭窗，宝石须给 field。
+- POST /api/desktop/workflows/groups 的 statistics 操作返回 rows、groups、statistics_token。带统计节点的 summary 与 export_start 须传入一致的 confirmed 和 statistics_token。导出另需预览 token。统计确认不能固化到模板中。未接独立统计节点的旧模板沿用原行为。
+
+## 第二十一批　2026-12-17　首页、兼容与更新
+
+- 工作台沿用 GET /api/desktop/projects、GET /api/desktop/project、POST /api/desktop/documents 等接口。直接打开原件后，前端在同一窗口切换工具区。数据目录改变时重建样品页，禁止复用上一目录的项目选择。
+- POST /api/desktop/legacy 只返回停用错误，不再创建进程。桌面服务命令行拒绝 --legacy。批转换及旧项目数据格式继续兼容。此变更取代历史文档中的旧窗口入口。
+- 更新校验允许同一版本的 v5.0 与 v5.0.0 附件名，同一类型有歧义则拒绝。保留 URL、长度和摘要检查，未开放任意下载地址。
+
+## 第二十二批　2026-12-17　表格纵向偏移
+
+POST /api/desktop/tables 的 columns 可在 Y、右Y 列提供数值 yOffset。省略或零表示无偏移。布尔值、非有限值及其他角色的非零偏移被拒绝。编辑器按列单位输入，在对数转换前平移。对数下界包含误差，偏移后的中心和误差范围必须有效。
+
+sheet_plot 中 data.rows 保留测量数值。非零偏移曲线的 series[].y 已包含一次偏移，series[].yOffset 仅供说明，切勿再次相加。data.display_offsets 依列记录 column（一基）、offset、unit 和 side（left/right）。出图范围和标注都是显示坐标。偏移本身不触发质量告警。出版包的 manifest.json 和多图各 panel 保留同一偏移信息。CSV、论文表和工作流明细使用原始读数。
+
+## 第二十三批 · 更新提示与设置切换
+
+- `POST /api/desktop/updates` 的 startup 会在尝试联网之前持久化检查时间。自动检查写入失败则跳过联网，手动 check 可随时重试。last 保留上次成功时间。重启时若仍在 24 小时窗口且已发现新版，startup 可返回 cached=true、available=true 和仅含 tag 与空 packages 的 release。该提示不可用于下载。status 不返回缓存提示，用户打开下载面板后重新从正式源查询。Windows 无法写入或复核下载来源标记时终止保存。
+- `POST /api/desktop/data` 在同目录临时写入、刷新并替换设置文件之后才切换数据根缓存。读取、写入或替换失败时旧缓存与设置文件不变。`POST /api/theme` 接受 theme 和旧键 name，与切换数据目录在同一服务进程中串行读改写，不会使用读取失败后的空设置覆盖原文件。

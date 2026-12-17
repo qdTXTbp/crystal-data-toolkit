@@ -1,0 +1,14 @@
+[
+  {"tag":"version_upper_bound","patch":{"version":"999.999.999"},"ok":true},
+  {"tag":"version_zero","patch":{"version":"0.0.0"},"ok":true},
+  {"tag":"id_three_segment","patch":{"id":"lab.raman.demo"},"ok":true},
+  {"tag":"schema_boolean","patch":{"schema":true},"ok":false},
+  {"tag":"schema_downgrade","patch":{"schema":0},"ok":false},
+  {"tag":"id_without_dot","patch":{"id":"labraman"},"ok":false},
+  {"tag":"id_with_slash","patch":{"id":"lab/raman"},"ok":false},
+  {"tag":"id_uppercase","patch":{"id":"Lab.raman"},"ok":false},
+  {"tag":"version_leading_zero","patch":{"version":"01.0.0"},"ok":false},
+  {"tag":"version_out_of_range","patch":{"version":"1000.0.0"},"ok":false},
+  {"tag":"permissions_extra","patch":{"permissions":["series.read","series.write"]},"ok":false},
+  {"tag":"unknown_command_field","patch":{"command":"demo"},"ok":false}
+]

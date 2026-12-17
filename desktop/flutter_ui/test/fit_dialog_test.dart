@@ -29,6 +29,39 @@ class FitApi extends Api {
 }
 
 void main() {
+  testWidgets('manual seed and fixed center reach fit request', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1200, 1120));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final api = FitApi();
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: FitDialog(api: api, project: 'p', asset: const {
+      'id': 'a',
+      'kind': 'raman',
+      'metadata': {
+        'channels': ['A'],
+        'range': [0, 40]
+      }
+    }))));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('添加初始峰'));
+    await tester.tap(find.text('添加初始峰'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('固定峰位'));
+    await tester.tap(find.byType(Checkbox).last);
+    await tester.enterText(find.byType(TextFormField).first, '13.5');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('分析并保存'));
+    await tester.pumpAndSettle();
+    final seed = api.saved.single['options']['initial_peaks'].single;
+    expect(seed['center'], 13.5);
+    expect(seed['fixed'], true);
+    await tester.ensureVisible(find.byTooltip('删除初始峰'));
+    await tester.tap(find.byTooltip('删除初始峰'));
+    await tester.pumpAndSettle();
+    expect(find.text('固定峰位'), findsNothing);
+  });
+
   testWidgets(
       'new fit includes both endpoints and leaves default distance to engine',
       (tester) async {
@@ -46,6 +79,11 @@ void main() {
       }
     }))));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('常数背景'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('指数衰减背景').last);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('最小采样坐标'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(1), '0.08');
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
@@ -56,6 +94,7 @@ void main() {
     await tester.tap(find.text('分析并保存'));
     await tester.pumpAndSettle();
     expect(api.saved.single.containsKey('parent'), isFalse);
+    expect(api.saved.single['options']['background'], 'exponential');
     expect(api.saved.single['options'].containsKey('distance'), isFalse);
   });
   testWidgets('fit interval uses original points and preserves failed draft',

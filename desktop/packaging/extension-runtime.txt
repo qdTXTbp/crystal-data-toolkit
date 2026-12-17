@@ -1,0 +1,2 @@
+# Windows x86-64, only the isolated WebAssembly worker imports this dependency.
+wasmtime==51.0.0 --hash=sha256:ee0f1c5da515e1b8caaeb755102421a610704777830771d06290fb1e37a9cc49

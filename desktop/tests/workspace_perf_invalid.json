@@ -1,0 +1,26 @@
+[
+  {
+    "field": "points",
+    "value": 1000000.0000001
+  },
+  {
+    "field": "channels",
+    "value": "2"
+  },
+  {
+    "field": "probe_x",
+    "value": null
+  },
+  {
+    "field": "probe_y",
+    "value": 11.0000001
+  },
+  {
+    "field": "interactive_ms",
+    "value": 60000.0001
+  },
+  {
+    "field": "frame",
+    "value": 0
+  }
+]

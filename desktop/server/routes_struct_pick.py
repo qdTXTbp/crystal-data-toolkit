@@ -34,7 +34,11 @@ def _model():
         p = cif_path()
         if not p:
             raise RuntimeError("还没有 CIF")
-        STATE["edit_model"] = structurelib.build_model(structurelib.parse_structure(p))
+        st = structurelib.parse_structure(p)
+        model = structurelib.build_model(st)
+        # Keep exactly the parsed source of this view for unedited powder calculations.
+        model["_powder_source"] = st
+        STATE["edit_model"] = model
         STATE["edit_undo"] = []
         STATE["edit_redo"] = []
     return STATE["edit_model"]

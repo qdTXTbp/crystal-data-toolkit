@@ -37,36 +37,6 @@ define([
         menu = menuIn;
     };
      
-    // Send JSON to Database //
-    function sendToDatabase(text){
-        
-        var _this = this;
-        
-        var obj =  JSON.parse(text);  
-        var str =  JSON.stringify(obj);
-          
-        // Send Request //
-        var service = 'https://cwgl.herokuapp.com';
-        var hash ='';
-        
-        var data = {
-            url: document.location.origin,
-            data: str
-        };
-        
-        $.ajax(service + '/add', {
-            method: 'POST',
-            data: data,
-            beforeSend: function(xmlHttpRequest) {
-                xmlHttpRequest.withCredentials = true;
-            }
-        })
-        .done(function(res) {  
-            hash = res.slug;
-            menu.updateLibrary('cw.gl/'+hash);
-        });
-    };
-    
     // Construct JSON File //
     StoreProject.prototype.constructJSONString = function (argument, imgPreview){
         var checkIteration = false;
@@ -322,62 +292,6 @@ define([
             });
              
         }
-        else if (argument.extention === 'zip'){
-            
-            menu.showInfoDialog({ messageID: 36 });
-          
-          
-            var content = null;
-            var settings = JSON.stringify(JSON.parse(this.constructJSONString(argument.details)),null,2);
-            var url = 'https://cors-anywhere.herokuapp.com/http://github.com/gvcm/CWAPP/archive/master.zip';
-
-            JSZipUtils.getBinaryContent(url, function(err, data) {
-                if(err) {
-                    menu.showInfoDialog({messageID : 37 });
-                  throw err; // or handle err
-                }
-
-                menu.showInfoDialog({messageID : 38 });
-
-                var zip = new jszip(data);
-
-                zip.remove("CWAPP-master/config.ru");
-                zip.remove("CWAPP-master/.ruby-version"); 
-                zip.remove("CWAPP-master/LICENSE");
-                zip.remove("CWAPP-master/Gemfile");
-                zip.remove("CWAPP-master/Gemfile.lock");
-                
-                zip.file('CWAPP-master/settings.json',settings);
-                 
-                content = zip.generate({type:"blob"});
-                saveAs(content, argument.name + '.' + argument.extention);  
-                menu.showInfoDialog({messageID : 39 });
- 
- 
-            }); 
-        }
-    };
-    StoreProject.prototype.downloadProject = function(argument){
-        this.downLoadfile({
-            extention: 'zip',
-            name: 'cw_bundle',
-            details: argument 
-        });
-    };
-    StoreProject.prototype.saveOnline = function(argument){
-
-        var _this = this;
-        
-        var whatToPrint = $('#app-container'); 
-
-        html2canvas(whatToPrint, {
-          onrendered: function (canvas) { 
-            var imgPreview = canvas.toDataURL(); 
-            var json = _this.constructJSONString(argument, imgPreview);
-            sendToDatabase(json);
-          }
-        });
- 
     };
     StoreProject.prototype.exportJSON = function(argument){ 
         // Force User Download //

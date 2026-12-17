@@ -1,15 +1,16 @@
 """Generate a publication package exclusively from one saved result."""
 from hashlib import sha256
 from io import BytesIO
-from threading import Lock
+from threading import RLock
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from tablekit import latex_escape
+from .tex_report import standalone, text as latex_escape
 from .app import LABELS, csv_result
 from .store import pack
+from . import plot_marks
 from .result_tables import display, matrix, report_tables
 
-_RENDER = Lock()
+_RENDER = RLock()
 
 
 def style(options):
@@ -24,6 +25,11 @@ def style(options):
         raise ValueError("分辨率请选择 300 或 600 dpi。")
     for key in ("reverse","mono","legend"):
         out[key] = bool(options.get(key, key == "legend"))
+    for key in ("tiff","eps","docx","transparent"):
+        if type(options.get(key,False)) is not bool:
+            raise ValueError("版式附件开关必须为布尔值。")
+        if options.get(key):
+            out[key] = True
     family = options.get("family", "sans")
     if family not in ("sans", "serif"):
         raise ValueError("版式字体仅支持 sans 或 serif。")
@@ -49,7 +55,7 @@ def template_style(values):
         if key in choices:
             valid = type(value) in (int, float) and value in choices[key]
         else:
-            valid = key in ("mono", "reverse", "legend") and type(value) is bool
+            valid = key in ("mono", "reverse", "legend","tiff","eps","docx","transparent") and type(value) is bool
         if not valid:
             raise ValueError(f"模板版式参数无效 · {key}")
     normalized = style(values)
@@ -75,13 +81,13 @@ def latex(head, rows, title, digits, footnote=""):
     return "\n".join(lines).encode()
 
 
-def workbook(head, rows, title, digits, caption, stats):
+def workbook(head, rows, title, digits, caption, stats, paper=None):
     from openpyxl import Workbook
     from openpyxl.styles import Font, Border, Side, Alignment
     from openpyxl.utils import get_column_letter
     book = Workbook()
     sheet = book.active
-    def write_sheet(sheet, head, rows):
+    def write_sheet(sheet, head, rows, *, raw=False):
         sheet.freeze_panes = "B2"
         edge = Side(style="medium",color="223954")
         for r,values in enumerate([head]+rows,1):
@@ -95,7 +101,7 @@ def workbook(head, rows, title, digits, caption, stats):
                     sheet.column_dimensions[get_column_letter(c)].width=max(16,len(str(value))*2+4)
                 elif r==len(rows)+1:
                     cell.border=Border(bottom=edge)
-                if isinstance(value,float):
+                if isinstance(value,float) and not raw:
                     cell.number_format = ("0"+("."+"0"*digits if digits else "")+
                                           ("E+00" if value and abs(value)<0.5*10**-digits else ""))
         sheet.auto_filter.ref = sheet.dimensions
@@ -109,6 +115,12 @@ def workbook(head, rows, title, digits, caption, stats):
         cell.data_type="s"
         cell.alignment=Alignment(wrap_text=True)
         info.row_dimensions[n].height=40
+    if paper:
+        write_sheet(book.create_sheet("原始数值"),paper["raw_head"],paper["raw_rows"],raw=True)
+        fields=["label","result","version","method","name","asset","sha256","output_sha256","first","count"]
+        write_sheet(book.create_sheet("行来源"),
+                    ["样品","结果 ID","版本","方法","文件","原件 ID","原件 SHA-256","结果 SHA-256","起始行","行数"],
+                    [[item[k] for k in fields] for item in paper["sources"]])
     if stats:
         write_sheet(book.create_sheet("分组统计"), *matrix({"rows": stats}))
     stream=BytesIO()
@@ -116,7 +128,25 @@ def workbook(head, rows, title, digits, caption, stats):
     return stream.getvalue()
 
 
-def render(data, head, rows, cfg, preview=False):
+def print_settings(cfg):
+    """Make standalone and composite output independent of ambient plotting styles."""
+    families = ["DejaVu Sans", "Microsoft YaHei"]
+    if cfg.get("family") == "serif":
+        families = ["DejaVu Serif", "SimSun", *families]
+    return {
+        "font.family": families, "font.size": cfg["font"], "font.weight": "normal",
+        "axes.labelsize": cfg["font"], "xtick.labelsize": cfg["font"], "ytick.labelsize": cfg["font"],
+        "axes.linewidth": .7, "axes.unicode_minus": True, "axes.grid": False,
+        "axes.edgecolor": "black", "axes.facecolor": "white", "axes.labelcolor": "black",
+        "xtick.color": "black", "ytick.color": "black", "text.color": "black",
+        "xtick.labelcolor": "inherit", "ytick.labelcolor": "inherit", "legend.labelcolor": "black",
+        "figure.facecolor": "white", "savefig.facecolor": "auto", "savefig.bbox": None,
+        "svg.fonttype": "path", "pdf.fonttype": 42, "pdf.use14corefonts": False,
+        "ps.useafm": False, "text.parse_math": False, "text.usetex": False,
+    }
+
+
+def render(data, head, rows, cfg, preview=False, *, target=None):
     import matplotlib as mpl
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -127,6 +157,35 @@ def render(data, head, rows, cfg, preview=False):
     height = max(66, width*.63) + (24 if residual else 0) + (10 if residual and reflections else 0)
     if not curves:
         height = max(55, (min(len(rows),16)+3)*5.5)
+    if data.get("spectral_stats"):
+        mode=data["spectral_stats"]["mode"]
+        height=max(175,width*1.15) if mode=="pca" else max(92,width*.95)
+        if mode=="methods":
+            height=max(166,width*1.1)
+    if data.get("joint_fit"):
+        height=70*len(data["joint_fit"])
+    if data.get("preprocessing"):
+        height = max(158,width*.95) + (32 if width<105 else 0)
+    if data.get("multiphase"):
+        height=max(115,width*.84)+6*len(data["multiphase"]["phases"])
+    if data.get("cell_refinement"):
+        height=max(70,width*.62)
+    if data.get("gem_report"):
+        traces=data["gem_report"]["traces"]
+        height=(max(86, 54*len({t["kind"] for t in traces})+10*len(traces))
+                if traces else max(58, 9*len(data["rows"])+20))
+    if data.get("colorimetry"):
+        height=max(147,width*1.15)
+    if data.get("microscopy"):
+        micro=data["microscopy"]
+        height=max(60,min(270,width*micro["height"]/micro["width"]))
+    if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
+        height=max(115,width*.85)
+    if data.get("section"):
+        height=max(85,width*.88)*(1.8 if data["section"].get("hull") else 1)
+    grid = data.get("grid_plot")
+    if grid:
+        height = max(75,width*.84)
     facets=data.get("facets") and len(curves)>1
     spectral = data.get("spectral_view")
     if spectral:
@@ -140,18 +199,19 @@ def render(data, head, rows, cfg, preview=False):
     if view:
         import math
         from . import crystal_views
-        columns = 2 if width >= 105 else 1
+        columns = 2 if width >= 105 and len(view["panels"]) > 1 else 1
         size = width / columns
         legend_cols = max(1, int(width*2.83/(cfg["font"]*6)))
-        footer = 5 + .65*cfg["font"]*math.ceil(len(view["legend"])/legend_cols)
+        footer = (5 + .65*cfg["font"]*math.ceil(len(view["legend"])/legend_cols)) if cfg["legend"] else 0
         height = size*math.ceil(len(view["panels"])/columns) + footer
-    families = ["DejaVu Sans", "Microsoft YaHei"]
-    if cfg.get("family") == "serif":
-        families = ["DejaVu Serif", "SimSun", *families]
-    with _RENDER, mpl.rc_context({"font.family":families,
-            "font.size":cfg["font"], "svg.fonttype":"path", "pdf.fonttype":42,
-            "axes.linewidth":.7, "text.parse_math":False, "savefig.bbox":None}):
-        note = cfg.get("footnote", "")
+    with _RENDER, mpl.rc_context(print_settings(cfg)):
+        paper=data.get("paper_table")
+        if paper:
+            from .paper_tables import page_layout, draw_page
+            limit=target.bbox.height*25.4/target.dpi if target is not None else 350
+            layout=page_layout(paper,head,rows,cfg,limit)
+            height=limit if target is not None else layout["height"]
+        note = "" if paper else cfg.get("footnote", "")
         note_mm = 0
         if note:
             from matplotlib.backends.backend_agg import RendererAgg
@@ -167,13 +227,60 @@ def render(data, head, rows, cfg, preview=False):
                     lines[-1] = candidate
             note_mm = 4 + len(lines)*cfg["font"]*1.6*25.4/72
             height += note_mm
-        fig=Figure(figsize=(width/25.4,height/25.4),facecolor="white",layout="none" if view else "constrained")
-        FigureCanvasAgg(fig)
-        if view:
+        if target is None:
+            fig=Figure(figsize=(width/25.4,height/25.4),facecolor="white",layout="none" if view or paper else "constrained")
+            FigureCanvasAgg(fig)
+        else:
+            fig=target
+        if paper:
+            draw_page(fig,layout,width,height)
+        elif view:
             crystal_views.draw(fig, view, cfg, columns, size, footer + note_mm)
             if note:
                 for legend in fig.legends:
                     legend.set_bbox_to_anchor((.5, note_mm/height))
+        elif grid:
+            from .grid_plots import draw as draw_grid
+            draw_grid(fig, grid, cfg)
+        elif data.get("gem_report"):
+            from .gem_report import draw
+            draw(fig,data,cfg)
+        elif data.get("colorimetry"):
+            from .colorimetry import draw
+            draw(fig,data,cfg)
+        elif data.get("absorption_bands"):
+            from .absorption_bands import draw
+            draw(fig,data,cfg)
+        elif data.get("microscopy"):
+            from .microscopy import draw
+            draw(fig,data,cfg)
+        elif data.get("gsas_profile"):
+            from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("line_width"):
+            from .line_width import draw
+            draw(fig,data,cfg)
+        elif data.get("cell_refinement"):
+            from .cell_refinement import draw
+            draw(fig,data,cfg)
+        elif data.get("multiphase"):
+            from .xrd_phases import draw
+            draw(fig,data,cfg)
+        elif data.get("section"):
+            from .crystal_section import draw
+            draw(fig,data,cfg)
+        elif data.get("evidence"):
+            from .peak_library import draw
+            draw(fig, data, cfg)
+        elif data.get("spectral_stats"):
+            from .spectral_statistics import draw
+            draw(fig,data,cfg)
+        elif data.get("joint_fit"):
+            from .joint_fit import draw
+            draw(fig,data,cfg)
+        elif data.get("preprocessing"):
+            from .preprocessing import draw
+            draw(fig,data,cfg)
         elif spectral:
             spectral_views.draw(fig, data, cfg)
         elif facets:
@@ -187,6 +294,7 @@ def render(data, head, rows, cfg, preview=False):
             if cfg["reverse"]:
                 axes[-1].invert_xaxis()
         elif curves:
+            gap = plot_marks.Gap(data) if data.get("marks") else None
             hkl_axis = None
             lower = None
             if residual and reflections:
@@ -198,43 +306,74 @@ def render(data, head, rows, cfg, preview=False):
                 ax,hkl_axis=fig.subplots(2,1,sharex=True,gridspec_kw={"height_ratios":[4,.4]})
             else:
                 ax=fig.subplots()
+            right = ax.twinx() if data.get("ylabel_right") else None
+            if right is not None:
+                right.set_ylabel(data["ylabel_right"])
+            from .spectral_views import symbol
             for i,curve in enumerate(curves):
-                color = ["#163d68","#cc502a","#008073","#8050a1"][i%4]
-                label = str(curve["label"])
-                if len(label)>16:
-                    label=label[:15]+"…"
-                ax.plot(curve["x"],curve["y"],color="#222" if cfg["mono"] else color,
-                        linestyle=["-","--",":","-."][i%4],lw=cfg["line"]*(.7 if i>1 else 1),
-                        label=label if i<2 or reflections or data.get("comparison") else ("分量" if i==2 else "_"))
+                style = symbol(i)
+                color = style["color"]
+                label = plot_marks.legend_label(curve)
+                variant=data.get("extension_chart")
+                if variant in ("scatter","step","area","sticks"):
+                    ink="#222" if cfg["mono"] else "#1758bd"
+                    x,y=curve["x"],curve["y"]
+                    if variant=="scatter":
+                        ax.scatter(x,y,s=5,color=ink,label=label)
+                    elif variant=="sticks":
+                        ax.vlines(x,0,y,color=ink,linewidths=cfg["line"],label=label)
+                    elif variant=="area":
+                        ax.fill_between(x,0,y,color=ink,alpha=.2)
+                        ax.plot(x,y,color=ink,lw=cfg["line"],label=label)
+                    else:
+                        ax.step(x,y,where="mid",color=ink,lw=cfg["line"],label=label)
+                    continue
+                if data.get("sheet_plot"):
+                    target_axis = right if curve.get("side")=="right" else ax
+                    if right is not None:
+                        label = ("右 · " if target_axis is right else "左 · ") + label
+                    plot_marks.sheet_curve(target_axis, curve, cfg, i, label, gap)
+                    continue
+                # Only fitted components get a lighter stroke. Comparison series
+                # and background curves retain the chosen physical line width.
+                component = i >= 2 and residual and not reflections and not data.get("comparison")
+                line, = ax.plot(curve["x"], curve["y"], color="#222" if cfg["mono"] else color,
+                                lw=cfg["line"]*(.7 if component else 1), linestyle="-",
+                                label=("分量" if i==2 else "_") if component else label)
+                if style["dash"]:
+                    line.set_dashes(style["dash"])
+                if i >= 8:
+                    line.set_marker(style["marker"])
+                    line.set_markersize(3)
+                    line.set_markevery(max(1, len(curve["x"])//12))
             if data.get("rows") and "peak_id" in data["rows"][0]:
-                # Keep the recorded IDs even when a dense peak cluster cannot fit all labels.
-                xmin, xmax = ax.get_xlim()
-                last = -1.0
-                for peak in data["rows"]:
-                    x = peak.get("center", peak.get("x"))
-                    if x is None:
-                        continue
-                    fraction = (x-xmin) / (xmax-xmin)
-                    if fraction-last < (len(str(peak["peak_id"]))+1)*cfg["font"]/(width*2):
-                        continue
-                    last = fraction
-                    ax.text(x, .98, str(peak["peak_id"]), transform=ax.get_xaxis_transform(),
-                            ha="center", va="top", fontsize=max(6, cfg["font"]-1))
-                low, high = ax.get_ylim()
-                ax.set_ylim(low, high + .15*(high-low))
+                plot_marks.peak_labels(ax, data["rows"], max(6,cfg["font"]-1))
             if cfg["legend"]:
-                ax.legend(loc="lower center",bbox_to_anchor=(.5,1.01),frameon=False,
-                          fontsize=max(6,cfg["font"]-1),ncol=2 if width<120 else 3)
+                handles, labels = ax.get_legend_handles_labels()
+                if right is not None:
+                    extra, names = right.get_legend_handles_labels()
+                    handles.extend(extra)
+                    labels.extend(names)
+                    right.margins(y=.08)
+                ax.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,1.01),frameon=False,
+                          fontsize=max(6,cfg["font"]-1),ncol=1 if data.get("sheet_plot") and width<120 else (2 if width<120 else 3))
                 ax.margins(y=.08)
             ax.set_ylabel(data.get("ylabel","相对强度" if reflections else "强度"))
+            if data.get("display_offsets") and not cfg["legend"]:
+                for side, axis in (("left", ax), ("right", right)):
+                    if axis is not None and any(v["side"] == side for v in data["display_offsets"]):
+                        axis.set_ylabel(axis.get_ylabel() + "（显示偏移）")
             if reflections:
                 positions=[row.get("pred",row.get("two_theta")) for row in data["rows"]]
+                if data.get("difference"):
+                    bounds = data["difference"]
+                    positions = [x for x in positions if bounds["lo"] <= x <= bounds["hi"]]
                 hkl_axis.vlines(positions,0,1,color="#222",lw=.55)
                 hkl_axis.set_yticks([])
                 hkl_axis.set_ylabel("hkl",rotation=0,labelpad=12)
             if residual:
                 lower.axhline(0,lw=.5,color="#999")
-                lower.plot(residual["x"],residual["y"],color="#183850" if not cfg["mono"] else "black",lw=.7)
+                lower.plot(residual["x"],residual["y"],color="#183850" if not cfg["mono"] else "black",lw=cfg["line"]*.7)
                 lower.set_ylabel(residual.get("axis_label","残差"))
                 lower.yaxis.set_major_locator(mpl.ticker.MaxNLocator(3))
                 lower.set_xlabel(data.get("axis","X"))
@@ -245,10 +384,49 @@ def render(data, head, rows, cfg, preview=False):
             else:
                 ax.set_xlabel(data.get("axis","X"))
                 ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(5 if width<120 else 8))
+            axes_config=data.get("axes",{})
+            if gap and gap.mark:
+                gap.decorate(ax)
+            elif axes_config.get("xLog"):
+                ax.set_xscale("log")
+            if axes_config.get("yLog"):
+                ax.set_yscale("log")
+            frame = data.get("plot_limits") if data.get("sheet_plot") else None
+            if frame:
+                if not (gap and gap.mark):
+                    ax.set_xlim(*frame["x"])
+                ax.set_ylim(*frame["y"])
+            scales = [(ax.xaxis,ax.get_xlim(),axes_config.get("xLog") and not (gap and gap.mark)),
+                      (ax.yaxis,ax.get_ylim(),axes_config.get("yLog"))]
+            if right is not None:
+                if axes_config.get("y2Log"):
+                    right.set_yscale("log")
+                if frame:
+                    right.set_ylim(*frame["y2"])
+                if axes_config.get("y2Reverse"):
+                    right.invert_yaxis()
+                scales.append((right.yaxis,right.get_ylim(),axes_config.get("y2Log")))
+            for axis, limits, enabled in scales:
+                if enabled:
+                    import math
+                    lo,hi = sorted(limits)
+                    if hi/lo < 10:
+                        # A narrow log interval may contain no decade marks.
+                        ticks=[math.exp(math.log(lo)+(math.log(hi)-math.log(lo))*f)
+                               for f in (.08,.36,.64,.92)]
+                        axis.set_major_locator(mpl.ticker.FixedLocator(ticks))
+                        axis.set_major_formatter(mpl.ticker.FormatStrFormatter("%.5g"))
+                        axis.set_minor_locator(mpl.ticker.NullLocator())
+            if axes_config.get("yReverse"):
+                ax.invert_yaxis()
             for panel in fig.axes:
-                panel.tick_params(direction="in",top=True,right=True)
+                panel.tick_params(direction="in",top=True,right=right is None or panel is right)
             if cfg["reverse"]:
                 ax.invert_xaxis()
+            if data.get("ticks"):
+                plot_marks.apply_ticks(ax, right, data, gap)
+            if gap:
+                plot_marks.decorate(ax, data, cfg, gap, right=right)
         else:
             ax=fig.subplots()
             ax.axis("off")
@@ -270,25 +448,216 @@ def render(data, head, rows, cfg, preview=False):
             if not view:
                 fig.get_layout_engine().set(rect=(0, bottom, 1, 1-bottom))
             fig.text(.045, bottom/2, "\n".join(lines), ha="left", va="center", fontsize=cfg["font"])
-        outputs={}
-        for fmt in (["png"] if preview else ["png","svg","pdf"]):
-            buf=BytesIO()
-            fig.savefig(buf,format=fmt,dpi=150 if preview else cfg["dpi"])
-            outputs["figure."+fmt]=buf.getvalue()
-        fig.clear()
-        return outputs
+        if target is not None:
+            return height
+        return encode_figure(fig, cfg, preview)
+
+
+def encode_figure(fig, cfg, preview):
+    outputs={}
+    formats = ["png"] if preview else ["png","svg","pdf"]
+    if not preview and cfg.get("eps"):
+        formats.append("eps")
+    for fmt in formats:
+        buf=BytesIO()
+        fig.savefig(buf,format=fmt,dpi=150 if preview else cfg["dpi"],
+                    transparent=bool(not preview and cfg.get("transparent") and fmt!="eps"))
+        outputs["figure."+fmt]=buf.getvalue()
+    if not preview and cfg.get("tiff"):
+        from PIL import Image
+        with Image.open(BytesIO(outputs["figure.png"])) as png:
+            buf = BytesIO()
+            png.convert("RGBA" if cfg.get("transparent") else "RGB").save(buf,format="TIFF",compression="tiff_lzw",
+                                    dpi=(cfg["dpi"],cfg["dpi"]))
+            outputs["figure.tiff"] = buf.getvalue()
+    fig.clear()
+    return outputs
+
+
+def difference_csv(data):
+    """Only combine complete columns on the same grid, including for old records."""
+    import csv
+    from io import StringIO
+    measured, simulated = data["series"]
+    residual = data["residual"]
+    x = measured["x"]
+    if not (len(x) == data["difference"]["points"] and x == simulated["x"] == residual["x"]
+            and all(len(series["y"]) == len(x) for series in (measured, simulated, residual))):
+        return None
+    stream = StringIO(newline="")
+    writer = csv.writer(stream)
+    writer.writerow(["2θ (°)", "实测处理强度", "模拟处理强度", "差值 (实测−模拟)"])
+    writer.writerows(zip(x, measured["y"], simulated["y"], residual["y"]))
+    return stream.getvalue().encode("utf-8-sig")
+
+
+def describe(record, title, cfg, outputs):
+    data, params = record["data"], record["params"]
+    trace = params.get("provenance", {})
+    source = trace.get("inputs", [])
+    caption="\n".join([title,data["summary"],data.get("axis",""),
+        *(["指标 "+pack(data["metrics"])] if data.get("metrics") else []),
+        *(["脚注 "+cfg["footnote"]] if "footnote" in cfg else []),
+        f"结果 {record['id']} · 版本 {trace.get('version','未知')} · 引擎 {record['engine']}",
+        "参数 "+pack({k:v for k,v in params.items() if k!="provenance"}),
+        *(["归一化 "+pack(data["normalization"])] if data.get("normalization") else []),
+        *(["图中数字对应峰号，密集处省略部分标记，完整峰号见表。"]
+          if data.get("rows") and "peak_id" in data["rows"][0] and not data.get("baseline_counts") else []),
+        *[f"{v['name']} · SHA-256 {v['sha256']} · {pack(v['conditions'])}" for v in source],
+        *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
+          any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
+        *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("display_offsets"):
+        caption += "\n" + plot_marks.offset_note(data)
+    if data.get("plot_limits") and data.get("sheet_plot"):
+        frame = dict(data["plot_limits"])
+        for key,linked in cfg.get("ranges",{}).items():
+            if key in frame:
+                frame[key] = linked["view"]
+        names = {"x": "X", "y": "Y", "y2": "右 Y"}
+        caption += "\n主图出图范围（原始单位） · " + " · ".join(
+            f"{names[k]} [{frame[k][0]}, {frame[k][1]}]" for k in names if k in frame)
+    if data.get("projection"):
+        from .crystal_views import projected_sites
+        outputs["projected-sites.csv"] = csv_result({"rows":list(projected_sites(data["projection"]))})
+        caption += "\n投影坐标以晶胞中心为原点，X 向右、Y 向上、正深度指向观察者。原投影序号对应记录中各图的原子数组，从 1 开始。"
+    if data.get("multiphase"):
+        from .xrd_phases import attachments
+        attachments(data,outputs)
+        for i,p in enumerate(data["multiphase"]["phases"],1):
+            caption+=f"\n相 {i} · {p['name']} · 显示权重 {params['phases'][i-1]['weight']:g}"
+        caption+="\n仪器方案 "+pack(params["instrument"])+" · 零点为预测 2θ 加上的偏移（°）。刻线按相内相对强度筛选。"
+    if data.get("section"):
+        outputs["section-geometry.json"]=pack(data["section"]).encode("utf-8")
+    if data.get("cell_refinement"):
+        fit=data["cell_refinement"]
+        outputs["cell-parameters.csv"]=csv_result({"rows":fit["parameters"]})
+        if fit["covariance"] is not None:
+            names=[r["参数"] for r in fit["parameters"]]
+            outputs["cell-covariance.csv"]=csv_result({"rows":[{"参数":key,**dict(zip(names,row))}
+                for key,row in zip(names,fit["covariance"])]})
+        caption+="\n残差为实测减计算 2θ（°）。"+("误差棒为输入的 u(2θ)。" if fit["weighted"] else "等权拟合。")
+        caption+="\n晶胞参数 "+pack(fit["parameters"])
+    if data.get("gem_report"):
+        from .gem_report import export
+        caption+=export(data, params, outputs)
+    if data.get("colorimetry"):
+        import csv
+        from io import StringIO
+        from .colorimetry import DATA
+        v=data["colorimetry"]
+        stream=StringIO(newline="")
+        writer=csv.writer(stream)
+        writer.writerow(["nm","T_fraction","X_contribution","Y_contribution","Z_contribution"])
+        for t,y,part in zip(v["grid"],v["transmission"],v["contributions"]):
+            writer.writerow([t,y,*part])
+        outputs["cie-integration.csv"]=stream.getvalue().encode("utf-8-sig")
+        outputs["cie-references.md"]=(DATA/"README.md").read_bytes()
+        outputs["cie-conditions.json"]=pack(params).encode("utf-8")
+        caption+="\nCIE 等波长间隔求和，步长 1 nm。光谱轨迹按 CIE 标准观察者函数归一，图中连线不模拟显示器颜色。"
+        caption+="\nCIE 数据及其光谱轨迹 · CC BY-SA 4.0 · https://creativecommons.org/licenses/by-sa/4.0/"
+        caption+="\n"+" · ".join("https://doi.org/"+r["doi"] for r in params["references"])
+    if data.get("absorption_bands"):
+        band=data["absorption_bands"]
+        outputs["absorption-windows.json"]=pack(band["windows"]).encode("utf-8")
+        import csv
+        from io import StringIO
+        stream=StringIO(newline="")
+        writer=csv.writer(stream)
+        writer.writerow([data["axis"],"吸光度 A"])
+        writer.writerows(zip(band["x"],band["y"]))
+        outputs["absorbance.csv"]=stream.getvalue().encode("utf-8-sig")
+        caption+="\n上图为原始吸光度及积分基线，下图为积分信号。面积按实测横坐标梯形积分，单位 A · "+band["unit"]+"。"
+    if data.get("microscopy"):
+        coordinates={k:v for k,v in data["microscopy"].items() if k!="image"}
+        outputs["microscopy.json"]=pack(coordinates).encode("utf-8")
+        caption+="\n数字与表中编号对应。标尺来源 "+coordinates["calibration"]["source"]
+        caption+=" · 原照片 SHA-256 "+coordinates["photo_sha256"]
+    if data.get("gsas_profile"):
+        from .gsas_exchange import profile_csv
+        outputs["gsas-profile.csv"]=profile_csv(data["gsas_profile"])
+        if data.get("gsas_reflections"):
+            from .gsas_exchange import reflections_csv
+            outputs["gsas-reflections.csv"]=reflections_csv(data["gsas_reflections"])
+            caption+=f"\nGSAS-II 反射明细见 gsas-reflections.csv，共 {len(data['gsas_reflections'])} 条。"
+        caption+=f"\nGSAS-II 单谱 Powder CSV · λ = {params['wavelength']:g} Å · 2θ (°) · 差值为实测减计算。"
+    if data.get("line_width"):
+        detail=data["line_width"]
+        outputs["line-width.json"]=pack(detail).encode("utf-8")
+        caption+="\n仪器 "+params["instrument"]+" · 标准样或展宽来源 "+params["standard"]
+        if detail["mode"]=="sample":
+            caption+="\nW–H 坐标 (4 sin θ)^p 与 (β cos θ)^p，β 为弧度，p = "+str(detail["power"])
+            if detail["wh"]:
+                outputs["williamson-hall.csv"]=csv_result({"rows":[detail["wh"]]})
+        else:
+            caption+="\nFWHM² = U tan²θ + V tanθ + W，角宽及残差为 2θ 度。"
+    if data.get("evidence"):
+        item = params["library"]
+        caption += "\n参考来源 " + item["entry"]["citation"] + "\n参考实验条件 " + item["entry"]["conditions"]
+        outputs["peak-reference.json"] = pack(item).encode("utf-8")
+    if data.get("spectral_stats"):
+        from .spectral_statistics import attachments
+        attachments(data,outputs)
+    if data.get("joint_fit"):
+        for index,part in enumerate(data["joint_fit"],1):
+            values=zip(part["x"],part["y"],part["prediction"],part["residual"])
+            outputs[f"segment-{index}.csv"]=csv_result({"rows":[
+                dict(x=x,y=y,fit=f,residual=r) for x,y,f,r in values]})
+    stats=data.get("fit_diagnostics")
+    if stats:
+        if stats.get("background_note"):
+            caption+="\n"+stats["background_note"]
+        if stats.get("criteria_note"):
+            caption+="\n"+stats["criteria_note"]
+        if stats.get("unavailable"):
+            caption+="\n"+stats["unavailable"]
+        if stats["parameters"]:
+            caption+="\n"+stats["method"]+"。仅列自由参数。信息准则仅用于相同数据与误差假设下的模型比较。"
+            outputs["fit-parameters.csv"]=csv_result({"rows":stats["parameters"]})
+            names=[p["name"] for p in stats["parameters"]]
+            for key in ("covariance","correlation"):
+                matrix_rows=[{"parameter":name,**dict(zip(names,line))} for name,line in zip(names,stats[key])]
+                outputs[f"fit-{key}.csv"]=csv_result({"rows":matrix_rows})
+    if data.get("paper_table"):
+        import csv
+        from io import StringIO
+        paper=data["paper_table"]
+        stream=StringIO(newline="")
+        writer=csv.writer(stream)
+        writer.writerow(paper["raw_head"])
+        writer.writerows(paper["raw_rows"])
+        outputs["source_rows.csv"]=stream.getvalue().encode("utf-8-sig")
+        outputs["sources.json"]=pack(paper["sources"]).encode()
+        caption+="\n"+paper["title"]
+        if paper["note"]:
+            caption+="\n表注 "+paper["note"]
+        for s in paper["sources"]:
+            caption+=f"\n{s['label']} · 第 {s['first']}–{s['first']+s['count']-1} 行 · 结果 {s['result']} v{s['version']}"
+    if data.get("difference"):
+        profile = difference_csv(data)
+        if profile is None:
+            caption += "\n原记录未保存完整公共网格，无法导出逐点差值。请从父比对记录重新生成。"
+        else:
+            outputs["difference.csv"] = profile
+            caption += "\n逐点差值见 difference.csv，仅包含实测与对齐后模拟的重合区间。"
+    return caption
 
 
 def build(record, project_name, options, preview=False):
     batch = record["params"].get("provenance", {}).get("batch", {})
     cfg = style({**batch.get("publication", {}), **options})
     data=record["data"]
+    if "reverse" not in options and data.get("axes",{}).get("xReverse"):
+        cfg["reverse"]=True
     if "mono" not in options and data.get("spectral_view"):
         cfg["mono"] = data["spectral_view"]["palette"] == "mono"
     params=record["params"]
     trace=params.get("provenance",{})
     source=trace.get("inputs",[])
-    title=project_name+" · "+LABELS[record["operation"]]
+    paper=data.get("paper_table")
+    title=paper["title"] if paper else project_name+" · "+LABELS[record["operation"]]
+    if paper and "docx" not in options and len(paper["headings"])<=63:
+        cfg["docx"]=True
     head, rows = matrix(data)
     if not head and not data.get("series"):
         raise ValueError("当前结果没有可导出数据。")
@@ -301,16 +670,7 @@ def build(record, project_name, options, preview=False):
         outputs=render(data,head,rows,cfg,preview)
     if preview:
         return outputs["figure.png"]
-    caption="\n".join([title,data["summary"],data.get("axis",""),
-        *(["指标 "+pack(data["metrics"])] if data.get("metrics") else []),
-        *(["脚注 "+cfg["footnote"]] if "footnote" in cfg else []),
-        f"结果 {record['id']} · 版本 {trace.get('version','未知')} · 引擎 {record['engine']}",
-        "参数 "+pack({k:v for k,v in params.items() if k!="provenance"}),
-        *(["归一化 "+pack(data["normalization"])] if data.get("normalization") else []),
-        *(["图中数字对应峰号，密集处省略部分标记，完整峰号见表。"]
-          if data.get("rows") and "peak_id" in data["rows"][0] and not data.get("baseline_counts") else []),
-        *[f"{v['name']} · SHA-256 {v['sha256']} · {pack(v['conditions'])}" for v in source],
-        *["需复核 · "+w for w in data.get("warnings",[])]])
+    caption = describe(record, title, cfg, outputs)
     from html import escape
     outputs["report.html"] = (
         '<!doctype html><html lang="zh"><meta charset="utf-8"><title>' + escape(title)
@@ -320,12 +680,17 @@ def build(record, project_name, options, preview=False):
         + '<h1>' + escape(title) + '</h1><img src="figure.svg" alt="结果图">'
         + report_tables(data, cfg["decimals"]) + '<pre>' + escape(caption) + '</pre></html>'
     ).encode()
+    note=" ".join(filter(None,[(paper or {}).get("note",""),cfg.get("footnote","")]))
     outputs.update({"caption.txt":caption.encode(),"record.json":pack(record).encode(),
-                    "table.csv":csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],cfg.get("footnote","")),
-                    "table.xlsx":workbook(head,rows,title,cfg["decimals"],caption,stats)})
+                    "table.csv":csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],note),
+                    "tables.tex":standalone(title,head,rows,stats_head,stats_rows,cfg["decimals"],note),
+                    "table.xlsx":workbook(head,rows,title,cfg["decimals"],caption,stats,paper)})
     if stats:
         outputs["statistics.csv"]=csv_result({"rows":stats})
         outputs["statistics.tex"]=latex(stats_head,stats_rows,title,cfg["decimals"])
+    if cfg.get("docx"):
+        from .word_table import document
+        outputs["table.docx"] = document(title, [(head,rows),(stats_head,stats_rows)],caption,cfg)
     if data.get("photo_preview"):
         import base64
         outputs["inclusion-preview.jpg"]=base64.b64decode(data["photo_preview"])
@@ -333,6 +698,12 @@ def build(record, project_name, options, preview=False):
               "parent":trace.get("parent"),"version":trace.get("version"),
               "method":record["operation"],"engine":record["engine"],"batch":trace.get("batch"),
               "style":cfg,"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
+    if data.get("sheet_plot") and data.get("plot_limits"):
+        manifest["plot_limits"] = data["plot_limits"]
+    if data.get("display_offsets"):
+        manifest["display_offsets"] = data["display_offsets"]
+    if paper:
+        manifest["sources"]=paper["sources"]
     outputs["manifest.json"]=pack(manifest).encode()
     stream=BytesIO()
     with ZipFile(stream,"w",ZIP_DEFLATED) as archive:

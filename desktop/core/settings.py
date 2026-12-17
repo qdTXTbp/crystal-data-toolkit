@@ -6,6 +6,8 @@
 """
 import os
 import sys
+import tempfile
+import threading
 
 from .i18n import T
 
@@ -30,11 +32,12 @@ _DATA_ROOT_NAME = "工具数据"
 _SETTINGS_NAME = "工具设置.ini"
 
 _DATA_ROOT_CACHE = [None]
+_DATA_ROOT_LOCK = threading.RLock()
 
 def _settings_path():
     return os.path.join(_app_dir(), _SETTINGS_NAME)
 
-def _load_settings():
+def _load_settings(*, strict=False):
     data = {}
     try:
         with open(_settings_path(), "r", encoding="utf-8") as f:
@@ -44,32 +47,55 @@ def _load_settings():
                     continue
                 key, _, value = line.partition("=")
                 data[key.strip()] = value.strip()
-    except OSError:
+    except FileNotFoundError:
         pass
+    except OSError:
+        if strict:
+            raise
     return data
 
 def _save_settings(data):
+    path = _settings_path()
+    pending = None
     try:
-        with open(_settings_path(), "w", encoding="utf-8") as f:
+        # Write beside the original so replacement stays on the same volume.
+        # Close the temporary file before replacing it on Windows.
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                         dir=os.path.dirname(path), prefix=".settings-",
+                                         suffix=".tmp", delete=False) as f:
+            pending = f.name
             f.write(T("# 晶体数据处理工具 设置文件（请勿删除本文件）\n"))
             for key, value in data.items():
                 f.write("%s=%s\n" % (key, value))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(pending, path)
+        pending = None
         return True
-    except OSError:
+    except (OSError, UnicodeError):
         return False
+    finally:
+        if pending is not None:
+            try:
+                os.unlink(pending)
+            except OSError:
+                pass
 
 def _can_write(path):
     try:
         os.makedirs(path, exist_ok=True)
-        probe = os.path.join(path, ".writetest")
-        with open(probe, "w", encoding="utf-8") as f:
-            f.write("1")
-        os.remove(probe)
+        with tempfile.NamedTemporaryFile(dir=path, prefix=".write-", suffix=".tmp") as probe:
+            probe.write(b"1")
+            probe.flush()
         return True
     except OSError:
         return False
 
 def data_root(create=True):
+    with _DATA_ROOT_LOCK:
+        return _resolve_data_root(create)
+
+def _resolve_data_root(create):
     if _DATA_ROOT_CACHE[0]:
         return _DATA_ROOT_CACHE[0]
     # 环境变量优先：便携部署（数据放移动盘）与自动化测试（隔离数据根）都要用到。
@@ -105,7 +131,14 @@ def data_root(create=True):
 def set_data_root(path):
     path = os.path.abspath(path)
     os.makedirs(path, exist_ok=True)
-    _DATA_ROOT_CACHE[0] = path
-    data = _load_settings()
-    data["data_dir"] = path
-    return _save_settings(data)
+    with _DATA_ROOT_LOCK:
+        try:
+            data = _load_settings(strict=True)
+        except (OSError, UnicodeError):
+            # An unreadable INI is not an empty settings file.
+            return False
+        data["data_dir"] = path
+        if not _save_settings(data):
+            return False
+        _DATA_ROOT_CACHE[0] = path
+        return True

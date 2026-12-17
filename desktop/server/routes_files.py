@@ -136,7 +136,13 @@ def pick(_q):
     Tk 在 Windows 上允许在非主线程创建独立解释器；这里每次调用自建自销。
     """
     kind = str(_q.get("kind", ["spectrum"])[0]).lower()
-    if kind == "backup":
+    if kind == "rruff":
+        title, ftypes = "RRUFF ZIP", [("RRUFF","*.zip")]
+    elif kind == "extension":
+        title, ftypes = "选择扩展清单", [("JSON 清单","*.json")]
+    elif kind == "project":
+        title, ftypes = "选择科研项目包", [("科研项目包","*.crystalproject")]
+    elif kind == "backup":
         title, ftypes = "选择样品库备份", [("样品库","*.crystalbackup")]
     elif kind == "photo":
         title, ftypes = "选择包裹体照片", [("照片","*.jpg *.jpeg *.png")]

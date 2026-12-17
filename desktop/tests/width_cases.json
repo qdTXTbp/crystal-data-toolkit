@@ -1,0 +1,12 @@
+[
+  {"angle":20,"observed":0.05,"instrument":0.03,"quadrature":0.04,"linear":0.02},
+  {"angle":25,"observed":0.13,"instrument":0.05,"quadrature":0.12,"linear":0.08},
+  {"angle":30,"observed":0.17,"instrument":0.08,"quadrature":0.15,"linear":0.09},
+  {"angle":35,"observed":0.25,"instrument":0.07,"quadrature":0.24,"linear":0.18},
+  {"angle":40,"observed":0.29,"instrument":0.2,"quadrature":0.21,"linear":0.09},
+  {"angle":45,"observed":0.37,"instrument":0.12,"quadrature":0.35,"linear":0.25},
+  {"angle":50,"observed":0.18,"instrument":0.18,"quadrature":null,"linear":null},
+  {"angle":55,"observed":0.26,"instrument":0.26,"quadrature":null,"linear":null},
+  {"angle":60,"observed":0.11,"instrument":0.17,"quadrature":null,"linear":null},
+  {"angle":65,"observed":0.14,"instrument":0.23,"quadrature":null,"linear":null}
+]

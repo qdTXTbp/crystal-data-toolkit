@@ -1,7 +1,9 @@
 # -*- coding: utf-8 -*-
 """C10 slab：层数、真空、原子数、键都要对得上。"""
-import sys, glob
-sys.path.insert(0, r"F:/csv")
+from pathlib import Path
+import sys
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 import structurelib as SL
 
 ok = [0, 0]
@@ -16,7 +18,7 @@ def check(label, cond, extra=""):
         print("  [FAIL] %s %s" % (label, extra))
 
 
-f = sorted(glob.glob(r"F:/csv/工具数据/晶体结构/*堇青石_低堇青石*.cif"))[0]
+f = str(ROOT / "tests" / "cordierite_refs" / "堇青石_低堇青石_1527410.cif")
 model = SL.build_model(SL.parse_cif(open(f, encoding="utf-8", errors="replace").read()))
 n0 = len(model["atoms"])
 levels = sorted({round(float(a["fz"]) % 1.0, 3) for a in model["atoms"]})
@@ -54,3 +56,4 @@ check("化学计量按 slab 重算（总和 = 原子数）",
       sum(chem.values()) == len(s2["atoms"]), chem)
 
 print("slab: %d 项通过, %d 失败" % (ok[0], ok[1]))
+sys.exit(1 if ok[1] else 0)

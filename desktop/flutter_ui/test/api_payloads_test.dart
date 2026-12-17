@@ -228,6 +228,27 @@ void main() {
       }
     });
 
+    test('导出点击时绑定新输入，保留格式与行数，特殊字符只编码一次', () {
+      const path = 'F:/样品/a+b #2.csv';
+      const smiles = '[NH4+].[Cl-]';
+      final actions = buildExportActions(tablePath: 'old.csv', smiles: 'CCO', rows: 17);
+      for (final a in actions) {
+        final value = a.group == '分子' ? smiles : path;
+        final uri = Uri.parse(a.withInput(value));
+        final q = uri.queryParameters;
+        expect(q['fmt'], a.format);
+        expect(a.format, isNotEmpty);
+        expect(uri.path, Uri.parse(a.url).path);
+        if (a.group == '表格') {
+          expect(q['path'], path);
+          expect(q['rows'], '17');
+        } else {
+          expect(q['save'], '1');
+          expect(q[a.group == '分子' ? 'smiles' : 'expected'], value);
+        }
+      }
+    });
+
     test('表格导出带 fmt 与可还原的路径', () {
       final src = 'F:/数据/a b.csv';
       final acts = buildExportActions(tablePath: src, rows: 20);

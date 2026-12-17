@@ -322,6 +322,8 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                     onPressed: checking ? null : exportIssues,
                     icon: const Icon(Icons.download_outlined),
                     label: const Text('导出质检清单')),
+              if (!checking && data?['large'] == true)
+                const Text('大谱图 · 导入后可框选放大、查看区间统计及导出实测点。拟合和预处理仍限 15 万点。'),
               if (!checking && quality != null)
                 Padding(
                     padding: const EdgeInsets.symmetric(vertical: 10),

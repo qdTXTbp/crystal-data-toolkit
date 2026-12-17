@@ -1,0 +1,10 @@
+[
+  {"id":"min_size","shared":false,"a":[10,10,60,50],"b":[110,10,60,50],"valid":true},
+  {"id":"cross","shared":false,"a":[10,40,160,60],"b":[65,10,60,120],"valid":false},
+  {"id":"contain","shared":false,"a":[10,10,160,120],"b":[50,40,60,50],"valid":false},
+  {"id":"submm_overlap","shared":false,"a":[10,10,80,60],"b":[89.9,10,80,60],"valid":false},
+  {"id":"footer_edge","shared":true,"a":[0,0,70,60],"b":[20,76,70,60],"valid":true},
+  {"id":"footer_intrude","shared":true,"a":[0,0,70,60],"b":[20,86,70,51],"valid":false},
+  {"id":"negative","shared":false,"a":[-2,-3,70,60],"b":[80,10,70,60],"valid":false},
+  {"id":"v_touch","shared":false,"a":[10,10,80,60],"b":[10,70,80,60],"valid":true}
+]

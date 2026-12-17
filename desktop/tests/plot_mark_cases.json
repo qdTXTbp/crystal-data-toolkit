@@ -1,0 +1,12 @@
+[
+  {"id":"boundary","marks":[{"kind":"break","x":8,"end":64},{"kind":"line","x":8},{"kind":"line","x":64},{"kind":"band","x":1,"end":8},{"kind":"arrow","x":128,"y":128}],"valid":true},
+  {"id":"span","marks":[{"kind":"break","x":8,"end":32},{"kind":"band","x":4,"end":64}],"valid":false},
+  {"id":"dupbreak","marks":[{"kind":"break","x":2,"end":8},{"kind":"break","x":16,"end":64},{"kind":"line","x":1}],"valid":false},
+  {"id":"descending","marks":[{"kind":"band","x":64,"end":16}],"valid":false},
+  {"id":"nonpositive","marks":[{"kind":"arrow","x":16,"y":0}],"valid":false},
+  {"id":"zoom","marks":[{"kind":"break","x":32,"end":96},{"kind":"inset","x":2,"end":16,"y":2,"top":16}],"valid":true},
+  {"id":"emptywin","marks":[{"kind":"inset","x":5,"end":7,"y":1,"top":128}],"valid":false},
+  {"id":"breakedge","marks":[{"kind":"break","x":1,"end":32}],"valid":false},
+  {"id":"hiddenline","marks":[{"kind":"break","x":2,"end":16},{"kind":"line","x":8}],"valid":false},
+  {"id":"insetcross","marks":[{"kind":"break","x":4,"end":16},{"kind":"inset","x":2,"end":32,"y":1,"top":32}],"valid":false}
+]

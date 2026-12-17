@@ -1,7 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 	<head>
-		<title>Crystal Walk</title>
+		<title>CrystalWalk · Offline</title>
+        <!-- Crystal Data Toolkit desktop adaptation. Upstream notices are in LICENSE and README.md. -->
+        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; font-src 'self' data:; media-src 'self' blob: data:; connect-src 'self'; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'">
+        <meta name="referrer" content="no-referrer">
 
 		<meta http-equiv="Content-Type" content="text/html; charset=UTF-8"/>
 		<meta http-equiv="X-UA-Compatible" content="IE=edge"/>
@@ -39,17 +42,6 @@
 			<script src="assets/js/externals/respond.js"></script>
 			<script src="assets/js/externals/selectivizr-min.js"></script>
 		<![endif]-->
-		<script>
-          (function(i,s,o,g,r,a,m){i['GoogleAnalyticsObject']=r;i[r]=i[r]||function(){
-          (i[r].q=i[r].q||[]).push(arguments)},i[r].l=1*new Date();a=s.createElement(o),
-          m=s.getElementsByTagName(o)[0];a.async=1;a.src=g;m.parentNode.insertBefore(a,m)
-          })(window,document,'script','//www.google-analytics.com/analytics.js','ga');
-
-          ga('create', 'UA-69768434-1', 'auto');
-          ga('send', 'pageview');
-
-        </script>
-        
 	</head>
 	<body class="custom_scrollbar">
         
@@ -1734,83 +1726,13 @@
 															<div class="tab-box">
                                                                 
 																<div class="box-body">
-																	<div class="project-search-form-container">
-																		<form id="searchField">
-																			<div class="form-group">
-																				<input id="searchQuery" type="text" class="form-control" placeholder="Name, Tags, Description" name="project"/>
-																			</div>
-																			<div class="btn-search">
-																				<button class="btn btn-purple-dark"><img src="Images/search-icon.png" class="img-responsive" alt="Search"/></button>
-																			</div>
-																		</form>
-																	</div>
-                                                                    <div class="loader" id="databaseLoader"></div>
-                                                                    <div class="project-blocks-container">
-                                                                        <div class="row row-5">
-                                                                            <div class="searchCat" id="searchName">
-                                                                                <a></a>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                    <div class="project-blocks-container">
-                                                                        <div class="row row-5">
-                                                                            <div class="searchCat" id="searchDesc">
-                                                                                <a></a>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                    <div class="project-blocks-container">
-                                                                        <div class="row row-5">
-                                                                            <div class="searchCat" id="searchTags">
-                                                                                <a></a>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-																	<div class="project-blocks-container">
-																		<div class="row row-5" id="searchResults">
-																			<div class="col col-xs-12 col-sm-12" id="resultPreviewBig">
-																				<div class="project-block-xl">
-																					<div class="block-image">
-																						<img id = 'selectedProjectPreview' src="Images/project-screenshot.png" class="img-responsive img-fullwidth" alt=""/>
-																					</div>
-																					<div class="block-details">
-																						<div class="block-title" id="previewTitle">
-																							<h4>Project Name 1</h4>
-																						</div>
-																						<div class="row row-5">
-																							
-																							<div class="col col-xs-7 col-sm-7">
-																								<div class="block-tags" id="previewTags">
-																									<a class="tag tag-purple">NaCl</a>
-																									<a class="tag tag-purple">Tag 1</a>
-																									<a class="tag tag-purple">Dark Crystal</a>
-																									<a class="tag tag-purple">Tag</a>
-																									<a class="tag tag-purple">Large Tag</a>
-																								</div>
-																							</div>
-																							<div class="col col-xs-5 col-sm-5">
-																								<div class="block-actions">
-																									<a id="openPreviewQR" data-toggle="modal" data-target="#qr_scan_modal" class="btn btn-primary btn-qr"><img src="Images/qr-icon-white-sm.png" class="img-responsive" alt=""/></a>
-																									<a id="openPreview" class="btn btn-primary btn-open">Open</a>
-																								</div>
-																							</div>
-
-																						</div>
-																						<div class="block-description" id="previewDescription">
-																							<p>This is the Decription of Project 2 of Lorem Ipsum proin gravida nibh vel velit auctor aliquet aenean sollicitudin, lorem quis bibendum auctor is simply dummy text of the printing typesetting industry.</p>
-																						</div>
-																					</div>
-																				</div>
-																			</div>
-																		</div>
-																	</div>
-																</div>
-																<div class="browse">
+																	<div class="offline-notice">离线模式 · Open a local project</div>
+                                                                        <div class="browse">
                                                                     <div class="btn-action">
                                                                         <input id="openJSONInput" type="file" style="visibility:hidden" />
                                                                         <a id="openJSON" class="btn btn-dark">
                                                                             <span class="btn-image"><img src="Images/json.png" class="img-responsive" alt=""/></span>
-                                                                            <span class="btn-text">Upload JSON</span>
+                                                                            <span class="btn-text">Open local JSON</span>
                                                                         </a>
                                                                     </div>
                                                                 </div>
@@ -1852,28 +1774,7 @@
 															<div class="tab-box save-project-box">
 																<div class="box-head"></div>
 																<div class="box-body">
-																	<div class="project-actions-container">
-                                                                        <div class="btn-action">
-																			<a id="saveOnlinett" class="btn btn-dark btn_alternate_action_toggler">
-																				<span class="btn-image"><img src="Images/save-icon.png" class="img-responsive" alt=""/></span>
-																				<span class="btn-text">Save Online</span>
-																			</a>
-																		</div>
-																	</div>
-																	<div class="actions-alternative-container" id="cnt_alternate_actions">
-																		<div class="actions-alternative-inner">
-																			<div class="btn-qr action-alt">
-																				<a id="openQR" class="btn btn-purple-dark" data-toggle="modal" data-target="#qr_scan_modal"><img src="Images/qr-icon-white-sm.png" class="img-responsive" alt=""/></a>
-																			</div>
-																			<div id="selectLink" class="btn-link action-alt">
-																				<label for="txt_link" class="btn btn-purple-dark"><img src="Images/attachment-icon.png" class="img-responsive" alt=""/></label>
-																			</div>
-																			<div class="txt-link action-alt">
-																				<input id="saveOnlineLink" type="url" class="form-control" name="txt_link" id="txt_link"/>
-																			</div>
-																		</div>
-																	</div>
-                                                                    <div class="project-actions-container padTop10">
+																	<div class="project-actions-container padTop10">
                                                                         <div class="btn-action">
 																			<a id="snapshotTT" class="btn btn-dark btn_alternate_png_toggler">
 																				<span class="btn-image"><img src="Images/snapshot.png" class="img-responsive" alt=""/></span>
@@ -1898,9 +1799,6 @@
 																		<div class="actions-alternative-inner">
                                                                             <div class="btn-qr action-alt">
 																				<a id="print_png" class="btn btn-light"><img src="Images/print-mode.png" class="img-responsive" alt=""/></a>
-																			</div>
-																			<div class="btn-qr action-alt">
-																				<a id="qr_png" class="btn btn-light"><img src="Images/qr-icon.png" class="img-responsive" alt=""/></a>
 																			</div>
 																			<div class="btn-qr action-alt">
 																				<a id="frameIT_png" class="btn btn-light"><img src="Images/frame.png" class="img-responsive" alt=""/></a>
@@ -1954,12 +1852,6 @@
 																			<a id="exportJSON" class="btn btn-dark">
 																				<span class="btn-image"><img src="Images/jsonPurlpe.png" class="img-responsive" alt=""/></span>
 																				<span class="btn-text">Export JSON DATA</span>
-																			</a>
-																		</div>
-																		<div class="btn-action">
-																			<a id="downloadProject" class="btn btn-dark experimental">
-																				<span class="btn-image"><img src="Images/download-icon.png" class="img-responsive" alt=""/></span>
-																				<span class="btn-text">Download to your PC</span>
 																			</a>
 																		</div>
 																	</div>

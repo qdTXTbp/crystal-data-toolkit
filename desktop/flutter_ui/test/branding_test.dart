@@ -1,4 +1,5 @@
 import 'package:crystal_ui/theme.dart';
+import 'package:crystal_ui/ui/projects.dart' show tutorialTitles;
 import 'package:crystal_ui/ui/desktop_shell.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -6,6 +7,19 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('welcome opens each synthetic tutorial', (tester) async {
+    String? selected;
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: DesktopWelcome(
+        tok: Tok.light, actions: const [], tutorials: [
+          for (final entry in tutorialTitles.entries)
+            DesktopAction(entry.value, Icons.school_outlined, () => selected = entry.key),
+        ]))));
+    for (final key in ['raman', 'xrd', 'gem']) {
+      await tester.tap(find.text(tutorialTitles[key]!));
+      expect(selected, key);
+    }
+  });
 
   test('brand logo asset is bundled', () async {
     final data = await rootBundle.load('assets/logo.png');

@@ -322,19 +322,20 @@ class MolEditorState extends State<MolEditor> {
   }
 
   Widget _chip(String label, bool on, VoidCallback onTap) {
+    final colors = Theme.of(context).colorScheme;
     return GestureDetector(
       onTap: onTap,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: on ? const Color(0xFF1A5FD0) : const Color(0xFFF7F9FC),
-          border: Border.all(color: const Color(0xFFD3DAE4)),
+          color: on ? colors.primary : colors.surfaceContainer,
+          border: Border.all(color: colors.outlineVariant),
           borderRadius: BorderRadius.circular(4),
         ),
         child: Text(label,
             style: TextStyle(
                 fontSize: 11,
-                color: on ? Colors.white : const Color(0xFF17212E))),
+                color: on ? colors.onPrimary : colors.onSurface)),
       ),
     );
   }

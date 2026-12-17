@@ -4,7 +4,7 @@ from uuid import uuid4
 from . import analysis
 from .store import name, now, pack
 
-SUPPORTED={"peaks","fit","absorption","simulate","cell","sites"}
+SUPPORTED={"preprocess","peaks","fit","absorption","simulate","cell","sites"}
 
 
 def init(db):
@@ -32,6 +32,10 @@ def save(store,body):
     meta=json.loads(asset["metadata"])
     params=result["params"]
     params.pop("provenance",None)
+    if params.get("reviewed_peaks"):
+        raise ValueError("复核峰表只适用于当前原件。请使用寻峰后接拟合的工作流并逐样品复核。")
+    if params.get("spike_review") or (params.get("preparation") or {}).get("spike_review"):
+        raise ValueError("人工尖峰选择仅适用于原谱，无法复用为批量模板。请改用仅标记或自动修复后另存结果。")
     spec=dict(kind=asset["kind"],operation=result["operation"],options=params,
               axis=meta.get("axis"),channels=meta.get("channels"),
               unit=meta.get("conditions",{}).get("intensity_unit"),
@@ -91,20 +95,26 @@ def describe(store, project, template):
     items = [dict(id=item["id"], name=item["name"],
                   reason=mismatch(spec, item["kind"], item["metadata"]))
              for item in store.overview(project)["assets"]]
-    return dict(items=items, spec=spec)
+    extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
+        analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
+    return dict(items=items, spec=spec, extensions=sorted(extensions))
 
 
 def status(store,project,job):
     with store.connect() as db:
         info=store.require(db.execute("""SELECT j.*,t.title,t.version FROM analysis_jobs j
             JOIN method_templates t ON j.template=t.id WHERE j.id=? AND j.project=?""",(job,project)).fetchone(),"任务")
-        rows=db.execute("""SELECT i.*,a.name FROM analysis_items i JOIN assets a ON i.asset=a.id
+        rows=db.execute("""SELECT i.*,a.name,r.params FROM analysis_items i JOIN assets a ON i.asset=a.id
+                          LEFT JOIN results r ON r.id=i.result AND r.asset=i.asset AND r.project=a.project
                           WHERE i.job=? ORDER BY i.rowid""",(job,))
         info["items"]=[dict(v) for v in rows]
+        for item in info["items"]:
+            params=json.loads(item.pop("params") or "{}")
+            item["review"]=params.get("provenance",{}).get("review",[])
     return info
 
 
-def export_completed(store, project, job, folder):
+def export_completed(store, project, job, folder, window=None):
     """Write one result package at a time. No re-analysis or overwrite on export."""
     from hashlib import sha256
     from zipfile import ZipFile
@@ -121,19 +131,16 @@ def export_completed(store, project, job, folder):
     archive = ZipFile(path, "x")
     try:
         with archive:
-            for i, item in enumerate(info["items"], 1):
-                if item["status"] != "done":
-                    continue
-                result = store.result(project, item["result"])
-                origin = result["params"]["provenance"]["batch"]
-                if (origin["job"] != job or origin["template"] != info["template"]
-                        or result["asset"] != item["asset"]):
-                    raise ValueError("批次来源不一致，请复核任务记录。")
+            from .batch_summary import summarize, write_summary
+            def export_one(i, item, result):
+                nonlocal count
                 payload = build(result, project_name, spec["publication"])
                 entry = f"{i:04d}.zip"
                 archive.writestr(entry, payload)
                 item.update(package=entry, sha256=sha256(payload).hexdigest())
                 count += 1
+            summary = summarize(store, info, spec, window, export_one)
+            write_summary(archive, info, summary)
             info.update(publication=spec["publication"], exported=count)
             archive.writestr("batch.json", pack(info).encode("utf8"))
     except Exception:
@@ -172,6 +179,11 @@ def handle(store,body):
         return status(store,project,job)
     job=body["job"]
     info=status(store,project,job)
+    if action=="summary":
+        from .batch_summary import summarize
+        with store.connect() as db:
+            spec = load_spec(store, db, info["template"])
+        return summarize(store, info, spec, body.get("window"))
     if action=="status":
         return info
     if action == "cancel":

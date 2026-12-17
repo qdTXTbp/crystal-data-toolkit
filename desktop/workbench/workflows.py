@@ -1,0 +1,455 @@
+"""Local, declarative workflows. Each step checkpoints with its archived result."""
+from hashlib import sha256
+import json
+import math
+from uuid import uuid4
+
+from . import analysis, preprocessing, fit_diagnostics
+from .fit_profiles import SHAPES
+from .store import name, now, pack, input_record
+
+SPECTRA = ("raman", "uvvis", "ir")
+EDGES = {"source": ("quality",), "quality": ("preprocess", "peaks", "fit", "absorption", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
+         "sheet_table": ("paper_table",), "absorption": ("absorption_bands",),
+         "preprocess": ("peaks", "fit"), "peaks": ("fit",)}
+OPS = {**{k: ("preprocess", "peaks", "fit") + (() if k=="raman" else ("absorption","absorption_bands")) for k in SPECTRA},
+       "xrd": ("peaks", "fit"), "structure": ("cell", "simulate"), "gem": ("gem",),
+       "table": ("sheet_table","paper_table","sheet_plot","sheet_grid")}
+CHOICES = {"unit": ("percent","fraction","absorbance"), "spikes": ("none","mark","repair"), "smooth": tuple(preprocessing.SMOOTH), "baseline": ("none","linear","asls","snip","poly","adaptive"),
+           "normalize": ("none","max","area","l2"), "shape": SHAPES,
+           "mode": ("separate","sheet","bracket","plusminus"),
+           "background": ("none","const","linear","exponential"),"compare": (*preprocessing.SMOOTH,"off")}
+LIMITS = {"threshold": (0,100), "distance": (0,1e9), "window": (3,101), "max_peaks": (1,8),
+          "lo": (-1e9,1e9), "hi": (-1e9,1e9), "wavelength": (.5,3), "fwhm": (.02,5),
+          "sigma": (1,100), "degree": (1,6), "step": (0,1e9), "derivative": (0,2), "digits": (1,2)}
+FIELDS = {"absorption": ("unit",), "absorption_bands": ("auto","windows","baseline","threshold","distance"),
+          "preprocess": ("spikes","smooth","window","baseline","normalize","compare","sigma","degree","step","derivative"), "peaks": ("threshold","distance"),
+          "fit": ("threshold","distance","lo","hi","max_peaks","shape","background",
+                  "share_width","share_eta","initial_peaks"),
+          "paper_table": ("mode","digits"),
+          "sheet_grid": ("mode","palette","levels","azimuth","elevation","xReverse","yReverse"),
+          "simulate": ("lo","hi","wavelength","fwhm")}
+
+
+def init(db):
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS workflow_templates(
+        id TEXT PRIMARY KEY, title TEXT NOT NULL, version INTEGER NOT NULL, created TEXT NOT NULL,
+        spec TEXT NOT NULL, UNIQUE(title,version));
+    CREATE TABLE IF NOT EXISTS workflow_groups(
+        id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+        template TEXT NOT NULL REFERENCES workflow_templates(id), created TEXT NOT NULL, members TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS workflow_runs(
+        id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+        asset TEXT NOT NULL REFERENCES assets(id), template TEXT NOT NULL REFERENCES workflow_templates(id),
+        revision INTEGER NOT NULL, updated TEXT NOT NULL, state TEXT NOT NULL);
+    """)
+
+
+def valid_edge(source, target):
+    return isinstance(source, str) and target in EDGES.get(source, ())
+
+
+def validate(raw):
+    if (not isinstance(raw,dict) or type(raw.get("schema")) is not int or
+            raw["schema"] not in (1,2) or
+            set(raw)!=({"schema","kind","channel","nodes"} | ({"output"} if raw["schema"]==2 else set())) or
+            not isinstance(raw["kind"],str) or raw["kind"] not in OPS):
+        raise ValueError("请检查工作流格式版本、字段及原件类型。")
+    kind, channel, nodes = raw["kind"], raw["channel"], raw["nodes"]
+    if type(channel) is not int or not 0<=channel<analysis.MAX_CHANNELS or (kind not in analysis.AXIS and channel):
+        raise ValueError("通道号无效。")
+    if not isinstance(nodes,list) or not 2<=len(nodes)<=1+len(OPS[kind]):
+        raise ValueError("请从质检开始，至少连接一个分析节点。")
+    seen={"source"}
+    for node in nodes:
+        if (not isinstance(node,dict) or set(node)!={"op","from","options"} or
+                not isinstance(node["op"],str) or not isinstance(node["options"],dict)):
+            raise ValueError("节点格式错误。")
+        op, parent, options=node["op"], node["from"], node["options"]
+        if (op not in ("quality",*OPS[kind]) or op in seen or not valid_edge(parent,op) or parent not in seen):
+            raise ValueError("节点连接无效，请检查类型、重复节点及上游顺序。")
+        if options.keys()-set(FIELDS.get(op,())):
+            raise ValueError("含不支持的节点参数。")
+        if op=="absorption" and "unit" not in options:
+            raise ValueError("请明确选择原始纵轴为吸光度、透过率比例或百分数。")
+        if op=="absorption_bands":
+            from .absorption_bands import workflow_options
+            workflow_options(kind,options)
+        if op=="sheet_grid":
+            from .grid_plots import options as grid_options
+            grid_options(options)
+            seen.add(op)
+            continue
+        for field,v in options.items():
+            if field in ("share_width","share_eta","initial_peaks","windows","auto"):
+                continue  # validated with their cross-field constraints below
+            if field in CHOICES:
+                if not isinstance(v,str) or v not in CHOICES[field]:
+                    raise ValueError(f"{field} 选项无效。")
+            else:
+                lo,hi=LIMITS[field]
+                if (type(v) not in (int,float) or not lo<=v<=hi or
+                        (field in ("max_peaks","window","derivative","degree","digits") and type(v) is not int) or
+                        (field=="window" and v%2==0)):
+                    raise ValueError(f"{field} 越界或类型错误，平滑窗口须为奇数。")
+        if op=="simulate":
+            lo,hi=options.get("lo",5),options.get("hi",90)
+            if not 1<=lo<hi<=175 or hi-lo<2:
+                raise ValueError("模拟角度需在 1–175° 内且跨度至少 2°。")
+        if op=="preprocess" and options.get("compare","off")==options.get("smooth","none"):
+            raise ValueError("请选择另一种平滑方法进行对照。")
+        if op=="fit":
+            lo,hi=options.get("lo",-1e9),options.get("hi",1e9)
+            if lo>=hi:
+                raise ValueError("拟合上限须高于下限。")
+            seeds=options.get("initial_peaks",[])
+            if parent=="peaks" and (seeds or "distance" in options or "threshold" in options):
+                raise ValueError("连接寻峰后须复核峰表。请清除拟合节点的手动初值、寻峰阈值和峰距，或改接原谱。")
+            allowed={"center","height","fwhm","fixed","shape","bounds","area_ratio"}
+            if not isinstance(seeds,list) or len(seeds)>8 or any(
+                    not isinstance(s,dict) or s.keys()-allowed for s in seeds):
+                raise ValueError("拟合节点初始峰字段无效，最多 8 个峰。")
+            try:
+                fit_diagnostics.constraints(options,lo,hi,options.get("max_peaks",4),
+                                            options.get("shape","pseudo_voigt"))
+            except OverflowError as exc:
+                raise ValueError("拟合节点初始峰参数过大。") from exc
+        seen.add(op)
+    # Independent branches use the same order as the canvas, including imported JSON.
+    by_op={n["op"]:n for n in nodes}
+    if by_op.get("preprocess",{}).get("options",{}).get("derivative") and any(
+            n["from"]=="preprocess" for n in nodes):
+        raise ValueError("导数极值并非原谱峰位，请关闭求导或把寻峰与拟合接到质量检查。")
+    result=dict(schema=raw["schema"],kind=kind,channel=channel,nodes=[
+        {"op":op,"from":by_op[op]["from"],"options":by_op[op]["options"]}
+        for op in ("quality",*OPS[kind]) if op in by_op])
+    if raw["schema"]==2:
+        from .report_nodes import branch
+        result["output"]=branch(result["nodes"],raw["output"])
+    return result
+
+
+def template(row):
+    v=dict(row)
+    v["spec"]=validate(json.loads(v["spec"]))
+    return v
+
+
+def affected(old,new):
+    changed=set()
+    if old["kind"]!=new["kind"] or old["channel"]!=new["channel"]:
+        changed.add("source")
+    before={node["op"]:node for node in old["nodes"]+old.get("output",[])}
+    for node in new["nodes"]+new.get("output",[]):
+        panels=node["options"].get("plate",{}).get("panels",[]) if node["op"]=="layout" else []
+        if node!=before.get(node["op"]) or node["from"] in changed or any(p["op"] in changed for p in panels):
+            changed.add(node["op"])
+    return changed
+
+
+def save(db,body):
+    title=name(body.get("title"),"工作流名称",80)
+    spec=validate(body.get("spec"))
+    db.execute("BEGIN IMMEDIATE")
+    old=db.execute("SELECT * FROM workflow_templates WHERE title=? ORDER BY version DESC LIMIT 1",(title,)).fetchone()
+    if old and template(old)["spec"]==spec:
+        return template(old)
+    if old and old["id"]!=body.get("base"):
+        raise ValueError("同名工作流已有更新，请加载最新版本或另存新名称。")
+    row=dict(id=uuid4().hex,title=title,version=old["version"]+1 if old else 1,created=now(),spec=pack(spec))
+    db.execute("INSERT INTO workflow_templates VALUES(:id,:title,:version,:created,:spec)",row)
+    return template(row)
+
+
+def spec_for(db,key):
+    row=db.execute("SELECT * FROM workflow_templates WHERE id=?",(key,)).fetchone()
+    if not row:
+        raise ValueError("工作流模板不存在。")
+    return template(row)
+
+
+def read(db,project,key):
+    row=db.execute("SELECT * FROM workflow_runs WHERE id=? AND project=?",(key,project)).fetchone()
+    if not row:
+        raise ValueError("当前项目中没有该工作流。")
+    run=dict(row)
+    run["state"]=json.loads(run["state"])
+    run["flow"]=spec_for(db,run["template"])
+    return run
+
+
+def sheet_hash(metadata):
+    sheet = json.loads(metadata).get("sheet")
+    if not sheet:
+        raise ValueError("请先在数据表编辑器保存派生版本，再运行工作流。")
+    return sha256(json.dumps(sheet, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
+
+
+def initial_state(asset, **extra):
+    state = dict(sha256=input_record(asset)["sha256"], done={}, **extra)
+    if asset["kind"] == "table":
+        state["sheet_sha256"] = sheet_hash(asset["metadata"])
+    return state
+
+
+def verify_state(db,run,*,restoring=False):
+    state=run["state"]
+    spec=run["flow"]["spec"]
+    asset=db.execute("SELECT kind,sha256,metadata FROM assets WHERE id=? AND project=?",
+                     (run["asset"],run["project"])).fetchone()
+    if (not asset or asset["kind"]!=spec["kind"] or not isinstance(state,dict) or
+            state.get("sha256")!=asset["sha256"] or not isinstance(state.get("done"),dict)):
+        raise ValueError("工作流原件与记录不一致。")
+    if asset["kind"]=="table" and state.get("sheet_sha256")!=sheet_hash(asset["metadata"]):
+        raise ValueError("工作流数据表列定义或来源已改变。")
+    if (type(run["revision"]) is not int or run["revision"]<1 or
+            any(type(state.get(k,False)) is not bool for k in ("reviewed","paused","cancelled"))
+            or state.get("cancelled") and not state.get("paused")):
+        raise ValueError("工作流状态或修订号无效。")
+    done=state["done"]
+    if state.get("reviewed") and "quality" not in done:
+        raise ValueError("缺少已复核的质检记录。")
+    pending=state.get("peak_review")
+    if pending is not None and (not isinstance(pending,dict) or "fit" in done
+            or not any(n["op"]=="fit" and n["from"]=="peaks" for n in spec["nodes"])
+            or pending.get("result")!=done.get("peaks",{}).get("id") or "peaks" not in done
+            or pending.get("source_sha256")!=state["sha256"] or pending.get("channel")!=spec["channel"]
+            or not isinstance(pending.get("rows"),list) or not isinstance(pending.get("token"),str)):
+        raise ValueError("待复核峰表与工作流来源不一致。")
+    if pending is not None:
+        from .workflow_peak_review import review_key
+        opts=next(n["options"] for n in spec["nodes"] if n["op"]=="fit")
+        if (type(pending.get("revision")) is not int or not 1 <= pending["revision"] < run["revision"]
+                or pending["token"]!=review_key(run["id"],pending,dict(opts,channel=spec["channel"]))):
+            raise ValueError("待复核峰表摘要不符，请核对任务来源。")
+    valid={"source"}
+    for node in spec["nodes"]:
+        op=node["op"]
+        if op not in done:
+            continue
+        info=done[op]
+        if node["from"] not in valid or not isinstance(info,dict):
+            raise ValueError("工作流进度缺少上游结果。")
+        if (not isinstance(info.get("summary"),str) or not isinstance(info.get("warnings"),list)
+                or not all(isinstance(w,str) for w in info["warnings"])):
+            raise ValueError("工作流摘要格式无效。")
+        if op=="quality":
+            if set(info)!={"summary","warnings"}:
+                raise ValueError("质检摘要格式无效。")
+        else:
+            if not isinstance(info.get("id"),str):
+                raise ValueError("缺少工作流结果标识。")
+            record=db.execute("SELECT params FROM results WHERE id=? AND project=? AND asset=? AND operation=?",
+                              (info.get("id"),run["project"],run["asset"],op)).fetchone()
+            if not record:
+                raise ValueError("工作流结果归属错误。")
+            saved=json.loads(record["params"])
+            proof=saved["provenance"]
+            if op=="fit" and node["from"]=="peaks":
+                trace=saved.get("reviewed_peaks",{})
+                if (trace.get("result")!=done["peaks"]["id"] or trace.get("channel")!=spec["channel"]
+                        or trace.get("source_sha256")!=state["sha256"] or not trace.get("ids")):
+                    raise ValueError("拟合记录缺少对应的复核峰表。")
+            if (proof.get("workflow",{}).get("run")!=run["id"] or
+                    proof.get("parent")!=done.get(node["from"],{}).get("id")):
+                raise ValueError("工作流结果来源不一致。")
+            origin=spec_for(db,proof["workflow"].get("template"))
+            if (op in affected(origin["spec"],spec) or proof["workflow"].get("node")!=op or
+                    proof["inputs"][0]["sha256"]!=asset["sha256"]):
+                raise ValueError("工作流分支与已保存的参数不符。")
+            if restoring:
+                raw=db.execute("SELECT data FROM results WHERE id=?",(info["id"],)).fetchone()[0]
+                if sha256(raw.encode()).hexdigest()!=proof["output_sha256"]:
+                    raise ValueError("工作流结果内容已改变。")
+                data=json.loads(raw)
+                if (info["summary"]!=data["summary"] or info["warnings"]!=data.get("warnings",[])
+                        or info.get("preview")!=data.get("rows",[])[:5]):
+                    raise ValueError("工作流预览与归档结果不一致。")
+        valid.add(op)
+    if done.keys()-(valid-{"source"}):
+        raise ValueError("工作流进度含未知节点。")
+
+
+def commit(db,run):
+    saved=db.execute("""UPDATE workflow_runs SET state=?,revision=revision+1,template=?,updated=?
+        WHERE id=? AND project=? AND revision=?""",
+        (pack(run["state"]),run["template"],now(),run["id"],run["project"],run["revision"]))
+    if saved.rowcount!=1:
+        raise ValueError("工作流已变化，请重新打开。")
+
+
+def cancellation(db,run,cancel):
+    """Persist a stop without deleting checkpoints, reviews or failed-node evidence."""
+    state=run["state"]
+    if cancel:
+        if state.get("cancelled"):
+            raise ValueError("任务已取消，请重新打开。")
+        state.update(cancelled=True,paused=True)
+    else:
+        if not state.get("cancelled"):
+            raise ValueError("任务状态已变化，请重新打开。")
+        state.pop("cancelled")
+        state["paused"]=False
+    commit(db,run)
+
+
+def checkpoint(db,run,result):
+    op=result["operation"]
+    if op=="fit":
+        run["state"].pop("peak_review",None)
+    data=json.loads(result["data"])
+    run["state"]["done"][op]=dict(id=result["id"],summary=data["summary"],
+                                    warnings=data.get("warnings",[]),preview=data.get("rows",[])[:5])
+    commit(db,run)
+
+
+def step(store,run,selection=None):
+    spec=run["flow"]["spec"]
+    state=run["state"]
+    done=state["done"]
+    if state.get("paused"):
+        raise ValueError("请先恢复工作流。")
+    node=next((n for n in spec["nodes"] if n["op"] not in done),None)
+    if selection is not None and (not node or node["op"]!="fit" or node["from"]!="peaks"
+                                  or "peak_review" not in state):
+        raise ValueError("当前步骤没有可沿用的峰表复核，请重新执行。")
+    if not node:
+        return
+    op=node["op"]
+    if "quality" in done and done["quality"]["warnings"] and not state.get("reviewed"):
+        raise ValueError("请先复核质检提示。")
+    asset=store.asset(run["project"],run["asset"])
+    if input_record(asset)["sha256"]!=state["sha256"]:
+        raise ValueError("工作流输入已改变。")
+    state.pop("error",None)
+    if asset["kind"]=="table" and sheet_hash(asset["metadata"]) != state.get("sheet_sha256"):
+        raise ValueError("工作流数据表列定义或来源已改变。")
+    if op=="quality":
+        meta=json.loads(asset["metadata"])
+        warnings=meta.get("warnings",[])
+        summary="原件 SHA-256 已核验"
+        if asset["kind"] in analysis.AXIS:
+            xs,ys,label,_=analysis.selected_series(asset,spec)
+            warnings=preprocessing.quality(asset,ys)["flags"]
+            summary+=f" · {label} · {len(xs)} 点 · {analysis.AXIS[asset['kind']]}"
+        if asset["kind"]=="table":
+            from .tables import original, validate as validate_rows, validate_measurements
+            sheet=meta["sheet"]
+            rows=original(asset,meta)
+            if validate_rows(rows)!=len(sheet["columns"]) or len(rows)<=int(sheet["header"]):
+                raise ValueError("派生表列定义不一致或缺少数据。")
+            validate_measurements(rows,sheet["columns"],sheet["header"])
+            summary=f"已核验表格与列定义 · {len(rows)-int(sheet['header'])} 行 × {len(sheet['columns'])} 列"
+        if asset["kind"]=="gem":
+            from .gemology import observation
+            warnings=observation(asset["content"])[1]["warnings"]
+        done[op]=dict(summary=summary,warnings=warnings)
+        with store.connect() as db:
+            commit(db,run)
+        return
+    parent=done[node["from"]].get("id")
+    options=dict(node["options"])
+    if op=="paper_table":
+        options["sources"]=[parent]
+    if asset["kind"] in analysis.AXIS:
+        options["channel"]=spec["channel"]
+    if "peak_review" in state:
+        if not selection:
+            raise ValueError("请先复核峰表并勾选拟合初始峰。")
+        from .workflow_peak_review import choose
+        choose(state["peak_review"],selection)
+        options["peak_selection"]=selection
+    try:
+        if op=="fit" and node["from"]=="peaks" and "peak_review" not in state:
+            from .workflow_peak_review import prepare
+            state["peak_review"],_=prepare(store,asset,parent,run,options)
+            with store.connect() as db:
+                commit(db,run)
+            return
+        if op=="absorption":
+            from .absorption_bands import workflow_input
+            workflow_input(asset,json.loads(asset["metadata"]),spec["channel"],options["unit"])
+        store.calculate(run["project"],run["asset"],op,options,parent,workflow=run)
+    except (ValueError,ArithmeticError) as e:
+        state.pop("peak_review",None)
+        state["error"]=dict(op=op,message=str(e))
+        with store.connect() as db:
+            commit(db,run)
+
+
+def handle(store,body,*,group=None):
+    action=body.get("action")
+    project=body.get("project")
+    with store.connect() as db:
+        if action=="save":
+            return save(db,body)
+        if action=="validate":
+            return {"spec":validate(body.get("spec"))}
+        if action=="list":
+            flows=[template(row) for row in db.execute("SELECT * FROM workflow_templates ORDER BY rowid DESC")]
+            runs=[dict(row) for row in db.execute("""SELECT r.id,r.asset,r.template,r.updated,t.title,t.version
+               FROM workflow_runs r JOIN workflow_templates t ON r.template=t.id
+               WHERE r.project=? AND json_extract(r.state,'$.group') IS NULL ORDER BY r.updated DESC,r.rowid DESC""",(project,))]
+            return dict(templates=flows,runs=runs)
+        if action=="start":
+            flow=spec_for(db,body.get("template"))
+            asset=store.asset(project,body.get("asset"))
+            spec=flow["spec"]
+            meta=json.loads(asset["metadata"])
+            if (spec["kind"]!=asset["kind"] or (asset["kind"] in analysis.AXIS and
+                    spec["channel"]>=len(meta["channels"]))):
+                raise ValueError("原件类型或通道与模板不匹配。")
+            key=uuid4().hex
+            state=initial_state(asset)
+            db.execute("INSERT INTO workflow_runs VALUES(?,?,?,?,?,?,?)",
+                (key,project,asset["id"],flow["id"],1,now(),pack(state)))
+            return read(db,project,key)
+        key=body.get("run")
+        run=read(db,project,key)
+        if (run["state"].get("group")!=group or run["state"].get("retired")
+                or (group and action not in ("step","review"))):
+            raise ValueError("请从对应的多样品任务操作该记录。")
+        verify_state(db,run)
+        if action=="status":
+            return run
+        if type(body.get("revision")) is not int or body["revision"]!=run["revision"]:
+            raise ValueError("工作流已变化，请重新打开。")
+        state=run["state"]
+        if action=="cancel":
+            if len(state["done"])==len(run["flow"]["spec"]["nodes"]):
+                raise ValueError("已完成的工作流不能取消。")
+            cancellation(db,run,True)
+            return read(db,project,key)
+        if state.get("cancelled"):
+            if action!="resume":
+                raise ValueError("任务已取消，请先恢复任务。")
+            cancellation(db,run,False)
+            return read(db,project,key)
+        if action=="revise":
+            flow=spec_for(db,body.get("template"))
+            old,new=run["flow"]["spec"],flow["spec"]
+            if old["kind"]!=new["kind"] or old["channel"]!=new["channel"]:
+                raise ValueError("改变原件类型或通道需新建任务。")
+            stale=affected(old,new)
+            keep={n["op"] for n in new["nodes"]}-stale
+            state["done"]={k:v for k,v in state["done"].items() if k in keep}
+            if "fit" not in keep:
+                state.pop("peak_review",None)
+            state.pop("error",None)
+            run["template"]=flow["id"]
+        elif action in ("pause","resume","review"):
+            if action=="review":
+                if "quality" not in state["done"]:
+                    raise ValueError("请先完成质检。")
+                state["reviewed"]=True
+            else:
+                state["paused"]=action=="pause"
+        elif action!="step":
+            raise ValueError("未知工作流操作。")
+        if action!="step":
+            commit(db,run)
+            return read(db,project,key)
+    step(store,run,body.get("peak_selection"))
+    with store.connect() as db:
+        return read(db,project,key)

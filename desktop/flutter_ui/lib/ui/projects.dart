@@ -1,17 +1,52 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'lesson_coach.dart';
+import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
+import 'large_spectrum.dart';
 import 'peak_review.dart';
 import 'fit_dialog.dart';
+import 'fit_parameters.dart';
+import 'joint_fit.dart';
+import 'spectral_stats.dart';
+import 'spectral_options.dart';
 import 'publication.dart';
+import 'paper_table.dart';
+import 'preprocessing.dart';
+import 'preprocessing_compare.dart';
+import 'figure_panels.dart';
+import 'grid_plot.dart';
 import 'output_history.dart';
+import 'result_diff.dart';
 import 'sample_browser.dart';
+import 'documents.dart';
+import 'document_panels.dart';
+import 'sheet_editor.dart';
+import 'sheet_revisions.dart';
 import 'gem_dialog.dart';
+import 'microscopy.dart';
+import 'absorption_bands.dart';
+import 'colorimetry.dart';
+import 'gem_library.dart';
+import 'gem_report.dart';
 import 'comparison.dart';
 import 'batch_dialog.dart';
+import 'workflows.dart';
+import 'research_assistant.dart';
+import 'extensions.dart';
+import 'project_protection.dart';
 import 'reference_dialog.dart';
+import 'peak_library.dart';
+import 'lattice.dart';
+import 'cell_refinement.dart';
+import 'line_width.dart';
+import 'gsas_exchange.dart';
+import 'crystal_section.dart';
+import 'crystal_sync.dart';
+import 'cif_index.dart';
 import 'xrd_difference_dialog.dart';
+import 'xrd_phases.dart';
 
 const _kinds = {
   'uvvis': 'UV–Vis–NIR · nm',
@@ -22,6 +57,16 @@ const _kinds = {
   'table': '普通表格',
 };
 const _methods = {
+  'crystal_view':'晶胞视角',
+  'spectrum_window':'原谱区间统计',
+  'extension':'扩展分析',
+  'lattice':'晶胞几何',
+  'section':'晶面切片与测量',
+  'peak_match':'特征峰对照',
+  'sheet_plot': '数据表联动图',
+  'sheet_grid': '网格制图',
+  'paper_table': '论文三线表',
+  'sheet_table': '派生三线表',
   'contrast': '样品对照与统计',
   'gem': '宝石观察记录',
   'absorption': '吸光度换算',
@@ -29,10 +74,23 @@ const _methods = {
   'sites': '分数坐标及占位表',
   'peaks': '找峰',
   'baselines': '基线比较',
+  'preprocess': '光谱预处理',
   'fit': '分峰拟合',
+  'joint_fit': '联合拟合',
+  'spectral_map':'光谱面扫描',
+  'spectral_stats':'光谱统计',
   'simulate': 'XRD 模拟',
   'compare': 'XRD 比对',
   'difference': 'XRD 差值图',
+  colorOp:'CIE 透射色度',
+  gemReportOp:'宝石联合对照',
+  bandOp:'吸收带与特征窗口',
+  microOp:'显微照片测量',
+  gsasProfile:'GSAS-II 精修谱复核',
+  widthStandard:'仪器展宽校准',
+  widthSample:'晶粒尺寸与微应变',
+  'cell_refine':'晶胞参数精修',
+  'multiphase':'XRD 多相对照',
 };
 
 Future<void> showResearchTerms(BuildContext context) async {
@@ -97,15 +155,21 @@ const _guideNotes = {
 
 class ProjectsDialog extends StatefulWidget {
   const ProjectsDialog(
-      {super.key, required this.api, this.workspace, this.tutorialKind});
+      {super.key, required this.api, this.onOpenTool, this.onLearn, this.english=false, this.workspace, this.tutorialKind, this.practice, this.recent});
+  // Embedded on the main route. Only course and recovery flows push a dialog.
+  final Future<void> Function(Map<String, dynamic>)? onOpenTool;
+  final VoidCallback? onLearn;
+  final bool english;
+  final Map? recent;
+  final Map? practice;
   final String? tutorialKind;
   final Map<String, dynamic>? workspace;
   final Api api;
   @override
-  State<ProjectsDialog> createState() => _ProjectsDialogState();
+  State<ProjectsDialog> createState() => ProjectsState();
 }
 
-class _ProjectsDialogState extends State<ProjectsDialog> {
+class ProjectsState extends State<ProjectsDialog> {
   static const base = '/api/desktop';
   final _name = TextEditingController();
   List<dynamic> _projects = [];
@@ -116,18 +180,86 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
   String? _assetId;
   String _tab = '原始数据';
   bool _guiding = false;
+  DocumentLayout layout = DocumentLayout();
+  final _spectrumChanges = ValueNotifier<int>(0);
+  Future<void> _writes = Future.value();
+  Future<void> flushLayout() => _writes;
+  void _saveLayout() {
+    final project = id;
+    if (project == null || !_project!.containsKey('documents')) return;
+    final client = api;
+    final state = layout.snapshot();
+    _writes = _writes.then((_) async {
+      try {
+        await client
+            .postJson('$base/documents', {'project': project, 'state': state});
+      } catch (e) {
+        if (mounted && id == project)
+          setState(() => _notice = '工作台布局保存失败 · $e');
+      }
+    });
+  }
+
+  void _layoutChange(VoidCallback change) {
+    setState(change);
+    _saveLayout();
+  }
+
+  Future<void> _activate(OpenDocument doc, {OpenDocument? closing}) async {
+    final project = id!;
+    final record = doc.result == null
+        ? null
+        : await api
+            .getJson('$base/project/result?id=$project&result=${doc.result}');
+    if (!mounted || id != project) return;
+    if (doc.result != null &&
+        (record?['project'] != project ||
+            record?['asset'] != doc.asset ||
+            record?['id'] != doc.result)) {
+      throw const FormatException('文档来源不匹配。');
+    }
+    _layoutChange(() {
+      if (closing != null) layout.close(closing);
+      layout.open(doc);
+      _result = record;
+      _assetId = doc.asset;
+      _tab = views[doc.view]!;
+      _guiding = false;
+    });
+  }
+
+  Future<void> _closeDocument(OpenDocument doc) async {
+    if (doc.id == layout.active && layout.tabs.length > 1) {
+      final index = layout.tabs.indexOf(doc);
+      await _activate(layout.tabs[index == 0 ? 1 : index - 1], closing: doc);
+    } else {
+      _layoutChange(() {
+        layout.close(doc);
+        if (layout.active == null) {
+          _assetId = null;
+          _result = null;
+          _tab = '原始数据';
+          _guiding = false;
+        }
+      });
+    }
+  }
 
   void _showResult(Map<String, dynamic> record) {
     if (record['project'] != id ||
         !(_project!['assets'] as List).any((a) => a['id'] == record['asset'])) {
       throw const FormatException('结果与当前样品不一致，请重新选择。');
     }
+    layout.open(OpenDocument(record['asset'], record['id'], 'plot'));
+    _saveLayout();
     _result = record;
     _assetId = record['asset'];
     _tab = '图与分析';
   }
 
   void _selectSource(String asset) {
+    layout.open(OpenDocument(asset, null, 'source'));
+    _saveLayout();
     _assetId = asset;
     _result = null;
     _tab = '原始数据';
@@ -143,6 +275,18 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     super.initState();
     if (widget.workspace?['structure'] == true) _kind = 'structure';
     _work(() async {
+      if(widget.practice case final Map course){
+        final target=course['state'];
+        await _refresh(target['project']);
+        if(mounted&&id==target['project']){
+          if(target['result']!=null){
+            await _readResult(target['result']);
+          }else{
+            await _practiceSource();
+          }
+        }
+        return;
+      }
       if (widget.tutorialKind != null) {
         await _tutorial(widget.tutorialKind!);
         return;
@@ -153,7 +297,15 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
               .firstOrNull ??
           (links.length == 1 ? links.first : null);
       if (origin != null) _kind = origin['kind'];
-      await _refresh(origin?['project']);
+      await _refresh(widget.recent?['id'] ?? origin?['project']);
+      if (mounted && widget.recent?['draft'] != null && id == widget.recent?['id']) {
+        final draft=(_project!['assets'] as List).cast<Map>().where((a)=>a['id']==widget.recent!['draft']&&a['kind']=='table').firstOrNull;
+        if(draft!=null){
+          setState(()=>_selectSource(draft['id']));
+          await _editSheet(draft);
+        }
+        return;
+      }
       if (mounted && origin != null && id == origin['project']) {
         setState(() => _selectSource(origin['id']));
       }
@@ -162,6 +314,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
 
   @override
   void dispose() {
+    _spectrumChanges.dispose();
     _name.dispose();
     super.dispose();
   }
@@ -192,20 +345,75 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
   }
 
   Future<void> _pick(String projectId) async {
+    await _writes;
+    if (!mounted) return;
     final data = await api.getJson('$base/project?id=$projectId')
         as Map<String, dynamic>;
-    if (mounted)
-      setState(() {
-        final files = data['assets'] as List;
-        if (id != projectId || !files.any((a) => a['id'] == _assetId)) {
-          _assetId = files.firstOrNull?['id'];
-        }
-        _guiding = false;
-        _project = data;
-        _result = null;
-        _tab = '原始数据';
-      });
+    if (!mounted) return;
+    if (data['id'] != projectId) throw const FormatException('项目不匹配。');
+    final next = id == projectId ? layout : DocumentLayout(data['documents']);
+    final files = data['assets'] as List;
+    if (next.tabs.isEmpty &&
+        files.isNotEmpty &&
+        data['documents']?['tabs'] == null) {
+      next.open(OpenDocument(files.first['id'], null, 'source'));
+    }
+    final current = next.find(next.active);
+    final result = current?.result == null
+        ? null
+        : await api.getJson(
+            '$base/project/result?id=$projectId&result=${current!.result}');
+    if (!mounted) return;
+    if (current?.result != null &&
+        (result?['project'] != projectId ||
+            result?['asset'] != current!.asset ||
+            result?['id'] != current.result)) {
+      throw const FormatException('恢复文档失败，结果与项目不符。');
+    }
+    setState(() {
+      layout = next;
+      _assetId = current?.asset;
+      _guiding = false;
+      _project = data;
+      _result = result;
+      _tab = views[current?.view] ?? '原始数据';
+    });
   }
+
+  Future<void> reloadLibrary() => _work(() async {
+    await _writes;
+    await _refresh();
+  });
+
+  Future<void> importToSample() => _work(() async {
+    if (id == null) {
+      final create = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(widget.english ? 'Create a sample before import' : '导入前先建立样品'),
+          content: TextField(controller: _name, autofocus: true, maxLength: 100,
+            decoration: InputDecoration(labelText: widget.english ? 'Sample name' : '新样品名称'),
+            onSubmitted: (_) => Navigator.pop(ctx, true)),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(widget.english ? 'Create' : '新建样品')),
+          ]));
+      if (!mounted || create != true) return;
+      await _create();
+    }
+    if (!mounted || id == null) return;
+    final kind = await showDialog<String>(context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text('${widget.english ? "Import into" : "导入到"} · ${_project!["name"]}'),
+        children: [
+          for (final item in _kinds.entries)
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, item.key), child: Text(item.value)),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
+        ]));
+    if (!mounted || kind == null) return;
+    setState(() => _kind = kind);
+    await _import();
+  });
 
   Future<void> _create() async {
     if (_name.text.trim().isEmpty) throw const FormatException('请输入样品名称。');
@@ -238,7 +446,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                 content: SelectableText([
                   if (action == 'restore') '原库已保留。通过主菜单「数据目录」选择以下目录打开副本。',
                   if (action == 'backup')
-                    '含样品、原件、观察照片、分析记录和模板。参考库、外部会话与单独导出的文件不在备份内。请妥善保存。',
+                    '含样品、原件、观察照片、分析记录、模板和自建特征峰库。外部参考库、外部会话与单独导出的文件不在备份内。请妥善保存。',
                   if (action == 'diagnostics') '仅含版本、计数、数据库完整性和参考库可用状态。',
                   reply['path'].toString(),
                 ].join('\n')),
@@ -287,6 +495,119 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       _project!['tutorial'] = state;
       _guiding = true;
     });
+  }
+
+  Map? _feedback;
+  String? _practiceCopy;
+  bool _expandedHint=true;
+  Future<void> _practiceSource()async{
+    final course=widget.practice!,target=course['state'];
+    if(id!=target['project'])await _pick(target['project']);
+    if(!mounted||id!=target['project'])return;
+    if(const {'protect','repeat','publication','paper_table','baselines','difference','spectral_stats',microOp,bandOp}.contains(course['method'])){
+      await _readResult(target['original']);
+    }else{
+      setState(()=>_selectSource(target['asset']));
+    }
+  }
+
+  Future<void> _checkPractice() async {
+    final course=widget.practice!;
+    if(id!=course['state']['project']||_result==null){
+      setState(()=>_feedback={'ok':false,'feedback':'请先在本课教学样品中保存一份分析结果。'});
+      return;
+    }
+    final reply=await api.postJson('$base/learning',{'action':'verify','lesson':course['key'],'result':_result!['id'],if(course['key']=='protect')'copy':_practiceCopy});
+    if(mounted)setState((){
+      _feedback=reply;
+      _expandedHint=reply['ok']!=true;
+    });
+  }
+
+  bool _inLesson=false;
+
+  Future<T?> _toolDialog<T>({required BuildContext context, required WidgetBuilder builder,
+      bool barrierDismissible=true}) {
+    final lab = _inLesson ? widget.practice : null;
+    return showDialog<T>(context:context,barrierDismissible:barrierDismissible,
+        builder: lab==null ? builder : (ctx)=>LessonCoach(lesson:lab,child:builder(ctx)));
+  }
+
+  Future<void> _practiceRun()async{
+    _inLesson=true;
+    try {
+      await _doPractice();
+    } finally {
+      _inLesson=false;
+    }
+  }
+
+  Future<void> _doPractice()async{
+    final lab=widget.practice!;
+    final method=lab['method'];
+    setState(()=>_feedback=null);
+    await _practiceSource();
+    if(!mounted||id!=lab['state']['project'])return;
+    final asset=(_project!['assets'] as List).cast<Map<String,dynamic>>().firstWhere((v)=>v['id']==lab['state']['asset']);
+    final original=_result;
+    switch(method){
+      case 'repeat':await _repeat(original!);break;
+      case 'publication':if(!await _publish(original!,guided:true))return;break;
+      case 'paper_table':await _paperTable(original!);break;
+      case 'baselines':await _derivePeaks(original!);break;
+      case 'difference':await _difference(original!);break;
+      case 'crystal_view':await _crystalView(asset);break;
+      case 'section':await _section(asset);break;
+      case 'lattice':await _lattice(asset);break;
+      case 'multiphase':await _phases(asset);break;
+      case widthSample:await _lineWidth(asset,widthSample);break;
+      case microOp:await _microscopy(original!);break;
+      case bandOp:await _absorptionBands(original!);break;
+      case colorOp:await _colorimetry(asset);break;
+      case gemReportOp:await _gemReport();break;
+      case 'protect':await _protection();break;
+      case 'extension':await _extensions();break;
+      case 'assistant':await _assistant();break;
+      case 'workflow':await _workflow(lab['state']['spec']);break;
+      case 'spectral_stats':await _compareMethods(original!,asset);break;
+      case 'gem':await _observe();break;
+      case 'contrast':await _contrast();break;
+      case 'sheet_table':
+        await _editSheet(asset);
+        if(mounted&&_assetId!=asset['id']&&id==lab['state']['project']){
+          final derived=(_project!['assets'] as List).cast<Map<String,dynamic>>().firstWhere((v)=>v['id']==_assetId);
+          await _analyze(derived,method);
+        }
+        break;
+      default:await _analyze(asset,method);
+    }
+    if(mounted&&_result!=null&&(method=='publication'||method=='protect'||_result?['id']!=original?['id']))await _checkPractice();
+  }
+
+  Widget _practiceCard(Map lab){
+    final cs=Theme.of(context).colorScheme;
+    final feedback=_feedback;
+    final success=feedback?['ok']==true;
+    final action=const {'peaks':'打开找峰','cell':'生成晶胞参数表','baselines':'打开基线比较',
+      'sheet_table':'编辑练习表','spectral_stats':'对照处理方案','publication':'预览与导出','repeat':'按原参数复算',
+      'protect':'打开项目保护','extension':'打开扩展管理','assistant':'打开科研助手','workflow':'打开科研工作流','contrast':'打开样品对照'}[lab['method']]??_methods[lab['method']]??'开始实操';
+    return Card(color:cs.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:
+      Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Row(children:[Icon(success?Icons.check_circle:Icons.school_outlined,color:cs.onSecondaryContainer),
+          const SizedBox(width:8),Expanded(child:Text('合成实操 · ${lab["title"]}',
+            style:TextStyle(fontWeight:FontWeight.bold,color:cs.onSecondaryContainer))),
+          IconButton(onPressed:()=>setState(()=>_expandedHint=!_expandedHint),tooltip:'展开或收起步骤',
+            icon:Icon(_expandedHint?Icons.expand_less:Icons.expand_more))]),
+        if(_expandedHint)for(final pair in (lab['steps'] as List).asMap().entries)
+          Text('${pair.key+1}. ${pair.value}',style:TextStyle(color:cs.onSecondaryContainer,height:1.55)),
+        if(feedback!=null)Text(feedback['feedback'],style:TextStyle(
+          color:success?cs.onSecondaryContainer:cs.error,fontWeight:FontWeight.w600)),
+        Wrap(spacing:8,children:[
+          FilledButton.icon(onPressed:_busy?null:()=>_work(_practiceRun),icon:const Icon(Icons.play_arrow),label:Text(action)),
+          if(_result!=null)TextButton(onPressed:_busy?null:()=>_work(_checkPractice),child:const Text('检查当前结果')),
+          TextButton(onPressed:_busy?null:()=>Navigator.pop(context),child:Text(success?'返回答题':'返回课程'))
+        ])
+      ])));
   }
 
   Widget _guideCard(Map guide) {
@@ -363,6 +684,67 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     if (mounted) setState(() => _notice = '已保存 ${t["title"]} v${t["version"]}');
   }
 
+  Future<void> _protection() async {
+    await _writes;
+    if(!mounted)return;
+    await _toolDialog<void>(context:context,barrierDismissible:false,
+        builder:(_)=>ProjectProtection(api:api,project:id,onImported:(key)=>_practiceCopy=key));
+  }
+
+  Future<void> _extensions() async {
+    final project = id!;
+    final result = await _toolDialog<String>(
+        context:context, barrierDismissible:false,
+        builder:(_) => ExtensionsDialog(api:api,project:project,assets:_project!['assets'],active:_assetId));
+    if (!mounted || id != project || result == null) return;
+    await _pick(project);
+    if (mounted && id == project) await _readResult(result);
+  }
+
+  Future<void> _extensionOutput(Map record) async {
+    final project = id!;
+    final saved = await api.postJson(extensionPath, {
+      'action':'materialize','project':project,'result':record['id']
+    });
+    if (!mounted || id != project) return;
+    if (saved['asset'] != null) {
+      await _pick(project);
+      if (mounted && id == project) {
+        setState(() {
+          _selectSource(saved['asset']);
+          _notice = '已另存派生曲线。请核对横轴、强度单位及测量条件。';
+        });
+      }
+    } else {
+      setState(() => _notice = '扩展导出已登记 · ${saved['path']}');
+    }
+  }
+
+  Future<void> _assistant() async {
+    final project = id!;
+    final current = _assetId;
+    final assets = (_project!['assets'] as List).cast<Map>();
+    final asset = assets.where((a) => a['id'] == current).firstOrNull;
+    final spec = await _toolDialog<Map>(
+      context: context, builder: (_) => ResearchAssistant(
+        api: api, project: project, asset: asset, practice: _inLesson,
+        result: asset != null && (_result?['asset'] == current) ? (_result?['id'] as String?) : null));
+    if (mounted && id == project && current == _assetId && spec != null) {
+      await _workflow(spec);
+    }
+  }
+
+  Future<void> _workflow([Map? initialSpec]) async {
+    final project = id!;
+    final result = await _toolDialog<String>(
+        context: context, barrierDismissible: false,
+        builder: (_) => WorkflowDialog(api:api,project:project,assets:_project!['assets'],active:_assetId,
+            initialSpec:initialSpec, importFiles:_inLesson ? null : () => _workflowImport(project)));
+    if (!mounted || id != project) return;
+    await _pick(project);
+    if (mounted && id == project && result != null) await _readResult(result);
+  }
+
   Future<void> _batch() async {
     final project = id!;
     final result = await showDialog<String>(
@@ -374,14 +756,65 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     if (mounted && result != null) await _readResult(result);
   }
 
+  Future<void> _compareMethods(Map record, Map asset) async {
+    final project = id!;
+    final saved = await _toolDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (_) => ProcessingCompareDialog(
+            api: api, project: project, asset: asset, record: record,
+            history: _project!['results']));
+    if (!mounted || saved == null || id != project) return;
+    await _pick(project);
+    if (mounted && id == project) setState(() => _showResult(saved));
+  }
+
+  Future<void> _editStats(Map record,Map asset)async{
+    if (record['params']['mode'] == 'methods') {
+      await _compareMethods(record, asset);
+      return;
+    }
+    final project=id!;
+    final catalog=await api.getJson('$base/project/catalog');
+    if(!mounted)return;
+    final saved=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>SpectralStatsDialog(api:api,previous:record,
+        items:record['params']['items'],catalog:(catalog['items'] as List).cast<Map<String,dynamic>>(),
+        kind:asset['kind'],group:record['params']['group']));
+    if(!mounted ||saved==null)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _jointFit(Map<String,dynamic> record) async {
+    final project=id!;
+    final catalog=await api.postJson('$base/spectroscopy/fits',{'project':project,'asset':record['asset']});
+    if(!mounted)return;
+    final result=await showDialog<Map<String,dynamic>>(
+      context:context,barrierDismissible:false,builder:(_)=>JointFitDialog(
+        api:api,record:record,catalog:(catalog['items'] as List).cast<Map<String,dynamic>>()));
+    if(!mounted||result==null)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(result));
+  }
+
+  Future<void> _gemReport([Map? previous]) async {
+    final project=id!;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>GemReportDialog(api:api,project:project,assets:_project!['assets'],previous:previous));
+    if(!mounted||saved==null||project!=id)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
   Future<void> _contrast() async {
     final project = id!;
     final catalog = await api.getJson('$base/project/catalog');
-    final items = (catalog['items'] as List).cast<Map<String, dynamic>>();
+    final items = (catalog['items'] as List).cast<Map<String, dynamic>>()
+        .where((a)=>widget.practice==null||a['project']==project).toList();
     if (!items.any((v) => v['project'] == project))
       throw const FormatException('请先导入曲线、CIF 或添加宝石观察。');
     if (!mounted) return;
-    final result = await showDialog<Map<String, dynamic>>(
+    final result = await _toolDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) =>
             ComparisonDialog(api: api, project: project, items: items));
@@ -390,9 +823,36 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     if (mounted) setState(() => _showResult(result));
   }
 
+  Future<void> _editSheet(Map asset) async {
+    final project = id!;
+    final saved = await _toolDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => SheetEditor(
+            api: api, project: project, asset: asset,
+            references: [
+              for (final other in _project!['assets'])
+                if (other['kind']=='table' && other['id']!=asset['id']) other as Map
+            ],
+            pinnedSource: layout.find(layout.pinned)?.asset,
+            initialView: layout.sheetViews[asset['id']],
+            onViewport: (position) {
+              if (!mounted || project != id) return;
+              layout.rememberSheet(asset['id'], position);
+              _saveLayout();
+            }));
+    if (!mounted || saved == null || project != id) return;
+    await _pick(project);
+    if (mounted)
+      setState(() {
+        _selectSource(saved);
+        _notice = '已另存派生数据表，原件和历史结果保持不变。';
+      });
+  }
+
   Future<void> _observe() async {
     final project = id!;
-    final result = await showDialog<Map<String, dynamic>>(
+    final result = await _toolDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,
         builder: (_) => GemDialog(
@@ -403,21 +863,47 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
   }
 
   Future<void> _import({bool workspace = false}) async {
+    await _importFiles(_kind, workspace: workspace);
+  }
+
+  Future<WorkflowImport?> _workflowImport(String project) async {
+    if (!mounted || id != project) return null;
+    final kind = await showDialog<String>(
+        context: context,
+        builder: (ctx) => SimpleDialog(
+            title: Text('导入到 · ${_project!["name"]}'),
+            children: [
+              for (final item in _kinds.entries)
+                if (item.key != 'table')
+                  SimpleDialogOption(
+                      onPressed: () => Navigator.pop(ctx, item.key),
+                      child: Text(item.value)),
+              const Padding(
+                  padding: EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  child: Text('曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
+              SimpleDialogOption(
+                  onPressed: () => Navigator.pop(ctx), child: const Text('取消'))
+            ]));
+    if (!mounted || id != project || kind == null) return null;
+    return _importFiles(kind);
+  }
+
+  Future<WorkflowImport?> _importFiles(String kind, {bool workspace = false}) async {
     final projectId = id;
-    if (projectId == null) return;
+    if (projectId == null) return null;
     final source = workspace ? widget.workspace : null;
     final List<dynamic> paths;
     if (source != null) {
       paths = [source['path']];
     } else {
       final picker = await api.getJson(
-              _kind == 'structure' ? '/api/pick?kind=cif' : '/api/pick')
+              kind == 'structure' ? '/api/pick?kind=cif' : '/api/pick')
           as Map<String, dynamic>;
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
-    if (paths.isEmpty || !mounted) return;
+    if (paths.isEmpty || !mounted || id != projectId) return null;
     Map<String, dynamic>? checked;
-    if (const {'raman', 'ir', 'xrd', 'uvvis'}.contains(_kind)) {
+    if (const {'raman', 'ir', 'xrd', 'uvvis'}.contains(kind)) {
       final textPaths = paths.whereType<String>().where((p) => const [
             '.csv',
             '.tsv',
@@ -432,30 +918,43 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             builder: (_) => CurveImportDialog(
                 api: api,
                 path: textPaths.first,
-                kind: _kind,
+                kind: kind,
                 count: paths.length,
                 projectName: _project!['name'].toString()));
-        if (!mounted || checked == null) return;
+        if (!mounted || id != projectId || checked == null) return null;
       }
     }
     final reply = await api.postJson('$base/project/import', {
       'project': projectId,
-      'kind': _kind,
+      'kind': kind,
       'paths': paths,
       if (source != null) 'workspace_sha256': source['sha256'],
       ...?checked
     }) as Map<String, dynamic>;
-    if (!mounted) return;
-    await _pick(projectId);
-    if (mounted && (reply['added'] as List).isNotEmpty) {
-      setState(() => _selectSource(reply['added'].first['id']));
+    if (!mounted || id != projectId) return null;
+    final added = reply['added'] as List;
+    final String? active = added.isEmpty ? null : added.first['id'];
+    final notice = [
+      '已接收 ${added.length} 个文件。',
+      if (reply['issues'] != null) '问题清单 · ${reply['issues']}',
+      ...(reply['errors'] as List).map((e) => e.toString()),
+    ].join('\n');
+    if (active != null) {
+      await _pick(projectId);
+      if (!mounted || id != projectId) return null;
+      if (!(_project!['assets'] as List).any((a) => a['id'] == active && a['kind'] == kind)) {
+        throw const FormatException('文件已接收，但未找到对应归档。请刷新项目后核对，避免重复导入。');
+      }
     }
-    if (mounted)
-      setState(() => _notice = [
-            '已接收 ' + (reply['added'] as List).length.toString() + ' 个文件。',
-            if (reply['issues'] != null) '问题清单 · ${reply['issues']}',
-            ...(reply['errors'] as List).map((e) => e.toString()),
-          ].join('\n'));
+    setState(() {
+      if (active != null) {
+        _kind = kind;
+        _selectSource(active);
+      }
+      _notice = notice;
+    });
+    return (assets: _project!['assets'] as List,
+        added: [for (final item in added) item['id'] as String], notice: notice);
   }
 
   Widget _workspaceCard(Map source, List<Map<String, dynamic>> assets) {
@@ -520,7 +1019,12 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       'project': id,
       if (asset != null) 'asset': asset
     }) as Map<String, dynamic>;
-    if (mounted) Navigator.pop(context, reply);
+    if (!mounted) return;
+    if (widget.onOpenTool != null) {
+      await widget.onOpenTool!(reply);
+    } else {
+      Navigator.pop(context, reply);
+    }
   }
 
   Future<void> _readResult(String resultId) async {
@@ -536,7 +1040,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       {Map<String, dynamic>? parent}) async {
     final projectId = id!;
     if (method == 'fit') {
-      final result = await showDialog<Map<String, dynamic>>(
+      final result = await _toolDialog<Map<String, dynamic>>(
           context: context,
           barrierDismissible: false,
           builder: (_) => FitDialog(
@@ -546,18 +1050,31 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       if (mounted) setState(() => _showResult(result));
       return;
     }
-    final options = const {'cell', 'sites'}.contains(method)
-        ? <String, dynamic>{}
-        : await showDialog<Map<String, dynamic>>(
+    final options = method == 'spectral_map'
+        ? await _toolDialog<Map<String,dynamic>>(context:context,
+            builder:(_)=>ScanDialog(asset:asset,previous:parent?['params']))
+        : method == 'preprocess'
+        ? await _toolDialog<Map<String, dynamic>>(
             context: context,
-            builder: (_) => _OptionsDialog(
-                asset: asset,
-                method: method,
-                previous: parent?['params'],
-                measured: (_project!['assets'] as List)
-                    .where((e) => e['kind'] == 'xrd')
-                    .toList()),
-          );
+            builder: (_) => PreprocessDialog(api:api,project:projectId,asset:asset,previous:parent?['params']))
+        : method == 'sheet_grid'
+        ? await _toolDialog<Map<String, dynamic>>(
+            context: context,
+            builder: (_) => GridPlotDialog(previous: parent?['params']))
+        : const {'cell', 'sites', 'sheet_plot', 'sheet_table'}.contains(method)
+            ? <String, dynamic>{}
+            : await _toolDialog<Map<String, dynamic>>(
+                context: context,
+                builder: (_) => _OptionsDialog(
+                    asset: asset,
+                    method: method,
+                    previous: parent?['operation']=='preprocess'
+                        ? {'channel':parent!['params']['channel'],'preparation':true}
+                        : parent?['params'],
+                    measured: (_project!['assets'] as List)
+                        .where((e) => e['kind'] == 'xrd')
+                        .toList()),
+              );
     if (!mounted || options == null) return;
     final reply = await api.postJson('$base/project/analyze', {
       'project': projectId,
@@ -569,6 +1086,94 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     if (!mounted) return;
     await _pick(projectId);
     if (mounted) setState(() => _showResult(reply));
+  }
+
+  Future<void> _recalculateSheet(Map task) async {
+    final project = id!;
+    final result = await api.postJson('$base/project/analyze', {
+      'project': project,
+      'asset': task['target'],
+      'operation': task['operation'],
+      'options': {'sheet_reference': task['result']}
+    }) as Map<String, dynamic>;
+    if (!mounted || id != project) return;
+    await _pick(project);
+    if (mounted && id == project) setState(() => _showResult(result));
+  }
+
+  Future<void> _paperTable(Map record) async {
+    final project = id!;
+    final saved = await _toolDialog<Map<String, dynamic>>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => PaperTableDialog(
+            api: api,
+            project: project,
+            record: record,
+            records: _project!['results'],
+            assets: _project!['assets']));
+    if (!mounted || saved == null || id != project) return;
+    await _pick(project);
+    if (mounted) setState(() => _showResult(saved));
+  }
+
+  Future<void> _cifIndex() async {
+    final chosen=await showDialog<Map>(context:context,builder:(_)=>CifIndex(api:api));
+    if(!mounted||chosen==null)return;
+    await _pick(chosen['project']);
+    if(mounted&&id==chosen['project'])setState(()=>_selectSource(chosen['id']));
+  }
+
+  Future<void> _crystalView(Map asset, [Map? parent]) async {
+    final project = id!;
+    final items = parent?['params']?['items'];
+    final operation = parent?['operation'] ?? 'crystal_view';
+    Map<String, dynamic> request(Map options) => {
+      'project':project, 'asset':asset['id'],
+      'options':{...options,if(items!=null)'items':items}
+    };
+    Future<Map<String,dynamic>> preview(Map options) async =>
+        await api.postJson('$base/crystallography/view',request(options)) as Map<String,dynamic>;
+    final initial = parent ?? await preview({});
+    if (!mounted || id!=project) return;
+    final saved=await _toolDialog<(Map<String,dynamic>,bool)>(
+      context:context,barrierDismissible:false,builder:(_)=>CrystalSync(
+        data:initial['data'],palette:initial['params']['palette'],reload:preview,
+        save:(options) async => await api.postJson('$base/project/analyze',{
+          ...request(options),'operation':operation,if(parent!=null)'parent':parent['id']
+        }) as Map<String,dynamic>));
+    if (!mounted || saved==null || id!=project) return;
+    await _pick(project);
+    if(!mounted||id!=project)return;
+    setState(()=>_showResult(saved.$1));
+    if(saved.$2)await _publish(saved.$1);
+  }
+
+  Future<void> _section(Map asset,[Map? previous]) async {
+    final project=id!;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>SectionDialog(api:api,asset:asset,project:project,previous:previous));
+    if(!mounted||saved==null||id!=project)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _lattice([Map? asset,Map? previous]) async {
+    final project=id;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>LatticeDialog(api:api,asset:asset,project:project,previous:previous));
+    if(!mounted||saved==null||project==null||id!=project)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _peakLibrary([Map? record, String? kind]) async {
+    final project=id;
+    final saved=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>PeakLibrary(api:api,record:record,kind:kind));
+    if(!mounted||saved==null||project==null||id!=project)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
   }
 
   Future<void> _outputs() async {
@@ -632,9 +1237,9 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       });
   }
 
-  Future<void> _publish(Map<String, dynamic> record,
+  Future<bool> _publish(Map<String, dynamic> record,
       {bool guided = false}) async {
-    final file = await showDialog<String>(
+    final file = await _toolDialog<String>(
         context: context,
         builder: (_) => PublicationDialog(
             api: api,
@@ -642,18 +1247,110 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             record: record,
             records: guided ? const [] : _project?['results'] as List? ?? [],
             methods: _methods));
-    if (!mounted || file == null) return;
+    if (!mounted || file == null) return false;
     setState(() => _notice = '图表包已保存到 $file');
     if (_project?['tutorial'] != null) {
       final updated = await api.getJson('$base/project?id=$id');
       if (mounted && updated['id'] == id)
         setState(() => _project!['tutorial'] = updated['tutorial']);
     }
+    return true;
+  }
+
+  Future<void> _colorimetry(Map asset, [Map? previous]) async {
+    final project=id!;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>ColorimetryDialog(api:api,project:project,asset:asset,previous:previous));
+    if(!mounted||saved==null||project!=id)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _absorptionBands(Map record) async {
+    final project=id!;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>AbsorptionBandDialog(api:api,project:project,record:record));
+    if(!mounted||saved==null||project!=id)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _microscopy(Map record) async {
+    final project=id!;
+    final source=await api.postJson(microPath,{'project':project,'asset':record['asset'],'action':'image'});
+    if(!mounted||project!=id)return;
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>MicroscopyDialog(api:api,project:project,record:record,source:source));
+    if(!mounted||saved==null||project!=id)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _gsas(Map asset) async {
+    final project=id!;
+    final tables=(_project!['assets'] as List).where((a)=>a['kind']=='table'&&a['suffix']=='.csv').toList();
+    final saved=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>GsasExchangeDialog(api:api,project:project,asset:asset,tables:tables));
+    if(!mounted||saved==null||id!=project)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _lineWidth(Map asset,String operation,[Map? parent]) async {
+    final project=id!;
+    final catalog=operation==widthSample?await api.postJson(widthPath,{'action':'standards'}):{'items':[]};
+    if(!mounted||id!=project)return;
+    final fits=(_project!['results'] as List).where((v)=>v['asset']==asset['id']&&v['operation']=='fit').toList();
+    final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>WidthDialog(api:api,project:project,asset:asset,operation:operation,
+        standards:catalog['items'] as List,fits:fits,parent:parent));
+    if(!mounted||saved==null||id!=project)return;
+    await _pick(project);
+    if(mounted&&id==project)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _refine(Map asset,[Map? parent]) async {
+    final project=id!;
+    final previous=parent?['operation']=='cell_refine'?parent:null;
+    Map? source=parent?['operation']=='multiphase'?parent:null;
+    if(previous!=null&&asset['kind']=='xrd'){
+      final key=previous['params']['source_result'];
+      source=await api.getJson('$base/project/result?id=$project&result=$key');
+    }
+    if(!mounted||id!=project)return;
+    final saved=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
+      builder:(_)=>CellRefineDialog(api:api,project:project,asset:asset,source:source,previous:previous));
+    if(!mounted||saved==null||id!=project)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
+  }
+
+  Future<void> _phases(Map asset,{Map? previous,bool annotate=false})async{
+    final project=id!;
+    Map? options;
+    if(annotate){
+      final labels=await _toolDialog<List<int>>(context:context,builder:(_)=>TickSelector(data:previous!['data']));
+      if(labels!=null)options={'labels':labels};
+    }else{
+      final catalog=await api.getJson('$base/project/catalog');
+      if(!mounted)return;
+      options=await _toolDialog<Map>(context:context,barrierDismissible:false,builder:(_)=>PhasesDialog(
+        api:api,asset:asset,catalog:(catalog['items'] as List)
+          .where((a)=>widget.practice==null||a['project']==project).toList(),previous:previous));
+    }
+    if(!mounted||id!=project||options==null)return;
+    final saved=await api.postJson('$base/project/analyze',{
+      'project':project,'asset':asset['id'],'operation':'multiphase','options':options,
+      if(previous!=null)'parent':previous['id']
+    });
+    if(!mounted||id!=project)return;
+    await _pick(project);
+    if(mounted)setState(()=>_showResult(saved));
   }
 
   Future<void> _difference(Map record) async {
     final project = id!;
-    final options = await showDialog<Map<String, dynamic>>(
+    final options = await _toolDialog<Map<String, dynamic>>(
         context: context, builder: (_) => const XrdDifferenceDialog());
     if (!mounted || options == null) return;
     final reply = await api.postJson('$base/project/analyze', {
@@ -676,9 +1373,23 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
         .where((a) => a['id'] == record['asset'])
         .firstOrNull;
     final changes = trace?['changes'] as Map?;
+    final versions = versionChoices(record, _project?['results'] ?? const []);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(data['summary'].toString(),
           style: Theme.of(context).textTheme.titleSmall),
+      if (versions.isNotEmpty)
+        TextButton.icon(
+            onPressed: _busy ? null : () => showDialog<void>(
+                context: context,
+                builder: (_) => ResultDiffDialog(api: api, current: record,
+                    choices: versions, labels: parameterNames)),
+            icon: const Icon(Icons.compare_arrows),
+            label: const Text('查看版本差异')),
+      if (trace?['sheet_reference'] case final Map source)
+        TextButton.icon(
+            onPressed: _busy ? null : () => _work(() => _readResult(source['result'])),
+            icon: const Icon(Icons.history),
+            label: Text('查看重算前的来源结果 v${source["version"] ?? "?"}')),
       if (trace?['parent'] != null)
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
           TextButton.icon(
@@ -706,10 +1417,40 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                 const JsonEncoder.withIndent('  ').convert(record['params']))
           ],
         ),
-      if (data['series'] == null || data['spectral_view'] != null)
+      if (data['series'] == null ||
+          data['spectral_view'] != null || data['preprocessing'] != null ||
+          data['sheet_plot'] == true)
         for (final warning in data['warnings'] as List? ?? [])
           Text('需复核 · $warning',
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (data['paper_table'] case final Map table) ...[
+        if (table['note'] != '') SelectableText(table['note']),
+        ExpansionTile(title: const Text('各行来源'), children: [
+          for (final s in table['sources'])
+            ListTile(
+                title: Text(
+                    "${s['label']} · 第 ${s['first']}–${s['first'] + s['count'] - 1} 行"),
+                subtitle: Text("${s['name']} · v${s['version']}"),
+                onTap:
+                    _busy ? null : () => _work(() => _readResult(s['result'])))
+        ])
+      ],
+      if(record['operation']==gemReportOp)
+        Align(alignment:Alignment.centerLeft,child:OutlinedButton.icon(
+          onPressed:_busy?null:()=>_work(()=>_gemReport(record)),icon:const Icon(Icons.compare_outlined),
+          label:const Text('修改联合对照'))),
+      if(asset!=null&&record['operation']==colorOp)
+        Align(alignment:Alignment.centerLeft,child:OutlinedButton.icon(
+          onPressed:_busy?null:()=>_work(()=>_colorimetry(asset,record)),icon:const Icon(Icons.palette_outlined),
+          label:const Text('修改色度条件'))),
+      if(record['operation']=='absorption'||record['operation']==bandOp)
+        Align(alignment:Alignment.centerLeft,child:OutlinedButton.icon(
+          onPressed:_busy?null:()=>_work(()=>_absorptionBands(record)),icon:const Icon(Icons.area_chart_outlined),
+          label:Text(record['operation']==bandOp?'调整吸收窗口':'吸收带与特征窗口'))),
+      if(data['photo_preview']!=null||data['microscopy']!=null)
+        Align(alignment:Alignment.centerLeft,child:OutlinedButton.icon(
+          onPressed:_busy?null:()=>_work(()=>_microscopy(record)),icon:const Icon(Icons.straighten),
+          label:Text(data['microscopy']==null?'显微标尺与测量':'编辑显微测量'))),
       if (data['photo_preview'] != null)
         Image.memory(base64Decode(data['photo_preview'] as String),
             height: 240, fit: BoxFit.contain),
@@ -719,19 +1460,59 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             child: Text('差值仅用于目视比较，不是精修、相含量或定量结果。查看方法与限制请展开结果参数。',
                 key: const Key('xrd-difference-note'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error))),
-      if (data['projection'] != null)
+      if (data['joint_fit'] case final List parts)
+        ExpansionTile(title:const Text('区段与单次拟合来源'),children:[
+          for(final part in parts)
+            ListTile(title:Text('${part["sample"]} · ${part["name"]} · v${part["version"]}'),
+              subtitle:Text('${part["lo"]}–${part["hi"]} · RMSE ${(part["rmse"] as num).toStringAsPrecision(5)}'),
+              onTap:_busy?null:()=>_work(()async{
+                if(id!=part['project'])await _pick(part['project']);
+                if(mounted)await _readResult(part['result']);
+              }))
+        ]),
+      if(data['spectral_stats']?['mode']=='pca')
+        MatrixView(key:ValueKey(record['id']),info:data['spectral_stats']),
+      if (data['evidence'] case final Map evidence)
+        SelectableText('参考来源  ${evidence["citation"]}\n参考条件  ${evidence["conditions"]}'),
+      if(data['projection']!=null && asset!=null)
+        TextButton.icon(onPressed:_busy?null:()=>_work(()=>_crystalView(asset,record)),
+          icon:const Icon(Icons.threed_rotation),label:Text(record['operation']=='crystal_view'?'调整晶胞视角':'结构同步旋转')),
+      if (data['section']?['neighbors'] case final List neighbors)
+        Neighbors(rows:neighbors),
+      if(data['multiphase'] case final Map view)
+        PhaseReadout(key:ValueKey(record['id']),view:view),
+      if(data['line_width']!=null) WidthSummary(data:data),
+      if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
+      if (data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
+          data['sheet_plot'] == true ||
+          data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
         ComparisonPreview(
             key: ValueKey(record['id']),
             api: api,
             project: record['project'],
-            result: record['id']),
+            result: record['id'],
+            description: data['summary']),
+      if (data['grid_plot'] != null) GridReadout(grid: data['grid_plot']),
       if (data['metrics'] is Map)
         SelectableText((data['metrics'] as Map)
             .entries
             .map((e) => '${e.key}: ${e.value}')
             .join(' · ')),
+      if (data['fit_diagnostics'] case final Map stats) FitDiagnostics(stats:stats),
       if (data['statistics'] != null) StatisticsView(rows: data['statistics']),
-      if (const {'contrast', 'baselines'}.contains(record['operation']) &&
+      if (record['operation']=='extension') ...[
+        ComparisonPreview(key:ValueKey(record['id']),api:api,project:record['project'],
+          result:record['id'],description:'扩展分析 · 出版预览'),
+        ExpansionTile(title:const Text('扩展结果与版本'), children:[
+          SelectableText("${record['params']['id']} · v${record['params']['version']} · ${record['params']['digest']}"),
+          RecordTable(rows:(data['rows'] as List).take(100).toList()),
+          if (data['rows'].length>100) const Text('此处显示前 100 行，完整记录可在结果文件中查看。'),
+        ]),
+        if (const {'parser','algorithm','export'}.contains(record['params']['kind']))
+          OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_extensionOutput(record)),
+            icon:const Icon(Icons.file_download_outlined),label:Text(record['params']['kind']=='export'
+              ? '按扩展格式导出' : '另存派生曲线')),
+      ] else if (const {'contrast', 'baselines'}.contains(record['operation']) &&
           data['series'] != null) ...[
         if (data['spectral_view'] != null)
           ComparisonPreview(
@@ -766,7 +1547,10 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
           ExpansionTile(
               title: const Text('原始读数与排除记录'),
               children: [StatisticsView(rows: data['rows'])]),
+      ] else if (data['preprocessing'] != null) ...[
+        Text('处理参数、尖峰候选与逐点结果已归档。调整参数可从原谱生成新版本。')
       ] else if (record['operation'] != 'absorption' &&
+          data['sheet_plot'] != true &&
           data['series'] is List &&
           (data['series'] as List).isNotEmpty)
         PeakReview(key: ValueKey(record['id']), data: data)
@@ -775,17 +1559,51 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
       else if (data['rows'] is List)
         RecordTable(key: ValueKey(record['id']), rows: data['rows']),
       Wrap(spacing: 8, children: [
-        if (record['operation'] == 'peaks')
+        if (record['operation']=='preprocess' && asset!=null)
+          TextButton.icon(onPressed:_busy?null:()=>_work(()=>_compareMethods(record,asset)),
+            icon:const Icon(Icons.stacked_line_chart),label:const Text('对照处理方案')),
+        if (record['operation']=='spectral_stats'&&asset!=null)
+          TextButton.icon(onPressed:_busy?null:()=>_work(()=>_editStats(record,asset)),
+            icon:const Icon(Icons.analytics_outlined),label:Text(record['params']['mode']=='methods'?'调整方案对照':'编辑光谱统计')),
+        if (const {'fit','joint_fit'}.contains(record['operation']))
+          TextButton.icon(onPressed:_busy?null:()=>_work(()=>_jointFit(record)),
+            icon:const Icon(Icons.stacked_line_chart),
+            label:Text(record['operation']=='fit'?'分区与跨样品联合拟合':'编辑联合拟合')),
+        if (asset!=null && record['operation']=='preprocess' && record['params']['derivative']==0)
+          for(final op in const ['peaks','fit'])
+            TextButton.icon(
+              onPressed:_busy?null:()=>_work(()=>_analyze(asset,op,parent:record)),
+              icon: Icon(op=='peaks'?Icons.show_chart:Icons.multiline_chart),
+              label:Text('用处理谱${_methods[op]}')),
+        if (record['operation'] == 'peaks' && data['prepared_signal']!=true)
           TextButton.icon(
               onPressed: _busy ? null : () => _work(() => _derivePeaks(record)),
               icon: const Icon(Icons.multiline_chart),
               label: const Text('比较基线')),
+        if(asset!=null&&(record['operation']==widthStandard||record['operation']==widthSample||
+            record['operation']=='fit'&&asset['kind']=='xrd'))
+          TextButton(onPressed:_busy?null:()=>_work(()=>_lineWidth(asset,
+            record['operation']==widthStandard?widthStandard:widthSample,record)),
+            child:Text(record['operation']=='fit'?'晶粒尺寸与微应变':'修改展宽方案')),
+        if(asset!=null&&const {'cell_refine','multiphase'}.contains(record['operation']))
+          TextButton(onPressed:_busy?null:()=>_work(()=>_refine(asset,record)),
+            child:Text(record['operation']=='cell_refine'?'修改精修方案':'晶胞参数精修')),
+        if(record['operation']=='multiphase'&&asset!=null)...[
+          TextButton(onPressed:_busy?null:()=>_work(()=>_phases(asset,previous:record)),child:const Text('修改相与仪器参数')),
+          TextButton(onPressed:_busy?null:()=>_work(()=>_phases(asset,previous:record,annotate:true)),child:const Text('标注 hkl'))
+        ],
         if (record['operation'] == 'compare')
           TextButton.icon(
               key: const Key('xrd-difference-action'),
               onPressed: _busy ? null : () => _work(() => _difference(record)),
               icon: const Icon(Icons.show_chart),
               label: const Text('生成 XRD 差值图')),
+        if (const {'peaks', 'fit'}.contains(record['operation']) &&
+            const {'raman','ir','uvvis'}.contains(asset?['kind']))
+          TextButton.icon(
+              onPressed: _busy ? null : () => _work(()=>_peakLibrary(record,asset!['kind'])),
+              icon: const Icon(Icons.library_books_outlined),
+              label: const Text('自建特征峰库')),
         if (const {'peaks', 'fit'}.contains(record['operation']) &&
             (_project?['assets'] as List? ?? [])
                 .any((a) => a['id'] == record['asset'] && a['kind'] == 'raman'))
@@ -798,7 +1616,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                           api: api, project: id!, result: record['id'])),
               icon: const Icon(Icons.manage_search),
               label: const Text('RRUFF 峰位证据')),
-        if (const {'peaks', 'fit', 'absorption', 'simulate', 'cell', 'sites'}
+        if (const {'peaks', 'fit', 'absorption', 'simulate', 'cell', 'sites', 'preprocess'}
             .contains(record['operation']))
           TextButton.icon(
               onPressed:
@@ -809,8 +1627,38 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             onPressed: _busy ? null : () => _work(() => _publish(record)),
             icon: const Icon(Icons.print_outlined),
             label: const Text('出版图表')),
+        if(record['operation']=='section'&&asset!=null)
+          TextButton.icon(onPressed:_busy?null:()=>_work(()=>_section(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改切片与原子选择')),
+        if(record['operation']=='lattice'&&asset!=null)
+          TextButton.icon(onPressed:_busy?null:()=>_work(()=>_lattice(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改晶面与晶向')),
+        if (data['rows'] is List && (data['rows'] as List).isNotEmpty)
+          FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _work(() => _paperTable(record)),
+              icon: const Icon(Icons.table_rows_outlined),
+              label: Text(
+                  record['operation'] == 'paper_table' ? '编辑三线表' : '论文三线表')),
+        FilledButton.tonalIcon(
+            onPressed: _busy
+                ? null
+                : () => _work(() async {
+                      final path = await showDialog<String>(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (_) => FigurePanels(
+                              api: api,
+                              project: id!,
+                              initial: record['id'],
+                              records: _project!['results'],
+                              assets: _project!['assets'],
+                              methods: _methods));
+                      if (mounted && path != null) {
+                        setState(() => _notice = '多子图已保存到 $path');
+                      }
+                    }),
+            icon: const Icon(Icons.dashboard_customize_outlined),
+            label: const Text('多子图排版')),
         if (asset != null &&
-            const {'peaks', 'fit', 'simulate', 'baselines'}
+            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map'}
                 .contains(record['operation']))
           TextButton.icon(
               onPressed: _busy
@@ -839,6 +1687,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
     final records = _project?['results'] as List? ?? [];
     final active = assets.where((a) => a['id'] == _assetId).firstOrNull;
     final meta = active?['metadata'] as Map?;
+    final currentDocument = layout.find(layout.active);
     final cond = meta?['conditions'] as Map? ?? {};
     final channels = meta?['channels'] as List? ?? [];
     final params = _result?['params'] as Map? ?? {};
@@ -870,6 +1719,9 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
         open: (v) => _work(() => _readResult(v)));
     final info =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (meta?['sheet'] case final Map sheet)
+        SelectableText(
+            '派生表 · 来源 ${sheet["parent"]}\n原件 SHA-256 ${sheet["source_sha256"]}'),
       Text('测量条件', style: Theme.of(context).textTheme.titleSmall),
       for (final c in cond.entries)
         SelectableText(
@@ -887,10 +1739,9 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
         SelectableText('原件 SHA-256\n${active["sha256"]}')
       ],
     ]);
-    return AlertDialog(
-      insetPadding: const EdgeInsets.all(12),
-      title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Text('样品与分析记录'),
+    final embedded = widget.onOpenTool != null;
+    final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (!embedded) const Text('样品与分析记录'),
         if (title.isNotEmpty)
           Tooltip(
               message: title,
@@ -900,16 +1751,37 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                   overflow: TextOverflow.ellipsis,
                   style: Theme.of(context).textTheme.bodyMedium)),
         if (_busy) const LinearProgressIndicator()
-      ]),
-      content: SizedBox(
-          width: 1320,
-          height: 780,
-          child: LayoutBuilder(builder: (context, box) {
-            final wide = box.maxWidth >= 900;
-            final side = box.maxWidth >= 1150 && active != null;
+      ]);
+    final content = LayoutBuilder(builder: (context, box) {
+            final wide = box.maxWidth >= 900 && !layout.hideTree;
+            final side =
+                box.maxWidth >= 1150 && active != null && !layout.hideInfo;
+            final pinned = layout.find(layout.pinned);
+            // Project-order numbers remain stable when a new file is imported
+            // or a tab moves. Same-named files can have identical result versions.
+            final sourceIndex = <String, int>{};
+            final names = <String>{}, repeated = <String>{};
+            for (final (i, asset) in assets.indexed) {
+              sourceIndex[asset['id']] = i;
+              if (!names.add(asset['name'])) repeated.add(asset['name']);
+            }
+            String label(OpenDocument doc) {
+              final i = sourceIndex[doc.asset];
+              final source = i == null ? null : assets[i];
+              final filename = source?['name'] ?? '原件';
+              final name = source != null && repeated.contains(filename)
+                  ? '#${i! + 1} · ${pointOf(source)} · $filename'
+                  : filename;
+              final rec =
+                  records.where((r) => r['id'] == doc.result).firstOrNull;
+              if (rec == null) return name;
+              return '$name · ${_methods[rec["operation"]] ?? rec["operation"]} v${rec["params"]?["provenance"]?["version"] ?? "?"}';
+            }
+
             final controls =
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              ExpansionTile(
+              if (embedded) const SizedBox(height: 12),
+              if (!embedded || _projects.isNotEmpty) ExpansionTile(
                   title: const Text('示例与操作指南'),
                   initiallyExpanded: _projects.isEmpty && !_busy,
                   children: [
@@ -970,9 +1842,15 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             final body = ListView(
                 key: ValueKey((_assetId, _result?['id'], _tab)),
                 children: [
-                  if (_project?['tutorial'] case final Map guide)
+                  if (embedded && id == null && !_busy)
+                    ResearchStart(english: widget.english, create: importToSample,
+                      learn: widget.onLearn, tutorial: (kind) => _work(() => _tutorial(kind))),
+                  if(widget.practice case final Map lab)
+                    _practiceCard(lab)
+                  else if (_project?['tutorial'] case final Map guide)
                     _guideCard(guide),
-                  if (!wide) controls,
+                  if (!wide && (!layout.hideTree || layout.tabs.isEmpty))
+                    controls,
                   if (widget.workspace != null)
                     _workspaceCard(widget.workspace!, assets),
                   if (id != null) ...[
@@ -995,6 +1873,18 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                                         setState(() => _kind = value);
                                     }),
                           OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _work(_workflow),
+                              icon: const Icon(Icons.account_tree_outlined),
+                              label: const Text('科研工作流')),
+                          OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _work(_assistant),
+                              icon: const Icon(Icons.lightbulb_outline),
+                              label: const Text('科研助手')),
+                          OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _work(_extensions),
+                              icon: const Icon(Icons.extension_outlined),
+                              label: const Text('扩展管理')),
+                          OutlinedButton.icon(
                               onPressed: _busy ? null : () => _work(_batch),
                               icon: const Icon(Icons.playlist_play),
                               label: const Text('批量分析')),
@@ -1006,6 +1896,11 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                               onPressed: _busy ? null : () => _work(_observe),
                               icon: const Icon(Icons.diamond_outlined),
                               label: const Text('宝石观察')),
+                          OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_gemReport()),
+                              icon:const Icon(Icons.compare_outlined),label:const Text('宝石联合对照')),
+                          OutlinedButton.icon(onPressed:_busy?null:()=>showDialog<void>(context:context,
+                              builder:(_)=>GemLibraryDialog(api:api)),
+                              icon:const Icon(Icons.library_books_outlined),label:const Text('宝石参考库')),
                           OutlinedButton.icon(
                               onPressed: _busy ? null : () => _work(_import),
                               icon: const Icon(Icons.note_add_outlined),
@@ -1017,6 +1912,55 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                                   ? null
                                   : () => _work(() => _open(active['id'])),
                               child: const Text('在工作区打开')),
+                          if (active != null && active['kind'] == 'table')
+                            FilledButton.tonalIcon(
+                                onPressed: _busy
+                                    ? null
+                                    : () => _work(() => _editSheet(active)),
+                                icon: const Icon(Icons.table_chart_outlined),
+                                label: const Text('编辑数据表')),
+                          if(active?['kind']=='table')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_lineWidth(active!,widthStandard)),
+                              icon:const Icon(Icons.tune),label:const Text('仪器展宽校准')),
+                          if(active?['kind']=='table')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_lineWidth(active!,widthSample)),
+                              icon:const Icon(Icons.grain),label:const Text('晶粒尺寸与微应变')),
+                          if(active?['kind']=='table')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
+                              icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
+                          if(active?['kind']=='uvvis')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_colorimetry(active!)),
+                              icon:const Icon(Icons.palette_outlined),label:const Text('CIE 透射色度')),
+                          if(active?['kind']=='xrd')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_gsas(active!)),
+                              icon:const Icon(Icons.swap_horiz),label:const Text('GSAS-II 交换')),
+                          if(active?['kind']=='xrd')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_phases(active!)),
+                              icon:const Icon(Icons.stacked_line_chart),label:const Text('XRD 多相对照')),
+                          if(active?['kind']=='structure')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_crystalView(active!)),
+                              icon:const Icon(Icons.view_in_ar_outlined),label:const Text('晶胞视角')),
+                          if(active?['kind']=='structure')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_section(active!)),
+                              icon:const Icon(Icons.layers_outlined),label:const Text('晶面切片与测量')),
+                          if(active?['kind']=='structure')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_lattice(active)),
+                              icon:const Icon(Icons.architecture),label:const Text('晶胞几何')),
+                          if (active?['kind']=='table')
+                            OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_analyze(active!,'spectral_map')),
+                              icon:const Icon(Icons.grid_on),label:const Text('光谱面扫描')),
+                          if (active != null && meta?['sheet'] != null)
+                            for (final method in [
+                              'sheet_plot',
+                              'sheet_grid',
+                              'sheet_table'
+                            ])
+                              OutlinedButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () =>
+                                          _work(() => _analyze(active, method)),
+                                  child: Text(_methods[method]!)),
                         ]),
                     for (final asset
                         in assets.where((a) => a["id"] == _assetId))
@@ -1030,7 +1974,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                           onTap: _busy
                               ? null
                               : () => _work(() => _open(asset['id'] as String)),
-                          trailing: asset['kind'] == 'table'
+                          trailing: asset['kind'] == 'table' || asset['metadata']?['large'] == true
                               ? null
                               : PopupMenuButton<String>(
                                   enabled: !_busy,
@@ -1050,6 +1994,7 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                                                 if (const {'ir', 'uvvis'}
                                                     .contains(asset['kind']))
                                                   'absorption',
+                                                if (asset['kind'] != 'xrd') 'preprocess',
                                                 'peaks',
                                                 'baselines',
                                                 'fit'
@@ -1061,7 +2006,15 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                                 ),
                         ),
                     if (active != null) ...[
-                      if (!side)
+                      if (active['kind'] == 'table' || _result?['operation'] == 'paper_table')
+                        SheetRevisions(
+                            project: _project!,
+                            active: active['id'],
+                            record: _result,
+                            busy: _busy,
+                            recalculate: (task) => _work(() => _recalculateSheet(task)),
+                            openResult: (key) => _work(() => _readResult(key))),
+                      if (!side && !layout.hideInfo)
                         ExpansionTile(
                             title: const Text('测量条件与处理参数'), children: [info]),
                       Wrap(spacing: 6, children: [
@@ -1074,9 +2027,46 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                               selected: _tab == tab,
                               onSelected: _busy
                                   ? null
-                                  : (_) => setState(() => _tab = tab)),
+                                  : (_) => _layoutChange(() {
+                                        _tab = tab;
+                                        layout.find(layout.active)?.view = views
+                                            .keys
+                                            .firstWhere((k) => views[k] == tab);
+                                      })),
                       ]),
                       const SizedBox(height: 8),
+                      if (_tab == '原始数据' && meta?['large'] == true)
+                        LargeSpectrum(
+                          key: ValueKey((id, active['id'], currentDocument?.id)),
+                          api: api, project: id!, asset: active['id'], sha: active['sha256'],
+                          initial: currentDocument?.spectrum ??
+                              (_result?['operation']=='spectrum_window'
+                                  ? {...params,'sha256':active['sha256']} : null),
+                          onViewport: (window) {
+                            if (!mounted || currentDocument == null ||
+                                currentDocument != layout.find(layout.active) ||
+                                currentDocument.asset != active['id']) return;
+                            currentDocument.spectrum = window;
+                            _spectrumChanges.value++;
+                            _saveLayout();
+                          },
+                          derived: (assetId) => _work(() async {
+                            final current = id!;
+                            await _pick(current);
+                            if (mounted && id == current) {
+                              setState(() => _selectSource(assetId));
+                            }
+                          }),
+                          saved: (record) {
+                            if (mounted && id == record['project']) {
+                              setState(() {
+                                final items = _project!['results'] as List;
+                                if (!items.any((r) => r['id'] == record['id'])) {
+                                  items.insert(0, record);
+                                }
+                              });
+                            }
+                          }),
                       if (_tab == '原始数据')
                         SourceView(
                             key: ValueKey(active['id']),
@@ -1096,24 +2086,69 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
             return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (assets.isNotEmpty)
+                    DocumentBar(
+                        layout: layout,
+                        label: label,
+                        busy: _busy,
+                        select: (doc) => _work(() => _activate(doc)),
+                        close: (doc) => _work(() => _closeDocument(doc)),
+                        change: _layoutChange),
                   Expanded(
-                      child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                        if (wide) ...[
-                          SizedBox(
-                              width: 248,
-                              child: SingleChildScrollView(child: controls)),
-                          const VerticalDivider()
-                        ],
-                        Expanded(child: body),
-                        if (side) ...[
-                          const VerticalDivider(),
-                          SizedBox(
-                              width: 218,
-                              child: SingleChildScrollView(child: info))
-                        ],
-                      ])),
+                      child: DocumentPanels(
+                        key: ValueKey(('panels', id)),
+                        layout: layout,
+                        tree: wide ? controls : null,
+                        info: side ? info : null,
+                        busy: _busy,
+                        change: _layoutChange,
+                        save: _saveLayout,
+                        editor: LayoutBuilder(builder: (ctx, area) {
+                          if (pinned == null || pinned.id == layout.active)
+                            return body;
+                          final refAsset = assets.where((a)=>a['id']==pinned.asset).firstOrNull;
+                          final ref = ReferencePane(
+                              key: ValueKey((id, pinned.id, pinned.view)),
+                              api: api,
+                              project: id!,
+                              doc: pinned,
+                              source: pinned.view=='source' && refAsset?['metadata']?['large']==true
+                                  ? ListenableBuilder(
+                                      listenable: _spectrumChanges,
+                                      builder: (_,__) => SpectrumReference(
+                                        key: ValueKey((id,pinned.id,layout.active)),
+                                        api: api, project: id!, source: refAsset!,
+                                        original: SourceView(api:api,project:id!,asset:pinned.asset),
+                                        initial: pinned.spectrum,
+                                        primary: _tab=='原始数据' ? active : null,
+                                        viewport: currentDocument?.spectrum ??
+                                            (_result?['operation']=='spectrum_window'?params:null),
+                                      ))
+                                  : null,
+                              title: label(pinned));
+                          if (area.maxWidth < 720)
+                            return Column(children: [
+                              Expanded(child: body),
+                              const Divider(),
+                              Expanded(child: ref)
+                            ]);
+                          final width = area.maxWidth - 12;
+                          return Row(children: [
+                            SizedBox(
+                                width: (width * layout.ratio)
+                                    .clamp(310, width - 310)
+                                    .toDouble(),
+                                child: body),
+                            PanelGrip(
+                                move: (d) => setState(() => layout.ratio =
+                                    (layout.ratio + d / width)
+                                        .clamp(.3, .7)
+                                        .toDouble()),
+                                save: _saveLayout),
+                            Expanded(child: ref)
+                          ]);
+                        }),
+                      )),
                   if (meta?['quality'] != null)
                     Text(
                         '质检 · ${meta!["quality"]["points"]} 点 · 缺值处理 ${(meta["quality"]["corrections"] as List? ?? []).length} 处 · ${_busy ? "处理中" : "就绪"}'),
@@ -1124,12 +2159,16 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
                         child: SingleChildScrollView(
                             child: SelectableText(_notice))),
                 ]);
-          })),
-      actions: [
+          });
+    final actions = <Widget>[
         PopupMenuButton<String>(
             enabled: !_busy,
-            onSelected: (a) => _work(() => _archive(a)),
+            onSelected: (a) => _work(() => a=='protect'?_protection():a=='library'?_peakLibrary():a=='lattice'?_lattice():a=='cif_index'?_cifIndex():_archive(a)),
             itemBuilder: (_) => const [
+                  PopupMenuItem(value:'cif_index',child:Text('CIF 索引与检索')),
+                  PopupMenuItem(value:'lattice',child:Text('七晶系计算器')),
+                  PopupMenuItem(value:'library',child:Text('自建特征峰库')),
+                  PopupMenuItem(value:'protect',child:Text('项目保护与迁移')),
                   PopupMenuItem(value: 'backup', child: Text('备份全部样品')),
                   PopupMenuItem(value: 'restore', child: Text('恢复为独立副本')),
                   PopupMenuItem(value: 'diagnostics', child: Text('导出脱敏诊断')),
@@ -1146,10 +2185,25 @@ class _ProjectsDialogState extends State<ProjectsDialog> {
           TextButton(
               onPressed: _busy ? null : () => _work(() => _export('report')),
               child: const Text('导出样品报告')),
-        TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('关闭')),
-      ],
-    );
+        if (!embedded)
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
+      ];
+    final dialog = embedded
+        ? Padding(key: const Key('research-workspace'), padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              heading,
+              Expanded(child: content),
+              const Divider(height: 1),
+              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: actions)),
+            ]))
+        : AlertDialog(insetPadding: const EdgeInsets.all(12), title: heading,
+            content: SizedBox(width: 1320, height: 780, child: content), actions: actions);
+    return DocumentShortcuts(
+        layout: layout,
+        busy: _busy,
+        select: (doc) => _work(() => _activate(doc)),
+        close: (doc) => _work(() => _closeDocument(doc)),
+        child: dialog);
   }
 }
 
@@ -1275,7 +2329,9 @@ class _OptionsDialogState extends State<_OptionsDialog> {
                         reference = value;
                         channel = 0;
                       })),
-            if (names.length > 1)
+            if(widget.previous?['preparation']!=null)
+              const Text('使用预处理谱，通道与扣底方式沿用预处理参数。')
+            else if (names.length > 1)
               DropdownButton<int>(
                   value: channel,
                   items: [
@@ -1298,7 +2354,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
                   ],
                   onChanged: (v) => unit = v,
                   validator: (v) => v == null ? '请选择原始单位' : null),
-            if (widget.method == 'peaks')
+            if (widget.method == 'peaks' && widget.previous?['preparation']==null)
               DropdownButton<String>(
                   value: baseline,
                   items: const [

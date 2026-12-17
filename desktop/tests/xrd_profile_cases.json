@@ -1,0 +1,10 @@
+[
+  {"case":"wavelength_min_ok","patch":{"wavelength":0.5},"ok":true},
+  {"case":"wavelength_below_min","patch":{"wavelength":0.499},"ok":false},
+  {"case":"zero_min_ok","patch":{"zero":-2},"ok":true},
+  {"case":"zero_below_min","patch":{"zero":-2.001},"ok":false},
+  {"case":"fwhm_max_ok","patch":{"fwhm":5},"ok":true},
+  {"case":"fwhm_above_max","patch":{"fwhm":5.001},"ok":false},
+  {"case":"eta_max_ok","patch":{"eta":1},"ok":true},
+  {"case":"eta_above_max","patch":{"eta":1.001},"ok":false}
+]

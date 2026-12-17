@@ -1,0 +1,293 @@
+"""Build a local Windows candidate in a fresh directory. Never install or upload it."""
+import argparse
+from base64 import urlsafe_b64encode
+import hashlib
+from importlib import metadata
+from importlib.util import find_spec
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from zipfile import ZIP_DEFLATED, ZipFile
+
+PACKAGE = Path(__file__).resolve().parent
+ROOT = PACKAGE.parent
+UI = ROOT/"flutter_ui"
+DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
+        "科研算法说明.md", "科研算法说明.html", "迁移指南.md", "验证报告-v5.0.md",
+        "晶体与XRD独立验证.md", "XRD独立反射核对.csv", "色度参考验证.md", "升级进度-v5.0.md",
+        "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
+        "离线服务验证.md", "交互性能测量.md", "工作台验收清单.md", "科研功能验收清单.md", "平台验收清单.md", "GSAS交换验证.md", "更新验证.md", "LaTeX导出验证.md",
+        "示例工程/README.md", "示例工程/科研工作台-合成示例-v50-8.crystalproject")
+CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
+INTERNAL = "CrystalServer/_internal/"
+CERTIFI = "certifi/cacert.pem"
+NATIVE_MANIFEST = "data/flutter_assets/NativeAssetsManifest.json"
+EMPTY_NATIVE = b'{"format-version":[1,0,0],"native-assets":{}}'
+SAMPLE_PROJECT = "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"
+SAMPLE_HASH = "d725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341"
+GUIDES = (PACKAGE/"README.md", ROOT/"使用说明.txt", ROOT/"User_Guide.txt")
+REQUIRED = ("晶体数据处理工具.exe", "CrystalServer/CrystalServer.exe",
+            "CrystalServer/_internal/flutter_ui/pubspec.yaml", "data/app.so",
+            "WebView2Loader.dll", "webview_windows_plugin.dll", "LICENSE", *CRT,
+            "flutter_windows.dll", "data/icudtl.dat", "data/flutter_assets/AssetManifest.bin",
+            "native_assets.json", NATIVE_MANIFEST, "data/flutter_assets/FontManifest.json",
+            "data/flutter_assets/NOTICES.Z", "data/flutter_assets/fonts/MaterialIcons-Regular.otf",
+            "data/flutter_assets/shaders/ink_sparkle.frag", "data/flutter_assets/shaders/stretch_effect.frag",
+            "README.md", "使用说明.txt", "User_Guide.txt",
+            "assets/crystalwalk/index.html", INTERNAL+"assets/3Dmol-min.js",
+            "data/flutter_assets/assets/logo.png", INTERNAL+"base_library.zip",
+            INTERNAL+f"python{sys.version_info.major}{sys.version_info.minor}.dll",
+            INTERNAL+"_sqlite3.pyd", INTERNAL+"_tkinter.pyd",
+            INTERNAL+"wasmtime/win32-x86_64/_wasmtime.dll",
+            INTERNAL+"third-party/wasmtime/LICENSE", INTERNAL+"matplotlib/mpl-data/matplotlibrc",
+            *(INTERNAL+"assets/cie/"+name+".csv" for name in (
+                "CIE_xyz_1931_2deg","CIE_xyz_1964_10deg","CIE_std_illum_D65",
+                "CIE_std_illum_D50","CIE_std_illum_A_1nm")))
+
+
+def crt_source():
+    # Flutter runner and WebView plug-in directly import these three libraries.
+    # Use the x64 redistributable tree, never the build machine's System32/PATH.
+    roots = {Path(os.environ[key])/"Microsoft Visual Studio"
+             for key in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(key)}
+    dirs = [p for root in roots for p in root.glob("*/*/VC/Redist/MSVC/*")
+            if re.fullmatch(r"14(?:\.\d+)+",p.name)]
+    if os.environ.get("VCToolsRedistDir"):
+        path = Path(os.environ["VCToolsRedistDir"])
+        if path.is_absolute() and re.fullmatch(r"14(?:\.\d+)+",path.name):
+            dirs.append(path)
+    for root in sorted(dirs,key=lambda p:tuple(map(int,p.name.split("."))),reverse=True):
+        for path in sorted(root.glob("x64/Microsoft.VC*.CRT")):
+            if all((path/name).is_file() for name in CRT):
+                return path
+    raise FileNotFoundError("缺少 Visual Studio 的 MSVC x64 再分发运行库。")
+
+
+def stage_crt(source, folder):
+    for name in CRT:
+        src, dst = source/name, folder/name
+        if dst.is_symlink() or (dst.exists() and dst.read_bytes()!=src.read_bytes()):
+            raise ValueError(f"候选目录存在冲突的运行库 {name}")
+        if not dst.exists():
+            with src.open("rb") as stream, dst.open("xb") as target:
+                shutil.copyfileobj(stream,target)
+
+
+def public_ca_bundle(path, rel):
+    # A PEM extension is never sufficient. Accept only the certifi wheel's
+    # recorded certificate bundle at PyInstaller's exact expected location.
+    if rel.as_posix()!=INTERNAL+CERTIFI or path.stat().st_size>2*1024*1024:
+        return False
+    try:
+        wheel = metadata.distribution("certifi")
+    except metadata.PackageNotFoundError:
+        return False
+    entries = [entry for entry in wheel.files or () if entry.as_posix()==CERTIFI]
+    if len(entries)!=1 or not entries[0].hash or entries[0].hash.mode!="sha256":
+        return False
+    data = path.read_bytes()
+    digest = urlsafe_b64encode(hashlib.sha256(data).digest()).decode("ascii").rstrip("=")
+    return (digest==entries[0].hash.value and b"-----BEGIN CERTIFICATE-----" in data and
+            b"-----END CERTIFICATE-----" in data and b"PRIVATE KEY" not in data.upper())
+
+
+def version(manifest):
+    text = manifest.read_text(encoding="utf-8-sig")
+    match = re.search(r"^version:[ \t]*(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?[ \t]*$", text, re.M)
+    if not match:
+        raise ValueError("Flutter 版本格式无效。")
+    parts = tuple(int(n or 0) for n in match.groups())
+    if any(n > 65535 for n in parts):
+        raise ValueError("Windows 版本号各段不得超过 65535。")
+    return ".".join(map(str, parts[:3 if parts[2] else 2])), ".".join(map(str, parts))
+
+
+def preflight(flutter, compiler):
+    root = subprocess.check_output(["git","rev-parse","--show-toplevel"], cwd=ROOT, text=True).strip()
+    if Path(root).resolve() != ROOT.parent:
+        raise ValueError("源码位置与 Git 根不一致。")
+    for file in (flutter, compiler, PACKAGE/"installer.iss", PACKAGE/"server.spec",
+                 PACKAGE/"publish_desktop.ps1", PACKAGE/"ChineseSimplified.isl", *GUIDES,
+                 ROOT/"assets/icon.ico", ROOT/"LICENSE", ROOT/"assets/crystalwalk/index.html",
+                 ROOT/"assets/3Dmol-min.js",
+                 ROOT/".extension-runtime/wasmtime-51.0.0.dist-info/licenses/LICENSE",
+                 ROOT/".extension-runtime/wasmtime/win32-x86_64/_wasmtime.dll",
+                 *(ROOT/"docs"/n for n in DOCS)):
+        if not file.is_file():
+            raise FileNotFoundError(file)
+    for module in ("PyInstaller","tkinter","_tkinter","_sqlite3","matplotlib","numpy","PIL","openpyxl"):
+        if not find_spec(module):
+            raise ValueError(f"当前 Python 缺少 {module}。")
+    runtime = crt_source()
+    import pefile  # Already included in PyInstaller on Windows.
+    for name in CRT:
+        with pefile.PE(str(runtime/name),fast_load=True) as dll:
+            if dll.FILE_HEADER.Machine!=0x8664 or not dll.is_dll():
+                raise ValueError(f"不是 x64 再分发运行库 {name}")
+    print("x64 运行库",runtime)
+    current, numeric = version(UI/"pubspec.yaml")
+    classic = re.search(r'^_MANUAL_VERSION\s*=\s*"([^"]+)"', (ROOT/"jws2csv.py").read_text("utf-8"), re.M)
+    if not classic or current != classic[1]:
+        raise ValueError("经典引擎版本与 Flutter 版本不一致。")
+    return current, numeric
+
+
+# The installer consumes the entire candidate, so fail on unexpected paths
+# instead of filtering them out of the portable ZIP alone.
+BLOCKED_DIRS = {".git", ".svn", ".ssh", ".aws", ".azure", ".gnupg", ".dsh", ".codex",
+                ".cache", "__pycache__", ".pytest_cache", "cache", "caches", "code cache",
+                "gpucache", "logs", "log", "crashpad", "temp", "tmp", "user data", "userdata",
+                "profiles", "user_data", "backup", "backups", "工具数据", "项目", "分析结果",
+                "恢复副本", "备份", "日志", "缓存", "用户数据"}
+PRIVATE_NAME = re.compile(
+    r"(?:^|[._ -])(?:credentials?|tokens?|passwords?|secrets?|api[_-]?key|private[_-]?key|"
+    r"id_rsa|id_ed25519|cookies|login data|web data|local state|令牌|密钥)(?:[._ -]|$)")
+PRIVATE_EXT = re.compile(
+    r"\.(?:sqlite3?|db3?|key|p12|pfx|jks|kdbx|ppk|drafts|crystalbackup|crystalproject|"
+    r"log|dmp|bak|tmp|cache|pyc|pyo|pdb|partial|jsonl)(?:[.-]|$)")
+SAMPLES = {"示例数据/demo.csv", "示例数据/标定.csv", "示例数据/参考峰表.csv"}
+
+
+def permitted_file(path, rel, allowed):
+    name = rel.as_posix()
+    if name==SAMPLE_PROJECT:
+        return path.stat().st_size==432502 and hashlib.sha256(path.read_bytes()).hexdigest()==SAMPLE_HASH
+    lower = path.name.casefold()
+    if PRIVATE_EXT.search(lower) or lower.endswith((".pem",".crt")):
+        return public_ca_bundle(path,rel)
+    # Some Python and Tcl runtimes include modules named secrets or token.
+    if PRIVATE_NAME.search(lower) and path.suffix.lower() not in (".py",".tcl",".pyd",".dll"):
+        return False
+    if name in allowed or name in SAMPLES:
+        return True
+    if name.startswith("third-party/"):
+        return len(rel.parts)==2 and lower.endswith("-license.txt")
+    if name.startswith("assets/crystalwalk/"):
+        return (len(rel.parts)>=4 and rel.parts[2] in ("Images","scripts","sounds","styles","vendor")
+                and path.suffix.lower() in (".png",".svg",".gif",".mp3",".css",".js",".map",
+                                            ".ttf",".woff",".woff2",".otf",".eot")) or name=="assets/crystalwalk/LICENSE"
+    if not name.startswith(INTERNAL):
+        return False
+    if lower.endswith((".csv",".xlsx",".xls",".cif",".crystalproject",".docx",".tsv",".xy")):
+        return name.startswith(INTERNAL+"matplotlib/mpl-data/sample_data/")
+    return True
+
+
+def payload_files(folder, expected):
+    required = set(REQUIRED) | {"docs/"+n for n in DOCS}
+    roots = {name.split("/")[0] for name in required if "/" in name} | {"工具数据","示例数据","third-party"}
+    files = []
+    def check_link(path):
+        if path.is_symlink() or getattr(path,"is_junction",lambda: False)():
+            raise ValueError(f"分发目录含链接 {path.relative_to(folder)}")
+
+    def checked_walk(parent):
+        # iterdir propagates access errors. Check directories before descending.
+        for path in sorted(parent.iterdir()):
+            rel = path.relative_to(folder)
+            check_link(path)
+            if not path.resolve().is_relative_to(base):
+                raise ValueError(f"分发目录含链接 {rel}")
+            lower = path.name.casefold()
+            if lower.startswith(".env") or (lower in BLOCKED_DIRS and rel.as_posix()!="工具数据"):
+                raise ValueError(f"分发目录含用户数据或敏感文件 {rel}")
+            if path.is_dir():
+                if ((parent==folder and path.name not in roots) or parent==folder/"工具数据"
+                        or (parent==folder/"CrystalServer" and path.name!="_internal")):
+                    raise ValueError(f"分发目录含未声明或敏感目录 {rel}")
+                checked_walk(path)
+            elif not path.is_file() or not permitted_file(path,rel,required):
+                raise ValueError(f"分发目录含未声明、用户数据或敏感文件 {rel}")
+            else:
+                files.append(path)
+
+    check_link(folder)
+    base=folder.resolve(strict=True)
+    checked_walk(folder)
+    for name in sorted(required):
+        if not (folder/name).is_file() or not (folder/name).stat().st_size:
+            raise FileNotFoundError(name)
+    if not (folder/"工具数据").is_dir():
+        raise ValueError("缺少工具数据目录。")
+    if version(folder/REQUIRED[2]) != expected:
+        raise ValueError("已打包服务端的更新检查版本与界面不一致。")
+    for name in ("native_assets.json", NATIVE_MANIFEST):
+        file=folder/name
+        if file.stat().st_size!=len(EMPTY_NATIVE) or file.read_bytes()!=EMPTY_NATIVE:
+            raise ValueError(f"Flutter 原生资产清单未经核验 {name}")
+    return files
+
+
+def installer_command(compiler, source, dest, current, numeric):
+    output = dest/f"CrystalDataToolkit-v{current}-windows-setup.exe"
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(output)
+    if dest.resolve().is_relative_to(source.resolve()):
+        raise ValueError("安装器输出目录不能位于安装源内。")
+    return [compiler,"/Qp",f"/DMySourceDir={source}",f"/DMyOutputDir={dest}",
+            f"/DMyAppVersion={current}",f"/DMyFileVersion={numeric}",PACKAGE/"installer.iss"]
+
+
+def build(flutter, compiler, current, numeric):
+    staging = ROOT.parent/"_desktop_build"
+    if staging.resolve()!=staging:
+        raise ValueError("构建目录不得指向源码库外的链接。")
+    staging.mkdir(exist_ok=True)
+    out = Path(tempfile.mkdtemp(prefix=f"candidate-v{current}-",dir=staging))
+    print("构建目录",out,flush=True)
+    app = out/"CrystalDataToolkit"
+    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(out/"cache"))
+    subprocess.run([flutter,"build","windows","--release","--no-pub","--dart-define=API_BASE=__AUTO__"],
+                   cwd=UI,env=env,check=True)
+    subprocess.run([sys.executable,"-B","-m","PyInstaller",PACKAGE/"server.spec",
+                    "--distpath",out/"engine","--workpath",out/"work"],cwd=ROOT,env=env,check=True)
+    subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",
+                    PACKAGE/"publish_desktop.ps1","-Engine",out/"engine/CrystalServer",
+                    "-Output",app],cwd=ROOT,env=env,check=True)
+    stage_crt(crt_source(),app)
+    for file in GUIDES:
+        shutil.copy2(file,app/file.name)
+    for name in DOCS:
+        target = app/"docs"/name
+        target.parent.mkdir(exist_ok=True,parents=True)
+        shutil.copy2(ROOT/"docs"/name,target)
+    files = payload_files(app,(current,numeric))
+    prefix = f"CrystalDataToolkit-v{current}-windows-"
+    portable, setup = out/(prefix+"portable.zip"),out/(prefix+"setup.exe")
+    with ZipFile(portable,"x",compression=ZIP_DEFLATED,compresslevel=6) as z:
+        z.mkdir(app.name+"/工具数据/")
+        for file in files:
+            z.write(file, file.relative_to(out).as_posix())
+    with ZipFile(portable) as z:
+        if z.testzip() is not None:
+            raise ValueError("绿色包 ZIP 校验失败。")
+    subprocess.run(installer_command(compiler,app,out,current,numeric),cwd=PACKAGE,check=True)
+    lines = []
+    for file in (portable, setup):
+        if not 0 < file.stat().st_size <= 2*1024**3:
+            raise ValueError("候选包为空或超过更新器大小限制。")
+        with file.open("rb") as stream:
+            lines.append(f"{hashlib.file_digest(stream,'sha256').hexdigest()}  {file.name}")
+    with (out/"SHA256SUMS.txt").open("x",encoding="utf-8") as manifest:
+        manifest.write("\n".join(lines)+"\n")
+    print("\n".join(lines))
+
+
+if __name__=="__main__":
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--flutter",type=Path,default=shutil.which("flutter.bat") or r"F:\toolchains\flutter\bin\flutter.bat")
+    parser.add_argument("--iscc",type=Path,default=shutil.which("ISCC.exe") or
+                        str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"))
+    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0。省略时仅检查。")
+    args=parser.parse_args()
+    flutter,compiler=args.flutter.resolve(),args.iscc.resolve()
+    current,numeric=preflight(flutter,compiler)
+    print(f"构建依赖检查通过，源码 v{current}，Windows {numeric}。")
+    if args.build is not None:
+        if args.build!=current:
+            parser.error("目标版本与源码不一致，未构建。")
+        build(flutter,compiler,current,numeric)

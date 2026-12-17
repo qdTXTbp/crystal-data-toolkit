@@ -1,9 +1,7 @@
 @echo off
 setlocal
-for %%E in ("%~dp0DesktopRelease\*.exe") do if exist "%%~fE" (
-  start "" /d "%~dp0DesktopRelease" "%%~fE"
-  exit /b 0
-)
-echo The desktop release was not found. Keep the DesktopRelease folder next to this file.
+powershell.exe -NoLogo -NoProfile -NonInteractive -File "%~dp0desktop\packaging\start_verified.ps1"
+if not errorlevel 1 exit /b 0
+echo No verified v5.0 workspace build. See desktop\docs\HANDOFF.md.
 pause
 exit /b 1

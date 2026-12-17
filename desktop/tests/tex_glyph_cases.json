@@ -1,0 +1,10 @@
+[
+  {"id":"T01","field":"晶格常数","value":"5.40 Å","note":"合成 A_B"},
+  {"id":"T02","field":"晶粒尺寸","value":"12.5 μm","note":"示例 5%"},
+  {"id":"T03","field":"红外位移","value":"1040 cm⁻¹","note":"示例 A&B"},
+  {"id":"T04","field":"衍射角","value":"2θ 36.2°","note":"样品 #4"},
+  {"id":"T05","field":"质量偏差","value":"−0.42%","note":"示例 {X}"},
+  {"id":"T06","field":"价态标记","value":"Fe³⁺ 样品","note":"示例 $1"},
+  {"id":"T07","field":"氧化物相","value":"SiO₂ 薄膜","note":"示例 x^2"},
+  {"id":"T08","field":"测量误差","value":"0.12 ± 0.03","note":"示例 C:\\lab~a"}
+]

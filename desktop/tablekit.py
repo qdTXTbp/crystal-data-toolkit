@@ -9,7 +9,7 @@
 import math
 
 __all__ = ["Table", "GroupedTable", "latex_escape", "html_escape",
-           "format_number", "sig_mark", "pivot", "pivot_to_table",
+           "format_number", "format_uncertainty", "sig_mark", "pivot", "pivot_to_table",
            "long_to_wide", "wide_to_long", "table_to_series"]
 
 _LATEX_MAP = {
@@ -188,6 +188,42 @@ def format_number(value, sig=4, sigma=None, style="auto"):
     if v == 0:
         return "0"
     return ("%%.%dg" % int(sig)) % v
+
+
+def format_uncertainty(value, sigma, digits=2, style="bracket"):
+    """Format a measured value to the same decimal place as its uncertainty."""
+    from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+    if type(digits) is not int or digits not in (1,2) or style not in ("bracket","plusminus"):
+        raise ValueError("不确定度需选择括号或 ± 格式，保留 1 或 2 位有效数字。")
+    try:
+        v,s=Decimal(str(value)),Decimal(str(sigma))
+    except InvalidOperation as exc:
+        raise ValueError("估计值与不确定度必须是数值。") from exc
+    if (not v.is_finite() or not s.is_finite() or s<0 or
+            any(n and abs(n.adjusted())>324 for n in (v,s))):
+        raise ValueError("需要有限估计值和非负有限不确定度。")
+    if not s:
+        return f"{v} ± 0"
+    with localcontext() as ctx:
+        ctx.prec=700
+        ctx.rounding=ROUND_HALF_UP
+        place=s.adjusted()-digits+1
+        rounded=s.quantize(Decimal(1).scaleb(place))
+        # A carry across a decade also changes the last significant place.
+        place=rounded.adjusted()-digits+1
+        unit=Decimal(1).scaleb(place)
+        err=rounded.quantize(unit)
+        estimate=v.quantize(unit)
+        if not estimate:
+            estimate=abs(estimate)
+        if style=="plusminus":
+            return f"{estimate:f} ± {err:f}"
+        power=0
+        if place>0 or place< -9:
+            power=max(estimate.adjusted() if estimate else err.adjusted(),err.adjusted())
+        scaled=estimate.scaleb(-power)
+        label=f"{scaled:.{power-place}f}({int(err.scaleb(-place))})"
+        return f"{label}e{power}" if power else label
 
 
 def sig_mark(cell, letters, style="latex"):

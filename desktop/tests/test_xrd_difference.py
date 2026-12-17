@@ -129,6 +129,32 @@ class XrdDifference(unittest.TestCase):
         self.assertEqual(third["data"]["difference"]["source_result"], self.compare["id"])
         self.assertEqual(third["data"], first["data"])
 
+    def test_dense_grid_csv_and_legacy_decimation(self):
+        import csv
+        import hashlib
+        record = self.difference(grid="uniform", grid_step=.01, scale_mode="manual",
+                                 intensity_scale=1.25, background="linear_endpoints")
+        data = self.db.result(self.project, record["id"])["data"]
+        count = data["difference"]["points"]
+        self.assertGreater(count, 3000)
+        observed, simulated = data["series"]
+        self.assertEqual(observed["x"], simulated["x"])
+        self.assertEqual(observed["x"], data["residual"]["x"])
+        with ZipFile(BytesIO(publication.build(record, "长谱", {}))) as package:
+            raw = package.read("difference.csv")
+            manifest = json.loads(package.read("manifest.json"))
+            self.assertEqual(manifest["sha256"]["difference.csv"], hashlib.sha256(raw).hexdigest())
+            rows = list(csv.reader(raw.decode("utf-8-sig").splitlines()))[1:]
+            self.assertEqual(len(rows), count)
+            for i, row in enumerate(rows):
+                angle, a, b, delta = map(float, row)
+                self.assertEqual(angle, observed["x"][i])
+                self.assertEqual(delta, a - b)
+        simulated["x"][2] += .001
+        with ZipFile(BytesIO(publication.build(dict(record, data=data), "旧谱", {}))) as package:
+            self.assertNotIn("difference.csv", package.namelist())
+            self.assertIn("未保存完整公共网格", package.read("caption.txt").decode())
+
     def test_publication_keeps_hkl_ticks_and_difference_panel(self):
         record = self.difference(grid="measured", scale_mode="least_squares", background="none")
         for width, dpi in ((85, 300), (180, 600)):

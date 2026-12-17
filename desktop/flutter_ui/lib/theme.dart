@@ -27,13 +27,13 @@ class Tok {
   final Color canvas;
 
   static const light = Tok(
-    bg: Color(0xFFEAF0F8),
+    bg: Color(0xFFF0F5FC),
     panel: Color(0xFFFFFFFF),
     panel2: Color(0xFFF5F8FD),
     line: Color(0xFFD9E3F1),
     text: Color(0xFF132748),
     dim: Color(0xFF425878),
-    dim2: Color(0xFF5D7090),
+    dim2: Color(0xFF536884),
     accent: Color(0xFF1758D1),
     accentBg: Color(0xFFE5EFFF),
     canvas: Color(0xFFFFFFFF),
@@ -46,7 +46,7 @@ class Tok {
     line: Color(0xFF2B3644),
     text: Color(0xFFE6EDF6),
     dim: Color(0xFF9AA8B8),
-    dim2: Color(0xFF6F7D8E),
+    dim2: Color(0xFF98ACC6),
     accent: Color(0xFF89B4FF),
     accentBg: Color(0xFF172F57),
     canvas: Color(0xFF0F141B),
@@ -65,31 +65,88 @@ class Dim {
 }
 
 ThemeData buildTheme(Tok t, Brightness b) {
-  final base = ThemeData(useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: t.accent, brightness: b));
+  final light = b == Brightness.light;
+  final onBlue = light ? Colors.white : const Color(0xFF0B2141);
+  final ink = light ? const Color(0xFF123E82) : const Color(0xFFD6E7FF);
+  final secondary = light ? const Color(0xFF21529D) : const Color(0xFFACCFFF);
+  final scheme =
+      ColorScheme.fromSeed(seedColor: t.accent, brightness: b).copyWith(
+    primary: t.accent,
+    onPrimary: onBlue,
+    secondary: secondary,
+    onSecondary: onBlue,
+    tertiary: light ? const Color(0xFF006195) : const Color(0xFF79D7FF),
+    onTertiary: onBlue,
+    primaryContainer: t.accentBg,
+    onPrimaryContainer: ink,
+    secondaryContainer: t.accentBg,
+    onSecondaryContainer: ink,
+    tertiaryContainer: t.accentBg,
+    onTertiaryContainer: ink,
+    surface: t.panel,
+    onSurface: t.text,
+    onSurfaceVariant: t.dim,
+    surfaceContainerLowest: t.canvas,
+    surfaceContainerLow: t.panel,
+    surfaceContainer: t.panel2,
+    surfaceContainerHigh: t.bg,
+    surfaceContainerHighest: t.accentBg,
+    surfaceTint: Colors.transparent,
+    inverseSurface: light ? Tok.dark.panel : Tok.light.panel,
+    onInverseSurface: light ? Tok.dark.text : Tok.light.text,
+    inversePrimary: light ? Tok.dark.accent : Tok.light.accent,
+    outline: t.dim2,
+    outlineVariant: t.line,
+  );
+  final base =
+      ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: Dim.font,
+        fontFamilyFallback: const ['Segoe UI', 'Segoe UI Symbol', 'Cambria Math']);
+  final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
+  OutlineInputBorder border(Color color, [double width = 1]) =>
+      OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: BorderSide(color: color, width: width));
   return base.copyWith(
     scaffoldBackgroundColor: t.bg,
-    colorScheme: base.colorScheme.copyWith(
-      primary: t.accent,
-      onPrimary: b == Brightness.light ? Colors.white : const Color(0xFF0B2141),
-      primaryContainer: t.accentBg,
-      outline: t.dim2,
-      outlineVariant: t.line,
-      surface: t.panel,
-      onSurface: t.text,
-    ),
+    canvasColor: t.panel,
+    cardColor: t.panel,
     dividerColor: t.line,
+    hoverColor: t.accent.withValues(alpha: .06),
+    focusColor: t.accent.withValues(alpha: .12),
+    textSelectionTheme: TextSelectionThemeData(
+        cursorColor: t.accent,
+        selectionColor: t.accent.withValues(alpha: .24),
+        selectionHandleColor: t.accent),
+    dialogTheme: DialogThemeData(
+        backgroundColor: t.panel,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: t.line))),
+    popupMenuTheme: PopupMenuThemeData(color: t.panel, shape: shape),
+    menuTheme: MenuThemeData(
+        style: MenuStyle(backgroundColor: WidgetStatePropertyAll(t.panel))),
+    filledButtonTheme:
+        FilledButtonThemeData(style: FilledButton.styleFrom(shape: shape)),
+    outlinedButtonTheme:
+        OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: shape)),
+    textButtonTheme:
+        TextButtonThemeData(style: TextButton.styleFrom(shape: shape)),
+    listTileTheme: ListTileThemeData(
+        selectedColor: ink, selectedTileColor: t.accentBg, shape: shape),
+    dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(t.panel2),
+        headingTextStyle: base.textTheme.labelLarge
+            ?.copyWith(color: ink, fontWeight: FontWeight.w600)),
     inputDecorationTheme: InputDecorationTheme(
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(7)),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(7), borderSide: BorderSide(color: t.line),
-      ),
+      filled: true,
+      fillColor: t.panel,
+      border: border(t.dim2),
+      enabledBorder: border(Color.lerp(t.line, t.dim2, .43)!),
+      focusedBorder: border(t.accent, 2),
+      errorBorder: border(scheme.error),
+      focusedErrorBorder: border(scheme.error, 2),
     ),
-    textTheme: base.textTheme.apply(
-      fontFamily: Dim.font,
-      bodyColor: t.text,
-      displayColor: t.text,
-      fontSizeFactor: 1.0,
-    ),
+    textTheme: base.textTheme.apply(bodyColor: t.text, displayColor: t.text),
   );
 }

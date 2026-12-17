@@ -5,6 +5,7 @@ import os
 import tempfile
 
 import jws2csv as J
+from core.settings import _DATA_ROOT_LOCK
 
 from .core import STATE, plot_from, series, active_spectrum
 
@@ -101,13 +102,16 @@ def theme(body):
     # 结果 Flutter 的深色开关从来没写进设置。两个键都接受。
     raw = body.get("name", body.get("theme", ""))
     name = "dark" if str(raw) == "dark" else "light"
-    STATE["theme"] = name
-    try:
-        settings = J._load_settings()
+    # A concurrent data-directory switch must not be lost to a stale INI snapshot.
+    with _DATA_ROOT_LOCK:
+        try:
+            settings = J._load_settings(strict=True)
+        except (OSError, UnicodeError) as exc:
+            raise ValueError("无法读取现有设置，已保留原文件。") from exc
         settings["theme"] = name
-        J._save_settings(settings)
-    except Exception:      # noqa: BLE001
-        pass
+        if not J._save_settings(settings):
+            raise ValueError("无法保存主题，请检查设置目录的写入权限。")
+        STATE["theme"] = name
     return {"theme": name}
 
 

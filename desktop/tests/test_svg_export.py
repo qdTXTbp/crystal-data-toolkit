@@ -235,8 +235,8 @@ def fake_mainloop(self):
     if _tops:
         _ws = _walk(_tops[-1], [])
         _combos = [w for w in _ws if w.winfo_class() == "TCombobox"]
-        check("有尺寸模板下拉且四个选项",
-              len(_combos) == 1 and len(_combos[0].cget("values")) == 4,
+        check("尺寸模板覆盖单栏、双栏、全页、方形与幻灯片",
+              len(_combos) == 1 and list(_combos[0].cget("values")) == ["单栏","双栏","全页","方形","幻灯片"],
               list(_combos[0].cget("values")) if _combos else 0)
         # 对话框里现在有多个输入框（断轴两个端点 + 图注），按内容找而不是按位置找
         _ents = [w for w in _ws if w.winfo_class() == "TEntry"]

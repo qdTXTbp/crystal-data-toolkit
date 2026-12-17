@@ -1,9 +1,19 @@
 ; Crystal Data Toolkit · Windows installer (Inno Setup 6)
 #define MyAppName "晶体数据处理工具"
 #define MyAppEnglish "Crystal Data Toolkit"
-#define MyAppVersion "4.1"
+#ifndef MyAppVersion
+  #error "Use packaging/build_windows.py to supply the build version and paths"
+#endif
+#ifndef MyFileVersion
+  #error "Missing Windows file version"
+#endif
+#ifndef MySourceDir
+  #error "Missing isolated source directory"
+#endif
+#ifndef MyOutputDir
+  #error "Missing isolated output directory"
+#endif
 #define MyAppExeName "晶体数据处理工具.exe"
-#define MySourceDir "..\..\_desktop_build\release-v4.1\CrystalDataToolkit"
 
 [Setup]
 AppId={{3F5E2B2A-5D5B-49A6-8AE0-7D1C2B93C4A7}
@@ -20,7 +30,7 @@ DisableProgramGroupPage=yes
 AllowNoIcons=yes
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
-OutputDir=..\..\_desktop_build\release-v4.1
+OutputDir={#MyOutputDir}
 OutputBaseFilename=CrystalDataToolkit-v{#MyAppVersion}-windows-setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
@@ -29,13 +39,13 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-LicenseFile=..\..\_desktop_build\release-v4.1\CrystalDataToolkit\LICENSE
+LicenseFile={#MySourceDir}\LICENSE
 VersionInfoCompany=qdTXTbp
 VersionInfoDescription=Crystal Data Toolkit for Windows
 VersionInfoProductName={#MyAppEnglish}
 VersionInfoProductVersion={#MyAppVersion}
 VersionInfoTextVersion={#MyAppVersion}
-VersionInfoVersion=4.1.0.0
+VersionInfoVersion={#MyFileVersion}
 
 [Languages]
 Name: "chinesesimplified"; MessagesFile: "ChineseSimplified.isl"
@@ -45,10 +55,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "{#MySourceDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#MySourceDir}\*"; Excludes: "\工具数据,\工具数据\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Dirs]
-Name: "{app}\工具数据"
+Name: "{app}\工具数据"; Flags: uninsneveruninstall
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"

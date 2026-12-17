@@ -1,0 +1,14 @@
+[
+  {"lo":-6,"hi":-2,"target":-4,"shift":0,"x":-6,"sample":7},
+  {"lo":-6,"hi":9,"target":-6,"shift":1,"x":-2,"sample":6},
+  {"lo":-6,"hi":12,"target":12,"shift":0,"x":12,"sample":1},
+  {"lo":-2,"hi":5,"target":1.5,"shift":1,"x":3,"sample":4},
+  {"lo":-6,"hi":-2,"target":-3,"shift":0,"x":-2,"sample":6},
+  {"lo":0,"hi":12,"target":4,"shift":-1,"x":0,"sample":5},
+  {"lo":3,"hi":12,"target":6,"shift":-1,"x":3,"sample":4},
+  {"lo":-2,"hi":3,"target":-2,"shift":0,"x":-2,"sample":6},
+  {"lo":-6,"hi":-2,"target":-4,"shift":-1,"x":null,"sample":null},
+  {"lo":-6,"hi":12,"target":12,"shift":1,"x":null,"sample":null},
+  {"lo":0,"hi":3,"target":2.5,"shift":1,"x":null,"sample":null},
+  {"lo":0,"hi":5,"target":0.5,"shift":-1,"x":null,"sample":null}
+]

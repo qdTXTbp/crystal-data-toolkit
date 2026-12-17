@@ -1,0 +1,8 @@
+[
+  {"ms":[5000,2999,1200,2999,8000],"median":2999,"frames":360,"us":12000000,"latency_ok":true,"rotation_ok":true},
+  {"ms":[60000,4500,3000,1500,2500],"median":3000,"frames":360,"us":12000001,"latency_ok":true,"rotation_ok":false},
+  {"ms":[7000,1200,3001,900,5000],"median":3001,"frames":480,"us":12000000,"latency_ok":false,"rotation_ok":true},
+  {"ms":[5000,3200,800,4200,1500],"median":3200,"frames":320,"us":12000000,"latency_ok":false,"rotation_ok":false},
+  {"ms":[4000,1000,2800,6000,2200],"median":2800,"frames":480,"us":12000000,"latency_ok":true,"rotation_ok":true},
+  {"ms":[10000,500,4000,7000,2000],"median":4000,"frames":720,"us":12000000,"latency_ok":false,"rotation_ok":true}
+]

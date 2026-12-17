@@ -4,6 +4,8 @@ import math
 import re
 
 HEADERS = {
+    "segment":"区段","sample":"样品","file":"原件","seed_id":"初始峰序号","shape":"峰型","lorentz_fraction":"洛伦兹宽度占比",
+    "asymmetry":"不对称系数","sigma":"高斯 σ","gamma":"洛伦兹半宽","left_hwhm":"左半宽","right_hwhm":"右半宽",
     "raw_y_error":"原始强度不确定度", "peak_id":"峰号", "center":"峰位", "center_err":"峰位 σ", "height":"峰高",
     "height_err":"峰高 σ", "area":"积分面积", "area_err":"面积 σ", "fwhm":"半高宽",
     "fwhm_err":"半高宽 σ", "eta":"η", "prominence":"突出度", "raw_y":"原始强度",
@@ -16,14 +18,30 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("spectral_stats") or data.get("scan"):
+        scan=data.get("scan",{})
+        if scan:
+            names.update(X="X ("+scan["space"]+")",Y="Y ("+scan["space"]+")")
+        spec=scan.get("spectral_unit") or ("nm" if "nm" in data.get("axis","") else "cm⁻¹")
+        intensity=scan.get("unit") or data.get("spectral_stats",{}).get("unit","")
+        for key in ("峰位","半高宽","峰位漂移","峰宽变化","对照窗峰位"):
+            names[key]=key+" ("+spec+")"
+        for key in ("积分面积","窗口面积","对照窗面积"):
+            names[key]=key+" ("+intensity+" · "+spec+")"
+        for key in ("峰高","对照窗峰高"):
+            names[key]=key+" ("+intensity+")"
     if "site_id" in keys:
         names.update(x="分数坐标 x", y="分数坐标 y", z="分数坐标 z")
+    if data.get("preprocessing"):
+        names.update(x=data["axis"],grid_raw="原谱（同网格）",despiked="尖峰处理后",filtered="平滑后",
+                     background="背景",corrected="扣底后",removed="原谱 − 扣底后",
+                     processed="处理谱 · "+data["ylabel"],alternative="对照谱 · "+data["ylabel"])
     if "absorbance" in keys:
         names.update(x=data["axis"],input="原始读数",absorbance="吸光度 A")
     if "peak_id" in keys:
         unit = "°" if "2θ" in data.get("axis","") else ("nm" if "nm" in data.get("axis","") else "cm⁻¹")
         names.update(x="峰位", y="处理强度", normalized_y="归一化强度（无量纲）")
-        for key in ("x","center","center_err","fwhm","fwhm_err"):
+        for key in ("x","center","center_err","fwhm","fwhm_err","left_hwhm","right_hwhm","sigma","gamma"):
             names[key] += " ("+unit+")"
     return [names.get(k,k.replace("_Å"," (Å)").replace("_deg"," (°)")) for k in keys]
 
@@ -43,6 +61,9 @@ CIF_NUMBERS = {"a_Å", "b_Å", "c_Å", "α_deg", "β_deg", "γ_deg", "IT_number"
 
 def matrix(data):
     records = data.get("rows", [])
+    if data.get("paper_table"):
+        head=data["paper_table"]["headings"]
+        return head, [[row[k] for k in head] for row in records]
     keys = list(dict.fromkeys(key for record in records for key in record))
     numeric = set()
     if "V_Å³" in keys:
@@ -81,6 +102,17 @@ def html_table(head, rows, digits):
 
 def report_tables(data, digits):
     main = html_table(*matrix(data), digits)
+    if data.get("gem_report"):
+        from .gem_report import SECTIONS
+        for key, title in SECTIONS.items():
+            if data.get(key):
+                main += "<h3>"+title+"</h3>"+html_table(*matrix({"rows": data[key]}), digits)
+    if data.get("cell_refinement"):
+        table=html_table(*matrix({"rows":data["cell_refinement"]["parameters"]}),digits)
+        main="<h3>晶胞参数与标准不确定度</h3>"+table+"<h3>逐条反射</h3>"+main
+    if data.get("line_width",{}).get("wh"):
+        values=[{"参数":k,"数值":v} for k,v in data["line_width"]["wh"].items()]
+        main+="<h3>Williamson–Hall</h3>"+html_table(*matrix({"rows":values}),digits)
     if data.get("statistics"):
         main += "<h3>分组统计</h3>" + html_table(*matrix({"rows": data["statistics"]}), digits)
     return main

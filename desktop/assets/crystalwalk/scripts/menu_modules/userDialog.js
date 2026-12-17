@@ -79,7 +79,7 @@ define([
         last : {
             element : $('#publicTab').find('a'),
             title   : 'Step 7: Save Your Project',
-            text    : '<p>Going through all of these steps, it’s now time to save your project for later use so that you share them with students and other colleagues.</p><br><p>After providing some basic information about your project <span style="color:green">highlighted</span> in the Import / Export tab at your right, several options will become available. You can save your project online at our servers, using our cool cw.gl url shortner and QR code generator services, create bitmap images and even export geometry in the STL format for 3D printing your model.</p><br><p>Finally you can have access to our online library, search for specific terms / description and open your model at the options menu below.</p><br><p>Thank you for making to this far! A series of community supported tutorials on how to create and explore crystal structures is accessible at <a href="http://www.instructables.com/id/CrystalWalk-Collection/" target="_blank">CrystalWalk’s Instructable Channel</a></p><br><p>You can also find more information at CrystalWalk project’s page at crystalwalk.org, or reach the author at <a href="mailto:bardella@ipen.br" target="_blank">bardella@ipen.br</a> for any questions, comments or concerns.</p>',
+            text    : '<p>Enter a name in Import / Export and use Export JSON DATA to save a local copy. Select Open local JSON to return to the project. You can also export a PNG image or STL geometry.</p>',
             state   : false,
             next    : ''
         }

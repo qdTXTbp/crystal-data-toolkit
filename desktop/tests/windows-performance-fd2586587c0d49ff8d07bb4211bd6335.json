@@ -1,0 +1,103 @@
+{
+  "mode": "profile",
+  "physical_width": 3168.0,
+  "physical_height": 1812.0,
+  "device_pixel_ratio": 2.5,
+  "refresh_hz": 300.0,
+  "spectrum_trials": [
+    {
+      "frame": 28,
+      "check_ms": 398.572,
+      "import_ms": 144.79399999999998,
+      "overview_ms": 13.563999999999965,
+      "interactive_ms": 705.796,
+      "probe_x": 500000,
+      "probe_y": 11
+    },
+    {
+      "frame": 50,
+      "check_ms": 321.691,
+      "import_ms": 264.729,
+      "overview_ms": 3.725999999999999,
+      "interactive_ms": 650.23,
+      "probe_x": 500000,
+      "probe_y": 11
+    },
+    {
+      "frame": 72,
+      "check_ms": 222.536,
+      "import_ms": 260.602,
+      "overview_ms": 4.007000000000005,
+      "interactive_ms": 550.532,
+      "probe_x": 500000,
+      "probe_y": 11
+    },
+    {
+      "frame": 93,
+      "check_ms": 262.615,
+      "import_ms": 206.31399999999996,
+      "overview_ms": 3.643000000000029,
+      "interactive_ms": 532.981,
+      "probe_x": 500000,
+      "probe_y": 11
+    },
+    {
+      "frame": 114,
+      "check_ms": 277.415,
+      "import_ms": 78.029,
+      "overview_ms": 4.38900000000001,
+      "interactive_ms": 420.866,
+      "probe_x": 500000,
+      "probe_y": 11
+    }
+  ],
+  "median_ms": 550.532,
+  "meets_3s": true,
+  "crystal_sync": {
+    "atoms": 1000,
+    "animation_callbacks": 1886,
+    "rasterized_frames": 1886,
+    "elapsed_us": 12003421,
+    "fps": 157.12187383913303,
+    "build_ms_p95": 5.467,
+    "raster_ms_p95": 6.266,
+    "meets_30fps": true,
+    "bonds": 0,
+    "logical_width": 1203.2,
+    "logical_height": 537.8
+  },
+  "ball_stick": {
+    "atoms": 1000,
+    "animation_callbacks": 1045,
+    "rasterized_frames": 1045,
+    "elapsed_us": 12011372,
+    "fps": 87.00088549418001,
+    "build_ms_p95": 2.137,
+    "raster_ms_p95": 12.71,
+    "meets_30fps": true,
+    "bonds": 2700,
+    "logical_width": 1267.2,
+    "logical_height": 724.8
+  },
+  "flutter_peak_rss_bytes": 217473024,
+  "utc": "2026-12-17T14:46:35.185830+00:00",
+  "windows": "10.0.26300",
+  "cpu": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+  "python": "3.15.2",
+  "source_sha256": {
+    "lib/api.dart": "0871e263e7aa105b6f875f15868a04f23bf4e2c8fd8edac4a0f89e9fe7fba491",
+    "lib/ui/crystal_sync.dart": "f085fd5563d9b536bf151304175e934eaba5bd97a76f2429677c9c3a99c173fe",
+    "lib/ui/mol3d.dart": "960ebaa0183e58af81fd16c45d33db46aaa119c545b547eb7edaa43aa915a0f3",
+    "lib/ui/large_spectrum.dart": "bcd8c073bc03b5f5645f6ca249864cecc8e9cffaf86bdbdb1c61d0bd9b397ede",
+    "lib/ui/spectrum_comparison.dart": "dd275a22c2de636a29ca45d1c415464ec1b32c21e3911360e6e944b841ea5ebd",
+    "lib/ui/spectrum_reference.dart": "0d3f13bdbee28bc2bdaf00fbd95438e6f6b9acda690ef313dd9a9b1dfe3aeaa1",
+    "test/windows_performance.dart": "08c0f6d6a68da4435d907668a49ca3630b0271189303635cf82f7c2f5694bf0c"
+  },
+  "inputs_sha256": [
+    "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251",
+    "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99",
+    "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862",
+    "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c",
+    "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+  ]
+}

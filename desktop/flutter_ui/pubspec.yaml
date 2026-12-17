@@ -1,7 +1,7 @@
 name: crystal_ui
 description: 晶体数据处理工具 - Flutter 前端（对接本机 HTTP 接口，零第三方依赖）
 publish_to: none
-version: 0.1.0
+version: 5.0.0
 
 environment:
   sdk: ">=3.4.0 <4.0.0"

@@ -1,0 +1,207 @@
+"""Local candidate packaging checks. Never launch an installer or a packaged app."""
+import hashlib
+import importlib.util
+from base64 import urlsafe_b64encode
+from importlib import metadata
+import os
+import shutil
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+
+ROOT=Path(__file__).resolve().parents[1]
+spec=importlib.util.spec_from_file_location("candidate",ROOT/"packaging/build_windows.py")
+candidate=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(candidate)
+
+
+class Packaging(unittest.TestCase):
+    def setUp(self):
+        tmp=tempfile.TemporaryDirectory(prefix="构建 空格 ",dir=ROOT/"tests")
+        self.addCleanup(tmp.cleanup)
+        self.out=Path(tmp.name)
+        self.app=self.out/"CrystalDataToolkit"
+        for key in (*candidate.REQUIRED,*("docs/"+n for n in candidate.DOCS)):
+            file=self.app/key
+            file.parent.mkdir(parents=True,exist_ok=True)
+            file.write_text("fixture only",encoding="utf8")
+        for key in (candidate.NATIVE_MANIFEST,"native_assets.json"):
+            (self.app/key).write_bytes(candidate.EMPTY_NATIVE)
+        # Only the documented, immutable synthetic example can be distributed.
+        shutil.copyfile(ROOT/candidate.SAMPLE_PROJECT,self.app/candidate.SAMPLE_PROJECT)
+        (self.app/"工具数据").mkdir()
+        self.manifest=self.app/candidate.REQUIRED[2]
+        self.manifest.write_text("version: 5.0.0\n",encoding="utf8")
+        self.version=("5.0","5.0.0.0")
+
+    def test_isolation(self):
+        self.assertEqual(candidate.version(self.manifest),self.version)
+        candidate.payload_files(self.app,self.version)
+        with self.assertRaisesRegex(ValueError,"版本"):
+            candidate.payload_files(self.app,("5.1","5.1.0.0"))
+        for name in ("工具数据/data.csv","demo.sqlite3",".env.test","private.key","client.pfx","key.pem"):
+            target=self.app/name
+            target.write_text("synthetic",encoding="utf8")
+            with self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+            target.unlink()
+
+    def test_unexpected_files_and_private_runtime_artifacts(self):
+        for name in ("old.exe","leftover.dll","events.txt","desktop.ini","Release/build.env",
+                     "data/old.dll","data/flutter_assets/assets/private.jpg","CrystalServer/debug.exe",
+                     "docs/private.txt","示例数据/real.csv","assets/crystalwalk/scripts/debug.log",
+                     "工具数据/项目/one.txt",*(candidate.INTERNAL+item for item in (
+                         "service.LOG.2","debug.dmp","cache/ids.json","Code Cache/items.json",
+                         "Logs/server.txt","__pycache__/m.pyc","本机/分析结果/results.zip",
+                         ".GiT/config",".env.local","app.sqlite3-wal","archive.sqlite-shm",
+                         "user.db-journal","user.crystalbackup","old.crystalproject","tmp/run.dat",
+                         "session.jsonl","one.drafts-wal","cache.tmp","private.key","id_rsa",
+                         "api-key.txt","access_token.json","credentials.ini","private-data.csv"))):
+            with self.subTest(name=name):
+                target=self.app/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_bytes(b"synthetic")
+                try:
+                    with self.assertRaisesRegex(ValueError,"敏感"):
+                        candidate.payload_files(self.app,self.version)
+                finally:
+                    target.unlink()
+                    # Remove only newly created, empty fixture directories.
+                    parent=target.parent
+                    while parent!=self.app and parent!=self.app/"工具数据" and not any(parent.iterdir()):
+                        parent.rmdir()
+                        parent=parent.parent
+        candidate.payload_files(self.app,self.version)
+
+    def test_runtime_exceptions_and_manifests(self):
+        for name in ("assets/crystalwalk/scripts/start.js","assets/crystalwalk/styles/font.woff2",
+                     *candidate.SAMPLES,"third-party/CrystalWalk-LICENSE.txt",
+                     candidate.INTERNAL+"matplotlib/mpl-data/sample_data/demo.csv",
+                     candidate.INTERNAL+"wasmtime/__init__.py",candidate.INTERNAL+"token.py"):
+            target=self.app/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(b"synthetic")
+        candidate.payload_files(self.app,self.version)
+        for name in (candidate.NATIVE_MANIFEST,"native_assets.json",candidate.SAMPLE_PROJECT):
+            target=self.app/name
+            backup=target.read_bytes()
+            target.write_bytes(backup[:-1]+b"!")
+            with self.assertRaisesRegex(ValueError,"清单|敏感"):
+                candidate.payload_files(self.app,self.version)
+            target.write_bytes(backup)
+
+    @unittest.skipUnless(os.name=="nt","Windows PowerShell")
+    def test_publish_only_named_flutter_files(self):
+        # Run a copy of the staging script against synthetic files. No compiler,
+        # real release folder, project library or installer is accessed.
+        source=self.out/"source"
+        script=source/"packaging/publish_desktop.ps1"
+        script.parent.mkdir(parents=True)
+        shutil.copyfile(ROOT/"packaging"/script.name,script)
+        self.assertTrue(script.read_bytes().startswith(b"\xef\xbb\xbf"))
+        ui=source/"flutter_ui/build/windows/x64/runner/Release"
+        engine=source/"engine"
+        dest=self.out/"synthetic release"
+        runtime=[k for k in candidate.REQUIRED if k.startswith("data/") or
+                 ("/" not in k and k.endswith(".dll") and k not in candidate.CRT)]
+        for key in (*runtime,"crystal_ui.exe","native_assets.json","old.dll","user.db","old.log",
+                    "data/debug.txt","data/flutter_assets/private.json","_cache/secret.key"):
+            target=ui/key
+            target.parent.mkdir(parents=True,exist_ok=True)
+            target.write_bytes(candidate.EMPTY_NATIVE if key==candidate.NATIVE_MANIFEST else b"stale")
+        for folder in ("示例数据","third-party","engine",
+                       *("assets/crystalwalk/"+d for d in ("Images","scripts","sounds","styles","vendor"))):
+            (source/folder).mkdir(parents=True)
+        for key in ("LICENSE","assets/crystalwalk/index.html","assets/crystalwalk/LICENSE",
+                    "engine/CrystalServer.exe","assets/crystalwalk/run_windows_chrome.bat"):
+            (source/key).write_bytes(b"fixture")
+        def publish(output):
+            return subprocess.run(["powershell.exe","-NoProfile","-ExecutionPolicy","Bypass","-File",
+                                   script,"-Engine",engine,"-Output",output],cwd=source,
+                                  capture_output=True,timeout=30)
+        proc=publish(dest)
+        self.assertEqual(proc.returncode,0,(proc.stdout+proc.stderr)[-900:])
+        actual={f.relative_to(dest).as_posix() for f in dest.rglob("*") if f.is_file()}
+        self.assertEqual(actual,{*runtime,"晶体数据处理工具.exe","native_assets.json","LICENSE",
+                                 "CrystalServer/CrystalServer.exe","assets/crystalwalk/index.html",
+                                 "assets/crystalwalk/LICENSE"})
+        self.assertEqual((dest/"native_assets.json").read_bytes(),candidate.EMPTY_NATIVE)
+        (ui/candidate.NATIVE_MANIFEST).write_bytes(b"unexpected")
+        rejected=self.out/"rejected"
+        self.assertNotEqual(publish(rejected).returncode,0)
+        self.assertFalse(rejected.exists())
+
+    def test_offline_payload(self):
+        for name in ("flutter_windows.dll", "data/icudtl.dat", *candidate.CRT,
+                     candidate.INTERNAL+"_sqlite3.pyd", candidate.INTERNAL+"base_library.zip",
+                     candidate.INTERNAL+"wasmtime/win32-x86_64/_wasmtime.dll"):
+            file=self.app/name
+            file.write_bytes(b"")
+            with self.assertRaises(FileNotFoundError):
+                candidate.payload_files(self.app,self.version)
+            file.write_bytes(b"fixture")
+
+    def test_runtime_staging(self):
+        redist=self.out/"x64"/"Microsoft.VC143.CRT"
+        redist.mkdir(parents=True)
+        for name in candidate.CRT:
+            (redist/name).write_bytes(b"fixture only")
+            (self.app/name).unlink()
+        candidate.stage_crt(redist,self.app)
+        candidate.payload_files(self.app,self.version)
+        prior=self.app/candidate.CRT[0]
+        prior.write_bytes(b"previous output")
+        with self.assertRaisesRegex(ValueError,"冲突"):
+            candidate.stage_crt(redist,self.app)
+        self.assertEqual(prior.read_bytes(),b"previous output")
+
+    def test_certifi_requires_exact_path_and_wheel_hash(self):
+        ca=self.app/candidate.INTERNAL/candidate.CERTIFI
+        ca.parent.mkdir(parents=True)
+        public=b"-----BEGIN CERTIFICATE-----\nfixture\n-----END CERTIFICATE-----"
+        ca.write_bytes(public)
+        entry=metadata.PackagePath(candidate.CERTIFI)
+        entry.hash=metadata.FileHash("sha256="+urlsafe_b64encode(hashlib.sha256(public).digest()).decode().rstrip("="))
+        with patch.object(metadata,"distribution",side_effect=metadata.PackageNotFoundError):
+            with self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+        with patch.object(metadata,"distribution",return_value=SimpleNamespace(files=[entry])):
+            self.assertIn(ca,candidate.payload_files(self.app,self.version))
+            copied=self.app/"cacert.pem"
+            copied.write_bytes(public)
+            with self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+            copied.unlink()
+            ca.write_bytes(public+b"modified")
+            with self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+            private=public+b"-----BEGIN PRIVATE KEY-----"
+            ca.write_bytes(private)
+            entry.hash=metadata.FileHash("sha256="+urlsafe_b64encode(hashlib.sha256(private).digest()).decode().rstrip("="))
+            with self.assertRaisesRegex(ValueError,"敏感"):
+                candidate.payload_files(self.app,self.version)
+
+    def test_existing_installer_is_never_replaced(self):
+        output=self.out/"CrystalDataToolkit-v5.0-windows-setup.exe"
+        output.write_bytes(b"previous output")
+        with self.assertRaises(FileExistsError):
+            candidate.installer_command("ISCC",self.app,self.out,*self.version)
+        with self.assertRaisesRegex(ValueError,"安装源内"):
+            candidate.installer_command("ISCC",self.app,self.app/"candidate",*self.version)
+        self.assertEqual(output.read_bytes(),b"previous output")
+
+    def test_inno_with_synthetic_files(self):
+        compiler=Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"
+        if not compiler.is_file():
+            self.skipTest("本机没有 Inno Setup 6")
+        proc=subprocess.run(candidate.installer_command(compiler,self.app,self.out,*self.version),
+                            cwd=ROOT,capture_output=True,timeout=60)
+        self.assertEqual(proc.returncode,0,(proc.stdout+proc.stderr)[-900:])
+        output=self.out/"CrystalDataToolkit-v5.0-windows-setup.exe"
+        self.assertTrue(output.stat().st_size>0)
+        script=(ROOT/"packaging/installer.iss").read_text(encoding="utf-8-sig")
+        self.assertNotIn("release-v4.1",script)
+        self.assertIn('Name: "{app}\\工具数据"; Flags: uninsneveruninstall',script)

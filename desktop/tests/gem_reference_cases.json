@@ -1,0 +1,14 @@
+[
+  {"field":"ri","value":1.55,"expected":"in"},
+  {"field":"ri","value":1.57,"expected":"in"},
+  {"field":"ri","value":1.58,"expected":"out"},
+  {"field":"ri","value":null,"expected":"missing"},
+  {"field":"biref","value":0,"expected":"in"},
+  {"field":"biref","value":0.01,"expected":"in"},
+  {"field":"biref","value":0.02,"expected":"out"},
+  {"field":"biref","value":null,"expected":"missing"},
+  {"field":"density","value":2.6,"expected":"in"},
+  {"field":"density","value":2.7,"expected":"in"},
+  {"field":"density","value":2.71,"expected":"out"},
+  {"field":"density","value":null,"expected":"missing"}
+]

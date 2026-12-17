@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -145,26 +146,28 @@ List<Projected> projectGeometry(
   final cosP = math.cos(cam.pitch), sinP = math.sin(cam.pitch);
 
   // 先求屏幕空间范围，再统一缩放到画布
-  final tmp = <List<double>>[];
+  final tmp = Float64List(3 * g.atoms.length);
+  var cursor = 0;
   var maxExt = 1e-9;
   for (final a in g.atoms) {
     final x1 = a.x * cosY + a.z * sinY;
     final z1 = -a.x * sinY + a.z * cosY;
     final y2 = a.y * cosP - z1 * sinP;
     final z2 = a.y * sinP + z1 * cosP;
-    tmp.add([x1, y2, z2, a.radius]);
+    tmp[cursor++] = x1;
+    tmp[cursor++] = y2;
+    tmp[cursor++] = z2;
     final ext = math.max(x1.abs(), y2.abs()) + a.radius;
     if (ext > maxExt) maxExt = ext;
   }
 
   final scale = (math.min(width, height) / 2 - padding) / maxExt * cam.zoom;
   final cx = width / 2, cy = height / 2;
-  final out = <Projected>[];
-  for (var i = 0; i < g.atoms.length; i++) {
-    final t = tmp[i];
-    out.add(Projected(i, cx + t[0] * scale, cy - t[1] * scale,
-        math.max(1.6, t[3] * scale * radiusScale), t[2]));
-  }
+  final out = List<Projected>.generate(g.atoms.length, (i) {
+    final j = 3 * i;
+    return Projected(i, cx + tmp[j] * scale, cy - tmp[j+1] * scale,
+        math.max(1.6, g.atoms[i].radius * scale * radiusScale), tmp[j+2]);
+  }, growable: false);
   out.sort((a, b) => a.depth.compareTo(b.depth)); // 远→近
   return out;
 }
@@ -317,7 +320,6 @@ class _Struct3Painter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final pos = <int, Projected>{for (final p in pts) p.index: p};
     if (style == StructStyle.polyhedra && g.polys.isNotEmpty) {
       final faces = projectPolyFaces(g, cam, size.width, size.height);
       for (final f in faces) {
@@ -346,26 +348,30 @@ class _Struct3Painter extends CustomPainter {
       ..color = const Color(0xFF8A97A6)
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
-    if (style.drawBonds)
-    for (final b in g.bonds) {
-      final a1 = pos[b.i], a2 = pos[b.j];
-      if (a1 == null || a2 == null) continue;
-      canvas.drawLine(Offset(a1.x, a1.y), Offset(a2.x, a2.y), bondPaint);
+    if (style.drawBonds && g.bonds.isNotEmpty) {
+      // Dense original indices make the bond lookup independent of depth order.
+      final pos = List<Offset>.filled(pts.length, Offset.zero);
+      for (final p in pts) {
+        pos[p.index] = Offset(p.x, p.y);
+      }
+      for (final b in g.bonds) {
+        if (b.i<0 || b.i>=pos.length || b.j<0 || b.j>=pos.length) continue;
+        canvas.drawLine(pos[b.i], pos[b.j], bondPaint);
+      }
     }
+    final fill = Paint();
+    final outline = Paint()
+      ..color = const Color(0x33000000)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.0;
     for (final p in pts) {
       final atom = g.atoms[p.index];
       if (centres.contains(p.index) && !selected.contains(p.index)) {
         continue;
       }
       final c = Offset(p.x, p.y);
-      canvas.drawCircle(c, p.r, Paint()..color = Color(atom.color));
-      canvas.drawCircle(
-          c,
-          p.r,
-          Paint()
-            ..color = const Color(0x33000000)
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.0);
+      canvas.drawCircle(c, p.r, fill..color = Color(atom.color));
+      canvas.drawCircle(c, p.r, outline);
       if (selected.contains(p.index) || highlight.contains(p.index)) {
         canvas.drawCircle(
             c,

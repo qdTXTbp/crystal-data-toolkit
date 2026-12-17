@@ -1,0 +1,18 @@
+[
+  {"name":"谱图_01.zip","ok":true},
+  {"name":"sample-data.csv","ok":true},
+  {"name":"REPORT.HTML","ok":true},
+  {"name":"events.jsonl","ok":true},
+  {"name":"数据-2024.tsv","ok":true},
+  {"name":"energy_2024.xye","ok":true},
+  {"name":"../谱图.zip","ok":false},
+  {"name":"data/谱图.csv","ok":false},
+  {"name":"data\\谱图.csv","ok":false},
+  {"name":"D:export.csv","ok":false},
+  {"name":"谱图:01.csv","ok":false},
+  {"name":"CON.csv","ok":false},
+  {"name":"COM1.json","ok":false},
+  {"name":"notes.txt.zip","ok":false},
+  {"name":"报告.csv ","ok":false},
+  {"name":"谱图","ok":false}
+]
