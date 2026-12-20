@@ -17,6 +17,7 @@ const _titles = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
+  'sites': '分数坐标及占位',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',

@@ -27,6 +27,7 @@ const _names = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
+  'sites': '分数坐标及占位',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',
@@ -40,7 +41,7 @@ const _kinds = {
   'uvvis': [..._specOps, 'absorption', bandOp, workflowColorOp, seriesTrendOp],
   'ir': [..._specOps, 'absorption', bandOp, seriesTrendOp],
   'xrd': ['peaks', 'fit'],
-  'structure': ['cell', 'simulate'],
+  'structure': ['cell', 'sites', 'simulate'],
   'gem': ['gem'],
   'table': ['sheet_table','paper_table','sheet_plot','sheet_grid']
 };

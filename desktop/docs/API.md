@@ -1094,3 +1094,7 @@ POST `/api/desktop/instruments/inbox` 的 scan 与 import 支持相同的 profil
 - project/import 另支持 kind=gsas_cif 和 UTF-8 .cif。metadata.blocks 每项含 block、phases、wavelength、quantitative。导入仅建立索引。单波长常规核结构限定 8 MiB、最多 12 相与 3000 个位点。普通结构仍用 structure。
 - crystallography/gsas 的 preview 和 project/analyze 的 gsas_profile 共享原 options。可额外传 refinement（同项目精修资产 ID）、refinement_sha256、refinement_block、mass_unit 和人工确认 same_refinement=true。mass_unit 取 fraction、percent 或仅无定量单相可用的 none。保留原 Powder CSV 核验。相号独立，反射表按相名精确关联。质量分数与不确定度同倍率转换，合计与 100% 的偏差最多 0.1 个百分点，波长差最多 0.00005 Å。
 - 预览返回 gsas_phases、前 100 行 gsas_sites、gsas_site_count。归档的 data 保留完整两表，params.provenance.inputs 包含交换 CIF。出版包另含 gsas-phases.csv、gsas-sites.csv。仅复核外部结果，缺失标准不确定度留空，不读 GPX 或执行脚本。
+
+### CIF 独立位点与占位节点
+
+structure 工作流允许节点 {"op":"sites","from":"quality","options":{}}，可与 cell 和 simulate 并列。复用单件 sites 结果版本，不做对称展开。支持将 sites 作为 layout 输入。多样品 summary 逐件给出独立位点数、默认占位、未知占位和不适用占位的行数。统计节点不支持跨结构汇总占位。三种报告每份最多列 32 个位点，完整表在各编号子包。助手可起草上述步骤。

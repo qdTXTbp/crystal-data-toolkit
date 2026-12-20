@@ -9,13 +9,13 @@ from .fit_profiles import SHAPES
 from .store import name, now, pack, input_record
 
 SPECTRA = ("raman", "uvvis", "ir")
-EDGES = {"source": ("quality",), "quality": ("series_trend", "preprocess", "peaks", "fit", "absorption", "colorimetry", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
+EDGES = {"source": ("quality",), "quality": ("series_trend", "preprocess", "peaks", "fit", "absorption", "colorimetry", "cell", "sites", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
          "sheet_table": ("paper_table",), "absorption": ("absorption_bands",),
          "preprocess": ("peaks", "fit"), "peaks": ("fit",)}
 OPS = {**{k: ("preprocess", "peaks", "fit")
            + (() if k=="raman" else ("absorption","absorption_bands"))
            + (("colorimetry",) if k=="uvvis" else ()) + ("series_trend",) for k in SPECTRA},
-       "xrd": ("peaks", "fit"), "structure": ("cell", "simulate"), "gem": ("gem",),
+       "xrd": ("peaks", "fit"), "structure": ("cell", "sites", "simulate"), "gem": ("gem",),
        "table": ("sheet_table","paper_table","sheet_plot","sheet_grid")}
 CHOICES = {"unit": ("percent","fraction","absorbance"), "spikes": ("none","mark","repair"), "smooth": tuple(preprocessing.SMOOTH), "baseline": ("none","linear","asls","snip","poly","adaptive"),
            "normalize": ("none","max","area","l2"), "shape": SHAPES,

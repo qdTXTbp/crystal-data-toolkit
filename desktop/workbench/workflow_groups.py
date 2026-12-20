@@ -11,7 +11,7 @@ from .report_nodes import config as settings
 
 STATES = {"pending":"未完成","review":"待复核","failed":"失败","done":"已完成"}
 LABELS = {"series_trend":"序列特征窗趋势","colorimetry":"CIE 透射色度","absorption":"吸光度换算","absorption_bands":"吸收带与特征窗口",
-          "preprocess":"预处理","peaks":"寻峰","fit":"峰型拟合","cell":"晶胞参数",
+          "preprocess":"预处理","peaks":"寻峰","fit":"峰型拟合","cell":"晶胞参数","sites":"分数坐标及占位",
           "simulate":"模拟衍射","gem":"宝石观察","sheet_table":"派生三线表",
           "sheet_plot":"数据表联动图","sheet_grid":"网格制图","paper_table":"论文三线表"}
 
@@ -519,6 +519,11 @@ def summarize(store,group,config,progress=None):
         elif op=="colorimetry":
             row.update(cie_fields(result))
             row["统计"]="仅列示，不合并色度读数"
+        elif op=="sites":
+            values = [r["occupancy"] for r in data["rows"]]
+            row.update({"独立位点数":len(values), "默认占位":values.count("1 (默认)"),
+                        "未知占位":values.count("?"), "不适用占位":values.count(".")})
+            row["统计"]="仅逐样品列示，不跨晶体合并占位"
         elif op=="cell":
             row.update(data["rows"][0])
             row["统计"]="待复核" if item["warnings"] else "计入"
@@ -689,7 +694,7 @@ def report(store,group,body,folder,progress=None):
                 if progress:
                     progress(f"生成第 {i} 份图表",done)
                 result=result_for(store,group,item,config["operation"])
-                if config["kind"] in ("supplement","experiment") or config["operation"] in ("absorption_bands","series_trend"):
+                if config["kind"] in ("supplement","experiment") or config["operation"] in ("absorption_bands","series_trend","sites"):
                     detail_tables.extend(workflow_reports.details(result,i))
                 style = config["style"]
                 if config["operation"]=="colorimetry":

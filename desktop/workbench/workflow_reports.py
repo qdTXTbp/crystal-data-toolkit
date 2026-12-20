@@ -163,6 +163,8 @@ def effective_method(result, *, shared_axes=()):
             parts.append("吸光度版本 "+p["source_result"])
     if op=="cell":
         parts.append("按 CIF 晶胞参数计算体积")
+    if op=="sites":
+        parts.append("按 CIF 原始顺序列出独立位点、分数坐标和占位，保留括号不确定度及缺失标记，未做对称展开")
     if op=="gem":
         parts.append("读取实测观察字段，缺失项不补值")
     return "，".join(parts)
@@ -240,6 +242,9 @@ def details(result,index):
                           "height":"峰高 "+y,"area":"积分面积 "+y+" × "+unit},8)
         yield from series("拟合标准误差（与对应参数同单位）",{"peak_id":"峰号","center_err":"峰位",
                           "fwhm_err":"半高宽","height_err":"峰高","area_err":"积分面积"},8)
+    if op=="sites":
+        yield from series("独立位点与占位", {"site_id":"序号","label":"位点","element":"元素",
+                                           "x":"x","y":"y","z":"z","occupancy":"占位"},32)
     if op=="simulate":
         yield from series("模拟反射",{"h":"h","k":"k","l":"l","two_theta":"2θ (°)",
                                       "d":"d (Å)","rel":"相对强度"},24)
@@ -351,6 +356,10 @@ def compose(group,cfg,summary,detail_tables=()):
                  "零透过时 x、y 无定义。图中透过率统一以 %T 显示，逐点积分表用 0–1 比例。")
         if op=="cell":
             table("晶胞参数",["序号","a_Å","b_Å","c_Å","α_deg","β_deg","γ_deg","V_Å³"])
+        if op=="sites":
+            table("独立位点与占位标记",["序号","独立位点数","默认占位","未知占位","不适用占位"])
+            para("计数按各 CIF 的独立位点行。未给出占位列时标记为 1 (默认)，? 表示未知，. 表示不适用。"
+                 "不把默认值当作实测值。坐标系、原点与对称设置需逐份核对，不按同名标签合并。")
         if summary["window"]:
             table("统计窗口内的峰",["序号","窗内峰数","峰位","半高宽","拟合峰面积" if op=="fit" else "突出度"])
         for label,head,values in detail_tables:

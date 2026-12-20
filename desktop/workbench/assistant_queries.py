@@ -165,6 +165,8 @@ def draft(kind,body):
         add("fit",compact(**common,**limits,shape=shape,background=background,max_peaks=numeric("峰数",True)),parent)
     if "晶胞" in q:
         add("cell")
+    if re.search("独立位点|原子位点|分数坐标|占位",q):
+        add("sites")
     if re.search("模拟|衍射|波长",q):
         if re.search(r"波长\s*[\d.]+\s*nm",q):
             raise ValueError("请先把衍射波长换算成 Å。")

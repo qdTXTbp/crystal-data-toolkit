@@ -380,6 +380,32 @@ class GroupTests(TestCase):
         self.assertEqual(result["rows"][0]["统计"],"测法不一致")
         self.assertEqual(self.act("summary",g,operation="gem",field="双折射实测值",confirmed=True)["mean"],0)
 
+    def test_independent_sites_keep_source_occupancy(self):
+        from workbench.assistant_queries import draft
+        src = (Path(__file__).parents[1]/"docs"/"示例工程"/"GSAS-精修示意.cif").read_bytes()
+        single = b"data_phase_0" + src.split(b"data_phase_0",1)[1].split(b"data_phase_2",1)[0]
+        missing = single.replace(b"0.950(12)", b"?").replace(b"1.0 Uiso", b". Uiso")
+        self.a = self.db.import_file(self.p,"A.cif","structure",single)["id"]
+        self.b = self.db.import_file(self.q,"B.cif","structure",missing)["id"]
+        flow = draft("structure",dict(query="晶胞和分数坐标占位，生成对照报告"))
+        self.assertEqual([v["op"] for v in flow["nodes"]], ["quality", "cell", "sites"])
+        self.flow = wf.handle(self.db,dict(action="save",title="sites",spec=flow))
+        group = self.finish(self.begin())
+        for item in group["items"]:
+            if item["status"]=="review":
+                self.act("review",group,item)
+        group = self.finish(self.act("status",group))
+        summary = self.act("summary",group)
+        self.assertEqual((summary["completed"],summary["n"]), (2,0))
+        self.assertEqual(summary["rows"][0]["独立位点数"], 2)
+        self.assertEqual(summary["rows"][1]["未知占位"], 1)
+        self.assertEqual(summary["rows"][1]["不适用占位"], 1)
+        exported = self.act("export",group,token=summary["token"])
+        with ZipFile(exported["path"]) as z:
+            self.assertIn(b"0.950(12)", z.read("report.html"))
+            with ZipFile(BytesIO(z.read("0002.zip"))) as nested:
+                self.assertEqual(json.loads(nested.read("record.json"))["data"]["rows"][0]["occupancy"], "?")
+
     def test_cells(self):
         data=[tutorial.create(self.db,"xrd") for _ in range(2)]
         self.p,self.q=[v["project"] for v in data]

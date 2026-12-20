@@ -115,7 +115,7 @@ def verified(store,body):
 def method_text(result,kind):
     op=result["operation"]
     p=result["params"]
-    if op in ("peaks","fit","preprocess","simulate","cell","gem","sheet_table","sheet_plot","sheet_grid","paper_table"):
+    if op in ("peaks","fit","preprocess","simulate","cell","sites","gem","sheet_table","sheet_plot","sheet_grid","paper_table"):
         text=effective_method(result)
         if op=="peaks" and not p.get("preparation"):
             text+=f"，基线 {p['baseline']}"

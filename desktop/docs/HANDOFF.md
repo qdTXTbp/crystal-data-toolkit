@@ -897,3 +897,9 @@ GitHub 与 CNB 的 dev/v5.0 已同步至 16bc9eb721f21fe60515e39239b55448a5a8a77
 - 以 dev/v5.0 的 16bc9eb7 为基线。桌面工作目录 F:\new tool\desktop。普通表走 excel_tables、project/xlsx、xlsx_import，旧单表曲线保持原路。GSAS-II 用 gsas_pdcif 与 gsas_exchange，反射表与外部相表分开编号。详见 API 和示例工程。源码审阅，未运行应用、测试、分析器或构建。
 - Cospan 受限只读任务 xt53-workbook · dsh-261220031854-89f9f0 · done · F:\new tool\desktop · deepseek-official/deepseek-flash。仅提供合成规则，核对两表各六行的编号、数值、方向和备注后生成教学工作簿。未传真实研究数据。
 - 后续将 tests/test_excel_tables.py、test_gsas_pdcif.py、test_gsas_exchange.py 和 Flutter 导入流程纳入统一测试。需实测多块交换、原始仪器报告、外部精修协方差与物相定量独立基准。PDF、绿色版及安装器继续留到统一交付。新功能尚未通过回归，保持实验性。
+
+### 2026-12-20 · 多工作表和精修交换同步回执，继续接入 CIF 位点
+
+GitHub 与 CNB 的 dev/v5.0 同步至 a96d1a33ed6862bcea4d615cb833752ff80dec3d，树 8b8ba89dfb072b91973b8976bd9c8cbd6e5ca3bb，README 142fc8101282aa85adb07ee844948cd9552cea75。37 份文件。main、v4.1 和实际暂存区保持原状。
+
+后续源码接入 structure 工作流的 sites 节点、助手草稿、按样品列示的占位统计与完整编号子包，沿用单文件算法。测试草稿在 tests/test_workflow_groups.py。仅源码审阅，未运行测试、构建或微调。

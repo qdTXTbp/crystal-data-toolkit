@@ -50,6 +50,15 @@ def csv_result(data):
         # This table contains untrusted instrument text, including formula-like fields.
         rows = [{k: "'" + value if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@"))
                  else value for k, value in row.items()} for row in rows]
+    if {"site_id", "label", "element", "occupancy"} <= set(columns):
+        import re
+        numeric = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:\(\d+\))?", re.ASCII)
+        def literal(value):
+            if (isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@"))
+                    and not numeric.fullmatch(value.strip())):
+                return "'" + value
+            return value
+        rows = [{k: literal(v) for k,v in row.items()} for row in rows]
     writer.writerows(rows)
     return output.getvalue().encode("utf-8-sig")
 

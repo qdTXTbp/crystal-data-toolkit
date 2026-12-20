@@ -20,6 +20,7 @@ const reportOps = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
+  'sites': '分数坐标及占位',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',
@@ -485,6 +486,8 @@ class _ReportState extends State<ReportDialog> {
                                 (plate!['panels'] as List)
                                     .any((p) => p['op'] == 'colorimetry'))
                               const Text('色度子图包含 xy 图和透过谱，请为它留出足够高度并关闭共享坐标和共享图例。'),
+                            if (op == 'sites')
+                              const Text('逐份列出独立位点，保留 ?、. 和默认占位。报告摘录前 32 行，完整数据见各样品子包。')
                             if (op == 'cell')
                               const Text('统计晶胞体积 Å³，需核对晶胞选取方式和测量条件。'),
                             if (measure && !widget.setup)
