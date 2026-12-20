@@ -383,8 +383,10 @@ def step(store,run,selection=None,color_confirmation=None,trend_confirmation=Non
         summary="原件 SHA-256 已核验"
         if asset["kind"] in analysis.AXIS:
             xs,ys,label,_=analysis.selected_series(asset,spec)
-            warnings=preprocessing.quality(asset,ys)["flags"]
+            warnings=preprocessing.quality(asset,ys,xs=xs)["flags"]
             summary+=f" · {label} · {len(xs)} 点 · {analysis.AXIS[asset['kind']]}"
+            if asset["kind"] in SPECTRA:
+                summary+=" · 原谱孤立尖峰筛查（仅标记）" if len(xs)>=7 else " · 不足 7 点，未筛查孤立尖峰"
         if asset["kind"]=="table":
             from .tables import original, validate as validate_rows, validate_measurements
             sheet=meta["sheet"]

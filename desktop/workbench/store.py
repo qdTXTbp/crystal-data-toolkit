@@ -633,8 +633,8 @@ class Projects:
                 from .preprocessing import quality
                 screen=data.get("screening")
                 if not screen:
-                    _,ys,_,_=analysis.selected_series(asset,params)
-                    screen=quality(asset,ys)
+                    xs,ys,_,_=analysis.selected_series(asset,params)
+                    screen=quality(asset,ys,xs=xs)
                 flags=screen["flags"]+data.get("warnings",[])
                 if operation=="peaks" and not data.get("rows"):
                     flags.append("未检出峰，请复核阈值。")

@@ -1,0 +1,66 @@
+"""Offline synthetic files shared by the release package and optional learning materials."""
+
+FILES = (
+    "宝石双表-合成练习.xlsx",
+    "采集回执/1-running.json", "采集回执/2-timeout.json", "采集回执/3-completed.json",
+    "采集回执/4-failed.json",
+    "GSAS-合成原谱.csv", "GSAS-计算对照.csv", "GSAS-精修示意.cif",
+    "仪器方法-原始.csv", "仪器方法-调整.csv", "厂商对照-教学.csv", "厂商对照-异常.xml",
+    "重建外标-教学.csv", "重建外标-超限.xml", "报告模板-峰位.csv", "报告模板-宝石.xml",
+    "参考校正-教学.csv", "参考校正-异常.csv", "SPC-吸收变化.spc", "OPUS-间隔采集.0",
+    "OPUS-趋势理想值.csv", "JCAMP-三谱块.jdx", "JCAMP-差分重复.dx", "XYDATA-双通道.csv",
+    "红外-数据点表.dpt", "仪器状态/01-空闲.json", "仪器状态/02-忙碌.json", "仪器状态/03-故障.json",
+    "仪器状态/04-离线.json", "仪器状态/05-未知.json", "仪器状态/06-型号不符.json",
+    "外标复用/qc_A.csv", "外标复用/qc_B.csv", "外标复用/qc_edge.csv", "外标复用/u_A.csv",
+    "外标复用/u_B.csv", "外标复用/u_high.csv", "整批定量/QC2.csv", "整批定量/QC5.csv",
+    "整批定量/U35.csv", "整批定量/QC2_fail.csv", "整批定量/U425.csv")
+
+TASKS = (
+    ("xlsx", "按普通表格导入两张工作表，按同一编号核对折射率与相对密度。",
+     "Import both sheets as tables and match refractive indices with relative density by sample ID."),
+    ("gsas", "将三份文件放入同一样品，在「GSAS-II 交换」核对两相质量分数的单位。",
+     "Import the three files into one sample. In GSAS-II exchange, check the mass fraction units for both phases."),
+    ("spc", "从五帧练习谱选择子谱，核对坐标后导出全序列。",
+     "For subspectrum selection and full-series export, pick a subspectrum from five practice frames, verify coordinates, then export the full series."),
+    ("opus", "在六帧红外练习中使用序列趋势核对采集间隔。",
+     "To practice acquisition-interval checks, use sequence trends in six infrared practice frames to verify the acquisition interval."),
+    ("jcamp", "从 JCAMP-DX 多谱块选一块，核对横轴方向后单独导出。",
+     "To practice block selection, axis direction check, and single export, choose one JCAMP-DX block, verify the horizontal axis direction, then export it alone."),
+    ("qc", "在整批定量中使用已存线性外标，核对质控失败时未知样是否停止报告浓度。",
+     "For whole-batch quantification QC practice, use the saved linear external standard to verify that unknown samples report no concentration when QC fails."),
+)
+
+def source_root():
+    from pathlib import Path
+    import sys
+    # In a portable or installed build the server lives in CrystalServer/.
+    base = (Path(sys.executable).resolve().parents[1] if getattr(sys, "frozen", False)
+            else Path(__file__).resolve().parents[1])
+    return base / "docs" / "示例工程"
+
+
+def install(folder, check):
+    """Copy only named distribution assets. Do not enumerate the user's examples."""
+    from hashlib import sha256
+    source = source_root()
+    target = folder / "示例工程"
+    target.mkdir()
+    lines = ["合成练习 · Synthetic examples", "仅供学习。请在副本中练习。Use a copy for practice.", ""]
+    for index, (key, cn, en) in enumerate(TASKS, 1):
+        prefix = {"xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
+                  "opus":"OPUS-", "jcamp":"JCAMP-"}[key]
+        lines.extend([f"{index}. {cn}", en, *["    "+n for n in FILES if n.startswith(prefix)], ""])
+    lines.append("文件摘要 · SHA-256")
+    for name in FILES:
+        check()
+        file = source/name
+        if (not file.is_file() or file.is_symlink() or not file.resolve().is_relative_to(source.resolve())
+                or file.stat().st_size > 8 * 1024 * 1024):
+            raise ValueError(f"随附练习文件无效，请核对安装目录中的 {name}。")
+        payload = file.read_bytes()
+        dest = target/name
+        dest.parent.mkdir(exist_ok=True, parents=True)
+        with dest.open("xb") as stream:
+            stream.write(payload)
+        lines.append(f"{sha256(payload).hexdigest()}  {name}")
+    (target/"练习索引.txt").write_text("\n".join(lines)+"\n", encoding="utf-8-sig")

@@ -91,10 +91,54 @@ def background(x, y, method, degree, warnings):
     return base
 
 
-def quality(asset,ys):
+def _instrument_warnings(meta):
+    # New text imports also copy the block warnings to the top level. Older
+    # assets and SPC keep them only under the original instrument details.
+    flags = []
+    for source in (meta, *(meta.get(k) for k in ("instrument_text", "jcamp", "spc", "opus", "jws"))):
+        if isinstance(source, dict) and isinstance(source.get("warnings"), list):
+            flags.extend(w for w in source["warnings"] if isinstance(w, str) and w.strip())
+    opus = meta.get("opus")
+    if isinstance(opus, dict) and isinstance(opus.get("series"), dict):
+        flags.extend(w for w in opus["series"].get("warnings", []) if isinstance(w, str) and w.strip())
+    if (isinstance(opus, dict) and opus.get("unit") in ("TRANSMITTANCE", "REFLECTANCE")
+            and not any("百分数" in w and "比例" in w for w in flags)):
+        # Only the selected OPUS block matters here, not other signals present in the file.
+        flags.append("请核实透过率或反射率采用百分数还是比例，导入保留原值。")
+    return list(dict.fromkeys(flags))
+
+
+def _isolated_spikes(ys, xs):
+    """Conservative screening of abrupt, isolated excursions. Never use repaired values."""
+    _, hits = signal.remove_spikes(ys, thresh=12, max_width=2, min_rel=.75)
+    groups = []
+    for i in hits:
+        if groups and groups[-1][-1] == i - 1:
+            groups[-1].append(i)
+        else:
+            groups.append([i])
+    for group in groups:
+        a, b = group[0], group[-1]
+        if a < 2 or b + 2 >= len(ys):
+            continue
+        if xs is not None:
+            # Do not treat gaps or very uneven local spacing as detector transients.
+            steps = [xs[j+1]-xs[j] for j in range(a-2, b+2)]
+            if min(steps) <= 0 or max(steps) > 1.5 * min(steps):
+                continue
+        sides = [ys[a-2], ys[a-1], ys[b+1], ys[b+2]]
+        low, high = min(sides), max(sides)
+        # Both shoulders must be quiet relative to the entire excursion.
+        # A steep side of a resolved peak, a step or an alternating pair fails.
+        jump = max(min(ys[j] for j in group) - high, low - max(ys[j] for j in group))
+        if jump > 6 * (high - low):
+            yield group
+
+
+def quality(asset,ys,*,xs=None):
     """Screen only: no inference about detector limits or mineral identity."""
-    flags=[]
     meta=json.loads(asset.get("metadata","{}"))
+    flags=_instrument_warnings(meta)
     history=meta.get("quality") or {}
     if history.get("corrections"):
         flags.append(f"导入时已处理缺值 {len(history['corrections'])} 处（全文件）。")
@@ -110,7 +154,17 @@ def quality(asset,ys):
         ratio=None
     if ratio is not None and ratio<5:
         flags.append("原谱相对中位数的最大偏离不足差分噪声的 5 倍，疑似低信噪比。")
-    return dict(noise=noise,contrast_to_noise=ratio,flags=flags)
+    kind = asset.get("kind")
+    if kind in ("raman", "ir", "uvvis") and len(ys) >= 7 and top > min(ys):
+        groups = list(_isolated_spikes(ys, xs))
+        if groups:
+            def location(group):
+                return "–".join(f"{xs[i]:.9g}" if xs is not None else str(i+1) for i in group)
+            axis = analysis.AXIS[kind] if xs is not None else "升序采样点编号"
+            first = "、".join(location(g) for g in groups[:5])
+            flags.append(f"原谱有 {len(groups)} 处孤立尖峰候选（{axis} {first}{' 等' if len(groups)>5 else ''}）。"
+                         "质检仅标记，可能是真实窄峰，请与重复测量核对。")
+    return dict(noise=noise,contrast_to_noise=ratio,flags=list(dict.fromkeys(flags)))
 
 
 def reviewed_indices(review, params, sha256, xs, ys, hits):
@@ -166,7 +220,7 @@ def calculate(asset, options):
     step = analysis.number(options,"step",0,0,xs[-1]-xs[0])
     params = dict(channel=channel, spikes=detect,sigma=sigma,step=step,smooth=method,
                   compare=other,window=window,baseline=baseline,degree=degree,normalize=norm,derivative=deriv)
-    screening=quality(asset,ys)
+    screening=quality(asset,ys,xs=xs)
     warnings = list(screening["flags"])
     original = np.array(xs,dtype=float)
     x = grid_for(original,step)

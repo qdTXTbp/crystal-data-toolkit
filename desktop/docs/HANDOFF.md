@@ -903,3 +903,15 @@ GitHub 与 CNB 的 dev/v5.0 已同步至 16bc9eb721f21fe60515e39239b55448a5a8a77
 GitHub 与 CNB 的 dev/v5.0 同步至 a96d1a33ed6862bcea4d615cb833752ff80dec3d，树 8b8ba89dfb072b91973b8976bd9c8cbd6e5ca3bb，README 142fc8101282aa85adb07ee844948cd9552cea75。37 份文件。main、v4.1 和实际暂存区保持原状。
 
 后续源码接入 structure 工作流的 sites 节点、助手草稿、按样品列示的占位统计与完整编号子包，沿用单文件算法。测试草稿在 tests/test_workflow_groups.py。仅源码审阅，未运行测试、构建或微调。
+
+### CIF 位点工作流同步回执
+
+GitHub 与 CNB 的 dev/v5.0 均核对至 076d463ad21e1b93f32fb8cbf869569d49c3a258，树 440aa18475d5403d9fe0f43ef16633ce57893660，README e6d3ef323c7222acda4ce8fce844854b28ec44c0。19 份文件。main、v4.1、实际暂存区和四张本地图片未改。
+
+下一步以原计划 15 个方向及仪器四层整合为边界做功能收尾，优先核对实际可操作路径和交付资料，避免把实机、许可和独立基准等待项重复拆为开发任务。功能齐备后统一测试、修补、生成 PDF 和候选包。未验证的设备控制保持禁用。
+
+### 2026-12-20 · 首次设置、原谱质量、固定对照及 OPUS 历史
+
+- 基线 dev/v5.0 076d463a。first_run 与 Windows 发行程序共享 practice_files.FILES，包含附加合成练习与双语索引，旧学习目录保留。OPUS 文件级历史支持有限操作与参数，旧原件可按需读取。分屏固定结果复用专业图表。预处理、批量和工作流原谱质检保留仪器告警并标记孤立尖峰。
+- Cospan 受限只读 xt55-practice · dsh-261220033404-a63647 · done · F:\new tool\desktop · deepseek-official/deepseek-flash。只发送六组合成练习说明。返回六行 JSON，按编号检查和编辑后用于练习索引。未提供仓库内容或科研数据。
+- 仅开发和源码审阅，未执行新用例、分析器、构建。后续覆盖旧资料升级、新版首次使用、仪器警告复核、固定侧切换、真实 OPUS 历史块、PDF 与打包。未获授权与实机证据的原厂命令执行仍禁用。

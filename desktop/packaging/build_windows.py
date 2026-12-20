@@ -16,7 +16,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parent
 sys.path.insert(0, str(ROOT))
-from workbench import distribution_docs
+from workbench import distribution_docs, practice_files
 
 UI = ROOT/"flutter_ui"
 UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
@@ -31,20 +31,8 @@ DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书�
         "仪器档案与状态.md", "样品与参考校正.md", "SPC序列与子谱.md", "OPUS光谱.md",
         "序列特征窗趋势.md", "线性外标复用.md", "JCAMP光谱交换.md", "仪器文本与数据点表.md",
         "工作流整批定量.md", "多变量光谱定量.md",
-        "示例工程/README.md", "示例工程/宝石双表-合成练习.xlsx", "示例工程/科研工作台-合成示例-v50-8.crystalproject",
-        *("示例工程/"+n for n in (
-            "采集回执/1-running.json", "采集回执/2-timeout.json", "采集回执/3-completed.json",
-            "采集回执/4-failed.json",
-            "GSAS-合成原谱.csv", "GSAS-计算对照.csv", "GSAS-精修示意.cif",
-            "仪器方法-原始.csv", "仪器方法-调整.csv", "厂商对照-教学.csv", "厂商对照-异常.xml",
-            "重建外标-教学.csv", "重建外标-超限.xml", "报告模板-峰位.csv", "报告模板-宝石.xml",
-            "参考校正-教学.csv", "参考校正-异常.csv", "SPC-吸收变化.spc", "OPUS-间隔采集.0",
-            "OPUS-趋势理想值.csv", "JCAMP-三谱块.jdx", "JCAMP-差分重复.dx", "XYDATA-双通道.csv",
-            "红外-数据点表.dpt", "仪器状态/01-空闲.json", "仪器状态/02-忙碌.json", "仪器状态/03-故障.json",
-            "仪器状态/04-离线.json", "仪器状态/05-未知.json", "仪器状态/06-型号不符.json",
-            "外标复用/qc_A.csv", "外标复用/qc_B.csv", "外标复用/qc_edge.csv", "外标复用/u_A.csv",
-            "外标复用/u_B.csv", "外标复用/u_high.csv", "整批定量/QC2.csv", "整批定量/QC5.csv",
-            "整批定量/U35.csv", "整批定量/QC2_fail.csv", "整批定量/U425.csv")))
+        "示例工程/README.md", "示例工程/科研工作台-合成示例-v50-8.crystalproject",
+        *("示例工程/"+n for n in practice_files.FILES))
 CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 INTERNAL = "CrystalServer/_internal/"
 CERTIFI = "certifi/cacert.pem"

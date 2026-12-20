@@ -144,6 +144,11 @@ def _instrument_summary(asset):
             parts.append(f"通道 {channel} ← 帧 #{t['index']+1}{run} · "
                          f"{t['srt']:.9g}–{t['ert']:.9g} s · CSF {t['csf']:.8g}")
         parts.extend(sequence["warnings"])
+    if history := block.get("history"):
+        from .opus_history import label
+        parts.append("OPUS 文件历史（未归属当前谱块）")
+        parts.extend(f"{s['block']} #{s['entry']} {label(s)}" for s in history["steps"])
+        parts.extend(block.get("warnings", []))
     for source, title in (("sample", "样品"), ("reference", "参考")):
         fields = block.get("settings", {}).get(source)
         if fields:

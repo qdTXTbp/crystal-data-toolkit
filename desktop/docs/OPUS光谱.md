@@ -49,3 +49,11 @@
 ## 测量时间序列
 
 按[双窗练习](序列特征窗趋势.md)对比两个吸收带的变化。可以用起始、结束或中点时间，也可按帧号排列。选择全部实存帧只读当前块。跳过的测次不会生成虚拟谱。
+
+## 文件历史复核
+
+在 OPUS 选谱页展开「文件历史」。归档后可在原件属性查看，已有归档缺少该字段时点击「从归档原件读取文件历史」。根据原厂记录核对 Baseline、Smooth 等步骤，再决定是否重复扣底或平滑。文件日志可能与其他谱块有关，识别到某条操作不代表它已执行成功或应用于当前谱块。
+
+- 参照 [brukeropus 的日志块识别](https://github.com/joshduran/brukeropus/blob/master/brukeropus/file/block.py#L144-L150)和[文本分段方式](https://github.com/joshduran/brukeropus/blob/master/brukeropus/file/parse.py#L276-L302)，仅处理明确的文件历史块。按目录和块内顺序保留位置、块摘要与有限操作摘要。测试报告、备注和路径不作为方法解析。
+- 支持 UTF-8 或带 BOM 的 UTF-16，至多展示前 8 个日志块、每块 512 KiB 和 4096 个非空分段、总计 32 条识别记录。仅识别完整操作名或符合限定格式的单行命令。依据 [OPUS OEM 接口手册第 7 章](https://shaker.umh.es/Investigacion/OPUS_script/Manual_oem_dll.pdf)，保留受限的 Baseline 参数 BME、BCO、BPO 及 Smooth 的 QSP。不执行命令，不显示原始日志和文件参数。未知记录仅计数，超限或解码失败另提示。
+- 新归档可将摘要纳入仪器方法表、样品报告和原件来源。旧归档按需读取仅供复核，不改写历史记录。原始文件仍可能包含人员或设备信息，分享项目包前检查。此功能待统一测试及真实原厂文件逐项复核。

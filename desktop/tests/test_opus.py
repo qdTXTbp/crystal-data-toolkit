@@ -52,6 +52,53 @@ class Opus(unittest.TestCase):
             analysis.read_series(asset(fixture(), "raman"))
         self.assertIn("Raman", analysis.read_series(asset(fixture(10*1024+7), "raman"))[0])
 
+    def test_history_is_bounded_file_metadata_only(self):
+        from workbench import method_fields
+        from workbench.preprocessing import quality
+        raw = fixture()
+        def append(*logs):
+            count = 3+len(logs)
+            out = bytearray(raw[:24])
+            struct.pack_into("<II", out, 16, count, count)
+            out += struct.pack("<III", 13312, count*3, 24)
+            for start in (36,48):
+                tag, words, off = struct.unpack_from("<III", raw, start)
+                out += struct.pack("<III", tag, words, off+12*len(logs))
+            payload = raw[60:]
+            for tag, log in logs:
+                log += b"\x00" * (-len(log)%4)
+                out += struct.pack("<III", tag, len(log)//4, 24+count*12+len(payload))
+                payload += log
+            return bytes(out)+payload
+
+        log = (b'Operator=private\x00Baseline (["C:\\private.0":AB],{BME=2,BPO=64,BCO=0});\r\n'
+               b"Smooth(0,{QSP=17});\x00Smooth(0,{QSP=8});\x00Do not Normalize")
+        tag = 5 << 19
+        text = "平滑\x00Smooth(0,{QSP=25});".encode("utf-16")
+        source = append((tag,log),(tag|4111,b"Derivative"),(tag,text))
+        info = opus.preview(source, "ir")
+        self.assertEqual(info["history"]["block_count"], 2)
+        self.assertNotIn("private",json.dumps(info))
+        record = asset(source)
+        meta = analysis.inspect(record)
+        history = meta["opus"]["history"]
+        self.assertEqual(history, info["history"])
+        self.assertEqual([s["operation"] for s in history["steps"]], ["Baseline","Smooth","Smooth","Smooth"])
+        self.assertEqual(history["steps"][0]["parameters"]["BPO"],64)
+        self.assertEqual(history["blocks"][0]["skipped"],3)
+        record["metadata"] = json.dumps(meta)
+        fields = method_fields.embedded(record)
+        self.assertIn("QSP=25",json.dumps(fields))
+        self.assertNotIn("private",json.dumps(fields))
+        _,_,channels = analysis.read_series(record)
+        self.assertEqual(channels, analysis.read_series(asset(raw))[2])
+        self.assertIn(meta["opus"]["warnings"][0],quality(record, channels[0][1])["flags"])
+        self.assertNotIn("history", opus.preview(raw,"ir"))
+        self.assertTrue(opus.file_history(append((tag,b"\x80\x80bad")))["limited"])
+        many = opus.file_history(append((tag,b"Baseline\x00"*60)))
+        self.assertTrue(many["limited"])
+        self.assertEqual(len(many["steps"]),32)
+
     def test_truncated_overlapping_unselected(self):
         raw = fixture()
         for bad in (raw[:23], raw[:-1], raw[:44] + struct.pack("<I", 40) + raw[48:]):

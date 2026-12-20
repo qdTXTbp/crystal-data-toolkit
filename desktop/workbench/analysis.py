@@ -259,6 +259,8 @@ def inspect(asset):
                     spc=dict(details, selected=selected))
     if opus.is_opus(suffix):
         block, arrays = opus.inspect_selection(asset)
+        if history := opus.file_history(asset["content"]):
+            block.update(history=history, warnings=opus.opus_history.warnings(history))
         label, xs, series = normalize_series(kind, *arrays)
         return dict(quality=None, mapping=asset["mapping"], source_axis=label, axis=AXIS[kind],
                     range=[xs[0], xs[-1]], points=len(xs), channels=[name for name, _ in series],

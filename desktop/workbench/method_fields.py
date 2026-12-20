@@ -254,6 +254,9 @@ def embedded(asset):
                     if trace[key] is not None:
                         unit = "s" if key in ("srt", "ert") else opus["axis"] if key in ("first", "last") else ""
                         fields.append((section, key, trace[key], unit))
+        if opus.get("history"):
+            from .opus_history import fields as history_fields
+            fields.extend(history_fields(opus["history"]))
         for origin, settings in opus.get("settings", {}).items():
             for key, value in settings.items():
                 fields.append(("OPUS " + origin, key, value, ""))

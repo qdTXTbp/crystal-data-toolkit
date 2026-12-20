@@ -86,6 +86,40 @@ class WizardApi extends Api {
   }
 }
 
+class StudyApi extends WizardApi {
+  StudyApi({this.guideReady = false});
+  final bool guideReady;
+  int opened = 0;
+
+  @override
+  Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
+    if (body['action'] == 'open_study') {
+      expect(path, setupPath);
+      expect(body, {'action': 'open_study'});
+      opened++;
+      return {'ok': true};
+    }
+    final response = await super.postJson(path, body);
+    if (body['action'] != 'catalog') return response;
+    response['study_path'] = r'demo\学习资料';
+    final items = response['items'] as List;
+    if (guideReady) items.first['state'] = 'ready';
+    items.last['state'] = 'ready'; // A reference ZIP alone is not a study item.
+    items.add(<String, Object>{
+      'key': 'samples',
+      'size': '< 1 MB',
+      'label': '合成练习文件',
+      'en': 'Synthetic practice files',
+      'network': false,
+      'examples_count': 43,
+      'state': installed == null ? 'missing' : 'ready',
+      'upgrade': installed == null,
+      'path': r'demo\学习资料\practice',
+    });
+    return response;
+  }
+}
+
 Future<void> click(WidgetTester t, String label) async {
   final target = find.text(label).last;
   await t.ensureVisible(target);
@@ -95,10 +129,10 @@ Future<void> click(WidgetTester t, String label) async {
 }
 
 Future<WizardApi> open(WidgetTester t,
-    {Size size = const Size(1120, 870)}) async {
+    {Size size = const Size(1120, 870), WizardApi? source}) async {
   await t.binding.setSurfaceSize(size);
   addTearDown(() => t.binding.setSurfaceSize(null));
-  final api = WizardApi();
+  final api = source ?? WizardApi();
   await t.pumpWidget(MaterialApp(
       theme: buildTheme(Tok.light, Brightness.light),
       home: Scaffold(
@@ -154,6 +188,61 @@ void main() {
     expect(api.result?['language'], 'en');
     expect(api.installed, isNull);
   });
+  testWidgets('older catalog works without study folder or example metadata',
+      (t) async {
+    await open(t);
+    await click(t, '下一步');
+    await click(t, '下一步');
+    expect(find.byKey(const Key('setup-open-study')), findsNothing);
+    expect(find.text('demo'), findsOneWidget);
+    expect(find.textContaining('新版副本'), findsNothing);
+  });
+
+  testWidgets('update keeps earlier files and opens newly installed examples',
+      (t) async {
+    final api = StudyApi();
+    await open(t, size: const Size(690, 520), source: api);
+    await click(t, '下一步');
+    await click(t, '下一步');
+    expect(find.textContaining('新版副本'), findsOneWidget);
+    expect(find.textContaining('43 份文件'), findsOneWidget);
+    expect(find.textContaining('XLSX、GSAS-II'), findsOneWidget);
+    expect(find.byKey(const Key('setup-open-study')), findsNothing);
+    await click(t, '合成练习文件');
+    await click(t, '下一步');
+    expect(find.textContaining('旧版和已有文件将保留'), findsOneWidget);
+    expect(api.installed, isNull);
+    await click(t, '确认离线安装');
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(api.installed?['keys'], ['samples']);
+    expect(api.installed?['online'], false);
+    expect(api.opened, 0);
+    expect(find.text(r'demo\学习资料\practice'), findsOneWidget);
+    await click(t, '打开学习资料目录');
+    expect(api.opened, 1);
+    await click(t, '返回组件页');
+    expect(find.textContaining('新版副本'), findsNothing);
+    await click(t, '打开学习资料目录');
+    expect(api.opened, 2);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('English setup can open existing materials without installation',
+      (t) async {
+    final api = StudyApi(guideReady: true);
+    await open(t, source: api);
+    await click(t, 'English');
+    await click(t, 'Next');
+    await click(t, 'Next');
+    expect(find.textContaining('an updated copy offline'), findsOneWidget);
+    expect(find.textContaining('43 files for XLSX, GSAS-II'), findsOneWidget);
+    expect(find.text(r'demo\学习资料'), findsOneWidget);
+    await click(t, 'Open learning materials folder');
+    expect(api.opened, 1);
+    expect(api.installed, isNull);
+  });
+
   testWidgets('select just the offline algorithm guide', (t) async {
     final api = await open(t);
     for (final label in [

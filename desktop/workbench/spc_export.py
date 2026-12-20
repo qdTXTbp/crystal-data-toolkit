@@ -173,6 +173,10 @@ def export_opus(store, project_id, asset_id, output_dir):
     preview = reader.preview()
     channels = opus_channels(source.get("opus"), asset.get("mapping"), reader.block, preview)
     warnings = list(preview["warnings"])
+    if history := source["opus"].get("history"):
+        if opus.file_history(asset["content"]) != history:
+            raise ValueError("OPUS 文件历史与原件不符。")
+        warnings.extend(opus.opus_history.warnings(history))
     warnings.append("SRT、ERT 分别为帧的起始和结束时间，单位为秒。保留原始读数，不推断绝对时刻。")
     return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
                    prefix="OPUS", selection="archived", columns=_COLUMNS + _OPUS_FIELDS,

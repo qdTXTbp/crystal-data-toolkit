@@ -2232,6 +2232,26 @@ class ProjectsState extends State<ProjectsDialog> {
         SpcDetails(info: spc, english: widget.english),
       if (meta?['opus'] case final Map block)
         OpusDetails(block: block, english: widget.english),
+      if (active != null && meta?['opus'] is Map && meta?['opus']?['history'] == null)
+        TextButton.icon(
+          icon: const Icon(Icons.history),
+          label: Text(widget.english ? 'Read file history' : '从归档原件读取文件历史'),
+          onPressed: _busy ? null : () => _work(() async {
+            final project = id, selected = active['id'];
+            final response = await api.postJson('$opusPath/history', {'project':project, 'asset':selected});
+            if (!mounted || id != project || _assetId != selected) return;
+            if (response['sha256'] != active['sha256']) throw const FormatException('原件摘要不一致。');
+            await showDialog<void>(context: context, builder: (context) => AlertDialog(
+              title: Text(widget.english ? 'OPUS file history' : 'OPUS 文件历史'),
+              content: SizedBox(width: 540, child: SingleChildScrollView(child:
+                response['history'] is Map
+                  ? OpusHistory(history: response['history'], english: widget.english, expanded: true)
+                  : Text(widget.english ? 'No supported history block found.' : '未找到可识别的文件历史块。'))),
+              actions: [TextButton(onPressed: () => Navigator.pop(context),
+                  child: Text(widget.english ? 'Close' : '关闭'))],
+            ));
+          }),
+        ),
       if (meta?['sheet'] case final Map sheet)
         SelectableText(
             '派生表 · 来源 ${sheet["parent"]}\n原件 SHA-256 ${sheet["source_sha256"]}'),
@@ -2736,6 +2756,7 @@ class ProjectsState extends State<ProjectsDialog> {
                             return body;
                           final refAsset = assets.where((a)=>a['id']==pinned.asset).firstOrNull;
                           final ref = ReferencePane(
+                              english: widget.english,
                               key: ValueKey((id, pinned.id, pinned.view)),
                               api: api,
                               project: id!,

@@ -54,13 +54,14 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p class="check"><strong>手算核对　</strong>输入 (3,30)、(2,20)、(1,10)，计算序列从 (1,10) 开始。只反转横坐标会使峰与强度错配。</p>
 <footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py、workbench/excel_tables.py<br>核对入口　tests/test_large_spectrum.py、tests/test_excel_tables.py</footer></section>
 <section id="m2"><h2><span>02</span>尖峰、平滑、基线和导数</h2>
+<p>工作流与批量原谱质检使用单独的保守筛查。对至少七点的拉曼、红外及紫外可见近红外谱，五点中值残差须超过稳健一阶差分噪声的 12 倍且不小于局部幅差的 75%。仅保留连续一至两点、两侧各两点可用、局部最大与最小步距比不超过 1.5，且整段跳变超过两侧四点幅差六倍的候选。不据此删除窄峰或修复读数。</p>
 <p>先校验原件，再检测尖峰。检测至少需 7 点，候选宽度上限为 2 点。标记模式保留读数，修复模式在原坐标上用未标记点线性插值，端点不外推。真实窄峰也可能被标记，须核对重复测量。</p>
 <p>人工尖峰复核按原件摘要、通道、阈值和原始读数定位。处理方案对照逐条保留原网格，差值为同网格原谱减扣底谱，在归一化和求导前计算。形状模式只按各条处理谱的最大绝对值缩放显示。</p>
 <p>按需线性重采样，然后平滑、估计并扣除背景、归一化、求导。按点窗平滑、AsLS 和 SNIP 要求等间距。增大步长没有抗混叠保护。移动平均、中值和二次 SG 使用不超过谱长的奇数窗，SG 至少 5 点。三级 Haar 至少 8 点，末端对称补齐，细节系数采用软阈值。</p>
 <p>端点直线连接首尾读数。多项式使用缩放到 [−1,1] 的横坐标和 Legendre 基，需至少阶数加 2 个点。自适应选项迭代压低高于拟合背景的目标值，最多 30 轮。强荧光和宽带应对照原谱、背景和差值。</p>
 <p>最大值归一化除以最大绝对读数，面积归一化对扣底后各点绝对值作梯形积分，L2 除以欧氏范数。零尺度停止计算。用实际坐标做数值梯度，二阶导数重复求梯度，边界使用二阶差分近似。</p>
 <p class="check"><strong>手算核对　</strong>等距 X = 0、1、2，扣底后 Y = −1、1、−1。面积归一化的除数为 2，同窗有符号梯形积分为 0。</p>
-<footer>实现文件　workbench/preprocessing.py、workbench/preprocessing_compare.py<br>核对入口　tests/test_preprocessing.py、tests/test_spike_review.py、tests/test_preprocessing_compare.py</footer></section>
+<footer>实现文件　workbench/preprocessing.py、workbench/preprocessing_compare.py<br>核对入口　tests/test_preprocessing.py、tests/test_spike_review.py、tests/test_preprocessing_compare.py、tests/test_instrument_quality_flags.py</footer></section>
 <section id="m3"><h2><span>03</span>峰表、吸收窗口和面扫描</h2>
 <p>吸光度换算使用原值 A 或 A = −log₁₀(T)，百分数先除以 100。工作流从同一通道换算结果读取吸收窗。自动候选按原吸光度突出度筛查，积分可按端点直线扣底。候选与指定窗口可能重叠，不可重复合计。</p>
 <p>宝石联合对照按原始通道在窗口两端连线扣底，负谷翻转后按梯形积分，保留异号贡献。各组限同技术单谱配对。条件缺失、峰归属未确认或读数有风险时，位置和半高宽差值留空。</p>

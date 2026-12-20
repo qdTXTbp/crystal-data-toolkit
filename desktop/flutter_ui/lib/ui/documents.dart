@@ -4,6 +4,11 @@ import '../api.dart';
 import 'sample_browser.dart';
 import 'peak_review.dart';
 import 'comparison.dart';
+import 'beam_correction.dart' show beamCorrectionOp, BeamSummary;
+import 'pls.dart' show plsOp, PlsResults;
+import 'quantitation.dart' show quantitationOp, QuantitationTable;
+import 'series_trend.dart' show seriesTrendOp, SeriesTrendView;
+import 'vendor_comparison.dart' show vendorComparisonOp;
 
 const views = {'source': '原始数据', 'plot': '图与分析', 'table': '结果表'};
 
@@ -392,7 +397,9 @@ class ReferencePane extends StatefulWidget {
       required this.project,
       required this.doc,
       this.source,
+      this.english = false,
       required this.title});
+  final bool english;
   final Widget? source;
   final Api api;
   final String project, title;
@@ -402,61 +409,103 @@ class ReferencePane extends StatefulWidget {
 }
 
 class _ReferencePaneState extends State<ReferencePane> {
-  late final Future<dynamic> result = widget.api.getJson(
-      '/api/desktop/project/result?id=${widget.project}&result=${widget.doc.result}');
+  Future<dynamic>? _result;
+
+  @override
+  void didUpdateWidget(ReferencePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api ||
+        oldWidget.project != widget.project ||
+        oldWidget.doc.asset != widget.doc.asset ||
+        oldWidget.doc.result != widget.doc.result) {
+      _result = null;
+    }
+  }
+
+  static const _figures = {
+    'grid_plot', 'preprocessing', 'joint_fit', 'multiphase', 'gem_report',
+    'colorimetry', 'absorption_bands', 'microscopy', 'gsas_profile',
+    'line_width', 'cell_refinement', 'section', 'evidence', 'spectral_stats',
+    'paper_table', 'projection', 'spectral_view',
+    beamCorrectionOp, quantitationOp, plsOp, vendorComparisonOp,
+  };
+
+  Widget _saved(BuildContext context, Map record) {
+    final doc = widget.doc;
+    final data = record['data'] as Map<String, dynamic>;
+    final operation = record['operation'];
+    final plot = doc.view == 'plot';
+    final trend = data[seriesTrendOp] is Map;
+    final published = plot && (data['sheet_plot'] == true ||
+        operation == 'extension' || _figures.any((field) => data[field] != null));
+    final peaks = plot && !trend && !published &&
+        (data['series'] as List? ?? const []).isNotEmpty;
+    final english = widget.english;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(data['summary'].toString()),
+      // PeakReview and SeriesTrendView already show their own warnings.
+      if (!peaks && !trend)
+        for (final warning in data['warnings'] as List? ?? const [])
+          Text('${english ? "Review" : "需复核"} · $warning',
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (published)
+        ComparisonPreview(
+            api: widget.api,
+            project: widget.project,
+            description: data['summary']?.toString(),
+            spectra: data['spectral_view'] != null,
+            result: doc.result!),
+      if (trend)
+        SeriesTrendView(data: data, english: english, tableOnly: !plot)
+      else if (data[beamCorrectionOp] is Map)
+        BeamSummary(data: data, english: english)
+      else if (data[quantitationOp] is Map)
+        QuantitationTable(data: data, english: english,
+            unit: record['params']?['unit'] ?? data[quantitationOp]['unit'] ?? '')
+      else if (data[plsOp] is Map && data['metrics'] is Map)
+        PlsResults(data: data, english: english)
+      else if (peaks)
+        PeakReview(data: {
+          ...data,
+          if (data['rows']?.isNotEmpty == true &&
+              !['x', 'center', 'pred', 'two_theta']
+                  .any((k) => data['rows'][0][k] != null))
+            'rows': []
+        })
+      else if (!published || data[vendorComparisonOp] != null)
+        RecordTable(rows: data['rows'] ?? []),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final doc = widget.doc;
-    return ListView(children: [
-      Text('固定对照 · ${widget.title}',
-          style: Theme.of(context).textTheme.titleSmall),
-      if (doc.view == 'source')
-        widget.source ?? SourceView(api: widget.api, project: widget.project, asset: doc.asset)
-      else
-        FutureBuilder<dynamic>(
-            future: result,
-            builder: (context, s) {
-              if (s.hasError) return Text(s.error.toString());
-              if (!s.hasData) return const LinearProgressIndicator();
-              final r = s.requireData;
-              if (r['project'] != widget.project ||
-                  r['id'] != doc.result ||
-                  r['asset'] != doc.asset) return const Text('对照文档不匹配');
-              final data = r['data'] as Map<String, dynamic>;
-              return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(data['summary'].toString()),
-                    if (doc.view == 'plot' &&
-                        (data['sheet_plot'] == true ||
-                            data['grid_plot'] != null ||
-                            data['preprocessing'] != null ||
-                            data['joint_fit'] != null ||
-                            data['multiphase'] != null || data['gem_report'] != null || data['colorimetry'] != null || data['absorption_bands'] != null || data['microscopy'] != null || data['gsas_profile'] != null || data['line_width'] != null || data['cell_refinement'] != null ||
-                            data['section'] != null ||
-                            data['evidence'] != null ||
-                            data['spectral_stats'] != null ||
-                            data['paper_table'] != null ||
-                            data['projection'] != null ||
-                            data['spectral_view'] != null))
-                      ComparisonPreview(
-                          api: widget.api,
-                          project: widget.project,
-                          description: data['summary']?.toString(),
-                          result: doc.result!)
-                    else if (doc.view == 'plot' &&
-                        (data['series'] as List? ?? []).isNotEmpty)
-                      PeakReview(data: {
-                        ...data,
-                        if (data['rows']?.isNotEmpty == true &&
-                            !['x', 'center', 'pred', 'two_theta']
-                                .any((k) => data['rows'][0][k] != null))
-                          'rows': []
-                      })
-                    else
-                      RecordTable(rows: data['rows'] ?? []),
-                  ]);
-            })
-    ]);
+    return ListView(
+      // Replace the scroll position, pending preview and per-frame selection
+      // together when the pinned document changes, even without a parent key.
+      key: ValueKey((widget.project, doc.asset, doc.result, doc.view)),
+      children: [
+        Text('${widget.english ? "Pinned reference" : "固定对照"} · ${widget.title}',
+            style: Theme.of(context).textTheme.titleSmall),
+        if (doc.view == 'source' || doc.result == null)
+          widget.source ?? SourceView(api: widget.api, project: widget.project, asset: doc.asset)
+        else
+          FutureBuilder<dynamic>(
+              future: _result ??= widget.api.getJson(Uri(
+                  path: '/api/desktop/project/result',
+                  queryParameters: {'id': widget.project, 'result': doc.result!}).toString()),
+              builder: (context, s) {
+                if (s.hasError) return Text(s.error.toString());
+                if (!s.hasData) return const LinearProgressIndicator();
+                final r = s.requireData;
+                if (r['project'] != widget.project ||
+                    r['id'] != doc.result ||
+                    r['asset'] != doc.asset) {
+                  return Text(widget.english ? 'Reference document mismatch' : '对照文档不匹配');
+                }
+                return _saved(context, r);
+              })
+      ],
+    );
   }
 }

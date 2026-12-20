@@ -1,5 +1,5 @@
 """Read explicitly selected spectra and series from immutable OPUS bytes."""
-from . import opus_series
+from . import opus_series, opus_history
 from collections import defaultdict
 import hashlib
 import math
@@ -163,7 +163,16 @@ def preview(raw, kind):
     warnings = ["仅导入所选谱块，保留完整原件。不同谱块的横轴可能不同。"]
     if any(b["unit"] in ("TRANSMITTANCE", "REFLECTANCE") for b in blocks):
         warnings.append("请核实透过率或反射率采用百分数还是比例，导入保留原值。")
-    return dict(sha256=hashlib.sha256(raw).hexdigest(), blocks=blocks, warnings=warnings)
+    result = dict(sha256=hashlib.sha256(raw).hexdigest(), blocks=blocks, warnings=warnings)
+    history = file_history(raw)
+    if history:
+        result["history"] = history
+        warnings.extend(opus_history.warnings(history))
+    return result
+
+
+def file_history(raw):
+    return opus_history.extract(raw, _directory(raw)[1])
 
 
 def mapping_for(choice):

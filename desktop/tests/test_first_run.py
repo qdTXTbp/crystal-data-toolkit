@@ -207,6 +207,44 @@ class FirstRun(TestCase):
         self.assertAlmostEqual(wh["size_nm"],80,places=5)
         self.assertAlmostEqual(wh["strain"],.002,places=7)
 
+    def test_upgrade_study_materials_is_local_and_non_destructive(self):
+        from workbench import practice_files
+        study=self.root/"学习资料"
+        prior=study/"合成练习-v50-2"
+        prior.mkdir(parents=True)
+        (prior/"笔记.txt").write_bytes(b"my notes")
+        old=study/"使用说明书与实操课程-v50-32.html"
+        old.write_bytes(b"annotated")
+        info=self.act("catalog")
+        self.assertEqual(info["study_path"],str(study))
+        rows={r["key"]:r for r in info["items"]}
+        self.assertTrue(all(rows[k]["upgrade"] for k in ("guide","samples")))
+        with patch.object(wizard.os,"startfile",create=True) as launch:
+            with self.assertRaises(ValueError):
+                self.act("open_study")
+            self.act("install",keys=["guide","samples"],confirm=True)
+            self.assertEqual(self.wait()["done"],["guide","samples"])
+            with self.assertRaises(ValueError):
+                self.act("open_study",path="other")
+            self.act("open_study")
+            launch.assert_called_once_with(str(study),"explore")
+        self.assertEqual(old.read_bytes(),b"annotated")
+        self.assertEqual((prior/"笔记.txt").read_bytes(),b"my notes")
+        samples=next(r for r in self.act("catalog")["items"] if r["key"]=="samples")
+        self.assertEqual(samples["state"],"ready")
+        self.assertEqual(samples["examples_count"],len(practice_files.FILES))
+        target=Path(samples["path"])/"示例工程"
+        for name in practice_files.FILES:
+            self.assertEqual((target/name).read_bytes(),(practice_files.source_root()/name).read_bytes())
+        self.assertIn("GSAS-II",(target/"练习索引.txt").read_text("utf-8-sig"))
+        self.fetch.assert_not_called()
+
+    def test_missing_bundled_examples_do_not_publish_partial_directories(self):
+        with patch("workbench.practice_files.source_root",return_value=self.root/"missing"):
+            self.act("install",keys=["samples"],confirm=True)
+            self.assertEqual(self.wait()["failed"][0]["key"],"samples")
+        self.assertFalse(wizard.targets(self.root)["samples"][0].exists())
+
     def test_browser_challenge_local_retry_and_index(self):
         denied=io.BytesIO(b"<html/>")
         denied.headers={"Content-Type":"text/html"}

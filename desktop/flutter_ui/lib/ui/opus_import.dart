@@ -9,6 +9,42 @@ final _suffix = RegExp(r'\.(?:opus|[0-9]{1,6})$', caseSensitive: false);
 
 bool isOpusPath(String path) => _suffix.hasMatch(path);
 
+class OpusHistory extends StatelessWidget {
+  const OpusHistory({super.key, required this.history, required this.english, this.expanded=false});
+  final Map history;
+  final bool english, expanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final blocks = (history['blocks'] as List? ?? const []).whereType<Map>();
+    final steps = (history['steps'] as List? ?? const []).whereType<Map>();
+    const names = {'Baseline':'基线校正','Smooth':'平滑','ABTR':'吸光度与透过率转换',
+      'Normalize':'归一化','Derivative':'导数','StraightLine':'直线处理'};
+    return ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      initiallyExpanded: expanded,
+      title: Text(english ? 'File history · ${steps.length} recognized entries'
+          : '文件历史 · 识别 ${steps.length} 条操作'),
+      children: [
+        Align(alignment: Alignment.centerLeft, child: SelectableText([
+          english ? 'File-level entries in directory order. Verify the processing of this block independently.'
+              : '按文件目录顺序列出，无法据此判定所选谱块的处理链。请与原厂记录核对。',
+          for (final s in steps)
+            [
+              "${s['block']} #${s['entry']}",
+              english ? s['operation'] : names[s['operation']] ?? s['operation'],
+              for (final v in (s['parameters'] as Map).entries) '${v.key}=${v.value}'
+            ].join(' · '),
+          if (history['limited']==true)
+            english ? 'Some history could not be read within the size or encoding limits.'
+                : '部分历史超过读取上限或无法解码。',
+          for (final b in blocks)
+            "${b['id']} · ${b['encoding'] ?? '—'} · ${english?'Skipped':'略过'} ${b['skipped']}\nSHA-256 ${b['sha256']}",
+        ].join('\n'))),
+      ]);
+  }
+}
+
 class OpusDetails extends StatelessWidget {
   const OpusDetails({super.key, required this.block, required this.english});
   final Map block;
@@ -47,6 +83,8 @@ class OpusDetails extends StatelessWidget {
                     subtitle: SelectableText(traceDescription(trace, english, opus: true))),
             ]),
       ],
+      if (block['history'] case final Map history)
+        OpusHistory(history: history, english: english),
       for (final item in settings.entries)
         if (item.value case final Map values)
           SelectableText([
@@ -244,6 +282,8 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
                                               Text(tr(
                                                   '每个文件选一个数据块。重新导入同一文件可选择另一块，取消将放弃本批导入。',
                                                   'Select one block per file. Import the file again to choose another. Cancel discards the entire batch.')),
+                                            if (info['history'] case final Map history)
+                                              OpusHistory(history: history, english: widget.english),
                                             if (warnings is List)
                                               for (final warning in warnings)
                                                 Padding(

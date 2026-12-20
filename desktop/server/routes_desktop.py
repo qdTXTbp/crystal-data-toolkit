@@ -369,6 +369,14 @@ def project_spc_export(body):
     return export_series(store(), body["project"], body["asset"], folder)
 
 
+def project_opus_history(body):
+    from workbench.store import input_record
+    asset = store().asset(body["project"], body["asset"])
+    if not analysis.opus.is_opus(asset["suffix"]) or not input_record(asset).get("opus"):
+        raise ValueError("请选择归档的 OPUS 原件。")
+    return dict(sha256=asset["sha256"], history=analysis.opus.file_history(asset["content"]))
+
+
 def project_opus_export(body):
     from workbench.spc_export import export_opus
     folder = Path(settings.data_root()) / "分析结果"
@@ -1033,6 +1041,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/jcamp"): project_jcamp,
     ("POST", "/api/desktop/project/jcamp/export"): project_jcamp_export,
     ("POST", "/api/desktop/project/opus"): project_opus,
+    ("POST", "/api/desktop/project/opus/history"): project_opus_history,
     ("POST", "/api/desktop/project/opus/export"): project_opus_export,
     ("POST", "/api/desktop/project/issues"): project_issues,
     ("POST", "/api/desktop/project/xlsx"): project_xlsx,

@@ -1098,3 +1098,9 @@ POST `/api/desktop/instruments/inbox` 的 scan 与 import 支持相同的 profil
 ### CIF 独立位点与占位节点
 
 structure 工作流允许节点 {"op":"sites","from":"quality","options":{}}，可与 cell 和 simulate 并列。复用单件 sites 结果版本，不做对称展开。支持将 sites 作为 layout 输入。多样品 summary 逐件给出独立位点数、默认占位、未知占位和不适用占位的行数。统计节点不支持跨结构汇总占位。三种报告每份最多列 32 个位点，完整表在各编号子包。助手可起草上述步骤。
+
+### 离线练习资料、OPUS 文件历史与原谱质检
+
+- POST /api/desktop/setup 的 catalog 新增 study_path。离线项有新版可用时为 state=missing、upgrade=true，已就绪时提供 path。samples.examples_count 表示附带的示例文件数。仅发送 {"action":"open_study"} 可打开本机已有的学习资料目录，不接受外部路径。安装使用原 install 与 confirm 机制，不覆盖同名目标。
+- POST /api/desktop/project/opus 有可读日志块时返回 history。新导入保存在 metadata.opus.history。POST /api/desktop/project/opus/history 用 project 和 asset 从本机已归档原件重读，返回 sha256 及 history，未发现匹配块时为 null。scope 固定 file。block_count 为匹配块数，blocks 记录 id、bytes、sha256、encoding 和 skipped，steps 仅有 block、entry、operation 和 parameters。limited 表示达到上限或无法解码。顺序为文件目录顺序，不能据此推断当前谱块的处理顺序。
+- 原谱质检保留仪器警告，按原件顺序去重。新工作流的 quality 警告按既有机制等待复核，文件夹批处理写入 provenance.review。至少七点的拉曼、红外和 UV–Vis–NIR 同步筛查孤立尖峰，显示总数与前五处坐标，不修复。旧任务的已存检查点不重写。

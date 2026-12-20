@@ -1,4 +1,6 @@
 """Per-user welcome preferences and explicitly requested, data-only components."""
+from functools import lru_cache
+from hashlib import sha256
 import json
 import math
 import os
@@ -12,6 +14,7 @@ from zipfile import ZipFile
 
 import jws2csv as engine
 from core import settings
+from . import practice_files
 
 
 def preferences_path():
@@ -45,11 +48,21 @@ def example_path(root):
     return root/"学习资料"/"科研工作台-合成示例-v50-8.crystalproject"
 
 
+@lru_cache(maxsize=2)
+def _handout(key):
+    from . import learning_docs, algorithm_guide
+    return (learning_docs if key=="guide" else algorithm_guide).html()
+
+
+_TITLES = {"guide":"使用说明书与实操课程", "methods":"科研算法说明", "samples":"合成练习"}
+
+
 def targets(root):
     study=root/"学习资料"
-    files={"guide":(study/"使用说明书与实操课程-v50-32.html",),
-           "methods":(study/"科研算法说明-v50-32.html",),
-           "samples":(study/"合成练习-v50-2",),
+    # A content change creates a separate edition, preserving any local annotations.
+    editions = {k:sha256(_handout(k)).hexdigest()[:12] for k in ("guide","methods")}
+    files={**{k:(study/f"{_TITLES[k]}-v50-{v}.html",) for k,v in editions.items()},
+           "samples":(study/"合成练习-v50-3",),
            "example":(example_path(root),)}
     for p in engine.all_packages():
         key=p["key"]
@@ -59,7 +72,8 @@ def targets(root):
 
 def catalog(root):
     info={"guide":dict(label="离线手册与课程",en="Offline handbook and courses",size="< 1 MB"),
-          "samples":dict(label="合成练习文件",en="Synthetic practice files",size="< 1 MB")}
+          "samples":dict(label="合成练习文件",en="Synthetic practice files",size="< 5 MB",
+                         examples_count=len(practice_files.FILES))}
     info["methods"] = dict(label="科研算法说明 · 可检索，含手算示例", en="Algorithm guide with worked examples (Chinese)",size="< 1 MB")
     info["example"] = dict(label="示例工程 · 从项目保护与迁移打开", en="Example project · open in Project protection", size="< 5 MB")
     for p in engine.all_packages():
@@ -68,6 +82,19 @@ def catalog(root):
     for key,paths in targets(root).items():
         have=[p.exists() for p in paths]
         state="missing" if not any(have) else "ready" if all(have) else "partial"
+        if key in _TITLES:
+            current = paths[0]
+            if state == "ready":
+                if key == "samples":
+                    expected = ["教学晶胞.cif", "示例工程/练习索引.txt",
+                                *("示例工程/"+n for n in practice_files.FILES)]
+                    if any(not (current/n).is_file() for n in expected):
+                        state = "partial"
+                elif not current.is_file():
+                    state = "partial"
+            info[key]["upgrade"] = state=="missing" and any(current.parent.glob(_TITLES[key]+"-v50-*"))
+        if len(paths)==1 and state=="ready":
+            info[key]["path"]=str(paths[0])
         rows.append(dict(key=key,network=len(paths)>1,state=state,
                          filename=package_name(key) if len(paths)>1 else None,**info[key]))
     return rows
@@ -123,7 +150,9 @@ def samples(folder,stage,check):
         (folder/filename).write_bytes(raw)
     for filename,raw in tutorial.width_tables().items():
         (folder/filename).write_bytes(raw)
+    practice_files.install(folder, check)
     (folder/"README.txt").write_text(
+        "打开「示例工程/练习索引.txt」查看多工作表、GSAS-II、仪器原谱和整批定量的操作提示。\n"
         "仅用于练习，不能作矿物鉴定依据。Synthetic data only.\n"
         "立方索引峰表.csv 为独立几何示例，与教学硅 CIF 无关。按普通表格导入，索引峰表精修，"
         "列号 1 2 3 4 5，立方，λ = 1.5406 Å，联合拟合零点。\n"
@@ -227,12 +256,8 @@ class Installer:
         with tempfile.TemporaryDirectory(dir=first.parent) as work:
             stage=Path(work)
             item=stage/first.name
-            if key=="guide":
-                from .learning_docs import html
-                item.write_bytes(html())
-            elif key=="methods":
-                from .algorithm_guide import html
-                item.write_bytes(html())
+            if key in ("guide","methods"):
+                item.write_bytes(_handout(key))
             elif key=="example":
                 from .example_project import generate
                 generate(item,self.check)
@@ -295,7 +320,14 @@ class Installer:
                 os.startfile(allowed(engine._package_url(engine.rruff_package(key))))
                 return dict(ok=True)
             if action=="catalog":
-                return dict(path=str(root),items=catalog(root),task=self.status())
+                return dict(path=str(root),study_path=str(root/"学习资料"),items=catalog(root),task=self.status())
+            if action=="open_study":
+                path = root/"学习资料"
+                if (set(body)!={"action"} or not path.is_dir() or path.resolve().parent != root.resolve()
+                        or not any(not v["network"] and v["state"]=="ready" for v in catalog(root))):
+                    raise ValueError("请先安装可用的离线学习资料。")
+                os.startfile(str(path), "explore")
+                return dict(ok=True)
             if action!="install" or self.task["state"]=="running":
                 raise ValueError("安装操作无效或已有安装任务在运行。")
             files=targets(root)

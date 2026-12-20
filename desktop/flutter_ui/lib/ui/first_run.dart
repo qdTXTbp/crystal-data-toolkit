@@ -234,6 +234,43 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                   : tr('从这一方向的未完成课程继续', 'Resume the first unfinished lesson'))
       ]);
 
+  bool get canOpenStudy =>
+      info['study_path'] is String &&
+      (info['study_path'] as String).isNotEmpty &&
+      items.any((p) => p['network'] != true && p['state'] == 'ready');
+
+  Widget studyFolder() => OutlinedButton.icon(
+      key: const Key('setup-open-study'),
+      icon: const Icon(Icons.folder_open_outlined),
+      label: Text(tr('打开学习资料目录', 'Open learning materials folder')),
+      onPressed: blocked
+          ? null
+          : () => action(() async {
+                await request('open_study');
+              }));
+
+  String offlineNotice(Map p) => p['upgrade'] == true && p['state'] == 'missing'
+      ? tr('可离线安装新版副本，旧版和已有文件将保留。',
+          'Install an updated copy offline. Your previous version and files will be kept.')
+      : tr('随程序提供，离线生成', 'Included · works offline');
+
+  String packageNote(Map p) {
+    final String k = p['key'];
+    final status = switch (p['state']) {
+      'missing' => local[k] ??
+          (online(p) ? 'RRUFF · ${p["filename"]}' : offlineNotice(p)),
+      'ready' => tr('已存在，保留原文件', 'Present · kept as is'),
+      _ => tr('文件不全，请检查数据目录', 'Incomplete · check data directory'),
+    };
+    final count = p['examples_count'];
+    return [
+      '${p["size"]}　$status',
+      if (k == 'samples' && count is int && count > 0)
+        tr('附带 $count 份文件，涵盖 XLSX、GSAS-II 和仪器光谱练习。',
+            'Includes $count files for XLSX, GSAS-II and instrument data exercises.'),
+    ].join('\n');
+  }
+
   Widget package(Map p) {
     final String k = p['key'];
     final installed = p['state'] != 'missing';
@@ -241,15 +278,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       CheckboxListTile(
           title: Text(title(p)),
           value: installed || selected.contains(k),
-          subtitle: Text('${p["size"]}　' +
-              (installed
-                  ? (p['state'] == 'ready'
-                      ? tr('已存在，保留原文件', 'Present · kept as is')
-                      : tr('文件不全，请检查数据目录', 'Incomplete · check data directory'))
-                  : local[k] ??
-                      (online(p)
-                          ? 'RRUFF · ${p["filename"]}'
-                          : tr('随程序提供，离线生成', 'Included · works offline')))),
+          subtitle: Text(packageNote(p)),
           onChanged: installed
               ? null
               : (v) => setState(() {
@@ -288,7 +317,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
             style: Theme.of(context).textTheme.titleLarge),
         Text(tr('不选也能使用核心功能。安装时将保留已有文件。',
             'Core features work without extras. Existing files are kept.')),
-        SelectableText(info['path'] ?? ''),
+        if (info['study_path'] is String)
+          Text(tr('离线学习资料', 'Offline learning materials'),
+              style: Theme.of(context).textTheme.titleSmall),
+        SelectableText(info['study_path'] ?? info['path'] ?? ''),
+        if (canOpenStudy) studyFolder(),
         for (final p in items)
           if (p['network'] != true) package(p),
         ExpansionTile(
@@ -334,8 +367,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
               subtitle: Text(local[p['key']] ??
                   (online(p)
                       ? 'www.rruff.net · ${p["size"]}'
-                      : tr('离线生成', 'Create offline')))),
-        if (chosen.isNotEmpty) SelectableText(info['path']),
+                      : offlineNotice(p)))),
+        if (chosen.isNotEmpty)
+          SelectableText(chosen.every((p) => p['network'] != true)
+              ? info['study_path'] ?? info['path'] ?? ''
+              : info['path'] ?? ''),
         if (chosen.any((p) => online(p)))
           Text(tr('确认后将联网下载勾选的 RRUFF 数据包并建立本机索引。',
               'Confirm to download the selected RRUFF archives and index them locally.'))
@@ -343,7 +379,8 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
 
   Widget progress() {
     final total = task['total'] ?? 0;
-    String label(String k) => title(items.firstWhere((p) => p['key'] == k));
+    Map component(String k) => items.firstWhere((p) => p['key'] == k);
+    String label(String k) => title(component(k));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
           running
@@ -375,7 +412,10 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       for (final k in task['done'])
         ListTile(
             leading: const Icon(Icons.check_circle_outline),
-            title: Text(label(k))),
+            title: Text(label(k)),
+            subtitle: component(k)['path'] is String
+                ? SelectableText(component(k)['path'])
+                : null),
       for (final f in task['failed'])
         ListTile(
             leading: const Icon(Icons.warning_amber),
@@ -390,7 +430,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         Text(tr('未安装', 'Not installed') +
             ' · ' +
             (task['remaining'] as List).map((k) => label(k)).join('、')),
-      SelectableText(info['path'] ?? '')
+      if (!running && canOpenStudy) ...[
+        studyFolder(),
+        SelectableText(info['study_path']),
+      ] else
+        SelectableText(info['path'] ?? '')
     ]);
   }
 
