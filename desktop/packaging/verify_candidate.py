@@ -23,7 +23,6 @@ APP = "CrystalDataToolkit"
 DATA = APP + "/工具数据/"
 RELEASE, FILE_VERSION = build_windows.version(build_windows.UI / "pubspec.yaml")
 PREFIX = f"{APP}-v{RELEASE}-windows-"
-RECEIPT = f"verified-v{RELEASE}.json"
 LIMIT = 2 * 1024**3
 
 
@@ -187,30 +186,31 @@ def verify(path, *, window=False, record=False):
     from branding import verify_icons
     verify_icons(app, setup)
 
+    if record and not window:
+        raise ValueError("A verified workspace launcher requires --window")
     with TemporaryDirectory(prefix=smoke_frozen.verification_prefix(), dir=STAGING) as tmp:
         stage = Path(tmp)
-        dist = stage / "dist"
+        # With --record the private workspace mirrors the eventual layout.
+        # The second window must be started by the actual compiled Start.exe.
+        dist = stage / "_desktop_build" / folder.name / APP if record else stage / "dist"
+        dist.parent.mkdir(parents=True, exist_ok=True)
         extract_checked(portable, app, files, dist)
         build_windows.payload_files(dist, expected)
         verify_offline_static(folder, dist, manifest_hash)
-        smoke_frozen.run(stage)
+        smoke_frozen.run(stage, dist=dist)
+        launcher = None
+        if record:
+            import workspace_launcher
+            from branding import verify_pe_icon, verify_sources
+            launcher, receipt = workspace_launcher.build(stage, folder.name, build_windows.UI / "pubspec.yaml")
+            verify_pe(launcher, FILE_VERSION)
+            verify_pe_icon(launcher, verify_sources()[1], 101)
+            workspace_launcher.check(launcher, dist)
         if window:
             import smoke_window
-            smoke_window.run(stage)
-    if record:
-        if not window:
-            raise ValueError('A verified workspace launcher requires --window')
-        # This local convenience receipt guards against picking an older build
-        # by mistake. It does not authenticate a download or replace code signing.
-        hashes = {str(p): sha256(app / p) for p in map(Path, (
-            '晶体数据处理工具.exe', 'data/app.so', 'CrystalServer/CrystalServer.exe',
-            'CrystalServer/_internal/flutter_ui/pubspec.yaml', 'flutter_windows.dll',
-            'data/flutter_assets/assets/logo.png'))}
-        with TemporaryDirectory(dir=STAGING, prefix='receipt-') as scratch:
-            temp = Path(scratch) / RECEIPT
-            temp.write_text(json.dumps(dict(candidate=folder.name, hashes=hashes,
-                                             version=FILE_VERSION)), encoding='ascii')
-            temp.replace(STAGING / temp.name)
+            smoke_window.run(stage, dist=dist, launcher=launcher)
+        if record:
+            workspace_launcher.activate(launcher, receipt, app)
     print("PASS candidate", folder.name, flush=True)
 
 
@@ -218,7 +218,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("candidate", type=Path, help=f"本机受信构建生成的 v{RELEASE} 候选目录")
     parser.add_argument('--window', action='store_true', help='在不切换桌面的独立窗口站桌面测试应用启停')
-    parser.add_argument('--record', action='store_true', help='验证通过后将本地 Start.cmd 指向此构建')
+    parser.add_argument('--record', action='store_true', help='编译并隔离试运行 Start.exe，验证通过后启用源码根目录入口')
     args = parser.parse_args()
     if args.record and not args.window:
         parser.error('--record requires --window')

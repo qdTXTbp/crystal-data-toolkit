@@ -6,7 +6,13 @@
 
 > **[下载 v5.0 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [文件校验与性能实测](desktop/docs/发行核验-v5.0.md) · [v4.1 迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
 
-本分支提供 [v5.0.1 维护修复](desktop/docs/修复与验证-v5.0.1.md)。大谱图支持后台处理和取消，出版图使用保存的完整计算网格。线性外标与 PLS1 复用会复核本批质控，防止旧质控被当作新测量。见[本机成品核验与性能](desktop/docs/成品核验-v5.0.1.md)。上方 v5.0 下载仍对应原始发行包。
+## v5.0.2 · 双击 EXE 启动
+
+- **已完成构建和核验的源码工作区**　双击根目录的 `Start.exe`。启动器带蓝白莲花图标，直接打开已核验的工作台。请保留整个目录结构。
+- **绿色版和安装版**　完整解压绿色版后双击 `晶体数据处理工具.exe`，安装版可从开始菜单启动。两者都不需要运行命令脚本。
+- **从仓库获取源码**　根目录启动器由本机打包核验过程生成，绑定到该次构建。详见 [v5.0.2 启动与核验](desktop/docs/启动与核验-v5.0.2.md)。上方 v5.0 下载仍对应原始发行包。
+
+延续 [v5.0.1 的修复](desktop/docs/修复与验证-v5.0.1.md)，支持大谱图后台处理、完整网格出版和独立质控核对。可参阅 [v5.0.1 性能实测](desktop/docs/成品核验-v5.0.1.md)。
 
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 

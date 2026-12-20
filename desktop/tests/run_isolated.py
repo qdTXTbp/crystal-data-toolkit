@@ -50,7 +50,8 @@ def stage(dest):
              'tests/crystal_refs', 'tests/cordierite_refs', 'tests/cie_reference', 'tests/nist_gauss', 'tests/gem_reference', 'tests/gsas_reference')
     files = set()
     for pattern in ('*.py', '*.ps1', '*.txt', 'LICENSE', 'tests/*.py', 'tests/*.json',
-                    'tests/*.csv', 'flutter_ui/pubspec.yaml', 'flutter_ui/windows/CMakeLists.txt',
+                    'tests/*.csv', 'flutter_ui/assets/logo.png', 'flutter_ui/pubspec.yaml',
+                    'flutter_ui/windows/CMakeLists.txt',
                     'flutter_ui/windows/flutter/CMakeLists.txt'):
         files.update(ROOT.glob(pattern))
     for tree in trees:

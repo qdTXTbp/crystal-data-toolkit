@@ -163,6 +163,9 @@ def preflight(flutter, compiler):
     if Path(root).resolve() != ROOT.parent:
         raise ValueError("源码位置与 Git 根不一致。")
     for file in (flutter, compiler, *VERIFICATION_FILES, PACKAGE/"installer.iss", PACKAGE/"server.spec",
+                 PACKAGE/"workspace_launcher.py", PACKAGE/"launcher/launcher.cpp",
+                 PACKAGE/"launcher/launcher.rc", PACKAGE/"launcher/CMakeLists.txt",
+                 UI/"windows/runner/resources/app_icon.ico",
                  PACKAGE/"publish_desktop.ps1", PACKAGE/"ChineseSimplified.isl", *GUIDES,
                  ROOT/"assets/icon.ico", ROOT/"LICENSE", ROOT/"assets/crystalwalk/index.html",
                  ROOT/"assets/3Dmol-min.js",
@@ -399,7 +402,7 @@ if __name__=="__main__":
     parser.add_argument("--flutter",type=Path,default=shutil.which("flutter.bat") or r"F:\toolchains\flutter\bin\flutter.bat")
     parser.add_argument("--iscc",type=Path,default=shutil.which("ISCC.exe") or
                         str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"))
-    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0.1。省略时仅检查。")
+    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0.2。省略时仅检查。")
     parser.add_argument("--offline",action="store_true",help="只使用本机已缓存的 Flutter 与 Windows 依赖。")
     args=parser.parse_args()
     flutter,compiler=args.flutter.resolve(),args.iscc.resolve()

@@ -972,3 +972,13 @@ Cospan 工作区为 `F:\new tool\desktop`，路由 `deepseek-official/deepseek-f
 构建目录为 _desktop_build/candidate-v5.0.1-anmbssz5，启动回执为 _desktop_build/verified-v5.0.1.json。独立的 dev/v5.0.1 分支承载维护源码和 README，v5.0 原版标签继续保留。用 packaging/start_verified.ps1 -CheckOnly 核对入口，不要直接打开旧目录中的程序。详见[成品核验](成品核验-v5.0.1.md)。
 
 已用同一离线 ZIP 完成含后台子进程的冻结服务验证。首次窗口检查拒绝新的目录名前缀，修复了核验脚本和对应测试，包内容未改动。复测通过两次独立桌面启动和正常退出。测试日志在 flutter_ui/build/checks61-9fbc6d2，完整性能报告为 workspace-performance-89cc087ee0104e668b68c02a61948d8b.json。百万点测得中位数 487.832 ms，千原子视图 119.84 和 86.06 FPS。未重新下载网络附件。
+
+### 2026-12-20 · v5.0.2 改用 Start.exe
+
+维护基线为 dev/v5.0.1 的 51a51071850192f834373159c1cc09ba54a223c5。本轮工作分支为 dev/v5.0.2，源码根 F:\new tool，应用在 desktop。仍保留原工作区 HEAD、真实暂存区和四张未跟踪图片。接手时请用独立索引对照维护分支。不要恢复旧的 Start.cmd 或启动脚本。
+
+根目录 Start.exe 对应 _desktop_build/candidate-v5.0.2-129z3y3h。生成物留在本机，受版本、核验回执、相对路径及文件摘要约束，不单独分发。手动启动双击根目录 Start.exe。诊断使用 --check-only。程序、安装包、图标、数据保护及开发者操作见[启动与核验](启动与核验-v5.0.2.md)。新构建只在完成 packaging/verify_candidate.py 的 --window --record 核验后切换。历史构建不混用、用户原库不移动。
+
+本次提交包括原生启动器源码、离线编译与切换逻辑、无参启动成品验证、测试和使用说明。定向 Python 81 项、脚本 1 个、Flutter 31 项通过。CMake 自身的编译器探测信息曾被识别成复核项，修正配置日志后重新执行启动器测试，最后 8 项全部通过。日志在 flutter_ui/build/checks62-51a5107。测试报告来源为 regression-eb1541dbef 及复跑的 regression-a0a345fd4b。
+
+Cospan 工作区 F:\new tool\desktop，短标签 exe502-version，Job ID dsh-261220073025-24016b，状态 done。限制权限、只读，使用 deepseek-official/deepseek-flash，仅给定合成格式规则，不读工程文件。生成 3 个有效和 7 个异常清单，已审查后存入 tests/launcher_versions.json，通过实际原生启动器检查。

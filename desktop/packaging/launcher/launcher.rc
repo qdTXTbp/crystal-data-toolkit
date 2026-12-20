@@ -1,0 +1,32 @@
+#pragma code_page(65001)
+#include <windows.h>
+#include "launch_version.h"
+
+101 ICON "app_icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION CDT_VERSION_PARTS
+ PRODUCTVERSION CDT_VERSION_PARTS
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE VFT2_UNKNOWN
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "080404B0"
+    BEGIN
+      VALUE "FileDescription", "晶体数据处理工具 · 工作台启动器\0"
+      VALUE "FileVersion", CDT_FILE_VERSION
+      VALUE "InternalName", "CrystalWorkspaceLauncher\0"
+      VALUE "OriginalFilename", "Start.exe\0"
+      VALUE "ProductName", "晶体数据处理工具\0"
+      VALUE "ProductVersion", CDT_FILE_VERSION
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0804, 1200
+  END
+END

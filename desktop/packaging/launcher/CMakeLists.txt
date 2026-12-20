@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.20)
+project(CrystalWorkspaceLauncher LANGUAGES CXX RC)
+
+# The release verifier supplies per-candidate pins in the private build folder.
+if(NOT MSVC OR NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
+  message(FATAL_ERROR "Start.exe requires a Windows x64 MSVC toolchain")
+endif()
+add_executable(Start WIN32 launcher.cpp launcher.rc)
+target_compile_features(Start PRIVATE cxx_std_17)
+target_compile_definitions(Start PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_include_directories(Start PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_compile_options(Start PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:/utf-8;/W4;/WX;/permissive->")
+set_property(TARGET Start PROPERTY MSVC_RUNTIME_LIBRARY MultiThreaded)
+target_link_libraries(Start PRIVATE bcrypt version user32)
+target_link_options(Start PRIVATE /INCREMENTAL:NO /DEPENDENTLOADFLAG:0x800 /Brepro)

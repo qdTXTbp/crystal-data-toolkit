@@ -138,14 +138,18 @@ def spectrum_worker(read, scratch, project):
           and path.read_bytes() == raw)
 
 
-def run(stage):
+def run(stage, *, dist=None):
     stage = stage.absolute()
     if stage.resolve()!=stage or stage.parent!=STAGING:
         raise ValueError("Use a fresh isolated staging directory")
-    exe = stage/"dist"/"CrystalServer"/"CrystalServer.exe"
+    dist = stage / "dist" if dist is None else Path(dist)
+    if (not dist.is_relative_to(stage) or dist == stage or ".." in dist.parts
+            or not dist.is_dir() or dist.resolve(strict=True) != dist):
+        raise ValueError("Expected an application in the current isolated stage")
+    exe = dist/"CrystalServer"/"CrystalServer.exe"
     if not exe.is_file() or exe.resolve()!=exe:
         raise FileNotFoundError(exe)
-    docs = stage/"dist"/"docs"
+    docs = dist/"docs"
     sample = (docs if docs.exists() else DESKTOP/"docs")/"示例工程"/"科研工作台-合成示例-v50-8.crystalproject"
     with TemporaryDirectory(dir=stage,prefix="空目录 μm ") as tmp:
         scratch = Path(tmp)

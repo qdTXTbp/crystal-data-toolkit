@@ -186,55 +186,6 @@ class VerifyOffline(unittest.TestCase):
         self.fixture()
         self.check("installer-version")
 
-    def test_workspace_launcher_pins_receipt_and_binary_to_source_version(self):
-        # All files are inert fixtures in a private checkout, never a real build.
-        packaging = self.root/"desktop/packaging"
-        packaging.mkdir(parents=True)
-        launcher = packaging/"start_verified.ps1"
-        launcher.write_bytes((ROOT/"packaging/start_verified.ps1").read_bytes())
-        source = self.root/"desktop/flutter_ui/pubspec.yaml"
-        source.parent.mkdir()
-        source.write_bytes(self.files[PUBSPEC])
-        stage = self.root/"_desktop_build"
-        name = f"candidate-v{VERSION}-abcd1234"
-        app = stage/name/"CrystalDataToolkit"
-        app.mkdir(parents=True)
-        hashes = {}
-        for rel in (RUNNER, "data/app.so", SERVER, PUBSPEC, "flutter_windows.dll",
-                    "data/flutter_assets/assets/logo.png"):
-            file = app/rel
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_bytes(self.files[rel])
-            hashes[str(Path(rel))] = sha(self.files[rel])
-        record = dict(candidate=name, version=FILE_VERSION, hashes=hashes)
-        receipt = stage/f"verified-v{VERSION}.json"
-        old = stage/"verified-v5.0.json"
-        old.write_text(json.dumps(record),encoding="ascii")
-
-        def check(accepted):
-            reply = subprocess.run([PS,"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass",
-                                    "-File",launcher,"-CheckOnly"],cwd=self.root,timeout=15,
-                                   capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
-            self.assertEqual(reply.returncode == 0, accepted, reply.stderr[-500:])
-
-        check(False)
-        for item in (dict(record,version="5.0.0.0"), dict(record,candidate="candidate-v5.0-abcd1234")):
-            receipt.write_text(json.dumps(item),encoding="ascii")
-            check(False)
-        receipt.write_text(json.dumps(record),encoding="ascii")
-        check(True)
-        self.assertEqual(json.loads(old.read_text(encoding="ascii")), record)
-        (app/PUBSPEC).write_bytes(b"version: 5.0.0\n")
-        hashes[str(Path(PUBSPEC))] = sha((app/PUBSPEC).read_bytes())
-        receipt.write_text(json.dumps(record),encoding="ascii")
-        check(False)
-        (app/PUBSPEC).write_bytes(self.files[PUBSPEC])
-        hashes[str(Path(PUBSPEC))] = sha(self.files[PUBSPEC])
-        (app/RUNNER).write_bytes(version_fixture(patch=0))
-        hashes[RUNNER] = sha((app/RUNNER).read_bytes())
-        receipt.write_text(json.dumps(record),encoding="ascii")
-        check(False)
-
     def test_optional_setup_present_and_authenticated(self):
         self.setup_exe.write_bytes(version_fixture())
         self.fixture()

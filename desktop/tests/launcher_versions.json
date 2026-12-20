@@ -1,0 +1,52 @@
+[
+  {
+    "id": "valid_basic",
+    "manifest": "name: lab\nversion: 5.0.2\n",
+    "ok": true
+  },
+  {
+    "id": "valid_bom_crlf_tab",
+    "manifest": "\ufeff# synthetic note\r\nname: demo\r\nversion:\t5.0.2\r\nmode: test",
+    "ok": true
+  },
+  {
+    "id": "valid_no_final_newline",
+    "manifest": "# comment\nbuild_name: sample\nversion:   5.0.2   \nnote: end",
+    "ok": true
+  },
+  {
+    "id": "invalid_missing",
+    "manifest": "name: lab\nmode: test\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_duplicate",
+    "manifest": "name: lab\nversion: 5.0.2\nversion: 5.0.2\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_old_patch",
+    "manifest": "name: lab\nversion: 5.0.1\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_extra_zero",
+    "manifest": "name: lab\nversion: 5.0.02\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_build_metadata",
+    "manifest": "name: lab\nversion: 5.0.2+meta\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_text_suffix",
+    "manifest": "name: lab\nversion: 5.0.2 stable\n",
+    "ok": false
+  },
+  {
+    "id": "invalid_indented_only",
+    "manifest": "name: lab\napp:\n  version: 5.0.2\n",
+    "ok": false
+  }
+]

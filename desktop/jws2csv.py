@@ -16409,7 +16409,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.0.1"
+_MANUAL_VERSION = "5.0.2"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16421,6 +16421,7 @@ _MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  经典工具
 
 Windows """ + _MANUAL_VERSION + """ 入口
   双击发行目录中的“晶体数据处理工具.exe”。安装版也可从开始菜单打开。
+  若使用源码工作区，请双击仓库根目录的 Start.exe，无需另装开发框架或运行脚本。
   首次打开时选择语言、引导路线和可选组件。以后可从【工具与设置】
   →【语言与可选组件】重新打开设置。已安装的桌面版无需另装 Python。
 
@@ -17330,6 +17331,8 @@ Windows """ + _MANUAL_VERSION + """
   the Start menu after installation. Choose your language, introduction
   and optional components on first launch. To return to setup, open
   [Tools and settings] -> [Language and components].
+  In the source workspace, double-click Start.exe in the repository root.
+  The launcher needs no development framework or script.
 
   Begin with [Learning center]. See the current workspace manual and courses
   in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
