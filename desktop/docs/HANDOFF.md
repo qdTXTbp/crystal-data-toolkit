@@ -933,3 +933,9 @@ GitHub 与 CNB 的结构对照版本 dev/v5.0 均至 08d2ee1a9f96597ceb787816dc5
 开发基线 08d2ee1a，叠加本批 PLS1 重建及修补。汇总见 docs/集中回归记录-v5.0.json。Python 121 个模块共 652 项，独立脚本 81 个，Flutter 428 项全部通过，静态检查仅 190 条弃用信息。分组复测时按模块去重。修复了报告、导入、序列复核编译、教学摘要、窄窗口画布、独立位点的指数坐标。A4 PDF 为 73 页、219 个内页跳转，与打包回执同步。
 
 独立候选目录为 _desktop_build/candidate-v5.0-57ng86ly。构建后用 verify_candidate.py --window 确认图标、离线启动和退出，禁止使用旧目录代替。各组日志在 flutter_ui/build/regression-<编号>。临时工具目录 checks57-940a1c 和本轮隔离副本 regression-17222d97b4/src-og6ux7nk 的批量清理被自动审批拒绝，均不纳入版本库。
+
+### 2026-12-20 · 候选包实际回执
+
+GitHub 与 CNB 的 dev/v5.0 已同步 47d3b9d2580c02a9b333d9a017fb04edc1c3e54c，树 7187c48e6727af6bb90c59433a3b4cab8d6501de，40 个文件。后续文档提交仅补充构建证据。
+
+候选 candidate-v5.0-57ng86ly 已完成。用完整绝对路径运行 packaging/verify_candidate.py 并指定 --window --record，退出码 0。Start.cmd 已指向该候选。新版应用、服务与安装器图标通过，两轮隔离启动退出正常。文件摘要及未验证事项见验证报告末节。不要重复构建相同源码或把安装器静态检查写成安装通过。下一步按干净机核验与独立实证清单执行，区分公开发布、开发分支同步和本机验证。

@@ -4,7 +4,7 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
+> **版本状态**　v5.0 Windows 候选包已完成本机回归与启动核对，源码在 `dev/v5.0`。查看[验证报告与文件摘要](desktop/docs/验证报告-v5.0.md#2026-12-20--windows-50-候选包)。尚未完成干净机和真实仪器验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
 开发分支支持核对 JASCO JWS 的通道顺序、点数和坐标，批量套用方法前会检查通道信号代码。支持从 Bruker OPUS 原件选择一维谱块或时间序列，按测次和采集时间选帧，按块导出全帧数据。可使用[六帧红外练习](desktop/docs/示例工程/OPUS-间隔采集.0)学习识别测次空缺。样品单通道、参考单通道和吸光度可分别归档，保留原始方向、测量参数和文件指纹。见[操作步骤与格式限制](desktop/docs/OPUS光谱.md)。[仪器文本与数据点表](desktop/docs/仪器文本与数据点表.md)支持带 XYDATA 头的 JASCO 风格文件和 OPUS 导出的 DPT，可按原始列号分谱，保留测量参数与补点记录。[JCAMP-DX 光谱交换](desktop/docs/JCAMP光谱交换.md)支持直接读取压缩谱、在 LINK 文件中按测量技术选块，并单独导出所选曲线和逐点数据。[序列特征窗趋势](desktop/docs/序列特征窗趋势.md)支持在 SPC 和 OPUS 原始帧上比较峰位、峰高、峰宽、面积和双窗比值，保留跳采间隔，并生成可继续编辑的逐帧表。功能待统一验证。
 
