@@ -130,6 +130,15 @@ def _window(db, asset, params, meta):
                 count=band["count"], position=band["position"], note=note)
 
 
+def _instrument(proof):
+    """Only stable registered identity, never an observation, belongs in model provenance."""
+    p = proof.get("instrument_source", {}).get("profile")
+    if not p:
+        return {}
+    return {"profile": {k: p[k] for k in ("id", "revision", "vendor", "manufacturer",
+                                           "model", "firmware", "software")}}
+
+
 def collect(db, anchor, params, warnings, measure):
     """Check source lineage and comparable instrument conditions for either calibration."""
     inputs, readings = [], []
@@ -175,6 +184,16 @@ def collect(db, anchor, params, warnings, measure):
         raise ValueError("JWS 原件之间的横轴或所选通道信号代码不一致。")
     if len(signals) > 1 and params["signal"] in ("intensity", "counts"):
         raise ValueError("原件信号类型不同，请分别建立标定。")
+    profiles = [_instrument(proof).get("profile") for proof in inputs]
+    known = [p for p in profiles if p]
+    if known:
+        if any(any(p[k] != known[0][k] for k in ("id", "vendor", "manufacturer", "model", "firmware", "software"))
+               for p in known):
+            raise ValueError("已登记的仪器档案、型号、固件或软件版本不同，请分别标定。")
+        if len(known) != len(profiles):
+            missing.add("仪器档案")
+        if len({p["revision"] for p in known}) > 1:
+            warnings.append("同一仪器使用多个档案版本，请核对测次与仪器设置。")
     if missing:
         warnings.append("部分原件缺少" + "、".join(sorted(missing)) + "记录，使用本次人工可比性确认。")
     return inputs, readings
@@ -196,7 +215,8 @@ def _digest(method, inputs, readings):
         if item["role"] not in ("blank", "standard"):
             continue
         training.append(dict(sample=item, input_sha256=proof["sha256"], conditions=proof["conditions"],
-                             block=proof.get("opus", {}).get("id"), raw_response=reading["raw_response"]))
+                             block=proof.get("opus", {}).get("id"), raw_response=reading["raw_response"],
+                             **_instrument(proof)))
     training.sort(key=lambda r: r["sample"]["asset"])
     payload = dict(version="spectral-ols-1", kind=inputs[0]["kind"],
                    method={k: method[k] for k in _METHOD}, training=training)

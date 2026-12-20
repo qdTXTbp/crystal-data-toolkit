@@ -13,6 +13,9 @@ import threading
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv == ["--visa-status-worker"]:
+        from workbench.visa_status_worker import main as status_worker
+        return status_worker()
     if argv == ["--extension-worker"]:
         from workbench.extension_worker import main as worker
         return worker()

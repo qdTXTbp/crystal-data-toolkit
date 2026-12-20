@@ -6,6 +6,7 @@ import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
 import 'instrument_inbox.dart';
+import 'instrument_profiles.dart';
 import 'instrument_method.dart';
 import 'vendor_comparison.dart';
 import 'large_spectrum.dart';
@@ -1884,6 +1885,30 @@ class ProjectsState extends State<ProjectsDialog> {
           if (source['template'] != null) '${widget.english ? "Template" : "模板"} ${source["template"]}',
           'SHA-256 ${source["source_sha256"]}',
         ].join('\n')),
+        if (source['profile'] case final Map profile) ...[
+          const SizedBox(height: 6),
+          Text(widget.english ? 'Archived instrument profile' : '随原谱保存的仪器档案',
+              style: Theme.of(context).textTheme.titleSmall),
+          SelectableText([
+            '${profile["label"]} · v${profile["revision"]}',
+            '${widget.english ? "Vendor" : "厂商"} · ${profile["vendor"] ?? "—"}',
+            '${widget.english ? "Model" : "型号"} · ${profile["model"] ?? "—"}',
+            '${widget.english ? "Firmware" : "固件"} · ${profile["firmware"] ?? "—"}',
+            '${widget.english ? "Software" : "软件"} · ${profile["software"] ?? "—"}',
+          ].join('\n')),
+          if (profile['latest'] case final Map latest) ...[
+            Text(widget.english
+                ? 'Historical check only. Status at acquisition is unknown.'
+                : '以下为历史查询记录，不能据此确定采集时的状态。',
+                style: Theme.of(context).textTheme.bodySmall),
+            SelectableText([
+              '${widget.english ? "Status" : "状态"} · ${latest["status"] ?? "—"}',
+              '${widget.english ? "Checked" : "查询时间"} · ${latest["checked"] ?? "—"}',
+              if (latest['message'] != null) latest['message'],
+            ].join('\n')),
+          ] else
+            Text(widget.english ? 'No saved status check.' : '未保存状态查询记录。'),
+        ],
         const SizedBox(height: 8),
       ],
       if (meta?['jws'] case final Map jws) ...[
@@ -2053,11 +2078,19 @@ class ProjectsState extends State<ProjectsDialog> {
                                       if (value != null)
                                         setState(() => _kind = value);
                                     }),
-                          if (opusKinds.contains(_kind))
+                          if (opusKinds.contains(_kind)) ...[
                             OutlinedButton.icon(
                                 onPressed: _busy ? null : () => _work(_instrumentInbox),
                                 icon: const Icon(Icons.folder_open_outlined),
                                 label: Text(widget.english ? 'Watch instrument folder' : '监看仪器目录')),
+                            OutlinedButton.icon(
+                                onPressed: _busy ? null : () => _work(() =>
+                                    showDialog<void>(context: context, barrierDismissible: false,
+                                      builder: (_) => InstrumentProfilesDialog(
+                                          api: api, kind: _kind, english: widget.english))),
+                                icon: const Icon(Icons.sensors_outlined),
+                                label: Text(widget.english ? 'Instrument profiles and status' : '仪器档案与状态')),
+                          ],
                           OutlinedButton.icon(
                               onPressed: _busy ? null : () => _work(_workflow),
                               icon: const Icon(Icons.account_tree_outlined),

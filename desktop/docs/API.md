@@ -949,3 +949,21 @@ POST `/api/desktop/instruments/compare`，各请求均传 project、result 和 a
 - preview 再传 sha256、mapping、vendor（jasco、bruker、other）、software、title、absolute、relative_pct，可选 method 为同项目同技术同厂商的仪器方法 ID。mapping 使用 sample、value、analyte、unit 映射不同列名，可选 sha256、status。已识别的状态与原件摘要不可换列。返回 review_sha256、vendor_comparison、summary、rows、metrics、by_role、warnings。rows.delta 非空才计入配对，source_row 是从 1 起的逻辑数据序号，本地缺项补行无序号。
 - save 原样重发 preview 参数并带 review_sha256。复核表、原件、模型与结果摘要后保存 vendor_comparison，父结果为所选定量记录。原件附件使用仪器方法相同的本地内嵌机制。普通响应仅返回公开视图。
 - original 传已保存的对照结果 ID，校验结果与原附件摘要后另存副本，返回 path、output。项目报告与出版包不携带附件字节。出版包提供 vendor-comparison.json 和 manifest.comparison。
+
+## 本机仪器档案与状态（实验性）
+
+POST `/api/desktop/instruments/profiles`，仅限已授权的桌面会话，必填 kind（ir、raman、uvvis）与 action。详见[操作说明](仪器档案与状态.md)。档案存于当前 Windows 用户的独立 SQLite 文件，不写入项目库。
+
+| action | 附加请求 | 响应 |
+|---|---|---|
+| list | 无 | items 当前各档案及最新事件、blocked、visa_available（仅检测库文件） |
+| save | profile 包含 label、vendor、model、firmware、software、manufacturer、adapter、resource、permissions、evidence、enabled。修改时加 id、revision | 新建或修订后的档案。旧版本引用和待复核档案拒绝修改 |
+| history | id、revision | versions 及 events，按新到旧排列 |
+| probe | id、revision、confirmed=true、previous 为上一事件 ID，第一次显式传 null。snapshot 另传 path | 更新后的档案。相同请求重复到达时，旧 previous 无效 |
+| acknowledge | id、revision、confirmed=true、event 为待核对事件 ID | 解除并记录人工复核，不发送指令 |
+
+vendor 使用 jasco、bruker 或 other。adapter 为 files、snapshot 或 visa。permissions 是 status、acquire、method、quantify、report 的无重复子集。非空时 evidence 只填非敏感的授权依据编号。仅启用且有 status 登记的 snapshot 和 visa 档案支持单次查询。不得传入驱动路径或设备命令。状态文件使用选择器 kind=instrument_status。
+
+事件含 id、revision、checked、observed、status、message、state、byte、firmware、sha256。reported、stale 是快照导入时的记录，mismatch 表示身份不符。responded 只表示读到了状态字节。VISA 先持久化 pending，再启动独立进程，最长等待 12 秒。timeout、error、mismatch 及中断遗留的 pending 均保留阻止，后者 60 秒后才允许确认。acknowledged 是人工复核事件。设备返回的序列号、文件路径和原始响应均不作为事件字段返回。
+
+`/api/desktop/instruments/inbox` 的 import 可附 profile 对象，含 id 和 revision。后端自行读取已启用档案，核对仪器名并将可移植信息固化至 metadata.instrument_source.profile。不附 profile 时沿用既有手填逻辑。档案的资源地址、权限和依据不随项目导出。

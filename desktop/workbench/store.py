@@ -255,6 +255,10 @@ class Projects:
                         (project, kind, asset["sha256"])):
                     old = json.loads(existing["metadata"])
                     if old.get("opus", {}).get("id") == metadata.get("opus", {}).get("id"):
+                        if "profile" in instrument_source:
+                            prior = old.get("instrument_source", {}).get("profile", {})
+                            if any(prior.get(k) != instrument_source["profile"][k] for k in ("id", "revision")):
+                                raise ValueError("此谱已按其他档案或无档案方式保存，不能覆盖其原始来源。")
                         if (analysis.effective_mapping(old) != analysis.effective_mapping(metadata)
                                 or conditions and old.get("conditions") != conditions):
                             raise ValueError("此原件已归档，条件或映射不同，请在样品中核对。")

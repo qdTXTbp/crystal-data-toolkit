@@ -1,0 +1,10 @@
+{
+  "schema": "crystal.status/1",
+  "label": "教学光谱仪 A",
+  "vendor": "other",
+  "model": "LAB-IR-01",
+  "firmware": "demo-1",
+  "observed": "2025-01-10T09:10:00+08:00",
+  "state": "idle",
+  "byte": 0
+}

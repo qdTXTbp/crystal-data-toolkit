@@ -136,6 +136,14 @@ def handle(db, body):
         params.update(reference=record["id"], reference_title=previous["title"],
                       reference_sha256=record["params"]["provenance"]["output_sha256"])
     warnings = ["仅记录和比较参数，不执行方法，不校验厂商授权或仪器状态。"]
+    profile = source.get("instrument_source", {}).get("profile")
+    if profile:
+        params.update(profile_id=profile["id"], profile_revision=profile["revision"])
+        changed = [label for k, label in (("vendor", "厂商"), ("model", "型号"),
+                                        ("firmware", "固件"), ("software", "软件"))
+                   if method[k] != profile[k]]
+        if changed:
+            warnings.append("方法与接收档案的" + "、".join(changed) + "不同，请复核方法适用性。")
     rows = _rows(method, previous)
     summary = f"{method['title']} · {method['filename']} · 当前可读参数 {len(method['fields'])} 项"
     if method["mode"] == "opaque" or previous and previous["mode"] == "opaque":

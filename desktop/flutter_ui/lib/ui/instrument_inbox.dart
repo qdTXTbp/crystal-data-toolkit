@@ -30,6 +30,9 @@ class InstrumentInbox extends StatefulWidget {
 
 class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingObserver {
   final _instrument = TextEditingController();
+  Map<String, dynamic>? _profile;
+  String _manualName = '';
+  String? _profileNote;
   Timer? _timer;
   String _folder = '', _template = '';
   bool _busy = false, _paused = false, _auto = false, _locked = false;
@@ -130,6 +133,9 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         _warnings = [];
         _locked = false;
         _template = '';
+        _profile = null;
+        _profileNote = null;
+        _manualName = '';
         _instrument.clear();
         _tab = 0;
         _history.insert(0, '${_time()}   $path');
@@ -226,12 +232,14 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         throw FormatException(tr('请重新扫描核对文件位置与摘要。', 'Rescan to verify the file path and digest.'));
       }
       if (_templateMissing) throw FormatException(tr('模板已不可用。', 'Template unavailable.'));
-      final instrument = _instrument.text.trim();
+      final profile = _profile;
+      final instrument = profile == null ? _instrument.text.trim() : profile['label'] as String;
       request.addAll({
         'name': item['name'], 'sha256': item['sha256'],
         if (automatic) 'automatic': true,
         if (_template.isNotEmpty) 'template': _template,
         if (instrument.isNotEmpty) 'instrument': instrument,
+        if (profile != null) 'profile': {'id': profile['id'], 'revision': profile['revision']},
       });
       if (item['text'] == true || item['opus'] == true) {
         final opus = item['opus'] == true;
@@ -249,7 +257,15 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
           request['block'] = choice['block'];
         } else {
           request['mapping'] = choice['mapping'];
-          if (choice['conditions'] is Map) request['conditions'] = choice['conditions'];
+          if (choice['conditions'] case final Map conditions) {
+            final typed = conditions['instrument']?.toString().trim() ?? '';
+            if (profile != null && typed.isNotEmpty && typed != instrument) {
+              throw FormatException(tr(
+                  '手写仪器与所选档案不一致。请在列检查中留空仪器，或先切换为手填再导入。',
+                  'Instrument conflicts with the selected profile. Leave the column review instrument empty or use manual entry.'));
+            }
+            request['conditions'] = conditions;
+          }
         }
       }
       if (!_alive || session != _session) return;
@@ -332,11 +348,81 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       }));
   }
 
+  // Read only local, enabled profiles on explicit request. Directory polling
+  // never refreshes this selection or contacts the instrument.
+  Future<void> _chooseProfile() async {
+    if (!_editable) return;
+    final session = _session;
+    setState(() => _profileNote = null);
+    try {
+      final reply = await widget.api.postJson('/api/desktop/instruments/profiles',
+          {'action': 'list', 'kind': widget.kind});
+      if (!_alive || session != _session || !_editable) return;
+      final options = (reply['items'] as List).whereType<Map>().where((p) =>
+          p['enabled'] == true && p['id'] is String && p['revision'] is int &&
+          p['label'] is String && (p['label'] as String).trim().isNotEmpty).toList();
+      if (options.isEmpty) {
+        setState(() => _profileNote = tr(
+            '当前技术没有启用的档案。可手填仪器名称，或在「仪器档案与状态」启用档案。',
+            'No enabled profile for this technique. Enter a name manually or enable an instrument profile.'));
+        return;
+      }
+      final selected = await showDialog<Map>(context: context, builder: (ctx) => AlertDialog(
+        title: Text(tr('选择本机仪器档案', 'Choose a local instrument profile')),
+        content: SizedBox(width: 530, height: 380, child: ListView.separated(
+          itemCount: options.length, separatorBuilder: (_, i) => const Divider(height: 1),
+          itemBuilder: (_, i) {
+            final option = options[i];
+            final isSelected = option['id'] == _profile?['id'] &&
+                option['revision'] == _profile?['revision'];
+            return ListTile(
+              selected: isSelected,
+              leading: Icon(isSelected ? Icons.check_circle_outline : Icons.sensors_outlined),
+              title: Text('${option["label"]} · v${option["revision"]}'),
+              subtitle: Text([option['vendor'], option['model'], option['firmware'], option['software']]
+                  .whereType<String>().where((s) => s.isNotEmpty).join(' · ')),
+              onTap: () => Navigator.pop(ctx, option),
+            );
+          })),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('取消', 'Cancel')))],
+      ));
+      if (!_alive || selected == null || session != _session || !_editable) return;
+      setState(() {
+        if (_profile == null) _manualName = _instrument.text;
+        _profile = Map<String, dynamic>.unmodifiable(selected);
+        _instrument.text = selected['label'];
+      });
+    } catch (e) {
+      if (!_alive) return;
+      setState(() => _profileNote = tr('档案加载失败。仍可手填接收。$e',
+          'Unable to load profiles. Manual entry remains available. $e'));
+    }
+  }
+
+  void _useManualName() {
+    if (!_editable) return;
+    setState(() {
+      _profile = null;
+      _profileNote = null;
+      _instrument.text = _manualName;
+    });
+  }
+
   Widget _settings() {
     return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
       SizedBox(width: 200, child: TextField(controller: _instrument,
-        enabled: _editable, maxLength: 120,
-        decoration: InputDecoration(labelText: tr('仪器名称（可选）', 'Instrument (optional)'), counterText: ''))),
+        enabled: _editable && _profile == null, maxLength: 120,
+        decoration: InputDecoration(labelText: _profile == null
+            ? tr('仪器名称（可选）', 'Instrument (optional)')
+            : tr('档案仪器 · v${_profile!["revision"]}', 'Profile · v${_profile!["revision"]}'),
+            counterText: ''))),
+      OutlinedButton.icon(
+        onPressed: _busy || !_editable ? null : () => _work(_chooseProfile),
+        icon: const Icon(Icons.sensors_outlined),
+        label: Text(_profile == null ? tr('选择档案', 'Use profile') : tr('更换档案', 'Change profile'))),
+      if (_profile != null)
+        TextButton(onPressed: _busy || !_editable ? null : _useManualName,
+            child: Text(tr('切换手填', 'Manual entry'))),
       SizedBox(width: 294, child: InputDecorator(
         decoration: InputDecoration(labelText: tr('后续科研工作流', 'Workflow after import')),
         child: DropdownButtonHideUnderline(child: DropdownButton<String>(
@@ -393,6 +479,12 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         SelectableText(_folder),
         const SizedBox(height: 10),
         _settings(),
+        if (_profile case final Map pinned)
+          SelectableText(tr(
+              '已固定 ${pinned["label"]} · v${pinned["revision"]}。文本导入时请将仪器栏留空。',
+              'Pinned ${pinned["label"]} · v${pinned["revision"]}. Leave the instrument field empty in text import.')),
+        if (_profileNote != null)
+          SelectableText(_profileNote!, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
         Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、SPC 和 JCAMP 文件。已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
             'Auto-import only picks up new, stable JWS, SPC and JCAMP files after activation. Check existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),

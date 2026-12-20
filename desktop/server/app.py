@@ -108,6 +108,10 @@ class Handler(SimpleHTTPRequestHandler):
                 body = json.loads(self.rfile.read(n) or b"{}")
             except Exception:      # noqa: BLE001
                 body = {}
+            if (u.path == "/api/desktop/instruments/profiles" or
+                    (u.path == "/api/desktop/instruments/inbox" and isinstance(body, dict) and "profile" in body)):
+                if not getattr(self.server, "desktop_token", ""):
+                    return self._json({"error": "本机仪器档案仅在桌面会话中可用。"}, 403)
             return self._run(fn, body)
         return self._json({"error": "not found"}, 404)
 

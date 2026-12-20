@@ -50,6 +50,14 @@ class _InstrumentMethodDialogState extends State<InstrumentMethodDialog> {
         : metadata['jws'] != null || widget.asset['suffix'] == '.jws'
             ? 'jasco'
             : 'other';
+    if (metadata['instrument_source']?['profile'] case final Map profile) {
+      if (const {'jasco', 'bruker', 'other'}.contains(profile['vendor'])) {
+        _vendor = profile['vendor'] as String;
+      }
+      for (final key in ['model', 'software', 'firmware']) {
+        _fields[key] = profile[key]?.toString() ?? '';
+      }
+    }
     _history();
   }
 

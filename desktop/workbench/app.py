@@ -48,6 +48,20 @@ def csv_result(data):
     return output.getvalue().encode("utf-8-sig")
 
 
+def _profile_summary(asset):
+    profile = asset["metadata"].get("instrument_source", {}).get("profile")
+    if not profile:
+        return ""
+    parts = [f"本机仪器档案 {profile['label']} v{profile['revision']}",
+             profile["vendor"], profile["model"], profile["software"], profile["firmware"]]
+    latest = profile.get("latest")
+    if latest:
+        parts += ["接收前的历史查询，不代表采集时状态", latest["checked"], latest["message"]]
+        if latest.get("observed"):
+            parts.append("观测时间 " + latest["observed"])
+    return escape(" · ".join(v for v in parts if v)) + "<br>"
+
+
 def _instrument_summary(asset):
     meta = asset.get("metadata") or {}
     if meta.get("jws"):
@@ -77,7 +91,7 @@ def result_report(store, project, overview=None):
     sources = {asset["id"]: asset["name"] for asset in overview["assets"]}
     assets = "".join(
         f"<li>{escape(asset['name'])} · {analysis.KINDS[asset['kind']]}<br>"
-        f"{_instrument_summary(asset)}<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
+        f"{_profile_summary(asset)}{_instrument_summary(asset)}<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
     )
     sections = []
     for item in reversed(overview["results"]):

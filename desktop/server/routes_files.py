@@ -141,6 +141,8 @@ def pick(_q):
     elif kind == "vendor_results":
         from workbench.method_fields import EXCHANGE
         title, ftypes = "选择厂商定量结果表", [("结果表", " ".join("*" + s for s in sorted(EXCHANGE)))]
+    elif kind == "instrument_status":
+        title, ftypes = "选择本机仪器状态快照", [("状态快照", "*.json")]
     elif kind == "instrument_method":
         from workbench.method_fields import EXCHANGE, OPAQUE
         title, ftypes = "选择仪器方法", [

@@ -76,6 +76,11 @@ def vendor_comparison(body):
     return handle(store(), body)
 
 
+def instrument_profiles(body):
+    from workbench.instrument_profiles import handle
+    return handle(body)
+
+
 def instrument_inbox(body):
     from workbench.instrument_inbox import handle
     return handle(store(), body)
@@ -899,6 +904,7 @@ ROUTES = {
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
     ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,
     ("POST", "/api/desktop/instruments/compare"): vendor_comparison,
+    ("POST", "/api/desktop/instruments/profiles"): instrument_profiles,
     ("POST", "/api/desktop/instruments/inbox"): instrument_inbox,
     ("POST", "/api/desktop/instruments/method"): instrument_method,
     ("POST", "/api/desktop/instruments/methods"): instrument_history,

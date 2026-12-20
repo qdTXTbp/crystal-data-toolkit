@@ -232,6 +232,14 @@ def _ingest(db, project, folder, kind, body):
                 raise ValueError("工作流与光谱类型不同。")
     source = dict(mode="automatic" if automatic else "reviewed", filename=leaf,
                   source_sha256=digest, received=now(), template=template)
+    if "profile" in body:
+        from .instrument_profiles import reference
+        profile = reference(kind, body["profile"])
+        if (conditions.get("instrument") not in (None, "", profile["label"])
+                or body.get("instrument") not in (None, "", profile["label"])):
+            raise ValueError("仪器名称与所选档案冲突，请核对。")
+        conditions = dict(conditions, instrument=profile["label"])
+        source["profile"] = profile
     added = db.import_file(project, leaf, kind, raw, mapping, conditions or None,
                            instrument_source=source)
     if template and not added["reused"]:

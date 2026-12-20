@@ -128,7 +128,8 @@ def _digest(params, proofs, readings):
         if sample["role"] == "standard":
             training.append(dict(sha256=proof["sha256"], conditions=proof["conditions"],
                                  group=_key(sample["group"]), concentration=sample["concentration"],
-                                 block=proof.get("opus", {}).get("id"), feature=reading["feature_sha256"]))
+                                 block=proof.get("opus", {}).get("id"), feature=reading["feature_sha256"],
+                                 **linear._instrument(proof)))
     training.sort(key=lambda s: (s["sha256"], s["feature"]))
     payload = dict(method={k: params[k] for k in _METHOD}, kind=proofs[0]["kind"],
                    algorithm=_VERSION, training=training)

@@ -754,3 +754,14 @@ GitHub 和 CNB 的 dev/v5.0 均为 a90a6346c28d1e359401b2cbbe893235225153b1，�
 - 继续在 F:\new tool\desktop 工作。项目中选择已存外标或 PLS1 结果，进入「厂商结果对照」。[操作说明和示例](厂商结果对照.md)及 API.md 已更新。后台 vendor_exchange、vendor_comparison、vendor_plot 分别处理读取、配对和出版，复用仪器附件机制。Flutter 入口 projects.dart 和 vendor_comparison.dart。
 - Cospan xt50-compare39，dsh-261220005037-eec980，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅提供第 32 课虚构数据，采用合成 CSV 两条和 XML 五条，保存至 docs/示例工程。预期结果见专题文档。本轮未运行应用、测试、分析器或构建，合订 PDF 与安装包留待功能齐备后更新。
 - 继续保留原计划。外部结果交换和差异对照不证明原方法已被执行或等效。后续继续机型与授权能力登记、仪器适配与状态查询，并按实际证据限制实机操作。
+
+### 厂商结果对照同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 5125d9e88a77b821d7c4fe665984150d8901c7dd，树 1faafd20b4874624a0198b4086f4687b0364531a，README be706009b6422f13fe4c39dfa983bdac8edf5f3f。已同步 23 份开发文件，保留 main、v4.1、真实暂存区和四张未上传的本地图片。回执随下一批同步。
+
+## 2026-12-20 · 本机仪器档案与状态
+
+- 开发目录保持 F:\new tool\desktop。新增 workbench/instrument_profiles.py、instrument_status.py、visa_status_worker.py 及 Flutter instrument_profiles.dart。Windows 本机档案独立于项目，仪器接收只保存指定修订的描述和历史事件。详见[档案与状态](仪器档案与状态.md)与 API.md。
+- Cospan xt50-status40，dsh-261220005852-d76434，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅向 DeepSeek 提供虚构字段，六份状态快照按约定审查后存入 docs/示例工程/仪器状态。仅作离线练习。
+- 本批未启动应用、访问设备、运行测试或构建。VISA 身份与状态字节查询仍为实验性，不推断具体机型兼容性。真实设备采集、原厂 SDK 授权执行、许可证和实机独立验证仍未完成。不要在开发环境自动试探硬件。
+- 保留原计划 15 个方向。接续可在无厂商驱动环境完成的光谱多通道、样品与参考背景、处理历史互通和报告。按用户要求先完成功能，再集中测试和微调，最终更新合订手册与发布包。
