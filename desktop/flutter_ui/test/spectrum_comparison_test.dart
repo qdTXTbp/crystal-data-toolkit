@@ -242,7 +242,11 @@ void main() {
     final api = LinkedApi();
     await show(t, api);
     api.waiting = Completer<void>();
-    await click(t, primary);
+    // Advance past the single-tap delay. The pending read keeps the progress
+    // indicator animated until the source changes, so it cannot settle yet.
+    await t.tap(primary);
+    await t.pump(const Duration(milliseconds: 420));
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
     expect(api.calls.last['action'], 'probe');
     await show(t, api, asset: 'new');
     expect(api.calls.last['asset'], 'new');

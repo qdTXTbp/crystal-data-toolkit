@@ -194,7 +194,8 @@ def project_log(q):
     record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
     from workbench.instrument_methods import view
     from workbench.beam_records import view as beam_view
-    return {**beam_view(view(record)), "label": LABELS.get(record["operation"], record["operation"])}
+    from workbench.spectrum_output import desktop_view
+    return {**desktop_view(beam_view(view(record))), "label": LABELS.get(record["operation"], record["operation"])}
 
 
 def _read_asset(path):
@@ -254,63 +255,17 @@ def project_presets(body):
 
 def project_check(body):
     """Read-only preflight. Return editable column choices even for invalid curves."""
-    from itertools import islice
+    from workbench import large_spectrum
     path = Path(body["path"])
     kind = body["kind"]
     if kind not in analysis.AXIS or path.suffix.lower() not in curve_import.TEXT:
         raise ValueError("请选择文本曲线文件。")
     content = _read_asset(path)
-    from workbench.import_issues import diagnose
-    try:
-        sample = list(islice(curve_import.records(content), 21))
-    except curve_import.CurveError as exc:
-        return dict(name=path.name, axis=analysis.AXIS[kind], rows=[],
-                    sha256=hashlib.sha256(content).hexdigest(), error=str(exc), issue=diagnose(content,exc))
-    if not sample or len(sample[0][1]) > 128:
-        exc = curve_import.CurveError("width", sample[0][0] if sample else 1, 129 if sample else 1,
-                                      "预览需要 1–128 列非空数据。")
-        return dict(name=path.name, axis=analysis.AXIS[kind], rows=[],
-                    sha256=hashlib.sha256(content).hexdigest(), error=str(exc), issue=diagnose(content,exc))
-    first = sample[0][1]
-    mapping = body.get("mapping") or {}
-    x = mapping.get("x_column", 1)
-    if type(x) is not int or not 1 <= x <= len(first):
-        raise ValueError("横坐标列超出范围。")
-    try:
-        float(first[x-1])
-        header = [""] * len(first)
-    except ValueError:
-        header = [v.strip() for v in first]
-        sample = sample[1:]
-    selected = mapping.get("y_columns", [i+1 for i, v in enumerate(header)
-                           if i+1 != x and v.casefold() not in curve_import.NOTES])
-    choice = {"header": header, "x_column": x, "y_columns": selected}
-    for key in ("error_columns", "note_columns"):
-        if key in mapping:
-            choice[key] = mapping[key]
-    if mapping.get("missing_policy","reject")!="reject":
-        choice["missing_policy"]=mapping["missing_policy"]
-    result = {"name": path.name, "axis": analysis.AXIS[kind], "mapping": choice,
-              "sha256": hashlib.sha256(content).hexdigest(),
-              "rows": [[n, [value[:100] for value in row[:128]]] for n, row in sample[:20]]}
-    try:
-        from workbench.large_spectrum import read
-        large = read(content, kind, choice)
-        if large:
-            result.update(large=True, quality=large.curve.metadata())
-            if large.curve.instrument_text:
-                result["instrument_text"] = large.curve.instrument_text
-            return result
-        curve = analysis.parse_curve(content, choice)
-        if curve.instrument_text:
-            result["instrument_text"] = curve.instrument_text
-        _validate_axis(kind, curve)
-        analysis.read_series({"kind": kind, "suffix": path.suffix.lower()}, curve)
-        result["quality"] = curve.metadata()
-    except ValueError as exc:
-        result["error"] = str(exc)
-        result["issue"] = diagnose(content,exc)
-    return result
+    if body.get("background") is True and large_spectrum.candidate(content):
+        from workbench import spectrum_jobs
+        with PROJECT_LOCK:
+            return spectrum_jobs.check(store(), settings.data_root(), body, path.name, content)
+    return large_spectrum.check_text(path.name, kind, content, body.get("mapping"))
 
 
 def series_trend(body):
@@ -324,6 +279,14 @@ def beam_correction(body):
 
 
 def spectrum_window(body):
+    if body.get("action") in ("job_status", "job_cancel"):
+        from workbench import spectrum_jobs
+        with PROJECT_LOCK:
+            return spectrum_jobs.status(project_path(), settings.data_root(), body)
+    if body.get("background") is True:
+        from workbench import spectrum_jobs
+        with PROJECT_LOCK:
+            return spectrum_jobs.window(store(), settings.data_root(), body)
     from workbench.large_spectrum import handle
     return handle(store(), settings.data_root(), body)
 
@@ -437,8 +400,8 @@ def project_opus(body):
     return dict(name=path.name, **analysis.opus.preview(_read_asset(path), body.get("kind")))
 
 
-def project_add(body):
-    db = store()
+def project_add(body, *, _job=None, _store=None):
+    db = _store or store()
     project = body.get("project")
     db.overview(project)
     entries = body.get("paths", [])
@@ -448,10 +411,26 @@ def project_add(body):
         if len(entries) != 1:
             raise ValueError("一次只能归档一个工作区文件。")
         workspace_file(entries[0])
+    if _job is None and body.get("background") is True and body.get("kind") in analysis.AXIS:
+        from workbench import spectrum_jobs
+        for value in entries:
+            path = Path(value)
+            try:
+                large_text = path.suffix.lower() in curve_import.TEXT and path.stat().st_size >= 4 * analysis.MAX_POINTS - 1
+            except OSError:
+                continue  # The normal importer records inaccessible files by name.
+            if large_text:
+                with PROJECT_LOCK:
+                    if project_path().resolve() != db.path.resolve():
+                        raise ValueError("数据目录已经切换，请重新选择样品。")
+                    return spectrum_jobs.import_files(db, settings.data_root(), body,
+                        lambda task: project_add(body, _job=task, _store=db))
     added, errors = [], []
-    for raw in entries:
+    for index, raw in enumerate(entries, 1):
         path = Path(raw)
         try:
+            if _job:
+                _job.next_file(index, len(entries))
             content = _read_asset(path)
             if "workspace_sha256" in body and hashlib.sha256(content).hexdigest() != body["workspace_sha256"]:
                 raise ValueError("工作区文件已变更，请退出后重新核对归档来源。")
@@ -470,7 +449,11 @@ def project_add(body):
                         errors.append(f"{path.name} · {title}：{exc}")
                 continue
             if body.get("kind") in analysis.AXIS and path.suffix.lower() in curve_import.TEXT:
-                from workbench.large_spectrum import read
+                from workbench.large_spectrum import read, candidate
+                if _job and candidate(content):
+                    from workbench.spectrum_jobs import import_text
+                    added.append(import_text(_job, db, body, path, content))
+                    continue
                 if read(content, body["kind"], mapping) is None:
                     curve = analysis.parse_curve(content, mapping)
                     _validate_axis(body["kind"], curve)
@@ -493,16 +476,31 @@ def project_add(body):
                 mapping = analysis.opus.mapping_for(choice)
             else:
                 mapping = None
+            if _job:
+                _job.committing()
             added.append(db.import_file(project, path.name, body.get("kind"), content, mapping, body.get("conditions")))
         except (OSError, ValueError, LookupError) as exc:
+            if _job and _job.stopped:
+                return dict(added=added, errors=errors, cancelled=True)
+            if _job and _job.timed_out:
+                errors.append(f"{path.name}：{exc}")
+                errors.extend(f"{Path(rest).name}：前一任务超时，未导入。" for rest in entries[index:])
+                break
             errors.append(f"{path.name}：{exc}")
         except Exception as exc:
+            if _job and _job.stopped:
+                return dict(added=added, errors=errors, cancelled=True)
             errors.append(f"{path.name}：{type(exc).__name__}: {exc}")
-    result={"added":added,"errors":errors}
+    if _job and not _job.finish_batch():
+        return dict(added=added, errors=errors, cancelled=True)
+    result = {"added": added, "errors": errors}
     if errors:
-        folder=Path(settings.data_root())/"导入检查"
-        folder.mkdir(parents=True,exist_ok=True)
-        result["issues"]=str(save_version(folder/"导入问题.txt",("\n".join(errors)).encode("utf-8-sig")))
+        try:
+            folder = (_job.root if _job else Path(settings.data_root())) / "导入检查"
+            folder.mkdir(parents=True, exist_ok=True)
+            result["issues"] = str(save_version(folder / "导入问题.txt", "\n".join(errors).encode("utf-8-sig")))
+        except (OSError, ValueError):
+            errors.append("问题清单未能写入磁盘。已归档的原件保留，请根据以上记录核对。")
     return result
 
 
@@ -830,7 +828,8 @@ def project_analyze(body):
     if body.get("operation") in ("pls", "quantitation"):
         return db.calculate(body["project"], body["asset"], body["operation"], options, parent,
                             review_sha256=body.get("review_sha256"))
-    return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
+    from workbench.spectrum_output import desktop_view
+    return desktop_view(db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent))
 
 
 def project_source(body):
@@ -1006,7 +1005,10 @@ def set_data_root(body):
     path = Path(str(body.get("path") or ""))
     if not path.is_absolute() or not path.is_dir():
         raise ValueError("请选择已存在的数据根目录。")
+    from workbench import spectrum_jobs
     with PROJECT_LOCK:
+        if spectrum_jobs.has_pending():
+            raise ValueError("仍有谱图任务，请等待完成或取消任务后再切换数据目录。")
         if not settings.set_data_root(str(path), create=False):
             raise ValueError("无法写入此目录或保存工具设置，原目录未切换。")
         reload_session()

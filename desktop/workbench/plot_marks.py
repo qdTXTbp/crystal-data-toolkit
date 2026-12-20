@@ -21,6 +21,10 @@ def offset_note(data):
 
 
 def legend_label(curve):
+    if curve.get("legendName"):
+        offset = curve.get("yOffset")
+        shift = f"{offset:+}".removesuffix(".0") if offset else ""
+        return curve["legendName"] + (f" [ΔY={shift}]" if shift else "")
     # Never lose the shift when shortening a long sample name. Retain the
     # source column number even at single-column publication width.
     label = str(curve["label"])

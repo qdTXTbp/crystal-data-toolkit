@@ -524,6 +524,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   String? _newVersion;
+  String? _installedVersion;
 
   Future<void> _checkAtStartup() async {
     try {
@@ -585,6 +586,7 @@ class _HomePageState extends State<HomePage> {
     _restoreTheme(state);
     setState(() {
       _startupIssue = null;
+      _installedVersion = state['version'] as String?;
       _apiReady = true;
     });
     await loadState(snapshot: state);
@@ -1807,7 +1809,10 @@ class _HomePageState extends State<HomePage> {
     final filename = path?.split(RegExp(r'[\\/]')).last;
     return DesktopHeader(english:_english,
       tok: tok, compact: compact,
-      subtitle: _research ? 'v5.0  /  ${_tr("科研工作台")}' : [archive, filename].whereType<String>().join(' / ').isEmpty
+      subtitle: _research ? [
+        if (_installedVersion?.isNotEmpty == true) 'v$_installedVersion',
+        _tr('科研工作台'),
+      ].join('  /  ') : [archive, filename].whereType<String>().join(' / ').isEmpty
         ? _tr('光谱、衍射与结构') : [archive, filename].whereType<String>().join(' / '),
       importFiles: DesktopAction('导入数据', Icons.note_add_outlined, _importCurrent),
       commands: DesktopAction('搜索工具', Icons.search, openPalette),

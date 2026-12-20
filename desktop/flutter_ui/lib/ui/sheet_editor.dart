@@ -369,6 +369,17 @@ class _SheetEditorState extends State<SheetEditor> {
     double opacity = (col['opacity'] ?? 1).toDouble();
     final unit = (col['unit'] ?? '').toString().trim();
     var input = col['yOffset']?.toString() ?? '';
+    var legendName = col['legendName']?.toString() ?? '';
+    String? legendIssue;
+    String? checkLegend() {
+      final name = legendName.trim();
+      if (name.runes.length > 16) return '图例显示名最多 16 个字符。';
+      if (name.startsWith('_')) return '不能以下划线开头，出版时此类标签会被隐藏。';
+      if (RegExp(r'[\p{C}\p{Zl}\p{Zp}]', unicode: true).hasMatch(name)) {
+        return '请使用单行可见文字。';
+      }
+      return null;
+    }
     double offset = 0;
     String? issue;
     String? checkOffset() {
@@ -399,6 +410,17 @@ class _SheetEditorState extends State<SheetEditor> {
                     scrollable: true,
                     title: Text('C${index + 1} 曲线属性'),
                     content: Column(mainAxisSize: MainAxisSize.min, children: [
+                      TextFormField(
+                          key: const Key('series-legend-name'),
+                          initialValue: legendName,
+                          onChanged: (value) => legendName = value,
+                          decoration: InputDecoration(
+                            labelText: '图例显示名',
+                            helperText: '最多 16 个字符，仅用于图例。留空恢复默认，原表头和单位保持不变。',
+                            helperMaxLines: 2,
+                            errorMaxLines: 2,
+                            errorText: legendIssue,
+                          )),
                       Wrap(children: [
                         for (int i = 0; i < traceColors.length; i++)
                           IconButton(
@@ -475,8 +497,9 @@ class _SheetEditorState extends State<SheetEditor> {
                           child: const Text('取消')),
                       FilledButton(
                           onPressed: () {
+                            legendIssue = checkLegend();
                             issue = checkOffset();
-                            if (issue != null) {
+                            if (issue != null || legendIssue != null) {
                               refresh(() {});
                             } else {
                               Navigator.pop(ctx, true);
@@ -488,7 +511,8 @@ class _SheetEditorState extends State<SheetEditor> {
       replace(
           rows,
           [...columns]..[index] = {
-              ...({...col}..remove('yOffset')),
+              ...({...col}..remove('yOffset')..remove('legendName')),
+              if (legendName.trim().isNotEmpty) 'legendName': legendName.trim(),
               if (offset != 0) 'yOffset': offset,
               'line': line,
               'markers': markers,
@@ -856,7 +880,10 @@ class _SheetEditorState extends State<SheetEditor> {
         default:
           if (roles.contains(action)) {
             final next = {...columns[c], 'role': action};
-            if (!const {'Y', '右Y'}.contains(action)) next.remove('yOffset');
+            if (!const {'Y', '右Y'}.contains(action)) {
+              next.remove('yOffset');
+              next.remove('legendName');
+            }
             replace(rows, [...columns]..[c] = next);
           }
       }

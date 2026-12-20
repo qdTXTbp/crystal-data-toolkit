@@ -1,7 +1,7 @@
 # HTTP 接口契约
 
-> 前端 `webui/` 与后端 `server/` 之间的唯一约定。改接口先改这份文档。
-> 实现：`server/routes_files.py` · `server/routes_plot.py` · `server/routes_analysis.py`
+> Flutter 科研工作台与兼容页面共用本机服务。桌面入口见 `server/routes_desktop.py`，通用文件和绘图入口见 `server/routes_files.py`、`server/routes_plot.py` 与 `server/routes_analysis.py`。
+> 打包程序通过 `X-Crystal-Desktop` 传递当前会话的临时授权。未授权的请求返回 403。请勿将凭据写入日志、示例或报告。
 
 ## 通用约定
 
@@ -16,8 +16,8 @@
 ## 状态
 
 ```json
-{"files": [{"path": "F:\\csv\\a.csv", "name": "a.csv", "kind": "CSV", "size": 12345}],
- "active": "F:\\csv\\a.csv", "theme": "light", "version": "4.1"}
+{"files": [{"path": "D:\\光谱示例\\a.csv", "name": "a.csv", "kind": "CSV", "size": 12345}],
+ "active": "D:\\光谱示例\\a.csv", "theme": "light", "version": "5.0.1"}
 ```
 
 ---
@@ -29,19 +29,19 @@
 
 ### POST /api/add
 ```json
-{"paths": ["F:\\csv\\a.csv"]}
+{"paths": ["D:\\光谱示例\\a.csv"]}
 ```
 返回 `{files, active, added}`。路径必须真实存在；重复加入不计数；首个文件自动设为 active。
 
 ### POST /api/active
 ```json
-{"path": "F:\\csv\\a.csv"}
+{"path": "D:\\光谱示例\\a.csv"}
 ```
 返回 `{active}`。不在列表里的路径被忽略（不报错）。
 
 ### POST /api/remove
 ```json
-{"path": "F:\\csv\\a.csv"}
+{"path": "D:\\光谱示例\\a.csv"}
 ```
 返回 `{files, active}`。移除的若是当前文件，active 顺延到列表第一个；列表空了则为 null。
 
@@ -191,7 +191,7 @@ POST /api/batch/start {"paths": [...], "formats": ["csv","png"], "out": "可选"
 返回首个快照；之后 GET /api/batch/status 轮询：
 
     {"running": true, "total": 2, "done": 1, "failed": 0, "current": "_b2.csv",
-     "out": "F:\csv\工具数据\批量输出", "elapsed": 3.2,
+     "out": "D:\\光谱示例\\工具数据\\批量输出", "elapsed": 3.2,
      "log": ["开始：2 个文件 → ...", "完成 _b1.csv"],
      "results": [{"path": "...", "out": "...", "ok": true, "skipped": false}]}
 
@@ -1129,3 +1129,22 @@ GET `/api/pick?kind=pls_model` 返回单选 JSON 的 paths。POST `/api/desktop/
 - 旧式 JWS 含 X-Data 时 metadata.jws 增加 grid=X-Data、x_sha256，step 为 null，derived_step=false。按逐点坐标读取。未知源轴与信号在 jws 内留空，交换时写为 ?。同一码 14 在拉曼位移轴表示强度，在波长轴表示荧光。用户选择的分析类型与原件提供的轴标签分别保存。
 - SPECMAN / SPECIRM R2.0.0 的受支持单谱 JWS、JRS 增加 container、version、instrument。仅接受可核对的固定布局、技术类别、数据长度、信号和坐标。保留原始方向的导出沿用 POST `/api/desktop/project/jws/export`。格式范围见[JASCO 二代验证](JASCO二代实测验证.md)。
 - GET `/api/desktop/project` 对需复核的旧 JWS 返回 review_jws=true。POST `/api/desktop/project/jws/reread` 传 project、asset、sha256 和布尔 confirm=true。返回 asset（新读数标识）、source（原记录标识）和 sha256。metadata.jws_reading 保留 method=jasco_reread、source、source_sha256、version=1、previous。重复请求复用相同版本，不改写旧版证据、结果与历史输出。
+
+## v5.0.1 · 大谱图后台任务
+
+下列入口均为本机 POST，请求沿用原有字段。默认使用同步模式。选择 `background: true` 后，调用方应同时接受原业务响应和任务响应。
+
+- `/api/desktop/project/check` 另带 `project`。文件读取和大小检查在提交前完成，符合大谱图条件的文本交由后台解析。
+- `/api/desktop/project/import` 在批次中存在可能达到大谱图阈值的文本曲线时按文件顺序执行。使用预检映射时仍传 `checked_path` 与 `sha256`，以免用旧映射导入后来改过的文件。
+- `/api/desktop/spectroscopy/window` 接受 `preview`、`probe`、`derive`、`export`，保留 `project`、`asset`、`sha256` 与原窗口选项。保存派生文件或导出前核对原件和任务输出。
+- 任务响应包含 `job`、`state`、`message`。三个入口统一向 `/api/desktop/spectroscopy/window` 提交 `{"action":"job_status","job":"任务标识","project":"项目标识"}`。窗口操作另传原 `asset`，检查和导入不传。取消时将 action 改为 `job_cancel` 并继续查看终态。
+- `running` 包含等待与计算，`cancelling` 正在清理，`committing` 正在保存。终态为 `done`、`failed` 或 `cancelled`。完成时 `result` 为原业务响应。批量中止可能返回带 `cancelled: true` 的部分结果。已经提交的记录保留，保存期间取消只影响后续文件。不要在轮询中断时自动重提导入。
+- 最多同时登记 6 个进行中的任务，计算进程串行复用，排队与单次计算各限 120 秒，空闲 60 秒后退出。记录总数最多 24 条，结束后最多保留 5 分钟。按数据库路径、数据目录、项目和原件隔离。存在活动任务时禁止切换数据目录。
+
+## v5.0.1 · 标定、图例和出版
+
+- `/api/desktop/spectroscopy/pls` 沿用同项目已存 PLS1 模型时，选项带 `source_result`。向 `/api/desktop/project/analyze` 保存时原样传回预览的 `review_sha256`。如传 `parent`，须与来源相同。原主记录未选入本批时归到原标定首份标准样。使用已归档的标准、独立测试和验证设置。
+- 线性外标和 PLS1 按项目与模型摘要检查质控历史，预览与保存均核对。未指定来源且原样复算同一组测量可复用原记录。新预测不能把历史质控改名后重新使用。PLS1 还核对原始测量来源、实物组、用途、浓度及所选网格响应，来源变化须重新预览。
+- 表格 `columns[i].legendName` 仅适用于 Y、右 Y。首尾去空白，空字符串恢复默认，最多 16 个可打印 Unicode 码点，首字符不能为下划线。显示名随图保存，保留原列名、单位、偏移量与数值。
+- 新结果中经过抽稀的曲线保留 `series[].native_points`。数据库与出版记录中的 `native.x`、`native.y` 保存完整计算网格，工作台即时响应省略 `native`。出版时校验长度，优先使用完整网格。旧吸光度结果可从全点表重绘。对于可确认只存预览点的历史结果给出重算警告，不推测缺失的坐标。
+- `joint_fit` 的 `metrics` 增列「收敛」「终止原因」。旧记录已有终止信息时，在显示或出版阶段补充，不回写历史原件和结果。

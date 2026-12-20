@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'calibration_history.dart';
 import 'sample_browser.dart';
 
 const quantitationOp = 'quantitation';
@@ -104,32 +105,10 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     }
   }
 
-  // Walk the known reuse family in both directions. The server checks all
-  // branches by model and raw-spectrum identity, including newer results.
   void _priorAssignments() {
-    final records = <String, Map>{
-      for (final r in widget.history.whereType<Map>())
-        if (r['operation'] == quantitationOp) r['id'] as String: r,
-      widget.parent!['id'] as String: widget.parent!,
-    };
-    final edges = <String, List<String>>{};
-    for (final e in records.entries) {
-      final source = e.value['params']?['source_result'];
-      if (source is String) {
-        (edges[source] ??= []).add(e.key);
-        (edges[e.key] ??= []).add(source);
-      }
-    }
-    final pending = <String>[widget.parent!['id']];
-    final visited = <String>{};
-    while (pending.isNotEmpty) {
-      final key = pending.removeLast();
-      if (!visited.add(key)) continue;
-      pending.addAll(edges[key] ?? const []);
-      for (final row in records[key]?['params']?['samples'] ?? const []) {
-        if (row['role'] == 'qc') _oldQc.add(row['asset']);
-        if (row['role'] == 'unknown') _oldUnknown.add(row['asset']);
-      }
+    for (final row in calibrationAssignments(quantitationOp, widget.parent!, widget.history)) {
+      if (row['role'] == 'qc') _oldQc.add(row['asset']);
+      if (row['role'] == 'unknown') _oldUnknown.add(row['asset']);
     }
   }
 

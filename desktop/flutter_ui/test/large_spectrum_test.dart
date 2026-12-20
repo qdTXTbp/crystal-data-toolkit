@@ -48,7 +48,68 @@ class WindowApi extends Api {
   }
 }
 
+class SavingWindowApi extends WindowApi {
+  Map? receipt;
+  bool committing = false;
+
+  @override
+  Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
+    if (body['action'] == 'preview') return super.postJson(path, body);
+    expect(body['project'], 'p');
+    expect(body['asset'], 'a');
+    const running = {'job': 'job', 'state': 'running', 'message': '正在导出'};
+    if (body['action'] == 'export') {
+      receipt = await super.postJson(path, body) as Map;
+      return running;
+    }
+    calls.add(body);
+    expect(body['job'], 'job');
+    if (body['action'] == 'job_cancel') {
+      committing = true;
+      return {...running, 'state': 'committing', 'message': '正在保存'};
+    }
+    expect(body['action'], 'job_status');
+    return committing
+        ? <String, dynamic>{...running, 'state': 'done', 'result': receipt}
+        : running;
+  }
+}
+
 void main() {
+  testWidgets('save blocks navigation and delivers a late commit once', (t) async {
+    final api = SavingWindowApi();
+    addTearDown(api.close);
+    final records = <Map>[];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: LargeSpectrum(
+                    api: api,
+                    project: 'p',
+                    asset: 'a',
+                    sha: 'hash',
+                    derived: (_) => fail('export is not derivation'),
+                    saved: records.add)))));
+    await t.pumpAndSettle();
+    final exportButton = find.textContaining('保存统计并导出');
+    await t.ensureVisible(exportButton);
+    await t.tap(exportButton);
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 350));
+    await t.tapAt(const Offset(8, 8));
+    await t.binding.handlePopRoute();
+    await t.pump(const Duration(milliseconds: 350));
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(records, isEmpty);
+    await t.tap(find.text('取消谱图任务'));
+    await t.pumpAndSettle();
+    expect(records.single['id'], 'result');
+    expect(find.textContaining('test.csv'), findsOneWidget);
+    expect(api.calls.where((v) => v['action'] == 'export'), hasLength(1));
+    expect(api.calls.where((v) => v['action'] == 'job_cancel'), hasLength(1));
+    expect(t.takeException(), isNull);
+  });
+
   for (final width in [390.0, 1024.0]) {
     testWidgets('Range, zoom, back, export guard at $width', (t) async {
       t.view.devicePixelRatio = 1;

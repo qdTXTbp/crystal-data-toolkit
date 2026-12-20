@@ -8,6 +8,7 @@ import 'dart:ui' as ui;
 import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/ui/crystal_sync.dart';
 import 'package:crystal_ui/ui/large_spectrum.dart';
+import 'package:crystal_ui/ui/spectrum_task.dart';
 import 'package:crystal_ui/ui/mol3d.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart' show HitTestResult;
@@ -185,12 +186,36 @@ class _Local extends HttpOverrides {
       super.createHttpClient(context)..findProxy = (_) => 'DIRECT';
 }
 
+/// Attribute successful polls to the original request without changing the measured UI path.
+class SpectrumCalls {
+  final pending = <String, (String, Map<String, dynamic>)>{};
+
+  (String, Map<String, dynamic>, dynamic)? completed(
+      String path, Map<String, dynamic> body, dynamic response) {
+    if (response is! Map || response['job'] is! String) return (path, body, response);
+    final id = response['job'] as String;
+    if (body['background'] == true) pending[id] = (path, body);
+    if (!pending.containsKey(id)) return (path, body, response);
+    if (response['state'] == 'failed' || response['state'] == 'cancelled') {
+      throw StateError('谱图任务未完成');
+    }
+    if (response['state'] != 'done') return null;
+    final start = pending.remove(id)!;
+    return (start.$1, start.$2, response['result']);
+  }
+}
+
 class _ProbeApi extends Api {
+  final calls = SpectrumCalls();
   _ProbeApi(super.base, {super.token});
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> payload) async {
-    final v = await super.postJson(path, payload);
-    if (path == spectrumWindowPath) {
+    final response = await super.postJson(path, payload);
+    final done = calls.completed(path, payload, response);
+    if (done == null) return response;
+    final v = done.$3;
+    payload = done.$2;
+    if (done.$1 == spectrumWindowPath) {
       if (payload['action'] == 'preview' && v['total'] != 1000000)
         throw StateError('谱点数量不符');
       if (payload['action'] == 'probe' &&
@@ -198,17 +223,17 @@ class _ProbeApi extends Api {
         throw StateError('探针原始读数不符');
       }
     }
-    return v;
+    return response;
   }
 }
 
 Future<Map> spectrum(Api api, String project, String path) async {
   final watch = Stopwatch()..start();
   final start = DateTime.now().microsecondsSinceEpoch;
-  final check = await api
-      .postJson('/api/desktop/project/check', {'kind': 'raman', 'path': path});
+  final check = await SpectrumTask(api, project)
+      .run('/api/desktop/project/check', {'kind': 'raman', 'path': path});
   final checkedMs = watch.elapsedMicroseconds / 1000;
-  final imported = await api.postJson('/api/desktop/project/import', {
+  final imported = await SpectrumTask(api, project).run('/api/desktop/project/import', {
     'project': project,
     'paths': [path],
     'checked_path': path,

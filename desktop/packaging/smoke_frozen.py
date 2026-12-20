@@ -15,12 +15,26 @@ from pathlib import Path
 import re
 import secrets
 import subprocess
+import time
 from tempfile import TemporaryDirectory
 from threading import Timer
 from zipfile import ZipFile
 
 DESKTOP = Path(__file__).resolve().parents[1]
 STAGING = DESKTOP.parent / "_desktop_build"
+
+
+def verification_prefix():
+    from build_windows import UI, version
+    current, _ = version(UI / "pubspec.yaml")
+    return f"verify-v{current}-"
+
+
+def require_verification_stage(stage):
+    expected = re.escape(verification_prefix()) + r"[a-z0-9_]{8}"
+    if (stage.parent != STAGING or not re.fullmatch(expected, stage.name)
+            or not stage.is_dir() or stage.resolve(strict=True) != stage):
+        raise ValueError("Only fresh verification stages are allowed")
 
 
 def check(title, ok):
@@ -79,6 +93,49 @@ def service(exe, env, *, local_client=False):
                 proc.kill()
                 raise
         check("normal shutdown",proc.returncode==0)
+
+
+def spectrum_worker(read, scratch, project):
+    """Verify the actual frozen subprocess and both commit paths over loopback."""
+    path = scratch / "双通道后台检查.csv"
+    raw = ("Shift,A,B\n" + "".join(f"{i},{8 if i == 42 else 2},1\n" for i in range(150001))).encode()
+    path.write_bytes(raw)
+    digest = hashlib.sha256(raw).hexdigest()
+    route = "desktop/spectroscopy/window"
+
+    def wait(endpoint, **options):
+        state = read(endpoint, dict(project=project, background=True, **options))
+        query = dict(project=project, action="job_status", job=state["job"])
+        if "asset" in options:
+            query["asset"] = options["asset"]
+        deadline = time.monotonic() + 60
+        while state["state"] in ("running", "cancelling", "committing"):
+            if time.monotonic() > deadline:
+                read(route, dict(query, action="job_cancel"))
+                raise TimeoutError(endpoint)
+            time.sleep(.04)
+            state = read(route, query)
+        if state["state"] != "done":
+            raise RuntimeError(endpoint, state["state"], state["message"])
+        return state["result"]
+
+    preview = wait("desktop/project/check", path=str(path), kind="raman")
+    check("frozen worker preflight", preview["large"] and preview["sha256"] == digest)
+    items = wait("desktop/project/import", kind="raman", paths=[str(path)], checked_path=str(path),
+                 sha256=digest, mapping=preview["mapping"])
+    check("frozen worker import", not items["errors"] and len(items["added"]) == 1)
+    window = dict(asset=items["added"][0]["id"], sha256=digest, lo=40, hi=46, channel=0, compare=[1])
+    probe = wait(route, action="probe", target=42.2, **window)
+    check("frozen worker probe", probe["x"] == 42)
+    derived = wait(route, action="derive", **window)
+    output = wait(route, action="export", **window)
+    with Path(output["path"]).open(encoding="utf-8-sig", newline="") as stream:
+        rows = list(csv.reader(stream))
+    check("frozen worker derive and export", derived["asset"] != window["asset"]
+          and derived["record"]["id"] != output["record"]["id"] and output["points"] == 7
+          and [list(map(float, row)) for row in rows[1:]] == [
+              [i, 8 if i == 42 else 2, 1] for i in range(40, 47)]
+          and path.read_bytes() == raw)
 
 
 def run(stage):
@@ -187,6 +244,7 @@ def run(stage):
                       list(map(float,table[1]))==[1,1,.5,10,2])
                 check("caption and offset manifest","原值 + ΔY" in z.read("caption.txt").decode() and
                       json.loads(z.read("manifest.json"))["display_offsets"]==chart["display_offsets"])
+            spectrum_worker(read, scratch, project)
         spec = json.loads((DESKTOP/"docs/extensions/twice.json").read_text(encoding="utf8"))
         worker_env = {k:env[k] for k in ("SystemRoot","WINDIR","TEMP","TMP","PYINSTALLER_RESET_ENVIRONMENT")}
         payload = json.dumps(dict(spec=spec,data=[[461,1],[462,2.5],[463,3]])).encode()

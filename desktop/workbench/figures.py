@@ -4,7 +4,7 @@ from io import BytesIO
 from math import isfinite
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from . import publication as pub, sheet_limits
+from . import publication as pub, sheet_limits, spectrum_output
 from .axis_quantities import normalize, sheet_axis
 from .app import LABELS, csv_result
 from .result_tables import matrix
@@ -214,7 +214,7 @@ def draw(cfg, records, preview):
         legend = None
         subfigures = []
         for box, record in zip(cfg["panels"], records, strict=True):
-            data = record["data"]
+            data = spectrum_output.publication_data(record)
             x, y, w, h = (box[k] for k in "xywh")
             grid = fig.add_gridspec(3,3, width_ratios=[x,w,max(0,width-x-w)],
                                     height_ratios=[y+6,h-6,max(0,height-y-h)], wspace=0,hspace=0)

@@ -107,6 +107,22 @@ def build(folder, flutter, *, clipboard=False):
         shutil.copyfile(file,target)
         hashes[relative.as_posix()] = candidate.sha256(target)
     env = dict(os.environ, FLUTTER_SUPPRESS_ANALYTICS='true', DART_SUPPRESS_ANALYTICS='true', CI='true')
+    if env.get('CRYSTAL_OFFLINE_BUILD') == '1':
+        # Use a dedicated build directory. Only seed the two verified plugin
+        # SDKs. The production runner and previous probes are never copied.
+        from zipfile import ZipFile
+        tools = candidate.build_windows
+        tools.preflight_offline(flutter)
+        for name in tools.OFFLINE_SDK:
+            package = UI/'build/windows/x64/packages'/name/(name+'.nupkg')
+            target = ui/'build/windows/x64/packages'/name
+            target.mkdir(parents=True)
+            local = target/package.name
+            shutil.copyfile(package, local)
+            if candidate.sha256(local) != tools.OFFLINE_SDK[name]:
+                raise ValueError('Offline SDK changed during staging')
+            with ZipFile(local) as sdk:
+                sdk.extractall(target)
     if 'url: "https://pub.flutter-io.cn"' in (ui/'pubspec.lock').read_text(encoding='utf8'):
         # With --offline this selects the existing mirror-specific cache.
         env['PUB_HOSTED_URL'] = 'https://pub.flutter-io.cn'

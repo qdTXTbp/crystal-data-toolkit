@@ -26,6 +26,7 @@ DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书�
         "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
         "离线服务验证.md", "交互性能测量.md", "工作台验收清单.md", "科研功能验收清单.md", "平台验收清单.md", "GSAS交换验证.md", "更新验证.md", "LaTeX导出验证.md",
         "干净机核验.md", "安装卸载核验.md", "集中回归记录-v5.0.json",
+        "修复与验证-v5.0.1.md", "集中回归记录-v5.0.1.json",
         "JWS实测验证.md", "JASCO二代实测验证.md", "OPUS序列实测验证.md",
         "采集回执与仪器能力.md", "仪器外标重建.md", "报告模板交换.md", "仪器目录与方法记录.md",
         "厂商结果对照.md",
@@ -110,8 +111,10 @@ def public_ca_bundle(path, rel):
 
 def version(manifest):
     text = manifest.read_text(encoding="utf-8-sig")
-    match = re.search(r"^version:[ \t]*(\d+)\.(\d+)\.(\d+)(?:\+(\d+))?[ \t]*$", text, re.M)
-    if not match:
+    lines = [line for line in text.splitlines() if line.startswith("version:")]
+    match = (re.fullmatch(r"version:[ \t]*([0-9]+)\.([0-9]+)\.([0-9]+)(?:\+([0-9]+))?[ \t]*", lines[0])
+             if len(lines) == 1 else None)
+    if not match or any(part and len(part) > 1 and part.startswith("0") for part in match.groups()):
         raise ValueError("Flutter 版本格式无效。")
     parts = tuple(int(n or 0) for n in match.groups())
     if any(n > 65535 for n in parts):
@@ -121,6 +124,23 @@ def version(manifest):
 
 VERIFICATION_FILES = (PACKAGE/"verify_offline.ps1", ROOT/"docs"/"干净机核验.md",
                       PACKAGE/"verify_install.ps1", ROOT/"docs"/"安装卸载核验.md")
+
+
+def release_version():
+    """The standalone clean-machine scripts have no checkout to consult.
+    Check their independent version pins before staging or verifying a release.
+    """
+    current, numeric = version(UI/"pubspec.yaml")
+    classic = re.findall(r'^_MANUAL_VERSION\s*=\s*"([^"]+)"', (ROOT/"jws2csv.py").read_text("utf-8"), re.M)
+    if classic != [current]:
+        raise ValueError("经典引擎版本与 Flutter 版本不一致。")
+    for path in VERIFICATION_FILES:
+        if path.suffix != ".ps1":
+            continue
+        pins = re.findall(r"^\$targetVersion = \[version\]'([^']+)'$", path.read_text("utf-8-sig"), re.M)
+        if pins != [numeric]:
+            raise ValueError(f"{path.name} 的离线核验版本与 Flutter 不一致，应为 {numeric}。")
+    return current, numeric
 
 
 def stage_verification(out):
@@ -170,11 +190,7 @@ def preflight(flutter, compiler):
             if dll.FILE_HEADER.Machine!=0x8664 or not dll.is_dll():
                 raise ValueError(f"不是 x64 再分发运行库 {name}")
     print("x64 运行库",runtime)
-    current, numeric = version(UI/"pubspec.yaml")
-    classic = re.search(r'^_MANUAL_VERSION\s*=\s*"([^"]+)"', (ROOT/"jws2csv.py").read_text("utf-8"), re.M)
-    if not classic or current != classic[1]:
-        raise ValueError("经典引擎版本与 Flutter 版本不一致。")
-    return current, numeric
+    return release_version()
 
 
 # The installer consumes the entire candidate, so fail on unexpected paths
@@ -288,7 +304,45 @@ def installer_command(compiler, source, dest, current, numeric):
             f"/DMyAppVersion={current}",f"/DMyFileVersion={numeric}",PACKAGE/"installer.iss"]
 
 
-def build(flutter, compiler, current, numeric):
+# These are the two SDK packages required by webview_windows 0.4.0.
+# Verify the extracted compiler inputs too, not just the package files.
+OFFLINE_SDK = {
+    "Microsoft.Web.WebView2": "d67144c38d18196af4c20d3e28c5cc1dcc0971f69c688032e3159fe37903f8d3",
+    "Microsoft.Windows.ImplementationLibrary": "b6b1d55bc8df309105cd7733fd200cccc678d703b61b31398a63a146a7148b09",
+}
+
+
+def verify_sdk_cache(packages, pins):
+    for name, expected in pins.items():
+        folder = packages/name
+        package = folder/(name+".nupkg")
+        if not package.is_file() or hashlib.sha256(package.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"本地缓存缺失或版本不符，离线构建已停止。{name}")
+        with ZipFile(package) as archive:
+            required = f"build/native/{name}.targets"
+            if required not in archive.namelist():
+                raise ValueError(f"找不到 {required}")
+            for item in archive.infolist():
+                if item.is_dir() or not item.filename.startswith(("build/", "include/", "runtimes/")):
+                    continue
+                file = folder/item.filename
+                if (not file.is_file() or file.resolve() != file or file.read_bytes() != archive.read(item)):
+                    raise ValueError(f"离线编译依赖与缓存包不一致。{file.name}")
+
+
+def preflight_offline(flutter):
+    cache = flutter.parent/"cache"
+    for path in (cache/"flutter_tools.snapshot", cache/"dart-sdk/bin/dart.exe",
+                 cache/"artifacts/engine/windows-x64-release/flutter_windows.dll",
+                 UI/".dart_tool/package_config.json", UI/"pubspec.lock"):
+        if not path.is_file():
+            raise FileNotFoundError(f"离线构建缺少 {path.name}")
+    if not shutil.which("nuget.exe"):
+        raise FileNotFoundError("离线构建缺少本地 NuGet。")
+    verify_sdk_cache(UI/"build/windows/x64/packages", OFFLINE_SDK)
+
+
+def build(flutter, compiler, current, numeric, *, offline=False):
     staging = ROOT.parent/"_desktop_build"
     if staging.resolve()!=staging:
         raise ValueError("构建目录不得指向源码库外的链接。")
@@ -296,8 +350,13 @@ def build(flutter, compiler, current, numeric):
     out = Path(tempfile.mkdtemp(prefix=f"candidate-v{current}-",dir=staging))
     print("构建目录",out,flush=True)
     app = out/"CrystalDataToolkit"
-    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(out/"cache"))
-    subprocess.run([flutter,"build","windows","--release","--no-pub","--dart-define=API_BASE=__AUTO__"],
+    env = dict(os.environ, PYINSTALLER_CONFIG_DIR=str(out/"cache"),
+               FLUTTER_SUPPRESS_ANALYTICS="true", DART_SUPPRESS_ANALYTICS="true")
+    if offline:
+        env.update(CRYSTAL_OFFLINE_BUILD="1", NUGET_CERT_REVOCATION_MODE="offline",
+                   FLUTTER_STORAGE_BASE_URL="http://127.0.0.1:1", PUB_HOSTED_URL="http://127.0.0.1:1",
+                   CI="true", PIP_NO_INDEX="1")
+    subprocess.run([flutter,"--no-version-check","build","windows","--release","--no-pub","--dart-define=API_BASE=__AUTO__"],
                    cwd=UI,env=env,check=True)
     subprocess.run([sys.executable,"-B","-m","PyInstaller",PACKAGE/"server.spec",
                     "--distpath",out/"engine","--workpath",out/"work"],cwd=ROOT,env=env,check=True)
@@ -340,12 +399,15 @@ if __name__=="__main__":
     parser.add_argument("--flutter",type=Path,default=shutil.which("flutter.bat") or r"F:\toolchains\flutter\bin\flutter.bat")
     parser.add_argument("--iscc",type=Path,default=shutil.which("ISCC.exe") or
                         str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"))
-    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0。省略时仅检查。")
+    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0.1。省略时仅检查。")
+    parser.add_argument("--offline",action="store_true",help="只使用本机已缓存的 Flutter 与 Windows 依赖。")
     args=parser.parse_args()
     flutter,compiler=args.flutter.resolve(),args.iscc.resolve()
     current,numeric=preflight(flutter,compiler)
+    if args.offline:
+        preflight_offline(flutter)
     print(f"构建依赖检查通过，源码 v{current}，Windows {numeric}。")
     if args.build is not None:
         if args.build!=current:
             parser.error("目标版本与源码不一致，未构建。")
-        build(flutter,compiler,current,numeric)
+        build(flutter,compiler,current,numeric,offline=args.offline)

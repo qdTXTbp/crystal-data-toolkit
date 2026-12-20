@@ -95,7 +95,7 @@ def compare(db, primary, options, inputs, record_input):
                     if not scale:
                         raise ValueError(f"{asset['name']} 全为零，不能归一化。")
                     y=[v/scale for v in y]
-                curve = analysis.display_series(x, y, f"{i+1} · {sample} · {key}")
+                curve = analysis.result_series(x, y, f"{i+1} · {sample} · {key}")
                 curve.update(number=i+1, sample=sample, group=key, polarization=cond.get('polarization'),
                              group_id=item["project"] if group=="project" else key,
                              style=spectral_views.symbol(len(series)))

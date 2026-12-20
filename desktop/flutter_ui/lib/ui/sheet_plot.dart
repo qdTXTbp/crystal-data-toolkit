@@ -304,11 +304,13 @@ class _SheetPlotState extends State<SheetPlot> {
       final prefix = right.isEmpty ? '' : (isRight ? '右 · ' : '左 · ');
       double minX = double.infinity, maxX = double.negativeInfinity;
       final offset = offsets[y];
+      final alias = def['legendName']?.toString().trim() ?? '';
+      final label = alias.isNotEmpty
+          ? alias
+          : (widget.header ? 'C${y + 1} ${widget.rows.first[y]}' : col(y)).trimRight();
       final series = _Trace(
           y,
-          prefix +
-              (widget.header ? 'C${y + 1} ${widget.rows.first[y]}' : col(y)).trimRight() +
-              offsetLegend(offset),
+          prefix + label + offsetLegend(offset),
           traceColors[def['color'] ?? (traces.length % traceColors.length)]
               .withAlpha(((def['opacity'] ?? 1) * 255).round()),
           (def['line'] ?? 1.35).toDouble(),
@@ -557,7 +559,7 @@ class _SheetPlotState extends State<SheetPlot> {
                   label: const Text('固定当前视野')),
             for (final t in traces)
               Tooltip(
-                  message: widget.edit == null ? '单击切换曲线' : '单击定位当前行，双击修改样式与纵向偏移',
+                  message: widget.edit == null ? '单击切换曲线' : '单击定位当前行，双击修改图例显示名、样式与纵向偏移',
                   child: GestureDetector(
                       key: ValueKey('sheet-legend-${t.column}'),
                       onTap: widget.pickColumn == null

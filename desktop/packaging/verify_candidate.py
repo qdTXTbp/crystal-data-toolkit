@@ -1,4 +1,4 @@
-"""Verify one trusted local v5.0 candidate. No installation or publishing. Optional isolated GUI smoke test.
+"""Verify a trusted local candidate matching the source version. No installation or publishing. Optional isolated GUI smoke test.
 
 From desktop: python3.15 -B packaging/verify_candidate.py "<candidate directory>"
 The manifest checks consistency, not the identity of an external distributor.
@@ -21,7 +21,9 @@ import smoke_frozen
 STAGING = build_windows.ROOT.parent / "_desktop_build"
 APP = "CrystalDataToolkit"
 DATA = APP + "/工具数据/"
-PREFIX = APP + "-v5.0-windows-"
+RELEASE, FILE_VERSION = build_windows.version(build_windows.UI / "pubspec.yaml")
+PREFIX = f"{APP}-v{RELEASE}-windows-"
+RECEIPT = f"verified-v{RELEASE}.json"
 LIMIT = 2 * 1024**3
 
 
@@ -38,8 +40,8 @@ def plain(path, *, directory=False):
 def candidate_folder(path):
     candidate = path.absolute()
     if (candidate.parent != STAGING or ".." in candidate.parts
-            or not re.fullmatch(r"candidate-v5\.0-[a-z0-9_]{8}", candidate.name)):
-        raise ValueError("只接受 _desktop_build 下新建的 candidate-v5.0-随机目录。")
+            or not re.fullmatch(rf"candidate-v{re.escape(RELEASE)}-[a-z0-9_]{{8}}", candidate.name)):
+        raise ValueError(f"只接受 _desktop_build 下新建的 candidate-v{RELEASE}-随机目录。")
     plain(STAGING, directory=True)
     plain(candidate, directory=True)
     if candidate.resolve(strict=True) != candidate:
@@ -100,8 +102,8 @@ def verify_offline_static(folder, dist, manifest_hash):
         raise ValueError("离线静态报告大小异常。")
     result = json.loads(report.read_text(encoding="utf8"))
     if (result.get("passed") is not True or result.get("mode") != "static" or result.get("started") != 0
-            or result.get("installer_checked") is not True or result.get("installer_version") != "5.0.0.0"
-            or result.get("version") != "5.0.0" or result.get("manifest_sha256") != manifest_hash):
+            or result.get("installer_checked") is not True or result.get("installer_version") != FILE_VERSION
+            or result.get("version") != FILE_VERSION.rsplit(".", 1)[0] or result.get("manifest_sha256") != manifest_hash):
         raise ValueError("离线静态报告未确认绿色包和安装器。")
     print("PASS offline verifier, portable and installer", manifest_hash, flush=True)
 
@@ -172,8 +174,8 @@ def extract_checked(portable, app, files, dist):
 
 def verify(path, *, window=False, record=False):
     folder = candidate_folder(path)
-    expected = build_windows.version(build_windows.UI / "pubspec.yaml")
-    if expected[0] != "5.0":
+    expected = build_windows.release_version()
+    if expected != (RELEASE, FILE_VERSION):
         raise ValueError("源码版本与候选版本不一致。")
     verify_sidecars(folder)
     portable, setup, manifest_hash = verify_manifest(folder, with_digest=True)
@@ -185,7 +187,7 @@ def verify(path, *, window=False, record=False):
     from branding import verify_icons
     verify_icons(app, setup)
 
-    with TemporaryDirectory(prefix="verify-v50-", dir=STAGING) as tmp:
+    with TemporaryDirectory(prefix=smoke_frozen.verification_prefix(), dir=STAGING) as tmp:
         stage = Path(tmp)
         dist = stage / "dist"
         extract_checked(portable, app, files, dist)
@@ -202,17 +204,19 @@ def verify(path, *, window=False, record=False):
         # by mistake. It does not authenticate a download or replace code signing.
         hashes = {str(p): sha256(app / p) for p in map(Path, (
             '晶体数据处理工具.exe', 'data/app.so', 'CrystalServer/CrystalServer.exe',
-            'flutter_windows.dll', 'data/flutter_assets/assets/logo.png'))}
+            'CrystalServer/_internal/flutter_ui/pubspec.yaml', 'flutter_windows.dll',
+            'data/flutter_assets/assets/logo.png'))}
         with TemporaryDirectory(dir=STAGING, prefix='receipt-') as scratch:
-            temp = Path(scratch) / 'verified-v5.0.json'
-            temp.write_text(json.dumps(dict(candidate=folder.name, hashes=hashes)), encoding='ascii')
+            temp = Path(scratch) / RECEIPT
+            temp.write_text(json.dumps(dict(candidate=folder.name, hashes=hashes,
+                                             version=FILE_VERSION)), encoding='ascii')
             temp.replace(STAGING / temp.name)
     print("PASS candidate", folder.name, flush=True)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("candidate", type=Path, help="本机受信构建生成的 v5.0 候选目录")
+    parser.add_argument("candidate", type=Path, help=f"本机受信构建生成的 v{RELEASE} 候选目录")
     parser.add_argument('--window', action='store_true', help='在不切换桌面的独立窗口站桌面测试应用启停')
     parser.add_argument('--record', action='store_true', help='验证通过后将本地 Start.cmd 指向此构建')
     args = parser.parse_args()

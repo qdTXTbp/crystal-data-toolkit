@@ -56,6 +56,17 @@ class Updates(TestCase):
         return dict(self.release["assets"][0],name=name,
                     browser_download_url=up.DOWNLOAD+tag+"/"+name)
 
+    def test_exact_patch_release_is_newer_only_than_5_0(self):
+        tag="v5.0.1"
+        assets=[self.release_asset(tag,tag,kind) for kind in up.SUFFIXES]
+        self.release.update(tag_name=tag,assets=assets)
+        for current,newer in (("5.0",True),("5.0.0",True),("5.0.1",False),("5.0.2",False)):
+            with self.subTest(current=current):
+                self.u.current=current
+                status=self.u.check()
+                self.assertEqual(status["available"],newer)
+                self.assertEqual(set(status["release"]["packages"]),set(up.SUFFIXES))
+
     def test_zero_patch_asset_names_and_mirror_urls(self):
         for tag in ("v5.0","v5.0.0"):
             for label in ("v5.0","v5.0.0"):

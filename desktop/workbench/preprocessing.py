@@ -368,7 +368,6 @@ def downstream(asset, operation, options, previous):
     settings["preparation"]=params
     if operation=="peaks":
         result["series"][0]["label"]="预处理谱"
-        result["series"][0].update(x=[r["x"] for r in data["rows"]],y=[r["processed"] for r in data["rows"]])
         for row in result["rows"]:
             row.pop("raw_y",None)
     else:

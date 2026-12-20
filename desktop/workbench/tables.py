@@ -185,6 +185,22 @@ def original(asset, meta):
     return [row for _,row in records(asset["content"])]
 
 
+def _legend_name(column):
+    """Optional display text, never a record key or physical quantity."""
+    name = column.get("legendName", "")
+    if not isinstance(name, str):
+        raise ValueError("图例显示名必须是文字。")
+    name = name.strip()
+    if not name:
+        return ""
+    if column["role"] not in ("Y", "右Y"):
+        raise ValueError("仅 Y 或右Y 列可设置图例显示名。")
+    # Matplotlib suppresses handles whose label starts with an underscore.
+    if len(name) > 16 or not name.isprintable() or name.startswith("_"):
+        raise ValueError("图例显示名仅支持 16 个以内的可见字符，不能以下划线开头。")
+    return name
+
+
 def _y_offset(column):
     """A display translation in the selected Y column's own units."""
     value = column.get("yOffset", 0)
@@ -294,6 +310,9 @@ def handle(db,body):
         quantity = _quantity(column)
         if quantity:
             clean[-1]["quantity"] = quantity
+        alias = _legend_name(column)
+        if alias:
+            clean[-1]["legendName"] = alias
         offset = _y_offset(column)
         if offset:
             clean[-1]["yOffset"] = offset
@@ -357,6 +376,7 @@ def sheet_result(asset, plot):
         raise ValueError("列定义与数据不符。")
     # Restored sheets also need validation, independent of the editor's save path.
     offsets = [_y_offset(col) for col in columns]
+    aliases = [_legend_name(col) for col in columns]
     titles = rows.pop(0) if sheet["header"] else [""]*width
     if not rows:
         raise ValueError("表头下没有可用记录。")
@@ -422,6 +442,8 @@ def sheet_result(asset, plot):
                      color=col.get("color") if col.get("color") is not None else index%6,
                      markers=col.get("markers",False),marker=col.get("marker","circle"),
                      dash=col.get("dash","solid"),opacity=col.get("opacity",1))
+        if aliases[i]:
+            curve["legendName"] = aliases[i]
         if i+1 in errors:
             err = []
             for n,row in enumerate(rows,1+int(sheet["header"])):

@@ -15,7 +15,14 @@ SAMPLE = "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"
 RUNNER = "晶体数据处理工具.exe"
 SERVER = "CrystalServer/CrystalServer.exe"
 PUBSPEC = "CrystalServer/_internal/flutter_ui/pubspec.yaml"
-PREFIX = "CrystalDataToolkit-v5.0-windows-"
+PUBSPEC_VERSION = next(line.partition(":")[2].strip() for line in
+                       (ROOT/"flutter_ui/pubspec.yaml").read_text(encoding="utf-8-sig").splitlines()
+                       if line.startswith("version:"))
+SEMVER, _, BUILD = PUBSPEC_VERSION.partition("+")
+MAJOR, MINOR, PATCH = map(int, SEMVER.split("."))
+VERSION = SEMVER if PATCH else f"{MAJOR}.{MINOR}"
+FILE_VERSION = f"{SEMVER}.{BUILD or '0'}"
+PREFIX = f"CrystalDataToolkit-v{VERSION}-windows-"
 PS = Path(os.environ.get("SystemRoot", r"C:\Windows"))/"System32/WindowsPowerShell/v1.0/powershell.exe"
 
 
@@ -23,7 +30,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def version_fixture(major=5):
+def version_fixture(major=MAJOR, patch=PATCH):
     """Minimal PE resource envelope for FileVersionInfo. No code or entry point."""
     buf = bytearray(1024)
     def write(offset, fmt, *values):
@@ -46,7 +53,8 @@ def version_fixture(major=5):
     write(512+96,"HHH",92,52,0)
     key = "VS_VERSION_INFO\0".encode("utf-16-le")
     buf[512+102:512+102+len(key)] = key
-    write(512+136,"13I",0xFEEF04BD,0x10000,major<<16,0,major<<16,0,0x3f,0,0x40004,1,0,0,0)
+    high, low = (major << 16) | MINOR, (patch << 16) | int(BUILD or 0)
+    write(512+136,"13I",0xFEEF04BD,0x10000,high,low,high,low,0x3f,0,0x40004,1,0,0,0)
     return bytes(buf)
 
 
@@ -72,7 +80,7 @@ class VerifyOffline(unittest.TestCase):
             "CrystalServer/_internal/webui/index.html","CrystalServer/_internal/webui/app-v5-live.js",
             "CrystalServer/_internal/assets/icon_64.b64","CrystalServer/_internal/assets/3Dmol-min.js",
             "CrystalServer/_internal/base_library.zip","CrystalServer/_internal/_sqlite3.pyd")}
-        self.files.update({RUNNER:version_fixture(), PUBSPEC:b"name: crystal_ui\nversion: 5.0.0\n",
+        self.files.update({RUNNER:version_fixture(), PUBSPEC:f"name: crystal_ui\nversion: {PUBSPEC_VERSION}\n".encode(),
                            SAMPLE:(ROOT/SAMPLE).read_bytes()})
         self.fixture()
 
@@ -130,7 +138,7 @@ class VerifyOffline(unittest.TestCase):
         self.assertTrue(data["powershell"].startswith("5.1."))
         self.assertEqual(data["files"],len(self.files))
         self.assertEqual(data["engine_sha256"],sha(self.files[SERVER]))
-        self.assertEqual(data["version"],"5.0.0")
+        self.assertEqual(data["version"],SEMVER)
 
     def test_candidate_requires_external_source_copies_and_both_artifacts(self):
         import sys
@@ -169,12 +177,70 @@ class VerifyOffline(unittest.TestCase):
             candidate.verify_offline_static(self.root, self.app, self.trusted)
         self.assertEqual(json.loads(report.read_bytes())["failure"], "installer-file")
 
+    def test_previous_patch_rejected_even_if_manifest_hash_matches(self):
+        old = self.manifest.read_bytes().replace(PREFIX.encode(), b"CrystalDataToolkit-v5.0-windows-")
+        self.manifest.write_bytes(old)
+        self.trusted = sha(old)
+        self.check("manifest")
+        self.setup_exe.write_bytes(version_fixture(patch=0))
+        self.fixture()
+        self.check("installer-version")
+
+    def test_workspace_launcher_pins_receipt_and_binary_to_source_version(self):
+        # All files are inert fixtures in a private checkout, never a real build.
+        packaging = self.root/"desktop/packaging"
+        packaging.mkdir(parents=True)
+        launcher = packaging/"start_verified.ps1"
+        launcher.write_bytes((ROOT/"packaging/start_verified.ps1").read_bytes())
+        source = self.root/"desktop/flutter_ui/pubspec.yaml"
+        source.parent.mkdir()
+        source.write_bytes(self.files[PUBSPEC])
+        stage = self.root/"_desktop_build"
+        name = f"candidate-v{VERSION}-abcd1234"
+        app = stage/name/"CrystalDataToolkit"
+        app.mkdir(parents=True)
+        hashes = {}
+        for rel in (RUNNER, "data/app.so", SERVER, PUBSPEC, "flutter_windows.dll",
+                    "data/flutter_assets/assets/logo.png"):
+            file = app/rel
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_bytes(self.files[rel])
+            hashes[str(Path(rel))] = sha(self.files[rel])
+        record = dict(candidate=name, version=FILE_VERSION, hashes=hashes)
+        receipt = stage/f"verified-v{VERSION}.json"
+        old = stage/"verified-v5.0.json"
+        old.write_text(json.dumps(record),encoding="ascii")
+
+        def check(accepted):
+            reply = subprocess.run([PS,"-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass",
+                                    "-File",launcher,"-CheckOnly"],cwd=self.root,timeout=15,
+                                   capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+            self.assertEqual(reply.returncode == 0, accepted, reply.stderr[-500:])
+
+        check(False)
+        for item in (dict(record,version="5.0.0.0"), dict(record,candidate="candidate-v5.0-abcd1234")):
+            receipt.write_text(json.dumps(item),encoding="ascii")
+            check(False)
+        receipt.write_text(json.dumps(record),encoding="ascii")
+        check(True)
+        self.assertEqual(json.loads(old.read_text(encoding="ascii")), record)
+        (app/PUBSPEC).write_bytes(b"version: 5.0.0\n")
+        hashes[str(Path(PUBSPEC))] = sha((app/PUBSPEC).read_bytes())
+        receipt.write_text(json.dumps(record),encoding="ascii")
+        check(False)
+        (app/PUBSPEC).write_bytes(self.files[PUBSPEC])
+        hashes[str(Path(PUBSPEC))] = sha(self.files[PUBSPEC])
+        (app/RUNNER).write_bytes(version_fixture(patch=0))
+        hashes[RUNNER] = sha((app/RUNNER).read_bytes())
+        receipt.write_text(json.dumps(record),encoding="ascii")
+        check(False)
+
     def test_optional_setup_present_and_authenticated(self):
         self.setup_exe.write_bytes(version_fixture())
         self.fixture()
         result = self.check()
         self.assertTrue(result["installer_checked"])
-        self.assertEqual(result["installer_version"], "5.0.0.0")
+        self.assertEqual(result["installer_version"], FILE_VERSION)
         self.assertEqual(result["installer_sha256"], sha(self.setup_exe.read_bytes()))
         self.assertIn("installer-sha256", result["checks"])
         self.setup_exe.write_bytes(version_fixture(4))
@@ -245,6 +311,7 @@ class VerifyOffline(unittest.TestCase):
     def test_required_files_sample_and_version(self):
         original = self.files.copy()
         for key,value,stage in ((RUNNER,version_fixture(4),"version"),(PUBSPEC,b"version: 4.1.0\n","version"),
+                                (RUNNER,version_fixture(patch=0),"version"),(PUBSPEC,b"version: 5.0.0\n","version"),
                                 (SAMPLE,b"substitute","required-files"),(SERVER,b"","required-files")):
             with self.subTest(key=key):
                 self.files = dict(original)
@@ -309,7 +376,7 @@ class VerifyOffline(unittest.TestCase):
                 if self.path=="/api/health":
                     self.server.starts += 1
                     root = data if self.server.starts==1 else target
-                    return self.send_json(dict(data_root=str(root),frozen=True,writable=True,version="5.0"))
+                    return self.send_json(dict(data_root=str(root),frozen=True,writable=True,version=VERSION))
                 if self.path=="/api/desktop/projects":
                     return self.send_json({"projects":[] if self.server.starts==1 else [{"id":i} for i in ids]})
                 if self.path=="/api/desktop/project/protection" and self.command=="POST":

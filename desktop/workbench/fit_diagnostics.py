@@ -3,6 +3,19 @@ import math
 from .fit_profiles import SHAPES, profile
 
 
+def termination_metrics(status):
+    """The solver's stopping condition is independent of parameter identifiability."""
+    reasons = {
+        "stationary": "达到求解器驻点判据",
+        "step_tolerance": "参数步长达到容差",
+        "relative_cost": "残差平方和的相对变化达到容差",
+        "iteration_limit": "达到迭代上限",
+        "stalled": "迭代停滞，未找到降低残差的步长",
+    }
+    ok = status in ("stationary", "step_tolerance", "relative_cost")
+    return {"收敛": "是" if ok else "未确认", "终止原因": reasons.get(status, "未识别的终止状态")}
+
+
 def tail_overlap(peaks,shape):
     """Advisory for resolvable neighbours, independent of covariance validity."""
     worst=0.

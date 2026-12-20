@@ -44,6 +44,7 @@ Si8 .75 .75 .25
         crystal=store.import_file(project,"教学晶胞.cif","structure",cif.encode())["id"]
         store.calculate(project,crystal,"cell",{})
         sim=store.calculate(project,crystal,"simulate",{})["data"]["series"][0]
+        sim=sim.get("native",sim)
         data="2theta,I\n"+"".join(f"{x+.08},{y}\n" for x,y in zip(sim["x"],sim["y"]))
         powder=store.import_file(project,"合成偏移谱.csv","xrd",data.encode())["id"]
         result=store.calculate(project,crystal,"compare",{"measured":powder})

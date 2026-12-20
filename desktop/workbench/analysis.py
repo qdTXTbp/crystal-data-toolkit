@@ -322,6 +322,15 @@ def display_series(xs, ys, label):
     return {"label": label, "x": [xs[i] for i in indices], "y": [ys[i] for i in indices]}
 
 
+def result_series(xs, ys, label):
+    """Keep lightweight display coordinates and the exact grid for result exports."""
+    curve = display_series(xs, ys, label)
+    if len(curve["x"]) != len(xs):
+        curve["native"] = {"x": xs, "y": ys}
+        curve["native_points"] = len(xs)
+    return curve
+
+
 def number(options, key, default, lo, hi):
     value = finite(options.get(key, default))
     if not lo <= value <= hi:
@@ -379,9 +388,9 @@ def peak_result(asset, options, curve, xs, ys, channel, axis):
         processed = [value - base for value, base in zip(ys, values)]
     plot = {"peak_min_dist": distance, "peak_thresh_pct": threshold}
     found = legacy.analyze_peaks(xs, processed, plot, processed=True)
-    curves = [display_series(xs, ys, "原始")]
+    curves = [result_series(xs, ys, "原始")]
     if baseline != "none":
-        curves.append(display_series(xs, processed, "扣背景后"))
+        curves.append(result_series(xs, processed, "扣背景后"))
     import bisect
     scale = max(map(abs, processed), default=0)
     rows, unresolved = [], []
@@ -505,8 +514,8 @@ def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
         warnings = []
         if result.get("residual_risk"):
             warnings.append(result["residual_risk"])
-        converged = fit["termination"] in ("step_tolerance", "stationary", "relative_cost")
-        if not converged:
+        termination = fit_diagnostics.termination_metrics(fit["termination"])
+        if termination["收敛"] != "是":
             warnings.append("达到迭代上限" if fit["termination"] == "iteration_limit" else "迭代停滞，未确认收敛")
         if not fit["covariance_valid"]:
             warnings.append("协方差不可用或自由度不足")
@@ -571,7 +580,7 @@ def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
             **({"boundary":fit["boundary"],"solver":"bounded_lm"} if advanced else {}),
             "metrics": {**criteria,"R²": fit["r2"], "RMSE": math.sqrt(sum(v*v for v in residual)/len(x)),
                         "迭代次数": fit["iterations"], "自由度": fit["n"]-fit["p"],
-                        "收敛": "是" if converged else "未确认"},
+                        **termination},
             "termination": fit["termination"],
             "summary": f"拟合 {len(rows)} 个峰 · R² = {fit['r2']:.4f}"}
     raise ValueError("此操作不适用于曲线。")
@@ -619,7 +628,7 @@ def diffraction(asset, options, measured=None):
     if measured is None:
         refs = [{key: row[key] for key in ("two_theta", "d", "rel", "h", "k", "l")}
                 for row in sim["reflections"]]
-        return params, {"axis": axis, "series": [display_series(sx, sy, "模拟 · 相对强度")],
+        return params, {"axis": axis, "series": [result_series(sx, sy, "模拟 · 相对强度")],
                         "rows": refs, "warnings": st["warnings"], "summary": f"计算到 {sim['count']} 条反射"}
     points = [(x, y) for x, y in zip(mx, my) if lo <= x <= hi]
     if len(points) < 30 or max(y for _, y in points) <= 0:
@@ -634,8 +643,8 @@ def diffraction(asset, options, measured=None):
     params.update(simulated_points=len(sx), alignment_points=match["points"])
     aligned = [x * match["scale"] + match["shift"] for x in sx]
     params.update(alignment_shift=match["shift"], alignment_scale=match["scale"])
-    curves = [display_series(mx, my, "实测 · 归一化"), display_series(sx, sy, "模拟 · 未校正"),
-              display_series(aligned, sy, "模拟 · 对齐后")]
+    curves = [result_series(mx, my, "实测 · 归一化"), result_series(sx, sy, "模拟 · 未校正"),
+              result_series(aligned, sy, "模拟 · 对齐后")]
     metrics = {key: match[key] for key in ("r", "shift", "scale", "recall", "precision", "hit", "total", "mean_delta")}
     for row in match["matches"]:
         row["d"] = structurelib.d_spacing(st["cell"], (row["h"], row["k"], row["l"]))

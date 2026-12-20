@@ -8,7 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 from server import routes_desktop as routes
-from workbench import publication
+from workbench import bounded_fit, publication, spectrum_output
 from workbench.store import Projects
 
 
@@ -48,6 +48,9 @@ class Joint(TestCase):
         self.assertAlmostEqual(a["fwhm"],4,places=3)
         self.assertAlmostEqual(b["area"]/a["area"],2,places=3)
         self.assertEqual(data["fit_diagnostics"]["free"],6)
+        self.assertEqual(data["metrics"]["收敛"], "是")
+        self.assertIn(data["termination"], ("stationary", "step_tolerance", "relative_cost"))
+        self.assertIn("终止原因", data["metrics"])
         self.assertEqual(len(data["fit_diagnostics"]["parameters"]),6,data["warnings"])
         self.assertEqual(len(record["params"]["provenance"]["inputs"]),2)
         table=self.db.calculate(self.a["project"],self.a["asset"],"paper_table",{"sources":[record["id"]]})
@@ -62,6 +65,30 @@ class Joint(TestCase):
                 self.assertEqual(len(rows),81)
                 for r in rows:
                     self.assertAlmostEqual(float(r["y"])-float(r["fit"]),float(r["residual"]))
+
+    def test_unconfirmed_termination_reported_separately_from_covariance(self):
+        solve = bounded_fit.minimize
+
+        def hit_limit(*args, **kwargs):
+            theta, r, cov, _, it, hits = solve(*args, **kwargs)
+            return theta, r, cov, "iteration_limit", it, hits
+
+        with patch.object(bounded_fit, "minimize", side_effect=hit_limit):
+            result = self.run_joint(self.b, link_center=True, link_width=True)
+        data = result["data"]
+        self.assertEqual(data["termination"], "iteration_limit")
+        self.assertEqual(data["metrics"]["收敛"], "未确认")
+        self.assertIn("迭代上限", data["metrics"]["终止原因"])
+        self.assertIn("联合拟合未确认收敛", str(data["warnings"]))
+        self.assertIn("不报告", data["fit_diagnostics"]["unavailable"])
+        self.assertTrue(all(row["center_err"] is None for row in data["rows"]))
+        legacy = dict(operation="joint_fit", data=dict(termination="stalled", metrics={"RMSE": .1}))
+        view = spectrum_output.desktop_view(legacy)["data"]
+        metrics = view["metrics"]
+        self.assertIn("未确认收敛", str(view["warnings"]))
+        self.assertEqual(metrics["收敛"], "未确认")
+        self.assertIn("停滞", metrics["终止原因"])
+        self.assertEqual(legacy["data"]["metrics"], {"RMSE": .1})
 
     def test_disjoint(self):
         second=self.db.calculate(self.a["project"],self.a["asset"],"fit",

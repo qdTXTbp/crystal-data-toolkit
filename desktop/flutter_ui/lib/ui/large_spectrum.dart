@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import 'spectrum_task.dart';
 
 part 'spectrum_comparison.dart';
 part 'spectrum_reference.dart';
@@ -38,6 +39,14 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
   Map? point;
   bool probing = false;
   int query = 0;
+  SpectrumTask? task;
+
+  SpectrumTask begin(int token) {
+    task?.cancel();
+    return task = SpectrumTask(widget.api, widget.project, asset: widget.asset, changed: () {
+      if (mounted && token == query) setState(() {});
+    });
+  }
   List<int> compare(Map? source) =>
       [for (final m in source?['comparisons'] ?? const []) m['channel'] as int];
 
@@ -51,7 +60,7 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
       note = '';
     });
     try {
-      final p = await widget.api.postJson(spectrumWindowPath, {
+      final p = await begin(token).run(spectrumWindowPath, {
         'project': widget.project,
         'asset': widget.asset,
         'sha256': widget.sha,
@@ -62,7 +71,7 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
         'hi': v['hi'],
         'channel': v['channel'],
         if (extras.isNotEmpty) 'compare': extras,
-      }) as Map;
+      });
       if (!mounted || token != query) return;
       final keys = [v['channel'], ...extras];
       if (p['sha256'] != widget.sha ||
@@ -145,6 +154,7 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
 
   @override
   void dispose() {
+    task?.cancel();
     left.dispose();
     right.dispose();
     super.dispose();
@@ -172,7 +182,7 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
       probing = false;
     });
     try {
-      final reply = await widget.api.postJson(spectrumWindowPath, {
+      final request = <String, dynamic>{
         'action': action,
         'project': widget.project,
         'asset': widget.asset,
@@ -180,9 +190,24 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
         if (other.isNotEmpty) 'compare': other,
         if (lo != null) 'lo': lo,
         if (hi != null) 'hi': hi,
-        if (action != 'preview') 'sha256': widget.sha
-      }) as Map;
-      if (!mounted || token != query) return;
+        'sha256': widget.sha
+      };
+      final Map? reply;
+      if (action == 'preview') {
+        reply = await begin(token).run(spectrumWindowPath, request);
+      } else {
+        // Keep the source document in place while a write can still commit.
+        // A late cancellation must return the actual database receipt.
+        task?.cancel();
+        task = null;
+        final source = widget;
+        reply = await showDialog<Map>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => SpectrumImportProgress.save(
+                source.api, source.project, source.asset, request));
+      }
+      if (reply == null || !mounted || token != query) return;
       if (action != 'preview') {
         final record = reply['record'] as Map<String, dynamic>;
         if (record['project'] != widget.project ||
@@ -217,6 +242,14 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
         right.text = reply['hi'].toString();
         if (old != null || reset) remember();
       }
+    } on SpectrumCancelled {
+      if (mounted && token == query) {
+        query++; // A cancelled restored viewport must not trigger an automatic retry.
+        setState(() {
+          busy = false;
+          note = '已取消谱图任务。';
+        });
+      }
     } catch (e) {
       if (mounted && token == query) note = e.toString();
     } finally {
@@ -246,7 +279,14 @@ class _LargeSpectrumState extends State<LargeSpectrum> {
   Widget build(BuildContext context) {
     final v = view;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      if (busy) const LinearProgressIndicator(),
+      if (busy || probing) const LinearProgressIndicator(),
+      if ((busy || probing) && task != null && task!.state.isNotEmpty)
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(task!.requested && task!.state == 'running' ? '正在取消' : task!.message),
+          TextButton(
+              onPressed: task!.canCancel ? () => setState(task!.cancel) : null,
+              child: const Text('取消谱图任务')),
+        ]),
       if (note.isNotEmpty) SelectableText(note),
       if (v == null && !busy)
         OutlinedButton(onPressed: load, child: const Text('重试谱图预览')),

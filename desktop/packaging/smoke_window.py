@@ -10,7 +10,7 @@ import os
 import time
 import uuid
 
-from smoke_frozen import STAGING
+from smoke_frozen import require_verification_stage
 
 
 class Startup(c.Structure):
@@ -34,8 +34,7 @@ def api(dll, name, result, *args):
 
 
 def run(stage):
-    if stage.parent != STAGING or not stage.name.startswith('verify-v50-') or stage.resolve() != stage:
-        raise ValueError('Only fresh verification stages are allowed')
+    require_verification_stage(stage)
     title = '晶体数据处理工具'
     dist = stage / 'dist'
     exe = dist / (title + '.exe')

@@ -158,3 +158,122 @@ class PlsTransfer(TestCase):
         self.assertAlmostEqual(rows["new-U"]["predicted"], 3.5)
         self.assertIsNone(rows["high"]["predicted"])
         self.assertIn("范围", rows["high"]["status"])
+
+    def reuse_request(self, *batch, source=None, anchor=None):
+        origin = source or self.record
+        fixed = [s for s in origin["params"]["samples"] if s["role"] in ("standard", "test")]
+        return dict(project=origin["project"], asset=anchor or origin["asset"], operation="pls",
+                    options=dict(METHOD, samples=fixed+list(batch), source_result=origin["id"], confirmed=True))
+
+    def test_reuse_requires_fresh_control_across_versions_and_after_reencoding(self):
+        project = self.record["project"]
+        old = self.record["params"]["samples"][-2]
+        unknown = self.add(project, "unknown", 3.5, "U")
+        copied = self.db.import_file(project, "new-label.csv", "raman",
+                                     spectrum(6).replace(b"\n", b"\r\n"), conditions=CONDITIONS)
+        for qc in (old, dict(old, asset=copied["id"])):
+            with self.subTest(asset=qc["asset"]), self.assertRaisesRegex(ValueError, "质控"):
+                routes.pls_preview(self.reuse_request(qc, unknown))
+        no_control = routes.pls_preview(self.reuse_request(unknown))
+        self.assertIsNone(no_control["rows"][-1]["predicted"])
+        self.assertEqual(no_control["pls"]["qc_status"], "missing")
+        fresh = self.add(project, "qc", 5.5, "new-QC")
+        body = self.reuse_request(fresh, unknown)
+        preview = routes.pls_preview(body)
+        self.assertAlmostEqual(preview["rows"][-1]["predicted"], 3.5)
+        self.assertEqual(preview["pls"]["model"], self.record["data"]["pls"]["model"])
+        for invalid in ({}, dict(review_sha256="0"*64)):
+            with self.assertRaises(ValueError):
+                routes.project_analyze(dict(body, **invalid))
+        saved = routes.project_analyze(dict(body, parent=self.record["id"], review_sha256=preview["review_sha256"]))
+        self.assertEqual(saved["data"]["rows"], preview["rows"])
+        for src in (self.record, saved):
+            with self.subTest(source=src["id"]), self.assertRaisesRegex(ValueError, "质控"):
+                routes.pls_preview(self.reuse_request(fresh, unknown, source=src))
+        with self.assertRaisesRegex(ValueError, "用途|实物组"):
+            routes.pls_preview(self.reuse_request(dict(unknown, group="renamed")))
+        self.assertEqual(len(self.db.overview(project)["results"]), 2)
+
+    def test_fresh_qc_on_model_originally_attached_to_an_old_control(self):
+        project = self.record["project"]
+        original = self.record["params"]["samples"]
+        prior = self.db.calculate(project, original[-2]["asset"], "pls",
+                                  dict(METHOD, samples=original, confirmed=True))
+        batch = [self.add(project, "qc", 5.25, "second-QC"), self.add(project, "unknown", 3.25, "second-U")]
+        body = self.reuse_request(*batch, source=prior, anchor=original[0]["asset"])
+        preview = routes.pls_preview(body)
+        saved = routes.project_analyze(dict(body, review_sha256=preview["review_sha256"]))
+        self.assertEqual(saved["asset"], original[0]["asset"])
+        self.assertEqual(saved["data"]["pls"]["source"]["result"], prior["id"])
+        self.assertNotIn(prior["asset"], [p["id"] for p in saved["params"]["provenance"]["inputs"]])
+        self.assertAlmostEqual(saved["data"]["rows"][-1]["predicted"], 3.25)
+
+    def test_concurrent_reuse_saves_cannot_claim_one_control_twice(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from workbench import pls
+
+        project = self.record["project"]
+        body = self.reuse_request(self.add(project, "qc", 5.125, "QC"),
+                                  self.add(project, "unknown", 3.125, "U"))
+        body["review_sha256"] = routes.pls_preview(body)["review_sha256"]
+        calculate = pls.calculate
+        barrier = Barrier(2, timeout=15)
+
+        def synchronized(*args, **kwargs):
+            out = calculate(*args, **kwargs)
+            barrier.wait()
+            return out
+
+        def save(_):
+            try:
+                return routes.project_analyze(body)["id"]
+            except ValueError as exc:
+                return str(exc)
+
+        with patch.object(pls, "calculate", synchronized), ThreadPoolExecutor(2) as pool:
+            outcomes = list(pool.map(save, range(2)))
+        self.assertEqual(sum("质控" in x for x in outcomes), 1, outcomes)
+        self.assertEqual(len(self.db.overview(project)["results"]), 2)
+
+    def test_refit_preserves_the_original_batch_but_does_not_clear_an_old_qc_for_new_unknowns(self):
+        historic = self.record["params"]["samples"]
+        same = self.reuse_request(*historic[-2:])
+        same["options"].pop("source_result")
+        rerun = routes.project_analyze(dict(same, parent=self.record["id"]))
+        self.assertEqual(rerun["data"]["rows"], self.record["data"]["rows"])
+        fresh = self.add(self.record["project"], "unknown", 3.0625, "new-batch")
+        for samples in (historic + [fresh], historic[:-1] + [fresh]):
+            changed = dict(same, options=dict(same["options"], samples=samples))
+            with self.assertRaisesRegex(ValueError, "质控"):
+                routes.pls_preview(changed)
+            with self.assertRaisesRegex(ValueError, "质控"):
+                routes.project_analyze(dict(changed, parent=self.record["id"]))
+        self.assertEqual(len(self.db.overview(self.record["project"])["results"]), 2)
+
+    def test_rebuilt_pls_appears_in_workflow_catalog_and_vendor_comparison(self):
+        from workbench import workflow_quantitation
+
+        opts = self.options()
+        saved = self.save(opts, self.preview(opts)["review_sha256"])
+        with self.db.connect() as db:
+            catalog = workflow_quantitation._catalog(db, self.dest, dict(kind="raman", channel=0, members=[1, 2]))
+        self.assertEqual([m["id"] for m in catalog], [saved["id"]])
+        self.assertEqual(catalog[0]["retained"], len(RETAINED))
+        path = self.db.path.parent / "vendor.csv"
+        path.write_text("sample,analyte,value,unit,status\nnew-QC.csv,模拟组分,5.75,mg/L,OK\n"
+                        "new-U.csv,模拟组分,3.55,mg/L,OK\n", encoding="utf-8")
+        args = dict(project=self.dest, result=saved["id"], path=str(path),
+                    vendor="bruker", software="synthetic", title="synthetic", absolute=.1, relative_pct=0)
+        hint = routes.vendor_comparison(dict(args, action="inspect"))
+        preview = routes.vendor_comparison(dict(args, action="preview", sha256=hint["sha256"], mapping=hint["mapping"]))
+        self.assertEqual(preview["metrics"]["paired"], 2)
+        self.assertEqual(preview["by_role"]["test"]["total"], 2)
+        self.assertEqual(preview["by_role"]["test"]["paired"], 0)
+        self.assertAlmostEqual(preview["by_role"]["unknown"]["bias"], -.05)
+
+    def test_local_rebuild_cannot_reissue_used_controls(self):
+        opts = self.options()
+        self.save(opts, self.preview(opts)["review_sha256"])
+        with self.assertRaisesRegex(ValueError, "质控"):
+            self.preview(opts)

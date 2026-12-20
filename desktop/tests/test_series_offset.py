@@ -82,6 +82,62 @@ class SeriesOffset(TestCase):
         self.assertEqual(sha256(self.db.asset(self.project,self.key["asset"])["content"]).hexdigest(),
                          self.body["sha256"])
 
+    def test_custom_legend_survives_versions_and_uses_only_the_display_layer(self):
+        from matplotlib.figure import Figure
+        from workbench import figures, publication
+
+        self.columns[1]["legendName"] = "  Ruby A  "
+        self.columns[3]["legendName"] = "红外复核"
+        routes.desktop_tables(dict(deepcopy(self.body), action="draft"))
+        draft = routes.desktop_tables(self.key)["draft"]
+        self.assertEqual(draft["columns"][1]["legendName"], "Ruby A")
+        key = self.save()
+        saved = routes.desktop_tables(dict(self.key, asset=key))
+        self.assertEqual(saved["rows"], self.rows)
+        self.assertEqual(saved["sheet"]["columns"][3]["legendName"], "红外复核")
+        first = self.calc(key)
+        data = first["data"]
+        self.assertEqual(first["params"]["columns"][1]["legendName"], "Ruby A")
+        self.assertEqual(data["axis_columns"]["y"][0]["title"], "a")
+        self.assertEqual(data["rows"], self.calc(key, "sheet_table")["data"]["rows"])
+        self.assertEqual([row["C2 a (mV)"] for row in data["rows"]], [1, 2, 3])
+        self.assertEqual(self.calc(key, parent=first["id"])["data"], data)
+        self.assertEqual(sha256(self.db.asset(self.project,self.key["asset"])["content"]).hexdigest(),
+                         self.body["sha256"])
+
+        def legend(record):
+            fig = Figure()
+            publication.render(record["data"], [], [], publication.style({}), target=fig)
+            return figures.legend_info(fig, record["data"], "sheet_plot")
+
+        _, labels, signature = legend(first)
+        self.assertEqual(labels, ["左 · Ruby A [ΔY=+12.5]", "右 · 红外复核 [ΔY=-2]"])
+        self.columns[1]["legendName"] = "Ruby B"
+        revised = self.calc()
+        self.assertNotEqual(first["asset"], revised["asset"])
+        self.assertEqual(revised["data"]["rows"], data["rows"])
+        self.assertNotEqual(legend(revised)[2], signature)
+        self.assertEqual(legend(self.db.result(self.project,first["id"]))[2], signature)
+
+    def test_invalid_or_removed_legend(self):
+        self.columns[1]["legendName"] = "  "
+        key = self.save()
+        saved = routes.desktop_tables(dict(self.key, asset=key))
+        self.assertNotIn("legendName", saved["sheet"]["columns"][1])
+        asset = self.db.asset(self.project, key)
+        for index, value in ((0, "X"), (2, "Error"), (1, "_hidden"), (1, "a\nb"),
+                             (1, "A"*17), (1, 10), (1, None)):
+            with self.subTest(column=index, name=value):
+                columns = deepcopy(self.columns)
+                columns[index]["legendName"] = value
+                for action in ("draft","save"):
+                    with self.assertRaisesRegex(ValueError, "图例显示名"):
+                        routes.desktop_tables(dict(self.body,columns=columns,action=action))
+                original = json.loads(asset["metadata"])
+                original["sheet"]["columns"][index]["legendName"] = value
+                with self.assertRaisesRegex(ValueError, "图例显示名"):
+                    tables.sheet_result(dict(asset,metadata=json.dumps(original)),True)
+
     def test_zero_absent_and_independent_same_axis(self):
         del self.columns[1]["yOffset"], self.columns[3]["yOffset"]
         old = self.calc()["data"]

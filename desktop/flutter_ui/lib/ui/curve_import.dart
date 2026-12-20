@@ -2,6 +2,7 @@ import 'preset_buttons.dart';
 import 'instrument_text.dart';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'spectrum_task.dart';
 
 const reflectionWarning = '%R 仅用于反射率数据，不能用于透射吸光度换算或 CIE 透射色度计算。';
 
@@ -34,10 +35,12 @@ class CurveImportDialog extends StatefulWidget {
       required this.path,
       required this.kind,
       required this.count,
+      this.project,
       this.gsasFiles = 0,
       this.english = false,
       required this.projectName});
   final Api api;
+  final String? project;
   final String path, kind, projectName;
   final int count, gsasFiles;
   final bool english;
@@ -49,6 +52,7 @@ class CurveImportDialog extends StatefulWidget {
 class _CurveImportDialogState extends State<CurveImportDialog> {
   Map<String, dynamic>? data;
   bool checking = true;
+  SpectrumTask? preflight;
   final conditions = <String, String>{};
   final _intensity = TextEditingController();
   int? _shortcutColumn;
@@ -62,6 +66,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
 
   @override
   void dispose() {
+    preflight?.cancel();
     _intensity.dispose();
     super.dispose();
   }
@@ -172,7 +177,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
       error = null;
     });
     try {
-      final reply = await widget.api.postJson('/api/desktop/project/check', {
+      final body = <String, dynamic>{
         'path': widget.path,
         'kind': widget.kind,
         if (x != null)
@@ -183,7 +188,13 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
             if (notes.isNotEmpty) 'note_columns': List.of(notes),
             'missing_policy': policy
           },
-      }) as Map<String, dynamic>;
+      };
+      const path = '/api/desktop/project/check';
+      final project = widget.project;
+      final task = preflight = project == null ? null : SpectrumTask(widget.api, project);
+      final reply = Map<String, dynamic>.from(task == null
+          ? await widget.api.postJson(path, body) as Map
+          : await task.run(path, body));
       if (!mounted) return;
       setState(() {
         final columns = reply['mapping']?['y_columns'] as List? ?? const [];

@@ -76,6 +76,13 @@ class SavedLine(TestCase):
         linear_model.verify_source(self.store, c)
         self.assertEqual(len(calibration_drift.history(self.store, self.project, c["id"])["rows"]), 4)
 
+    def test_refitting_original_batch_is_allowed_but_not_adding_new_unknowns_to_its_qc(self):
+        original = dict(self.method, samples=self.samples)
+        self.assertEqual(self.save(original)["data"]["rows"], self.model["data"]["rows"])
+        selected = self.samples[:-1] + [dict(asset=self.files["u_A"], role="unknown")]
+        with self.assertRaisesRegex(ValueError, "质控"):
+            self.preview(dict(self.method, samples=selected))
+
     def test_qc_cannot_cross_branches_or_change_role(self):
         opts = self.options()
         old_preview = self.preview(opts)

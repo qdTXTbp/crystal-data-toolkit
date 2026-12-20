@@ -15,8 +15,13 @@ $runner = '晶体数据处理工具.exe'
 $engine = 'CrystalServer\CrystalServer.exe'
 $sample = 'docs\示例工程\科研工作台-合成示例-v50-8.crystalproject'
 $sampleHash = 'd725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341'
-$portable = 'CrystalDataToolkit-v5.0-windows-portable.zip'
-$installer = 'CrystalDataToolkit-v5.0-windows-setup.exe'
+# Standalone release pin. build_windows.release_version checks it against pubspec.
+$targetVersion = [version]'5.0.1.0'
+$targetSemVer = $targetVersion.ToString(3)
+$targetRelease = if ($targetVersion.Build -eq 0) { $targetVersion.ToString(2) } else { $targetSemVer }
+$targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
+$portable = "CrystalDataToolkit-v$targetRelease-windows-portable.zip"
+$installer = "CrystalDataToolkit-v$targetRelease-windows-setup.exe"
 $appKey = '{3F5E2B2A-5D5B-49A6-8AE0-7D1C2B93C4A7}_is1'
 $registration = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\' + $appKey
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
@@ -97,7 +102,8 @@ function Read-Manifest {
         $hashes = @{}
         try {
             while ($null -ne ($line = $reader.ReadLine())) {
-                Assert-InstallCheck ($line -cmatch '\A([a-fA-F0-9]{64})  (CrystalDataToolkit-v5\.0-windows-(?:portable\.zip|setup\.exe))\z')
+                Assert-InstallCheck ($line -cmatch '\A([a-fA-F0-9]{64})  ([a-zA-Z0-9.-]+)\z')
+                Assert-InstallCheck ($Matches[2] -cin @($portable, $installer))
                 Assert-InstallCheck (-not $hashes.ContainsKey($Matches[2]))
                 $hashes[$Matches[2]] = $Matches[1].ToLowerInvariant()
             }
@@ -110,8 +116,9 @@ function Read-Manifest {
 
 function Assert-Version([string]$Path) {
     $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($Path)
-    Assert-InstallCheck ($v.FileMajorPart -eq 5 -and $v.FileMinorPart -eq 0 -and
-        $v.FileBuildPart -eq 0 -and $v.FilePrivatePart -eq 0)
+    Assert-InstallCheck ($v.FileMajorPart -eq $targetVersion.Major -and
+        $v.FileMinorPart -eq $targetVersion.Minor -and $v.FileBuildPart -eq $targetVersion.Build -and
+        $v.FilePrivatePart -eq $targetVersion.Revision)
 }
 
 function Read-Portable([string]$Path, [string]$Expected) {
@@ -226,7 +233,7 @@ function Assert-Registration([switch]$Installed) {
                     $command = [string]$key.GetValue('UninstallString','',$options)
                     Assert-InstallCheck ($location.TrimEnd('\') -eq $app -and
                         $command -in @($uninstaller,('"'+$uninstaller+'"')) -and
-                        $key.GetValue('DisplayVersion','',$options) -ceq '5.0')
+                        $key.GetValue('DisplayVersion','',$options) -ceq $targetRelease)
                     $inno = $key.GetValue('Inno Setup: App Path',$null,$options)
                     if ($null -ne $inno) { Assert-InstallCheck ($inno.TrimEnd('\') -eq $app) }
                     if ($view -eq [Microsoft.Win32.RegistryView]::Registry64) { $found = $true }
@@ -286,7 +293,7 @@ function Assert-Installation([switch]$WithSample, [switch]$Removed) {
         $index -notmatch 'src\s*=\s*["''](?:\./)?app\.js["'']')
     $versions = @([IO.File]::ReadAllLines([IO.Path]::Combine($internal,'flutter_ui\pubspec.yaml'),$utf8) |
         Where-Object { $_ -cmatch '^version:' })
-    Assert-InstallCheck ($versions.Count -eq 1 -and $versions[0] -cmatch '^version:\s*5\.0\.0(?:\+\d+)?\s*$')
+    Assert-InstallCheck ($versions.Count -eq 1 -and $versions[0].Substring(8).Trim() -ceq $targetPubspec)
     return $extra
 }
 
@@ -378,6 +385,7 @@ try {
     $summary.installer_sha256 = $expected[$installer]
     $script:stage = 'installer-version'
     Assert-Version $setup
+    $summary.installer_version = $targetVersion.ToString()
     $summary.checks.Add('installer-hash-and-version')
     $reference = Read-Portable ([IO.Path]::Combine($folder,$portable)) $expected[$portable]
     $script:stage = 'disk-space'

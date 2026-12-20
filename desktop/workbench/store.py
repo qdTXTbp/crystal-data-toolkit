@@ -115,6 +115,13 @@ def _verify_snapshot(db):
 
 
 class Projects:
+    def _inspect_asset(self, asset):
+        return analysis.inspect(asset)
+
+    def _window_result(self, asset, options):
+        from .large_spectrum import calculate
+        return calculate(asset, options)
+
     def __init__(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         self.path = path
@@ -243,7 +250,7 @@ class Projects:
                  "size": len(content), "created": now(), "content": content}
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
-        metadata = dict(analysis.inspect(asset), conditions=conditions)
+        metadata = dict(self._inspect_asset(asset), conditions=conditions)
         if "xlsx" in metadata and kind == "table":
             import re
             info = metadata["xlsx"]
@@ -439,8 +446,7 @@ class Projects:
             if review_digest(asset, parent, params, data, inputs) != review_sha256:
                 raise ValueError("原谱、通道或参数已改变，请重新预览。")
         elif operation=="spectrum_window":
-            from .large_spectrum import calculate
-            params,data=calculate(asset,options)
+            params, data = self._window_result(asset, options)
         elif operation=="extension":
             from .extensions import calculate
             params,data=calculate(self,asset,options,previous)
@@ -449,6 +455,8 @@ class Projects:
             if isinstance(options, dict) and "transfer" in options and (not review_sha256 or parent or workflow or batch):
                 raise ValueError("请单独预览并复核 PLS1 重建结果，保存为新模型。")
             params, data, inputs = pls.calculate(self, asset, options, group_prediction=quant_group is not None)
+            if "source_result" in params and (not review_sha256 or (parent and parent != params["source_result"])):
+                raise ValueError("沿用 PLS1 模型须复核同一来源、当批质控和预测后保存。")
             if review_sha256 is not None:
                 token = pls.review_digest(asset, params, data, inputs)
                 if quant_group is not None:
@@ -662,9 +670,9 @@ class Projects:
                     AND operation='instrument_method'""", (project, ref["method_result"], ref["asset"])).fetchone()
                 if not origin or hashlib.sha256(origin["data"].encode()).hexdigest() != ref["output_sha256"]:
                     raise ValueError("重建关联的仪器方法已变化，请重新预览。")
-            if operation == "quantitation" and "source_result" in params:
-                from .linear_model import check_history
-                check_history(db, project, data[operation]["model_sha256"], params, inputs)
+            if operation in ("pls", "quantitation"):
+                from .calibration_reuse import check_batch
+                check_batch(db, project, operation, params, data, inputs)
             params["provenance"]["version"] = 1 + db.execute(
                 "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
                 (project, asset_id, operation)).fetchone()[0]

@@ -80,11 +80,11 @@ def check_history(db, project, digest, params, inputs):
         raise ValueError("同一原始采集的不同谱块或派生文件不能作为独立样品。")
     cursor = db.execute("""SELECT id,params,data FROM results WHERE project=? AND operation=?
         AND json_extract(data,'$.quantitation.model_sha256')=?""", (project, linear.OP, digest))
-    found = False
+    found = "source_result" not in params
     for row in cursor:
         prior = json.loads(row["params"])
         data, trace = _verified(dict(params=prior, data=json.loads(row["data"])))
-        found |= row["id"] == params["source_result"]
+        found |= row["id"] == params.get("source_result")
         old = {proof["id"]: _material(proof) for proof in trace["inputs"]}
         for sample, reading in zip(data["rows"], data[linear.OP]["readings"], strict=True):
             role = pending.get(old[reading["asset"]])

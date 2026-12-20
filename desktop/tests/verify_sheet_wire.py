@@ -32,7 +32,7 @@ def verify():
                 from workbench import documents,tables
                 env=dict(os.environ,SHEET_TEST_SESSION=nonce,SHEET_TEST_PORT=str(port),
                          SHEET_TEST_PROJECT=project,SHEET_TEST_ASSET=asset)
-                subprocess.run([sys.argv[2],"test","--no-pub","--reporter","expanded","test/sheet_view_wire.dart"],
+                subprocess.run([sys.argv[2],"--no-version-check","test","--no-pub","--reporter","expanded","test/sheet_view_wire.dart"],
                                cwd=root/"flutter_ui",env=env,check=True,timeout=180)
                 stored=Projects(dbpath)
                 position=documents.read(stored,stored.overview(project))["sheetViews"][asset]

@@ -132,6 +132,63 @@ void main() {
     await plot(1e308, raw: '1', error: '1e308');
     expect(find.textContaining('误差棒超出有限范围'), findsOneWidget);
   });
+  testWidgets('图例显示名独立于表头和偏移，可重做、清空和随角色移除', (t) async {
+    t.view.physicalSize = const Size(1450, 1000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.resetPhysicalSize);
+    addTearDown(t.view.resetDevicePixelRatio);
+    final api = _Api();
+    addTearDown(api.close);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: SheetEditor(
+        api: api, project: 'p',
+        asset: const {'id': 'a', 'name': 'test', 'sha256': 'hash'}))));
+    await t.pumpAndSettle();
+    Future<void> tap(String label) async {
+      final button = find.text(label).last;
+      await t.ensureVisible(button);
+      await t.tap(button);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 450));
+    }
+
+    final input = find.byKey(const Key('series-legend-name'));
+    Future<void> openLegend() async {
+      final item = find.byKey(const Key('sheet-legend-1'));
+      await t.tap(item);
+      await t.pump(const Duration(milliseconds: 80));
+      await t.tap(item);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 450));
+    }
+
+    await tap('联动图');
+    await openLegend();
+    await t.enterText(input, '_hidden');
+    await tap('应用');
+    expect(find.textContaining('不能以下划线开头'), findsOneWidget);
+    expect(api.drafts, isEmpty);
+    await t.enterText(input, '  红宝石 A  ');
+    await tap('应用');
+    expect(api.drafts.last['columns'][1]['legendName'], '红宝石 A');
+    expect(find.textContaining('左 · 红宝石 A [ΔY=+12.5]'), findsOneWidget);
+    await tap('撤销');
+    expect(find.textContaining('左 · C2 A [ΔY=+12.5]'), findsOneWidget);
+    await tap('重做');
+    await openLegend();
+    expect(t.widget<TextFormField>(input).initialValue, '红宝石 A');
+    await t.enterText(input, '');
+    await tap('应用');
+    expect(api.drafts.last['columns'][1].containsKey('legendName'), isFalse);
+    await tap('撤销');
+    await tap('列角色 ▾');
+    await tap('普通');
+    expect(api.drafts.last['columns'][1].containsKey('legendName'), isFalse);
+    for (final draft in api.drafts) {
+      expect(draft['rows'], rows);
+      expect(draft['columns'][1]['unit'], 'mV');
+    }
+  });
+
   testWidgets('双击图例编辑偏移，拒绝非有限数，零不发送，撤销和更改列角色不改原表', (t) async {
     t.view.physicalSize = const Size(1450, 1000);
     t.view.devicePixelRatio = 1;

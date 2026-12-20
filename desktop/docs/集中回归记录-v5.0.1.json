@@ -1,0 +1,1295 @@
+{
+  "date": "2026-12-20",
+  "baseline": "9fbc6d27597769fe4cea653728cd52551db3cd5a",
+  "scope": "v5.0.1 本机 Windows 工作树，各模块按最后一次完整回归统计。27 个兼容窗口脚本运行于隔离桌面。另做的联调不重复计数。未做干净机、物理仪器、真实研究样品、独立专业复核或实物打印测试。",
+  "flutter": {
+    "tests": 461,
+    "log": "checks61-9fbc6d2/release_ui.log",
+    "analyze": {
+      "errors": 0,
+      "warnings": 0,
+      "info": 200
+    },
+    "initial_failures": [
+      {
+        "name": "spectrum_comparison_test.dart",
+        "reason": "测试等待异步探针全部稳定，导致迟到响应的场景超时。调整为按实际帧推进，验证切换来源后旧读数不能覆盖新结果。"
+      }
+    ]
+  },
+  "python": {
+    "version": "3.15.2",
+    "tests": 718,
+    "scripts": 81,
+    "skips": 0,
+    "initial_failures": [],
+    "results": {
+      "test_absorption_bands": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_absorption_workflow": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_acquisition_receipts": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 13,
+        "private_desktop": false
+      },
+      "test_align_normalize": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_api": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_assistant": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 15,
+        "private_desktop": false
+      },
+      "test_audit": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_axis_style": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_baseline_comparison": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_batch_mapping": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_batch_pair_identify": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_batch_publication": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_batch_summary": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_batchqueue": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_bond_angles": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_bounded_fit": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_bvs": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_cell_refinement": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_charts_html3d": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_charts_more": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_charts_tables": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_cheminfo": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_cheminfo_fallback": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_cie_report": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_cif_in_list": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_cif_index": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_classic_manual": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_cleaning": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_cli_english": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_clipboard_validation": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_colorimetry": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
+      "test_colorimetry_reference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_column_roles": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_cordierite": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_core_package": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_crystal3d": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_crystal_camera": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_crystal_section": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_crystal_tables": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_crystal_views": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_crystalwalk_embed": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_curve_import": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_data_recovery": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
+      "test_desktop_documents": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 11,
+        "private_desktop": false
+      },
+      "test_desktop_http_e2e": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_desktop_theme": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_desktop_updates": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 23,
+        "private_desktop": false
+      },
+      "test_dialog_layout": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_download_engine": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_drawing_tab": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_editor_undo_measure": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_example_project": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_excel_tables": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_extensions": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
+      "test_feature_entries": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_figure_axes": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
+      "test_figure_panels": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_first_run": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 14,
+        "private_desktop": false
+      },
+      "test_fit_source": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_fit_window": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_frozen_start": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_gem_reference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_gem_report": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_gem_windows": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_grid_plots": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_gsas_exchange": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_gsas_pdcif": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_gsas_reference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_gsas_reflections": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_gsas_std": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_i18n_kernel": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_import_issues": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_independent_crystals": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_instrument_quality_flags": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_instrument_signals": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 11,
+        "private_desktop": false
+      },
+      "test_instrument_text": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 10,
+        "private_desktop": false
+      },
+      "test_interaction_probe": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_irlib": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_jasco": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_jasco_beam_roles": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_jcamp_exchange": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_joint_fit": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_large_spectrum": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_lattice": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_learning": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_legend_layout": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_line_width": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_linear_model": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_listkit": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_madelung": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_magnetic": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_mature_engines": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_method_examples": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 11,
+        "private_desktop": false
+      },
+      "test_method_reconstruction": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 9,
+        "private_desktop": false
+      },
+      "test_microscopy": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_mol_editor_interaction": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_molecule_editor_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_molecule_figure": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_moledit": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_mollib": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_mplcharts": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_nist_gauss": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_optical_units": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_opus": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_output_disk_full": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 9,
+        "private_desktop": false
+      },
+      "test_output_english": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_output_history": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_overlay_dash": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_overlay_preview": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_packaging_candidate": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 14,
+        "private_desktop": false
+      },
+      "test_palette_presets": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_paper_tables": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_peak_fit_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_peak_labels": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_peak_library": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_peak_quality": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_plot_marks": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_plot_text": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_pls_transfer": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 11,
+        "private_desktop": false
+      },
+      "test_powder_alignment_grid": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_preprocessing": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
+      "test_preprocessing_compare": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_print_geometry": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_project_source": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_protection": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 15,
+        "private_desktop": false
+      },
+      "test_publication": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_quantify_cli": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_quantify_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_quantitation": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_recent_files": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_recovery_interruption": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_reference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_render_quality": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_repo_hygiene": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_report": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_report_exchange": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_report_nodes": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 10,
+        "private_desktop": false
+      },
+      "test_report_resume": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_research_workflow": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_result_diff": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_result_tables": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_rruff_repair": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_rsapi": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_series_offset": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 9,
+        "private_desktop": false
+      },
+      "test_server_api": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_server_api2": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_server_files": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_settings_atomic": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_sheet_frame": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_sheet_pages": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_sheet_quantities": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_sheet_revisions": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_sheet_uncertainty": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_site_differences": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_slab": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_speclib": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_spectral_noise": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_spectral_stack": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_spectral_statistics": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_spectral_views": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_spectrum_comparison": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_spectrum_jobs": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 9,
+        "private_desktop": false
+      },
+      "test_spectrum_output": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_spike_review": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_stereo_diffraction": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_structedit": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_structure_db": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_structure_editor_interaction": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_structure_editor_open": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_structure_editor_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_structure_import": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_structure_merged_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_structure_view": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_structurelib": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_svg_export": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_tablekit_more": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_tex_export": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_torsion_anim": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_tutorial_progress": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_ui_endpoints": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_ui_english": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_ui_entries": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_ui_layout": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_ui_localization": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_units": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_update_restart": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_vendor_comparison": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_verify_offline": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 13,
+        "private_desktop": false
+      },
+      "test_webui_no_deps": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_welcome_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_width_reference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_workbench_ui": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      },
+      "test_workflow_color": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_workflow_color_limits": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_workflow_groups": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 13,
+        "private_desktop": false
+      },
+      "test_workflow_peak_review": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_workflow_positions": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 6,
+        "private_desktop": false
+      },
+      "test_workflow_quant_report": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 2,
+        "private_desktop": false
+      },
+      "test_workflow_quantitation": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_workflow_statistics": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_workflows": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 11,
+        "private_desktop": false
+      },
+      "test_workspace_archive": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 1,
+        "private_desktop": false
+      },
+      "test_workspace_performance": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_xrd_cli": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_xrd_difference": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_xrd_peaks": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_xrd_phases": {
+        "source": "573db5038c",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
+      "test_xrd_qpa": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_xrd_series": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_xrdlib": {
+        "source": "c304f78836",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": false
+      },
+      "test_zero_input": {
+        "source": "052450f1b0",
+        "kind": "script",
+        "passed": true,
+        "private_desktop": true
+      }
+    }
+  }
+}

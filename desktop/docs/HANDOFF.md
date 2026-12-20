@@ -958,3 +958,17 @@ Cospan 工作区为 `F:\new tool\desktop`，路由 `deepseek-official/deepseek-f
 程序和随包资料来自 dev/v5.0 的 77dba2cc17e57374e058d7e19535e0309f10bc58，对应树 113d4a9fc861b25e2cd8889bdb012f844e6eb2bd。构建目录为 _desktop_build/candidate-v5.0-st5e2lo4，已执行 --window --record，Start.cmd 从 verified-v5.0.json 读取当前版本。见[发行核验](发行核验-v5.0.md)。程序包内的验证记录按构建时刻冻结。最终发行提交仅增加发行核验、README 与本条交接。
 
 同机隔离测量通过，百万点双通道中位数 627.726 ms，千原子视图 97.09 和 71.04 FPS。本机系统拒绝创建隔离剪贴板站，未读写用户剪贴板。十万行四列 TSV 及 UTF-16 编解码通过。验证日志放在 flutter_ui/build/checks59-511a9d，不入库。公开发布状态以 GitHub 与 CNB 的 v5.0 版本页和附件为准。不要重复构建已核验的版本或覆盖同名发布文件。
+
+### 2026-12-20 · v5.0.1 小版本修复
+
+从 v5.0 的 9fbc6d27597769fe4cea653728cd52551db3cd5a 延续。工作根为 F:\new tool，桌面工具在 desktop。主工作区 HEAD 仍在更早的基线。对照维护分支核对差异，不能把默认 git status 的全部改动视为本轮新增。保留原暂存区和 4 张未跟踪图片，不在旧目录工作。
+
+重点见[修复与验证](修复与验证-v5.0.1.md)和 [API 变动](API.md)。标定历史检查与提交同事务，保持同批复算和跨批独立质控的区别。抽稀后的完整网格只从归档结果取，保留原件哈希。联调大谱图时注意异步状态、任务归属和已提交的记录。源数据、研究库或含凭据配置不外传。
+
+本机集中回归通过 718 项 Python 单元测试、81 个脚本和 461 项 Flutter 测试，另完成 v4.1 合成库迁移、十万行表和百万点光谱联调。静态检查 0 错误、0 警告、200 条弃用提示。离线构建使用 packaging/build_windows.py --offline，缺本地缓存时停止。不要重新下载已发布的附件。干净机、实际仪器、独立专业复核及实体打印按用户范围跳过，保留实验性边界。
+
+### 2026-12-20 · v5.0.1 成品与接续位置
+
+构建目录为 _desktop_build/candidate-v5.0.1-anmbssz5，启动回执为 _desktop_build/verified-v5.0.1.json。独立的 dev/v5.0.1 分支承载维护源码和 README，v5.0 原版标签继续保留。用 packaging/start_verified.ps1 -CheckOnly 核对入口，不要直接打开旧目录中的程序。详见[成品核验](成品核验-v5.0.1.md)。
+
+已用同一离线 ZIP 完成含后台子进程的冻结服务验证。首次窗口检查拒绝新的目录名前缀，修复了核验脚本和对应测试，包内容未改动。复测通过两次独立桌面启动和正常退出。测试日志在 flutter_ui/build/checks61-9fbc6d2，完整性能报告为 workspace-performance-89cc087ee0104e668b68c02a61948d8b.json。百万点测得中位数 487.832 ms，千原子视图 119.84 和 86.06 FPS。未重新下载网络附件。

@@ -55,7 +55,25 @@ add_subdirectory("runner")
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+# webview_windows 0.4.0 adds an unconditional NuGet install target. The
+# offline builder verifies its pinned SDKs first. Never fetch missing tools.
+if("$ENV{CRYSTAL_OFFLINE_BUILD}" STREQUAL "1" AND
+   EXISTS "${FLUTTER_MANAGED_DIR}/ephemeral/.plugin_symlinks/webview_windows/windows/CMakeLists.txt")
+  find_program(NUGET nuget)
+  if(NOT NUGET OR NOT EXISTS "${NUGET}")
+    message(FATAL_ERROR "Offline build requires a local NuGet executable")
+  endif()
+  foreach(package IN ITEMS Microsoft.Web.WebView2 Microsoft.Windows.ImplementationLibrary)
+    if(NOT EXISTS "${CMAKE_BINARY_DIR}/packages/${package}/build/native/${package}.targets")
+      message(FATAL_ERROR "Missing cached offline dependency: ${package}")
+    endif()
+  endforeach()
+endif()
 include(flutter/generated_plugins.cmake)
+if("$ENV{CRYSTAL_OFFLINE_BUILD}" STREQUAL "1" AND TARGET webview_windows_DEPENDENCIES_DOWNLOAD)
+  set_target_properties(webview_windows_DEPENDENCIES_DOWNLOAD PROPERTIES
+    EXCLUDE_FROM_ALL TRUE EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+endif()
 
 
 # === Installation ===

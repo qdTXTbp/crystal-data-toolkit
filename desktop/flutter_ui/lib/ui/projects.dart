@@ -16,6 +16,7 @@ import 'beam_correction.dart';
 import 'series_trend.dart';
 import 'vendor_comparison.dart';
 import 'large_spectrum.dart';
+import 'spectrum_task.dart';
 import 'peak_review.dart';
 import 'fit_dialog.dart';
 import 'fit_parameters.dart';
@@ -26,6 +27,7 @@ import 'spectral_stats.dart';
 import 'spectral_options.dart';
 import 'publication.dart';
 import 'publication_rules.dart';
+import 'project_status.dart';
 import 'paper_table.dart';
 import 'preprocessing.dart';
 import 'preprocessing_compare.dart';
@@ -224,7 +226,13 @@ class ProjectsState extends State<ProjectsDialog> {
   Map<String, dynamic>? _project;
   Map<String, dynamic>? _result;
   String _kind = 'raman';
-  String _notice = '';
+  final _messages = ProjectMessages();
+  String _latestNotice = '';
+  String get _notice => _latestNotice;
+  set _notice(String value) {
+    _latestNotice = value;
+    _messages.add(id, value);
+  }
   String? _assetId;
   String _tab = '原始数据';
   bool _guiding = false;
@@ -422,6 +430,7 @@ class ProjectsState extends State<ProjectsDialog> {
       layout = next;
       _assetId = current?.asset;
       _guiding = false;
+      if (projectId != id) _notice = '';
       _project = data;
       _result = result;
       _tab = views[current?.view] ?? '原始数据';
@@ -1022,6 +1031,7 @@ class ProjectsState extends State<ProjectsDialog> {
             context: context,
             builder: (_) => CurveImportDialog(
                 api: api,
+                project: projectId,
                 english: widget.english,
                 path: textPaths.first,
                 kind: kind,
@@ -1034,8 +1044,9 @@ class ProjectsState extends State<ProjectsDialog> {
         if (!mounted || id != projectId || checked == null) return null;
       }
     }
-    final reply = await api.postJson('$base/project/import', {
+    var reply = await api.postJson('$base/project/import', {
       'project': projectId,
+      if (checked != null) 'background': true,
       'kind': kind,
       'paths': paths,
       if (source != null) 'workspace_sha256': source['sha256'],
@@ -1045,10 +1056,28 @@ class ProjectsState extends State<ProjectsDialog> {
       if (jcampSelections.isNotEmpty) 'jcamp_selections': jcampSelections,
       ...?checked
     }) as Map<String, dynamic>;
+    if (reply['job'] != null) {
+      if (!mounted || id != projectId) {
+        final detached = SpectrumTask(api, projectId)..cancel();
+        try {
+          await detached.wait(reply);
+        } catch (_) {
+          // The originating project is closed. Never use this reply in another project.
+        }
+        return null;
+      }
+      final result = await showDialog<Map>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => SpectrumImportProgress(api, projectId, reply));
+      if (result == null) return null;
+      reply = Map<String, dynamic>.from(result);
+    }
     if (!mounted || id != projectId) return null;
     final added = reply['added'] as List;
     final String? active = added.isEmpty ? null : added.first['id'];
     final notice = [
+      if (reply['cancelled'] == true) '已取消后续导入，已接收的原件保留。',
       if (xlsxSelections.isNotEmpty)
         widget.english ? '${added.length} tables received.' : '已接收 ${added.length} 张表。'
       else
@@ -1367,7 +1396,8 @@ class ProjectsState extends State<ProjectsDialog> {
           barrierDismissible: false,
           builder: (_) => method == plsOp
               ? PlsDialog(api: api, project: projectId, asset: asset,
-                  assets: files, english: widget.english, parent: parent, locked: locked)
+                  assets: files, english: widget.english, parent: parent, locked: locked,
+                  history: _project!['results'] ?? const [])
               : QuantitationDialog(api: api, project: projectId, asset: asset,
                   assets: files, english: widget.english, parent: parent,
                   recipe: recipe, locked: locked, history: _project!['results'] ?? const []));
@@ -1561,12 +1591,13 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _repeat(Map<String, dynamic> record) async {
-    if (record['operation'] == quantitationOp) {
+    if (const {quantitationOp, plsOp}.contains(record['operation'])) {
       // Non-button callers (e.g. guided actions) must also review a fresh preview.
       final asset = (_project!['assets'] as List).cast<Map<String, dynamic>>()
           .firstWhere((a) => a['id'] == record['asset']);
-      await _analyze(asset, quantitationOp, parent: record,
-          locked: record['params']?['source_result'] != null);
+      await _analyze(asset, record['operation'], parent: record,
+          locked: record['params']?['source_result'] != null ||
+              record['data']?[plsOp]?['reconstruction'] != null);
       return;
     }
     final current = id!;
@@ -1731,6 +1762,7 @@ class ProjectsState extends State<ProjectsDialog> {
         .firstOrNull;
     final changes = trace?['changes'] as Map?;
     final model = data[quantitationOp];
+    final calibration = model ?? data[plsOp];
     final reconstruction = model?['reconstruction'];
     final versions = versionChoices(record, _project?['results'] ?? const []);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1967,13 +1999,14 @@ class ProjectsState extends State<ProjectsDialog> {
                   _analyze(asset, quantitationOp, parent: record, locked: true)),
               icon: const Icon(Icons.lock_outline),
               label: Text(widget.english ? 'Predict with saved calibration' : '沿用线性外标预测')),
-        if (data[quantitationOp]?['source']?['result'] case final String source)
+        if (calibration?['source']?['result'] case final String source)
           TextButton.icon(
               onPressed: _busy ? null : () => _work(() => _readResult(source)),
               icon: const Icon(Icons.history),
-              label: Text(widget.english ? 'Open calibration source' : '返回外标来源结果')),
-        if (data[quantitationOp]?['source']?['origin'] case final String origin
-            when origin != data[quantitationOp]['source']['result'])
+              label: Text(widget.english ? 'Open calibration source'
+                  : record['operation'] == plsOp ? '返回 PLS1 来源结果' : '返回外标来源结果')),
+        if (calibration?['source']?['origin'] case final String origin
+            when origin != calibration['source']['result'])
           TextButton.icon(
               onPressed: _busy ? null : () => _work(() => _readResult(origin)),
               icon: const Icon(Icons.account_tree_outlined),
@@ -2107,11 +2140,11 @@ class ProjectsState extends State<ProjectsDialog> {
               icon: const Icon(Icons.tune),
               label: Text(reconstruction != null
                   ? (widget.english ? 'Edit samples and rebuild' : '调整样品并重建外标')
-                  : record['operation'] == quantitationOp
+                  : const {quantitationOp, plsOp}.contains(record['operation'])
                   ? (widget.english ? 'Edit and refit' : '调整参数并重新拟合')
                   : record['operation'] == seriesTrendOp && widget.english
                       ? 'Recalculate as a new version' : '调整参数生成新版本')),
-        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp, quantitationOp}.contains(record['operation']))
+        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp, quantitationOp, plsOp}.contains(record['operation']))
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),
@@ -2880,10 +2913,10 @@ class ProjectsState extends State<ProjectsDialog> {
                           ]);
                         }),
                       )),
-                  if (meta?['quality'] != null)
+                  if (!embedded && meta?['quality'] != null)
                     Text(
                         '质检 · ${meta!["quality"]["points"]} 点 · 缺值处理 ${(meta["quality"]["corrections"] as List? ?? []).length} 处 · ${_busy ? "处理中" : "就绪"}'),
-                  if (_notice.isNotEmpty)
+                  if (!embedded && _notice.isNotEmpty)
                     ConstrainedBox(
                         constraints:
                             BoxConstraints(maxHeight: box.maxHeight * .25),
@@ -2919,13 +2952,26 @@ class ProjectsState extends State<ProjectsDialog> {
         if (!embedded)
           TextButton(onPressed: () => Navigator.pop(context), child: const Text('关闭')),
       ];
+    final status = ProjectStatus(
+        english: widget.english,
+        busy: _busy,
+        project: _project?['name'],
+        quality: meta?['quality'],
+        files: assets.length,
+        results: records.length,
+        notice: _notice,
+        messages: _messages.recent(id));
+    final actionStrip = SingleChildScrollView(
+        scrollDirection: Axis.horizontal, child: Row(children: actions));
     final dialog = embedded
         ? Padding(key: const Key('research-workspace'), padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               heading,
               Expanded(child: content),
               const Divider(height: 1),
-              SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: actions)),
+              if (MediaQuery.sizeOf(context).height < 500)
+                Row(children: [Expanded(child: actionStrip), Expanded(child: status)])
+              else ...[actionStrip, status],
             ]))
         : AlertDialog(insetPadding: const EdgeInsets.all(12), title: heading,
             content: SizedBox(width: 1320, height: 780, child: content), actions: actions);

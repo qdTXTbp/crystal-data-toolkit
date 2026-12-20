@@ -38,6 +38,7 @@ class _ModelFile extends Fake implements File {
 class _TransferApi extends Api {
   _TransferApi() : super('http://localhost');
   final calls = <String>[];
+  bool wrongSource = false;
   final bodies = <Map<String, dynamic>>[];
 
   @override
@@ -68,7 +69,10 @@ class _TransferApi extends Api {
     if (path.endsWith('/pls')) {
       return <String, dynamic>{
         'summary': 'review', 'review_sha256': 'checked', 'metrics': {},
-        'pls': {'unit': 'ppm', 'model_sha256': 'model-digest'},
+        'pls': {'unit': 'ppm', 'model_sha256': 'model-digest',
+          if (payload['options']['source_result'] != null)
+            'source': {'result': wrongSource ? 'other' : payload['options']['source_result'], 'version': 2},
+        },
       };
     }
     return <String, dynamic>{'id': 'saved'};
@@ -77,17 +81,18 @@ class _TransferApi extends Api {
 
 Finder _key(String suffix) => find.byKey(ValueKey('pls-$suffix'));
 
-Future<void> _open(WidgetTester t, _TransferApi api) async {
+Future<void> _open(WidgetTester t, _TransferApi api, {Map? parent, List history = const []}) async {
   addTearDown(api.close);
   await t.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => t.binding.setSurfaceSize(null));
   final assets = [
-    for (final id in ['anchor', 'control', 's1', 's2', 's3', 's4', 's5', 's6'])
+    for (final id in ['anchor', 'control', if (parent != null) ...['branch', 'oldU'], 's1', 's2', 's3', 's4', 's5', 's6'])
       {'id': id, 'kind': 'raman', 'name': id, 'metadata': {'channels': ['counts']}},
   ];
   await t.pumpWidget(MaterialApp(home: Builder(builder: (context) => Scaffold(
     body: TextButton(onPressed: () => showDialog<Map>(context: context,
-      builder: (_) => PlsDialog(api: api, project: 'p', asset: assets.first, assets: assets, english: true)),
+      builder: (_) => PlsDialog(api: api, project: 'p', asset: assets.first, assets: assets, english: true,
+          parent: parent, history: history, locked: parent != null)),
       child: const Text('Open')),
   ))));
   await t.tap(find.text('Open'));
@@ -100,6 +105,58 @@ Future<void> _import(WidgetTester t, _Handle handle) => IOOverrides.runZoned(() 
 }, createFile: (_) => _ModelFile(handle));
 
 void main() {
+  testWidgets('PLS1 drops historic QC, re-anchors to a standard and checks the preview source', (t) async {
+    final api = _TransferApi();
+    final Map base = await api.postJson('/reconstruct', {});
+    api.calls.clear();
+    api.bodies.clear();
+    final parent = {
+      'id': 'first', 'operation': 'pls', 'asset': 'anchor',
+      'params': {...base['params'] as Map, 'samples': [
+        ...base['params']['samples'],
+        {'asset': 'anchor', 'role': 'qc', 'group': 'QC', 'concentration': 3},
+        {'asset': 'oldU', 'role': 'unknown', 'group': 'old-U'},
+      ]},
+      'data': {'pls': {'model_sha256': 'model-digest'}},
+    };
+    await _open(t, api, parent: parent, history: [
+      {'id': 'later', 'operation': 'pls', 'params': {
+        'source_result': 'first',
+        'samples': [{'asset': 'branch', 'role': 'qc', 'group': 'QC2', 'concentration': 2}],
+      }},
+    ]);
+    await t.tap(_key('next'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Previous QC excluded'), findsNWidgets(2));
+    expect(t.widget<CheckboxListTile>(find.widgetWithText(CheckboxListTile, 'Unknown · old-U')).value, isFalse);
+    await t.tap(_key('next'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Select at least one QC'), findsOneWidget);
+    t.widget<DropdownButton<String>>(_key('role-control')).onChanged!('qc');
+    await t.pumpAndSettle();
+    await t.enterText(_key('group-control'), 'Fresh');
+    await t.enterText(_key('value-control'), '2.5');
+    await t.tap(find.byType(Checkbox).last);
+    await t.pumpAndSettle();
+    api.wrongSource = true;
+    await t.tap(_key('next'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Preview does not match'), findsOneWidget);
+    api.wrongSource = false;
+    await t.tap(_key('next'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Saved calibration · source result first · v2'), findsOneWidget);
+    final preview = api.bodies.last;
+    final options = preview['options'];
+    expect(options['source_result'], 'first');
+    expect((options['samples'] as List).map((s) => s['asset']),
+        ['control', 's1', 's2', 's3', 's4', 's5', 's6']);
+    expect(preview['asset'], anyOf('s1', 's2', 's3', 's4'));
+    await t.tap(_key('next'));
+    await t.pumpAndSettle();
+    expect(api.bodies.last, {...preview, 'operation': 'pls', 'review_sha256': 'checked'});
+  });
+
   testWidgets('Large files stop before reading and leaving reconstruction restores the draft', (t) async {
     final api = _TransferApi();
     await _open(t, api);

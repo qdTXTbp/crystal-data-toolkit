@@ -136,17 +136,17 @@ def _digest(params, proofs, readings):
     return sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def _reuse(db, anchor, params, inputs, readings, standard, grid, *, group_prediction=False):
+def _reuse(db, anchor, params, inputs, readings, standard, grid):
     """Recover a saved model from this project. No deserialization of executable objects."""
-    from .calibration_drift import _verified
+    from .calibration_reuse import locked
     source = db.result(anchor["project"], params["source_result"])
-    # An original calibration can be attached to a former unknown. Group predictions
-    # keep the original standards/tests only. Verify the retained anchor below.
-    changed = group_prediction and any(params["samples"][i]["asset"] == anchor["id"] for i in standard)
+    # The original anchor may have been the former batch's control or unknown.
+    # Re-anchor only to a retained standard, verified against the archive below.
+    changed = any(params["samples"][i]["asset"] == anchor["id"] for i in standard)
     if source["operation"] != "pls" or (source["asset"] != anchor["id"] and not changed):
         raise ValueError("请使用当前原件下的 PLS1 结果。")
-    data, trace = _verified(source)
-    saved = data["pls"]
+    saved, trace, _ = locked(source)
+    data = source["data"]
     method = (*_METHOD, "tolerance_pct", "max_rmsep")
     if saved["algorithm"] != _VERSION or any(params[k] != saved[k] for k in method):
         raise ValueError("沿用模型时不能改变标定设置或验收限值，请另建模型。")
@@ -190,7 +190,7 @@ def _reuse(db, anchor, params, inputs, readings, standard, grid, *, group_predic
              [row["fold"] for row in training], saved["validation"]), archived)
 
 
-def _process(db, anchor, params, inputs, readings, grid, warnings, *, group_prediction=False):
+def _process(db, anchor, params, inputs, readings, grid, warnings):
     samples = params["samples"]
     x = np.stack([s.pop("features") for s in readings])
     # Also catch copies re-encoded under another name or in another container.
@@ -205,8 +205,7 @@ def _process(db, anchor, params, inputs, readings, grid, warnings, *, group_pred
     labels = [_key(samples[i]["group"]) for i in standard]
     source = None
     if params.get("source_result"):
-        calibration, source = _reuse(db, anchor, params, inputs, readings, standard, grid,
-                                     group_prediction=group_prediction)
+        calibration, source = _reuse(db, anchor, params, inputs, readings, standard, grid)
     else:
         calibration = pls_model.train(x[standard], levels, labels, params, grid)
     fit, model, metrics, cv, folds, diagnostics = calibration
@@ -304,7 +303,16 @@ def calculate(db, anchor, options, *, group_prediction=False):
         from . import pls_transfer
         if group_prediction:
             raise ValueError("请先在本项目复核并保存重建结果，再用于工作流。")
-        return pls_transfer.reconstruct(db, anchor, options)
+        params, data, inputs = pls_transfer.reconstruct(db, anchor, options)
+    else:
+        params, data, inputs = _calculate(db, anchor, options)
+    from .calibration_reuse import check_batch
+    with db.connect() as connection:
+        check_batch(connection, anchor["project"], "pls", params, data, inputs)
+    return params, data, inputs
+
+
+def _calculate(db, anchor, options):
     params = _settings(options, anchor["id"])
     grid = np.linspace(params["lo"], params["hi"], params["points"])
     if np.any(np.diff(grid) <= 0):
@@ -314,8 +322,7 @@ def calculate(db, anchor, options, *, group_prediction=False):
         with np.errstate(invalid="raise", divide="raise", over="raise"):
             inputs, readings = linear.collect(db, anchor, params, warnings,
                 lambda store, asset, config, meta: _features(store, asset, config, meta, grid))
-            data = _process(db, anchor, params, inputs, readings, grid, warnings,
-                            group_prediction=group_prediction)
+            data = _process(db, anchor, params, inputs, readings, grid, warnings)
             json.dumps(data, allow_nan=False)
     except (FloatingPointError, OverflowError, ZeroDivisionError, np.linalg.LinAlgError) as exc:
         raise ValueError("PLS 数值不稳定，请核对浓度和光谱量级、成分数及组内重复记录。") from exc

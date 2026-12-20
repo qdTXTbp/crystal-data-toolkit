@@ -157,8 +157,9 @@ def calculate(db,asset,options,inputs):
     except (np.linalg.LinAlgError,FloatingPointError,OverflowError) as exc:
         raise ValueError("联合拟合不稳定，请调整单次拟合初值和边界。") from exc
     warnings=[]
-    if status not in ("stationary","relative_cost","step_tolerance"):
-        warnings.append("联合拟合未确认收敛。")
+    termination = fit_diagnostics.termination_metrics(status)
+    if termination["收敛"] != "是":
+        warnings.append(f"联合拟合未确认收敛。{termination['终止原因']}，请核对初值和参数边界。")
     if cov is None:
         warnings.append("联合拟合参数不可辨识，无法计算协方差。")
     for j in hits:
@@ -211,7 +212,7 @@ def calculate(db,asset,options,inputs):
     return params,dict(axis=analysis.AXIS[asset["kind"]],joint_fit=parts,rows=rows,
         ylabel=blocks[0]["unit"] or "强度",normalization=(blocks[0]["prep"] or {}).get("normalize","none"),
         warnings=warnings,fit_diagnostics=diag,termination=status,
-        metrics={**criteria,"RMSE":math.sqrt(float(r@r)/n),"自由度":n-p,"迭代次数":it},
+        metrics={**criteria,"RMSE":math.sqrt(float(r@r)/n),"自由度":n-p,"迭代次数":it,**termination},
         summary=f"等权联合拟合 · {len(parts)} 个区段 · {n} 点 · {p} 个自由参数")
 
 

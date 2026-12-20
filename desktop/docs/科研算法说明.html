@@ -28,7 +28,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 </style>
 <body>
 
-<header><div><small>v5.0</small><h1>科研算法说明</h1><p>本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。</p></div></header>
+<header><div><small>v5.0.1</small><h1>科研算法说明</h1><p>本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。</p></div></header>
 <main><aside><input type="search" aria-label="检索算法" placeholder="检索公式、单位或方法">
 <output aria-live="polite"></output><nav>
 <a href="#m1">01　光谱坐标、缺测和大文件</a>
@@ -53,9 +53,9 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p>样品与参考校正　合成 V-730 样品束代码 10，参考束代码 9。暗信号 D 取零时，600 nm 处 T = (700 − D) / (1400 − D) = 0.50，A = −log₁₀(T) ≈ 0.3010。实测需检查暗信号和参比条件。原始强度不能直接作为透过率输入。对应第 34 课。</p>
 <p>JCAMP-DX 一维谱的坐标和差分还原　参照 IUPAC 交换规范，逐块独立处理。XYPOINTS 的数对分别乘 XFACTOR 和 YFACTOR。XYDATA 的 FIRSTX、LASTX 与 DELTAX 已为物理值，行首原码乘 XFACTOR 后与预期坐标比较，偏差超过四分之一个步长时拒绝。首末值及点数齐全时用 (LASTX − FIRSTX)/(NPOINTS − 1) 恢复有向网格，检查声明步长。DIF 在原码域累加，DUP 的计数含已读项，随后乘 YFACTOR。前一行以差分结束时，下一行的首值与上一行末值必须相同且仅保留一次。缺值不补零，点数不匹配不截断。参见合成示例与限制。</p>
 <p>仪器文本的行号与光谱网格　XYDATA 标记产生内部选列表头，点列沿用文件物理行号。先对原始数据核对 NPOINTS、FIRSTX、LASTX 和有向 DELTAX，再按已选列执行掩蔽或插值。步长比较使用相对容差 0.001、绝对容差 1e-8。导出时按原始列号匹配声明单位，重新核对归档记录并逐行对应。DPT 不自动补充缺失的测量声明。旧版多谱平均、相减和相似度入口要求相同横轴声明和相同坐标网格，方向相反时同步反转信号与横轴。现有入口只取第一条可用信号，需先核对信号种类。见仪器文本练习。</p>
-<p>大谱预览与分析曲线分开处理。导出区间按实测点截取。要继续常规分析，请选出 3–150,000 个实测点后派生曲线，核对记录中的实际端点与来源摘要。不得将显示抽稀点用作全谱分析输入。</p>
+<p>大谱预览与分析曲线分开处理。导出区间按实测点截取。要继续常规分析，请选出 3–150,000 个实测点后派生曲线，核对记录中的实际端点与来源摘要。不得将显示抽稀点用作全谱分析输入。后台计算与归档分开。取消先于归档生效时，当前结果和派生文件一并撤回。</p>
 <p class="check"><strong>手算核对　</strong>输入 (3,30)、(2,20)、(1,10)，计算序列从 (1,10) 开始。只反转横坐标会使峰与强度错配。</p>
-<footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py、workbench/excel_tables.py、workbench/jws_metadata.py、workbench/beam_correction.py<br>核对入口　tests/test_large_spectrum.py、tests/test_excel_tables.py、tests/test_jasco.py、tests/test_jasco_beam_roles.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py、workbench/spectrum_jobs.py、workbench/spectrum_worker.py、workbench/spectrum_output.py、workbench/excel_tables.py、workbench/jws_metadata.py、workbench/beam_correction.py<br>核对入口　tests/test_large_spectrum.py、tests/test_spectrum_jobs.py、tests/test_spectrum_output.py、tests/test_excel_tables.py、tests/test_jasco.py、tests/test_jasco_beam_roles.py</footer></section>
 <section id="m2"><h2><span>02</span>尖峰、平滑、基线和导数</h2>
 <p>工作流与批量原谱质检使用单独的保守筛查。对至少七点的拉曼、红外及紫外可见近红外谱，五点中值残差须超过稳健一阶差分噪声的 12 倍且不小于局部幅差的 75%。仅保留连续一至两点、两侧各两点可用、局部最大与最小步距比不超过 1.5，且整段跳变超过两侧四点幅差六倍的候选。不据此删除窄峰或修复读数。</p>
 <p>先校验原件，再检测尖峰。检测至少需 7 点，候选宽度上限为 2 点。标记模式保留读数，修复模式在原坐标上用未标记点线性插值，端点不外推。真实窄峰也可能被标记，须核对重复测量。</p>
@@ -105,7 +105,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <section id="m8"><h2><span>08</span>粉末 XRD 物相对照与晶胞精修</h2>
 <p>GSAS-II 交换 CIF 逐块解析相与位点。质量分数和标准不确定度按所选量纲同时换算为百分数，如 0.625(4) 对应 62.5% 与 0.4 个百分点。总量偏差超过 0.1 个百分点即拒绝，不作归一化。单波长核对容差 0.00005 Å，仅作文件一致性检查。相名匹配反射表，分数坐标保留原值，缺失标准不确定度留空。未独立复算物相定量或精修协方差。</p>
 <p>单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。</p>
-<p>模拟点数和最佳对齐的重叠点数分别记为 simulated_points 和 alignment_points。显示曲线只保留包络时，比对仍用完整模拟数据。旧版曾对部分密集模拟网格抽点，重新计算时峰位偏移或相关系数可能有变化。该缩放用于对齐，不直接代表晶胞精修值。</p>
+<p>模拟点数和最佳对齐的重叠点数分别记为 simulated_points 和 alignment_points。新版比对和出版均使用保存的完整模拟网格，桌面显示可以只传极值包络。对于只剩包络的历史记录，无法从预览可靠重建未保留的峰形。旧版曾对部分密集模拟网格抽点，重新计算时峰位偏移或相关系数可能有变化。该缩放用于对齐，不直接代表晶胞精修值。</p>
 <p>GSAS-II 恒波长导出表以 2θ 减 Zero，取半角 θ，核对 Q = 4π sin θ / λ（Å⁻¹）。可选反射表再核对 2d sin θ 与 λ。分相刻线和正权重点的未加权 RMSE 仅供复核，不能据此推断含量或精修收敛。</p>
 <p>单 BANK、CONST 定步长的 GSAS STD 原件，起点与步长均由百分之一度转换为度。按声明的采样点数读取，不丢弃末点。贡献数 n 和计数 I 给出统计估计 σ = √(I/n)。I &gt; 0 时权重 w = n/I，零计数权重为零。例如 n = 4、I = 100，导出的 σ 为 5，回读权重为 0.04。不要把估计值当作独立实测的标准差。</p>
 <p>仅对已核对各点贡献数和权重的 STD 原件复算逐点 Rwp (%) = 100 √[Σw(I − C)² / ΣwI²]。C 为导出表中已含背景的计算强度。使用原件权重，跳过排除行与零权重点。未扣背景，导出舍入或不同拟合范围会造成与外部结果的差异。该值与正权重点的未加权 RMSE 量纲不同。</p>
@@ -134,9 +134,9 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <section id="m12"><h2><span>12</span>PLS1 分组验证与跨项目重建</h2>
 <p>在共同窗口内插值，按方法进行吸光度换算、端点扣底或 SNV。对同一实物的多次扫描求组均值，以组为单位划分验证折。每折只在训练组估计中心、缩放和潜变量。折外误差与独立测试误差分别按实物组等权计算。</p>
 <p>本工具模型记录在其他项目使用时，按原件摘要、技术、测量条件和选块匹配标准与独立测试谱，重算特征与模型。训练摘要和响应摘要必须相等。重算系数、验证指标、标定与测试预测按相对 1e−8、绝对 1e−10 取较宽容差核对。附件中的系数不进入本地计算。摘要只能核对内容，不能认证来源。</p>
-<p>另选本批质控并复核测量条件。分组折外 Q² 不为正、独立测试或质控未通过时，未知样不报告浓度。单样超出训练浓度或谱域范围时也留空。需独立实样验证。</p>
+<p>沿用模型或按附件重建时，预览与归档都按同一项目的模型摘要核对历史用途、实物组和参考浓度。历史采集记录及其派生谱不能作为新质控。即使原件摘要不同，若换算信号并插值后，整段网格的响应与历史谱逐点完全相同，也会排除。此时还未扣底或缩放。该检查不能证明样品独立性。另选本批新测质控并复核测量条件。分组折外 Q² 不为正、独立测试或质控未通过时，未知样不报告浓度。单样超出训练浓度或谱域范围时也留空。需独立实样验证。</p>
 <p class="check"><strong>手算核对　</strong>两个独立实物组的残差分别为 (1, 1) 与 (3)，各组均方误差为 1 和 9，等组权均方根误差为 √5。</p>
-<footer>实现文件　workbench/pls.py、workbench/pls_model.py、workbench/pls_transfer.py、workbench/pls_plot.py<br>核对入口　tests/test_pls_transfer.py、tests/test_workflow_quantitation.py</footer></section>
+<footer>实现文件　workbench/pls.py、workbench/pls_model.py、workbench/pls_transfer.py、workbench/pls_plot.py、workbench/calibration_reuse.py<br>核对入口　tests/test_pls_transfer.py、tests/test_workflow_quantitation.py</footer></section>
 <section id="m13"><h2><span>13</span>单变量光谱外标与独立质控</h2>
 <p>在每条原谱上分别截取同一物理区间，仅对窗口端点插值。透过率先转换为吸光度。响应可选正峰峰高或梯形法有符号面积。两端连线扣底与减去空白的平均响应是两个独立步骤。</p>
 <p>仅对标准样用不加权最小二乘拟合 y = a + bx，保留截距。至少三个不同浓度。质控回收率为反算浓度除以参考浓度乘 100%。质控须在标定区间内并通过本批设定的容差，未知样超出区间不外推。</p>
@@ -145,9 +145,9 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p>沿用已存外标　按模型摘要核对训练样、参考浓度和窗口响应。读取归档斜率、截距、残差标准差、标定范围与空白均值，不重新拟合。旧记录未存平均响应和 Sxx 时，从原标准样的浓度和扣空白响应恢复这两个统计量。当前批次的回收率须独立计算，同一模型的历史质控及其派生谱不能作为新质控。文件摘要只能识别已记录的同源数据，无法替代实物样品的独立性核查。参见外标复用练习。</p>
 <p>对任务成员使用各自归档信号，前面工作流节点的分析只提供过程记录。锁定来源模型的原始通道、方法及阈值。外标保留标准和空白，PLS1 保留标准和独立测试集。重新提取响应并核对来源摘要，直接应用原系数。多份质控分别计算回收率，任一未通过时全批未知样浓度为缺失，不取平均回收率抵消偏差。PLS1 还使用原有分组折外 Q²、独立测试误差和谱域限制。组内逐条记录状态，空值不能参与浓度平均。</p>
 <p>复核摘要绑定模型和完整计算结果、成员顺序、原件指纹、模板版本、各运行修订及其上游结果编号。原件内容摘要或已知的派生来源用于识别复用的质控，不能单靠这些信息判定两个不同文件是否来自同一次真实采集，仍须人工核对采集记录。参见双质控示例。</p>
-<p>交换方法重建　用本地标准重新拟合。设本地和参考的斜率、截距及空白分别为 m、b、B 和 m₀、b₀、B₀。浓度 c 的偏差为 Δ(c) = ((m − m₀)c + b − b₀ + B − B₀) / m₀。取标准范围两端 |Δ| 的较大值与允许浓度差比较。超限或独立质控未通过时，保留诊断，未知样不报告浓度。仅限同一响应定义的线性模型，不说明方法等效。沿用外标、整批定量与方法重建用例待统一运行。</p>
+<p>交换方法重建　用本地标准重新拟合。设本地和参考的斜率、截距及空白分别为 m、b、B 和 m₀、b₀、B₀。浓度 c 的偏差为 Δ(c) = ((m − m₀)c + b − b₀ + B − B₀) / m₀。取标准范围两端 |Δ| 的较大值与允许浓度差比较。超限或独立质控未通过时，保留诊断，未知样不报告浓度。仅限同一响应定义的线性模型，不说明方法等效。对照外部软件导出的结果表时，差值按本地预测减厂商读数计算，未知样、质控和测试样分组统计。不匹配、重复、限定符和无有效预测的记录只列原因。</p>
 <p class="check"><strong>手算核对　</strong>标准浓度 1、3、6 的原始响应为 9、15、24，空白为 4。扣空白后 y = 2 + 3x。质控浓度 4 的原始响应为 18，回收率 100%。未知样原始响应 21，反算浓度为 5。</p>
-<footer>实现文件　workbench/quantitation.py、workbench/linear_model.py、workbench/method_reconstruction.py、workbench/spectral_bands.py、workbench/quantitation_plot.py、workbench/workflow_quantitation.py<br>核对入口　tests/test_quantitation.py、tests/test_linear_model.py、tests/test_method_reconstruction.py、tests/test_workflow_quantitation.py</footer></section>
+<footer>实现文件　workbench/quantitation.py、workbench/linear_model.py、workbench/method_reconstruction.py、workbench/spectral_bands.py、workbench/quantitation_plot.py、workbench/workflow_quantitation.py、workbench/vendor_comparison.py<br>核对入口　tests/test_quantitation.py、tests/test_linear_model.py、tests/test_method_reconstruction.py、tests/test_workflow_quantitation.py、tests/test_vendor_comparison.py</footer></section>
 </div></main>
 <script>
 const input=document.querySelector('input');

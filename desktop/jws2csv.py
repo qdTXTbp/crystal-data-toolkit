@@ -16409,7 +16409,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.0"
+_MANUAL_VERSION = "5.0.1"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16419,7 +16419,7 @@ _MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  经典工具
 """ + _MANUAL_MARKER + """
 ============================================================
 
-Windows 5.0 入口
+Windows """ + _MANUAL_VERSION + """ 入口
   双击发行目录中的“晶体数据处理工具.exe”。安装版也可从开始菜单打开。
   首次打开时选择语言、引导路线和可选组件。以后可从【工具与设置】
   →【语言与可选组件】重新打开设置。已安装的桌面版无需另装 Python。
@@ -16429,7 +16429,7 @@ Windows 5.0 入口
 
 本书的适用范围
   这是经典光谱工具和源码命令行的参考资料。第 1 章介绍当前入口。
-  第 2 章起保留经典界面的菜单、参数和快捷键，可能与 5.0 不同。
+  第 2 章起保留经典界面的菜单、参数和快捷键，可能与 """ + _MANUAL_VERSION + """ 不同。
   可在当前工具页按 Ctrl+K 搜索功能，具体步骤以工作台手册为准。
   选择【学习中心】→【使用说明书】→【经典工具完整说明书】可查阅本书。
   中文版为使用说明.txt，英文版为 User_Guide.txt。源码命令见第 16 章。
@@ -16457,7 +16457,7 @@ _MANUAL_SECTIONS = [
           或【导出 Excel（带图表）】。要处理一批文件，可搜【开始批处理】。
           CSV 只保存文本数据。需要内嵌图表时请选择 Excel。"""),
 
-    ("2. 界面总览", """以下为经典工具布局。5.0 的页面导航和快捷键见 docs/说明书与实操课程.html。
+    ("2. 界面总览", """以下为经典工具布局。""" + _MANUAL_VERSION + """ 的页面导航和快捷键见 docs/说明书与实操课程.html。
 
 窗口分三块：顶部工具栏、左边操作、右边看图。
 
@@ -17325,7 +17325,7 @@ _MANUAL_HEAD_EN = """Crystal Data Toolkit  User Guide · Classic Tool Reference
 """ + _MANUAL_MARKER_EN + """
 ============================================================
 
-Windows 5.0
+Windows """ + _MANUAL_VERSION + """
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
   and optional components on first launch. To return to setup, open
@@ -17336,7 +17336,7 @@ Windows 5.0
 
 About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
-  classic tool names, menus and shortcuts may differ from version 5.0.
+  classic tool names, menus and shortcuts may differ from version """ + _MANUAL_VERSION + """.
   Press Ctrl+K on the relevant tool page to search for a command.
   [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
   Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
@@ -17376,7 +17376,7 @@ Peaks were detected that should not be there
   anything. [Restore auto peaks] (also under [Settings]) brings them all back,
   and the list is per file, so nothing is unrecoverable."""),
 
-    ("2. Interface overview", """Classic layout. For the 5.0 workspace, open docs/说明书与实操课程.html.
+    ("2. Interface overview", """Classic layout. For the """ + _MANUAL_VERSION + """ workspace, open docs/说明书与实操课程.html.
 
 The window has three parts: a toolbar on top, operations on the left, charts on
 the right.

@@ -28,6 +28,13 @@ class _SpectrumReferenceState extends State<SpectrumReference> {
   Map? data, point;
   String error = '', hint = '';
   bool pending = false;
+  SpectrumTask? task;
+
+  @override
+  void dispose() {
+    task?.cancel();
+    super.dispose();
+  }
   (double, double, int)? cached;
   Map get meta => widget.source['metadata'];
   bool get compatible =>
@@ -74,6 +81,11 @@ class _SpectrumReferenceState extends State<SpectrumReference> {
 
   Future<void> load() async {
     final token = ++generation;
+    task?.cancel();
+    final reading = task = SpectrumTask(widget.api, widget.project,
+        asset: widget.source['id'], changed: () {
+      if (mounted && token == generation) setState(() {});
+    });
     final lower = math.max(start, (meta['range'][0] as num).toDouble());
     final upper = math.min(end, (meta['range'][1] as num).toDouble());
     final key = (lower, upper, channel);
@@ -98,8 +110,8 @@ class _SpectrumReferenceState extends State<SpectrumReference> {
     try {
       if (data == null) {
         pending = true;
-        final reply = await widget.api.postJson(
-            spectrumWindowPath, {'action': 'preview', ...body}) as Map;
+        final reply = await reading.run(
+            spectrumWindowPath, {'action': 'preview', ...body});
         if (!mounted || token != generation) return;
         if (reply['sha256'] != body['sha256'] ||
             reply['channel'] != channel ||
@@ -113,9 +125,8 @@ class _SpectrumReferenceState extends State<SpectrumReference> {
           hint = '定位位置超出参考谱测量范围，未外推。';
         } else {
           pending = true;
-          final reply = await widget.api.postJson(
-                  spectrumWindowPath, {'action': 'probe', ...body, 'target': x})
-              as Map;
+          final reply = await reading.run(
+              spectrumWindowPath, {'action': 'probe', ...body, 'target': x});
           if (!mounted || token != generation) return;
           if (reply['sha256'] != body['sha256'] ||
               reply['values'].single['channel'] != channel ||
@@ -169,6 +180,9 @@ class _SpectrumReferenceState extends State<SpectrumReference> {
               }
             }),
       if (pending) const LinearProgressIndicator(),
+      if (pending && task?.canCancel == true)
+        TextButton(
+            onPressed: () => setState(task!.cancel), child: const Text('取消参考谱任务')),
       if (error.isNotEmpty) ...[
         Text(error, style: TextStyle(color: colors.error)),
         TextButton(

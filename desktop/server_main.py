@@ -16,6 +16,9 @@ def main(argv=None):
     if argv == ["--visa-status-worker"]:
         from workbench.visa_status_worker import main as status_worker
         return status_worker()
+    if argv == ["--spectrum-worker"]:
+        from workbench.spectrum_worker import main as spectrum_worker
+        return spectrum_worker()
     if argv == ["--extension-worker"]:
         from workbench.extension_worker import main as worker
         return worker()

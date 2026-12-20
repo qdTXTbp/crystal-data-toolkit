@@ -1,9 +1,9 @@
 ﻿Crystal Data Toolkit  User Guide · Classic Tool Reference
 (JASCO .jws conversion - Raman peak analysis - mineral identification)
-(guide version: 5.0)
+(guide version: 5.0.1)
 ============================================================
 
-Windows 5.0
+Windows 5.0.1
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
   and optional components on first launch. To return to setup, open
@@ -14,7 +14,7 @@ Windows 5.0
 
 About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
-  classic tool names, menus and shortcuts may differ from version 5.0.
+  classic tool names, menus and shortcuts may differ from version 5.0.1.
   Press Ctrl+K on the relevant tool page to search for a command.
   [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
   Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
@@ -83,7 +83,7 @@ Peaks were detected that should not be there
 2. Interface overview
 ============================================================
 
-Classic layout. For the 5.0 workspace, open docs/说明书与实操课程.html.
+Classic layout. For the 5.0.1 workspace, open docs/说明书与实操课程.html.
 
 The window has three parts: a toolbar on top, operations on the left, charts on
 the right.

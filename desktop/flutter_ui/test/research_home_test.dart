@@ -43,7 +43,11 @@ class BootApi extends ResearchLibrary {
   Future<dynamic> getJson(String path) async {
     calls.add(path);
     if (path == '/api/state')
-      return <String, dynamic>{'files': [], 'theme': 'light'};
+      return <String, dynamic>{
+        'files': [],
+        'theme': 'light',
+        'version': '5.0.1',
+      };
     if (path == '/api/cif') return <String, dynamic>{};
     return super.getJson(path);
   }
@@ -74,6 +78,7 @@ void main() {
     expect(workspace.hitTestable(), findsOneWidget);
     final state = t.state<ProjectsState>(find.byType(ProjectsDialog));
     expect(find.byKey(const Key('header-logo')), findsOneWidget);
+    expect(find.text('v5.0.1  /  科研工作台'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     await t.tap(find.text('数据').first);
     await t.pumpAndSettle();

@@ -388,4 +388,8 @@ def calculate(db, anchor, options):
             raise ValueError("反算结果超出数值范围，请核对标定数据。")
     # Preserve the primary asset first for consumers of the shared provenance contract.
     inputs.sort(key=lambda record: record["id"] != anchor["id"])
+    if "source_result" not in params:
+        from .calibration_reuse import check_batch
+        with db.connect() as connection:
+            check_batch(connection, anchor["project"], OP, params, data, inputs)
     return params, data, inputs

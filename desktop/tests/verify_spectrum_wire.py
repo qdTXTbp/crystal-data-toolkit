@@ -39,7 +39,7 @@ def verify():
             env = dict(os.environ, SPECTRUM_WIRE_TOKEN=nonce,SPECTRUM_WIRE_PORT=str(port),
                        SPECTRUM_WIRE_PROJECT=project,SPECTRUM_WIRE_FILE=str(source),
                        SPECTRUM_WIRE_REFERENCE=str(reference))
-            subprocess.run([sys.argv[1],"test","--no-pub","--reporter","expanded","test/spectrum_wire.dart"],
+            subprocess.run([sys.argv[1],"--no-version-check","test","--no-pub","--reporter","expanded","test/spectrum_wire.dart"],
                            cwd=root/"flutter_ui",env=env,check=True,timeout=120)
             info = db.overview(project)
             assert len(info["assets"])==2 and not info["results"]

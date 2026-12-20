@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'calibration_history.dart';
 import 'sample_browser.dart';
 
 const plsOp = 'pls';
@@ -26,7 +27,7 @@ const _signals = {
 class PlsDialog extends StatefulWidget {
   const PlsDialog({super.key, required this.api, required this.project,
     required this.asset, required this.assets, required this.english, this.parent,
-    this.locked = false}) : assert(!locked || parent != null);
+    this.locked = false, this.history = const []}) : assert(!locked || parent != null);
 
   final Api api;
   final String project;
@@ -35,6 +36,7 @@ class PlsDialog extends StatefulWidget {
   final bool english;
   final Map? parent;
   final bool locked;
+  final List history;
 
   @override
   State<PlsDialog> createState() => _PlsDialogState();
@@ -87,10 +89,15 @@ class _PlsDialogState extends State<PlsDialog> {
     _transform = previous['transform'] ?? 'none';
     _scale = previous['scale'] ?? false;
     _rolesById[_anchor] = 'unknown';
-    for (final row in previous['samples'] ?? const []) {
+    final rows = widget.locked
+        ? calibrationAssignments(plsOp, widget.parent!, widget.history)
+        : (previous['samples'] as List? ?? const []).whereType<Map>();
+    for (final row in rows) {
       final id = row['asset'];
+      if (widget.locked && _fixed.containsKey(id)) continue;
       if (_locked) _fixed[id] = row;
-      _rolesById[id] = row['role'];
+      _rolesById[id] = widget.locked && (row['role'] == 'qc' || row['role'] == 'unknown')
+          ? 'exclude' : row['role'];
       _groups[id] = row['group'];
       if (row['concentration'] != null) _values[id] = row['concentration'].toString();
     }
@@ -221,7 +228,8 @@ class _PlsDialogState extends State<PlsDialog> {
       final parent = _imported ?? widget.parent!;
       final ids = _files.map((file) => file['id']).toSet();
       if ((widget.locked && (parent['asset'] != _anchor || !_fixed.containsKey(_anchor))) ||
-          !_fixed.keys.every(ids.contains)) {
+          !_fixed.values.where((s) => s['role'] == 'standard' || s['role'] == 'test')
+              .every((s) => ids.contains(s['asset']))) {
         throw FormatException(tr('原模型关联的光谱不完整，请核对项目。', 'Original model spectra are missing. Check the project.'));
       }
       return {
@@ -294,6 +302,9 @@ class _PlsDialogState extends State<PlsDialog> {
       throw FormatException(tr('折数超过标定组数，请返回上一步调整。', 'Reduce the folds to the number of calibration groups or less.'));
     }
     if (samples.length > 100) throw FormatException(tr('最多选择 100 份光谱。', 'Select at most 100 spectra.'));
+    if (widget.locked && !samples.any((s) => s['role'] == 'qc' || s['role'] == 'unknown')) {
+      throw FormatException(tr('请至少选择一份本批质控或待测样品。', 'Select at least one QC or unknown.'));
+    }
     if (_imported != null && !samples.any((s) => s['role'] == 'qc')) {
       throw FormatException(tr('重建模型须加入本批独立质控样并填写标称浓度。',
           'Add independent QC for this batch and enter its reference concentration.'));
@@ -313,18 +324,26 @@ class _PlsDialogState extends State<PlsDialog> {
       }
       final save = _page == 2;
       final options = save ? _reviewed! : _options();
+      final String anchor = widget.locked && !(options['samples'] as List).any((s) => s['asset'] == _anchor)
+          ? _fixed.values.firstWhere((s) => s['role'] == 'standard')['asset'] : _anchor;
       setState(() { _busy = true; _error = null; });
       final reply = await widget.api.postJson(
           save ? '/api/desktop/project/analyze' : '/api/desktop/spectroscopy/pls', {
-        'project': widget.project, 'asset': _anchor, 'options': options,
+        'project': widget.project, 'asset': anchor, 'options': options,
         if (save) 'operation': plsOp,
         if (save) 'review_sha256': _preview!['review_sha256'],
-        if (save && widget.parent != null) 'parent': widget.parent!['id'],
+        if (save && widget.parent != null && anchor == _anchor) 'parent': widget.parent!['id'],
       }) as Map<String, dynamic>;
       if (!mounted) return;
       if (save) {
         Navigator.pop(context, reply);
       } else {
+        final model = reply[plsOp];
+        if (widget.locked && (model is! Map || model['source']?['result'] != options['source_result'] ||
+            model['model_sha256'] != widget.parent!['data'][plsOp]['model_sha256'])) {
+          throw FormatException(tr('预览与来源模型不符，请重新打开已存结果。',
+              'Preview does not match the saved model. Reopen the result.'));
+        }
         if (reply['review_sha256'] is! String || (reply['review_sha256'] as String).isEmpty) {
           throw FormatException(tr('预览缺少核对摘要，请重新计算。', 'Preview digest missing. Recalculate the preview.'));
         }
@@ -401,8 +420,8 @@ class _PlsDialogState extends State<PlsDialog> {
         Text(tr('请核对来源与模型摘要。下一步须补充本批独立质控、核对测量条件，并在保存前检查预览。',
             'Check the source and model digest. Add fresh QC, confirm acquisition conditions and review the preview before saving.'))
       else
-        Text(tr('下一步选择本次质控和未知样。要重新拟合，请返回结果并选择「调整参数生成新版本」。',
-            'Next, select QC and unknowns. To refit, return to the result and edit its parameters.')),
+        Text(tr('下一步选择本批独立质控和未知样。要更改标定，请在原标定结果选择「调整参数并重新拟合」，或另建模型。',
+            'Next, select fresh QC and unknowns. To change calibration, choose “Edit and refit” on the original calibration or build a new model.')),
     ]);
   }
 
@@ -453,7 +472,12 @@ class _PlsDialogState extends State<PlsDialog> {
       tr(label.$1, label.$2), fixed['group'],
       if (fixed['concentration'] != null) '${fixed["concentration"]} ${_fields["unit"]}',
     ].join(' · ');
-    if (id == _anchor || role == 'standard' || role == 'test') {
+    if (role == 'qc') {
+      return ListTile(contentPadding: EdgeInsets.zero, dense: true,
+        leading: const Icon(Icons.history), title: Text(description),
+        subtitle: Text(tr('历史质控，已排除。请使用本批独立测量。', 'Previous QC excluded. Use a fresh measurement.')));
+    }
+    if (role == 'standard' || role == 'test') {
       return ListTile(contentPadding: EdgeInsets.zero, dense: true,
         leading: const Icon(Icons.lock_outline), title: Text(description));
     }
@@ -519,8 +543,11 @@ class _PlsDialogState extends State<PlsDialog> {
             Text(tr('已锁定标定与测试集。质控和未知样须使用本批新测光谱。请填写材料组及质控标称浓度。',
                 'Reference sets are locked. Use fresh QC and unknown spectra. Enter material groups and QC concentrations.'))
           else if (widget.locked)
-            Text(tr('原标定与测试集固定。勾选本次使用的质控和未知样，也可加入新文件。当前谱须保留。',
-                'Calibration and test sets are locked. Select QC and unknowns or add new files. Keep the current spectrum.'))
+            Text(tr('标定和测试集已锁定。请选本批新测质控和待预测样品。历史质控已排除，旧未知样可按需勾选。',
+                'Calibration and test sets are locked. Select fresh QC and samples. Prior unknowns are optional.'))
+          else if (widget.parent != null)
+            Text(tr('此操作将重新拟合。使用原标定组测新样品时，请移除历史质控并选本批新测质控。',
+                'This will refit the model. For new samples, replace the previous QC with fresh measurements.'))
           else Text(tr('同一材料的重复测量填写相同组名、用途和浓度。标定至少需要 4 个独立材料组、3 个浓度。',
               'Replicates share a group, role and concentration. Calibrate with at least 4 groups across 3 concentrations.')),
           Text(tr('独立测试须含至少两个浓度。测试误差超限、质控缺失或未通过、超范围或光谱漂移时，不报告相应未知样浓度。',
@@ -623,6 +650,7 @@ class PlsResults extends StatelessWidget {
     final unit = model['unit'];
     final range = model['range'];
     final source = model['reconstruction'];
+    final calibration = model['source'];
     final labels = {
       'n': tr('标定谱数', 'Spectra'), 'groups': tr('标定组数', 'Groups'),
       'components': tr('潜变量数', 'Components'), 'folds': tr('折数', 'Folds'),
@@ -656,6 +684,9 @@ class PlsResults extends StatelessWidget {
         for (final row in data['rows'] ?? const [])
           {for (final e in columns.entries) e.value: entry(row, e.key)}
       ]),
+      if (calibration is Map)
+        SelectableText('${tr("沿用标定 · 来源结果", "Saved calibration · source result")} '
+            '${calibration["result"]} · v${calibration["version"]}'),
       if (source is Map) ...[
         SelectableText('${tr("本地重建 · 来源结果", "Local reconstruction · source result")} '
             '${source["result"]} · v${source["version"]}'),

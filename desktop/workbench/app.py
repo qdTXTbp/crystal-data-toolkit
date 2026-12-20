@@ -15,6 +15,7 @@ import webbrowser
 from . import analysis
 from .store import Projects, pack
 from .result_tables import report_tables
+from .spectrum_output import desktop_view
 
 ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
@@ -191,7 +192,7 @@ def result_report(store, project, overview=None):
         params = result["params"]
         if "measured" in params:
             params["measured"] = sources.get(params["measured"], params["measured"])
-        data = result["data"]
+        data = desktop_view(result)["data"]
         batch = params.get("provenance", {}).get("batch", {})
         digits = batch.get("publication", {}).get("decimals", 4)
         tables = report_tables(data, digits)
@@ -316,10 +317,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_payload(data.encode("utf-8"), "text/html; charset=utf-8")
             return self.send_json(data)
         if url.path == "/api/analyze":
-            return self.send_json(store.calculate(project, asset, body.get("operation"), options))
+            return self.send_json(desktop_view(store.calculate(project, asset, body.get("operation"), options)))
         if url.path == "/api/result":
             from workbench.instrument_methods import view
-            return self.send_json(view(store.result(project, body.get("result"))))
+            return self.send_json(desktop_view(view(store.result(project, body.get("result")))))
         if url.path == "/api/result-csv":
             result = store.result(project, body.get("result"))
             verify_calibration(store, result)

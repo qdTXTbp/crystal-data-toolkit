@@ -48,9 +48,13 @@ class Spectrum:
         return (xs[::-1], ys[::-1], label) if xs[0] > xs[-1] else (xs, ys, label)
 
 
+def candidate(content):
+    return len(content) >= 4 * analysis.MAX_POINTS - 1 and content.count(b"\n") >= analysis.MAX_POINTS
+
+
 def read(content, kind, mapping=None):
     """Return None for ordinary inputs so the original parser retains its semantics."""
-    if len(content) < 4 * analysis.MAX_POINTS - 1 or content.count(b"\n") < analysis.MAX_POINTS:
+    if not candidate(content):
         return None
     config = mapping or {}
     if (config.get("error_columns") or config.get("note_columns")
@@ -160,6 +164,61 @@ def _parse(content, kind, config, sha):
     curve.xs = xs
     curve.columns = [matrix[:, i] for i in curve.ys]
     return Spectrum(curve, kind, sha)
+
+
+def check_text(filename, kind, content, mapping=None):
+    """Read-only column preflight for both synchronous and worker transports."""
+    from itertools import islice
+    from workbench.import_issues import diagnose
+    try:
+        sample = list(islice(curve_import.records(content), 21))
+    except curve_import.CurveError as exc:
+        return dict(name=filename, axis=analysis.AXIS[kind], rows=[],
+                    sha256=hashlib.sha256(content).hexdigest(), error=str(exc), issue=diagnose(content,exc))
+    if not sample or len(sample[0][1]) > 128:
+        exc = curve_import.CurveError("width", sample[0][0] if sample else 1, 129 if sample else 1,
+                                      "预览需要 1–128 列非空数据。")
+        return dict(name=filename, axis=analysis.AXIS[kind], rows=[],
+                    sha256=hashlib.sha256(content).hexdigest(), error=str(exc), issue=diagnose(content,exc))
+    first = sample[0][1]
+    mapping = mapping or {}
+    x = mapping.get("x_column", 1)
+    if type(x) is not int or not 1 <= x <= len(first):
+        raise ValueError("横坐标列超出范围。")
+    try:
+        float(first[x-1])
+        header = [""] * len(first)
+    except ValueError:
+        header = [v.strip() for v in first]
+        sample = sample[1:]
+    selected = mapping.get("y_columns", [i+1 for i, v in enumerate(header)
+                           if i+1 != x and v.casefold() not in curve_import.NOTES])
+    choice = {"header": header, "x_column": x, "y_columns": selected}
+    for key in ("error_columns", "note_columns"):
+        if key in mapping:
+            choice[key] = mapping[key]
+    if mapping.get("missing_policy","reject")!="reject":
+        choice["missing_policy"]=mapping["missing_policy"]
+    result = {"name": filename, "axis": analysis.AXIS[kind], "mapping": choice,
+              "sha256": hashlib.sha256(content).hexdigest(),
+              "rows": [[n, [value[:100] for value in row[:128]]] for n, row in sample[:20]]}
+    try:
+        large = read(content, kind, choice)
+        if large:
+            result.update(large=True, quality=large.curve.metadata())
+            if large.curve.instrument_text:
+                result["instrument_text"] = large.curve.instrument_text
+            return result
+        curve = analysis.parse_curve(content, choice)
+        if curve.instrument_text:
+            result["instrument_text"] = curve.instrument_text
+        analysis.validate_axis(kind, curve.header[curve.x], curve.x+1)
+        analysis.read_series({"kind": kind, "suffix": Path(filename).suffix.lower()}, curve)
+        result["quality"] = curve.metadata()
+    except ValueError as exc:
+        result["error"] = str(exc)
+        result["issue"] = diagnose(content,exc)
+    return result
 
 
 def window(xs, lo, hi):
@@ -339,10 +398,8 @@ def write_csv(folder, spectrum, params, *, with_identity=False):
         return (path, owner) if with_identity else path
 
 
-def handle(db, root, body):
-    from . import outputs
-    project = body["project"]
-    asset = db.asset(project, body["asset"])
+def prepare(asset, body):
+    """Validate against original measurements. No paths or database writes."""
     spectrum = archived(asset)
     options = {k: body[k] for k in ("channel", "lo", "hi") if k in body}
     channel = options.get("channel", 0)
@@ -351,10 +408,10 @@ def handle(db, root, body):
     if body.get("action") == "probe":
         if body.get("sha256") != spectrum.digest or len(options) != 3:
             raise ValueError("请先预览并核对通道与实测范围。")
-        return probe(spectrum, channel, options["lo"], options["hi"], body.get("target"),
+        return None, probe(spectrum, channel, options["lo"], options["hi"], body.get("target"),
                      body.get("shift", 0), compare=compare)
     if body.get("action") == "preview":
-        return preview(spectrum, budget=body.get("budget", 2048),
+        return None, preview(spectrum, budget=body.get("budget", 2048),
                        channel=channel, lo=options.get("lo"), hi=options.get("hi"), compare=compare)
     action = body.get("action")
     if (action not in ("export", "derive") or body.get("sha256") != spectrum.digest
@@ -367,21 +424,37 @@ def handle(db, root, body):
             raise ValueError("派生分析曲线须选择 3–150,000 个实测点，请调整区间。")
     if compare:
         options["compare"] = compare
+    return spectrum, options
+
+
+def derive(db, asset, record, content):
+    project, params = asset["project"], record["params"]
+    compare = params.get("compare")
+    origin = dict(method="spectrum_window", source=asset["id"], source_sha256=asset["sha256"],
+                  result=record["id"], output_sha256=params["provenance"]["output_sha256"],
+                  channel=params["channel"], lo=params["lo"], hi=params["hi"])
+    if compare:
+        origin["compare"] = list(compare)
+    item = db.import_file(project, f"谱段-{record['id']}.csv", asset["kind"],
+                          content,
+                          conditions=json.loads(asset["metadata"])["conditions"], derivation=origin)
+    return dict(asset=item["id"], record=record)
+
+
+def handle(db, root, body):
+    from . import outputs
+    project = body["project"]
+    asset = db.asset(project, body["asset"])
+    spectrum, options = prepare(asset, body)
+    if spectrum is None:
+        return options
+    action = body["action"]
     # The recorded interval is snapped to original measurements.
     record = db.calculate(project, asset["id"], "spectrum_window", options)
     if action == "derive":
         stream = io.StringIO()
-        params = record["params"]
-        stream_csv(stream, spectrum, params)
-        origin = dict(method="spectrum_window", source=asset["id"], source_sha256=spectrum.digest,
-                      result=record["id"], output_sha256=params["provenance"]["output_sha256"],
-                      channel=params["channel"], lo=params["lo"], hi=params["hi"])
-        if compare:
-            origin["compare"] = list(compare)
-        item = db.import_file(project, f"谱段-{record['id']}.csv", spectrum.kind,
-                              stream.getvalue().encode("utf-8-sig"),
-                              conditions=json.loads(asset["metadata"])["conditions"], derivation=origin)
-        return dict(asset=item["id"], record=record)
+        stream_csv(stream, spectrum, record["params"])
+        return derive(db, asset, record, stream.getvalue().encode("utf-8-sig"))
     path, owner = write_csv(Path(root)/"分析结果", spectrum, record["params"], with_identity=True)
     key = outputs.register_created(db, project, "spectrum_csv", path, [(record["id"], None)], owner)
     return dict(path=str(path), output=key, record=record, points=record["data"]["rows"][0]["点数"])

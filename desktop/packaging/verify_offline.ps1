@@ -17,8 +17,13 @@ $script:stage = 'arguments'
 $sample = 'docs/示例工程/科研工作台-合成示例-v50-8.crystalproject'
 $server = 'CrystalServer/CrystalServer.exe'
 $runner = '晶体数据处理工具.exe'
-$package = 'CrystalDataToolkit-v5.0-windows-portable.zip'
-$installer = 'CrystalDataToolkit-v5.0-windows-setup.exe'
+# Standalone release pin. build_windows.release_version checks it against pubspec.
+$targetVersion = [version]'5.0.1.0'
+$targetSemVer = $targetVersion.ToString(3)
+$targetRelease = if ($targetVersion.Build -eq 0) { $targetVersion.ToString(2) } else { $targetSemVer }
+$targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
+$package = "CrystalDataToolkit-v$targetRelease-windows-portable.zip"
+$installer = "CrystalDataToolkit-v$targetRelease-windows-setup.exe"
 $legacy = @('CrystalServer/_internal/webui/app.js', 'CrystalServer/_internal/webui/index-legacy.html',
     'CrystalServer/_internal/assets/publish_github.py', 'CrystalServer/_internal/assets/crystalwalk/run_windows_chrome.bat',
     'assets/crystalwalk/run_windows_chrome.bat')
@@ -88,7 +93,8 @@ function Read-ExpectedHashes {
         $hashes = @{}
         try {
             while ($null -ne ($line = $reader.ReadLine())) {
-                Assert-OfflineCheck ($line -cmatch '\A([a-fA-F0-9]{64})  (CrystalDataToolkit-v5\.0-windows-(?:portable\.zip|setup\.exe))\z')
+                Assert-OfflineCheck ($line -cmatch '\A([a-fA-F0-9]{64})  ([a-zA-Z0-9.-]+)\z')
+                Assert-OfflineCheck ($Matches[2] -cin @($package, $installer))
                 Assert-OfflineCheck (-not $hashes.ContainsKey($Matches[2]))
                 $hashes[$Matches[2]] = $Matches[1].ToLowerInvariant()
             }
@@ -130,8 +136,9 @@ function Get-Inventory([string]$Root) {
 
 function Test-PackageVersion([string]$File) {
     $v = [Diagnostics.FileVersionInfo]::GetVersionInfo($File)
-    Assert-OfflineCheck ($v.FileMajorPart -eq 5 -and $v.FileMinorPart -eq 0 -and
-        $v.FileBuildPart -eq 0 -and $v.FilePrivatePart -eq 0)
+    Assert-OfflineCheck ($v.FileMajorPart -eq $targetVersion.Major -and
+        $v.FileMinorPart -eq $targetVersion.Minor -and $v.FileBuildPart -eq $targetVersion.Build -and
+        $v.FilePrivatePart -eq $targetVersion.Revision)
 }
 
 function Test-Installer([string]$Expected) {
@@ -154,7 +161,7 @@ function Test-Installer([string]$Expected) {
         $summary.checks.Add('installer-sha256')
         $script:stage = 'installer-version'
         Test-PackageVersion $path
-        $summary.installer_version = '5.0.0.0'
+        $summary.installer_version = $targetVersion.ToString()
         $summary.installer_checked = $true
         $summary.checks.Add('installer-version')
     } finally { $file.Dispose() }
@@ -230,9 +237,9 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
     $script:stage = 'version'
     $pubspec = [IO.Path]::Combine($AppDir,'CrystalServer\_internal\flutter_ui\pubspec.yaml')
     $lines = @([IO.File]::ReadAllLines($pubspec,$utf8) | Where-Object { $_ -cmatch '^version:' })
-    Assert-OfflineCheck ($lines.Count -eq 1 -and $lines[0] -cmatch '^version:\s*5\.0\.0(?:\+\d+)?\s*$')
+    Assert-OfflineCheck ($lines.Count -eq 1 -and $lines[0].Substring(8).Trim() -ceq $targetPubspec)
     Test-PackageVersion ([IO.Path]::Combine($AppDir,$runner))
-    $summary.version = '5.0.0'
+    $summary.version = $targetSemVer
     $summary.checks.Add('version-and-entrypoints')
     return $hashes
 }
@@ -369,7 +376,7 @@ function Test-Service([string]$Root, [string]$Data, [switch]$Reopen) {
         Invoke-LocalApi 'state' -Anonymous
         $health = Invoke-LocalApi 'health'
         Assert-OfflineCheck ($health.frozen -eq $true -and $health.writable -eq $true -and
-            $health.data_root -eq $Data -and $health.version -in @('5.0','5.0.0'))
+            $health.data_root -eq $Data -and $health.version -cin @($targetRelease, $targetSemVer))
         if (-not $Reopen) {
             $script:stage = 'isolated-library'
             Assert-OfflineCheck ((Invoke-LocalApi 'desktop/projects').projects.Count -eq 0)

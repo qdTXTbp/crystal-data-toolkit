@@ -41,8 +41,60 @@ class Packaging(unittest.TestCase):
             shutil.copyfile(source,self.app/source.name)
         (self.app/"工具数据").mkdir()
         self.manifest=self.app/candidate.REQUIRED[2]
-        self.manifest.write_text("version: 5.0.0\n",encoding="utf8")
-        self.version=("5.0","5.0.0.0")
+        shutil.copyfile(ROOT/"flutter_ui/pubspec.yaml", self.manifest)
+        self.version = candidate.version(self.manifest)
+
+    def test_offline_dependency_checks_include_extracted_build_files(self):
+        from zipfile import ZipFile
+        folder = self.out/"packages"/"Example"
+        folder.mkdir(parents=True)
+        file = folder/"Example.nupkg"
+        targets = "build/native/Example.targets"
+        with ZipFile(file, "w") as package:
+            package.writestr(targets, b"cached")
+        pins = {"Example":hashlib.sha256(file.read_bytes()).hexdigest()}
+        with self.assertRaises(ValueError):
+            candidate.verify_sdk_cache(folder.parent, pins)
+        (folder/targets).parent.mkdir(parents=True)
+        (folder/targets).write_bytes(b"cached")
+        candidate.verify_sdk_cache(folder.parent, pins)
+        (folder/targets).write_bytes(b"stale")
+        with self.assertRaises(ValueError):
+            candidate.verify_sdk_cache(folder.parent, pins)
+        with self.assertRaises(ValueError):
+            candidate.verify_sdk_cache(folder.parent, {"Example":"0"*64})
+
+    def test_patch_release_version_and_standalone_verifier_pins(self):
+        self.assertEqual(candidate.release_version(), self.version)
+        # Both creation and the private desktop guard must use the patch version.
+        import sys
+        spec = importlib.util.spec_from_file_location("smoke", ROOT/"packaging/smoke_frozen.py")
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        with patch.dict(sys.modules, build_windows=candidate), patch.object(smoke, "STAGING", self.out):
+            self.assertEqual(smoke.verification_prefix(), f"verify-v{self.version[0]}-")
+            with tempfile.TemporaryDirectory(prefix=smoke.verification_prefix(), dir=self.out) as folder:
+                stage = Path(folder)
+                smoke.require_verification_stage(stage)
+                for invalid in (self.out/"verify-v50-abcd1234", self.out/"verify-v5.0-abcd1234",
+                                self.out/(stage.name+"-old"), self.app/stage.name):
+                    invalid.mkdir()
+                    with self.assertRaises(ValueError):
+                        smoke.require_verification_stage(invalid)
+        for raw, expected in (("5.0.0", ("5.0","5.0.0.0")),
+                              ("5.0.1", ("5.0.1","5.0.1.0")),
+                              ("5.0.1+2", ("5.0.1","5.0.1.2"))):
+            self.manifest.write_text(f"version: {raw}\n", encoding="utf8")
+            self.assertEqual(candidate.version(self.manifest), expected)
+        for raw in ("5.0.01", "5.0.1\nversion: 5.0.0"):
+            self.manifest.write_text(f"version: {raw}\n", encoding="utf8")
+            with self.assertRaisesRegex(ValueError, "版本"):
+                candidate.version(self.manifest)
+        wrong = self.out/"wrong.ps1"
+        wrong.write_text("$targetVersion = [version]'4.1.0.0'\n", encoding="utf8")
+        with patch.object(candidate, "VERIFICATION_FILES", (wrong,)):
+            with self.assertRaisesRegex(ValueError, "离线核验版本"):
+                candidate.release_version()
 
     def test_verification_files_are_separate_from_release_manifest(self):
         manifest = self.out/"SHA256SUMS.txt"
@@ -256,7 +308,7 @@ class Packaging(unittest.TestCase):
                 candidate.payload_files(self.app,self.version)
 
     def test_existing_installer_is_never_replaced(self):
-        output=self.out/"CrystalDataToolkit-v5.0-windows-setup.exe"
+        output=self.out/f"CrystalDataToolkit-v{self.version[0]}-windows-setup.exe"
         output.write_bytes(b"previous output")
         with self.assertRaises(FileExistsError):
             candidate.installer_command("ISCC",self.app,self.out,*self.version)
@@ -271,7 +323,7 @@ class Packaging(unittest.TestCase):
         proc=subprocess.run(candidate.installer_command(compiler,self.app,self.out,*self.version),
                             cwd=ROOT,capture_output=True,timeout=60)
         self.assertEqual(proc.returncode,0,(proc.stdout+proc.stderr)[-900:])
-        output=self.out/"CrystalDataToolkit-v5.0-windows-setup.exe"
+        output=self.out/f"CrystalDataToolkit-v{self.version[0]}-windows-setup.exe"
         self.assertTrue(output.stat().st_size>0)
         script=(ROOT/"packaging/installer.iss").read_text(encoding="utf-8-sig")
         self.assertNotIn("release-v4.1",script)

@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import structurelib as crystal
-from workbench import analysis
+from workbench import analysis, spectrum_output
 
 
 def medians(values, width):
@@ -70,3 +70,8 @@ class PowderGrid(TestCase):
         self.assertEqual((params["simulated_points"],params["alignment_points"]),(6201,6201))
         self.assertEqual(data["metrics"]["r"],1)
         self.assertLess(len(data["series"][1]["x"]),3001)
+        full = spectrum_output.publication_data(dict(operation="compare", params=params, data=data))
+        self.assertEqual(len(full["series"]), 3)
+        for curve in full["series"]:
+            self.assertEqual(curve["x"], xs)
+            self.assertEqual(curve["y"], ys)

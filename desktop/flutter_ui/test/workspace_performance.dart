@@ -23,6 +23,7 @@ class _Client extends Api {
   String? selection, source, project;
   int? start;
   final elapsed = Stopwatch();
+  final calls = perf.SpectrumCalls();
   final markers = <String, double>{};
   Map? preview, reading;
   @override
@@ -58,8 +59,15 @@ class _Client extends Api {
         ..start();
       start = DateTime.now().microsecondsSinceEpoch;
     }
-    final v = await super.postJson(path, payload);
-    if (check) markers['checked_ms'] = elapsed.elapsedMicroseconds / 1000;
+    final response = await super.postJson(path, payload);
+    final done = calls.completed(path, payload, response);
+    if (done == null) return response;
+    path = done.$1;
+    payload = done.$2;
+    final v = done.$3;
+    if (path == '/api/desktop/project/check' && payload['kind'] == 'raman') {
+      markers['checked_ms'] = elapsed.elapsedMicroseconds / 1000;
+    }
     if (path == '/api/desktop/project/import' &&
         payload['project'] == project) {
       source = v['added'].single['id'];
@@ -71,7 +79,7 @@ class _Client extends Api {
       if (payload['action'] == 'preview') preview = v;
       if (payload['action'] == 'probe') reading = v;
     }
-    return v;
+    return response;
   }
 }
 

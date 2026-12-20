@@ -6,6 +6,8 @@
 
 > **[下载 v5.0 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [文件校验与性能实测](desktop/docs/发行核验-v5.0.md) · [v4.1 迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
 
+本分支提供 [v5.0.1 维护修复](desktop/docs/修复与验证-v5.0.1.md)。大谱图支持后台处理和取消，出版图使用保存的完整计算网格。线性外标与 PLS1 复用会复核本批质控，防止旧质控被当作新测量。见[本机成品核验与性能](desktop/docs/成品核验-v5.0.1.md)。上方 v5.0 下载仍对应原始发行包。
+
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 
 ## 在工作台完成一次光谱研究
@@ -73,7 +75,7 @@
 
 普通表的物理量可以从「行列操作 → 列物理量」填写。拉曼位移和红外波数虽都用 cm⁻¹，仍需分别作图。详见[手册第 5 章](desktop/docs/专业使用说明书.md)。
 
-[集中回归](desktop/docs/集中回归记录-v5.0.json)通过 682 项 Python 单元测试、81 个脚本和 451 项 Flutter 测试。公开文件复测只覆盖列明的布局和数值。未在 Windows 10/11 干净机上实际安装、升级或卸载，未做仪器硬件、实体打印或独立专业复核。
+[v5.0.1 集中回归](desktop/docs/集中回归记录-v5.0.1.json)通过 718 项 Python 单元测试、81 个脚本和 461 项 Flutter 测试。可查阅 [v5.0 原始回归记录](desktop/docs/集中回归记录-v5.0.json)。公开文件复测只覆盖列明的布局和数值。未在 Windows 10/11 干净机上实际安装、升级或卸载，未做仪器硬件、实体打印或独立专业复核。
 
 数据盘不可用时，先接回原盘再重试，或确认选择已有数据目录。历史 JWS 提示复核时可「按原件重读 JWS」，旧记录和报告保持原样。可选 RRUFF 参考包若已有完整 ZIP，可离线补建缺少的索引。
 

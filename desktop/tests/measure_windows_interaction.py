@@ -17,7 +17,7 @@ from uuid import uuid4
 ROOT = Path(__file__).resolve().parents[1]
 UI = ROOT / "flutter_ui"
 FILES = ("lib/api.dart", "lib/ui/crystal_sync.dart", "lib/ui/crystal_window.dart", "lib/ui/mol3d.dart",
-         "lib/ui/large_spectrum.dart", "lib/ui/spectrum_comparison.dart",
+         "lib/ui/large_spectrum.dart", "lib/ui/spectrum_comparison.dart", "lib/ui/spectrum_task.dart",
          "lib/ui/spectrum_reference.dart", "test/windows_performance.dart")
 
 

@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .tex_report import standalone, text as latex_escape
 from .app import LABELS, csv_result
 from .store import pack
-from . import plot_marks
+from . import plot_marks, spectrum_output
 from .result_tables import display, matrix, report_tables
 
 _RENDER = RLock()
@@ -241,7 +241,10 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         legend_cols = max(1, int(width*2.83/(cfg["font"]*6)))
         footer = (5 + .65*cfg["font"]*math.ceil(len(view["legend"])/legend_cols)) if cfg["legend"] else 0
         height = size*math.ceil(len(view["panels"])/columns) + footer
-    with _RENDER, mpl.rc_context(print_settings(cfg)):
+    settings = print_settings(cfg)
+    if data.get("_full_spectrum"):
+        settings["path.simplify"] = False
+    with _RENDER, mpl.rc_context(settings):
         paper=data.get("paper_table")
         if paper:
             from .paper_tables import page_layout, draw_page
@@ -487,6 +490,11 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 cell.visible_edges="TB" if r==0 else ("B" if r==len(values) else "")
             if len(rows)>16:
                 ax.text(0,0,f"前 16 行 / 共 {len(rows)} 行，完整数据见工作簿",fontsize=7)
+        if data.get("_legacy_envelope") and fig.axes:
+            ax = fig.axes[0]
+            ax.text(.015, .02, "旧版抽稀曲线 · 请重算", transform=ax.transAxes,
+                    fontsize=min(cfg["font"], 8), color="black" if cfg["mono"] else "#994400",
+                    bbox={"facecolor": "white", "edgecolor": "none", "pad": 1}, zorder=10)
         if note:
             bottom = note_mm/height
             if not view:
@@ -536,10 +544,11 @@ def difference_csv(data):
 
 
 def describe(record, title, cfg, outputs):
-    data, params = record["data"], record["params"]
+    data, params = spectrum_output.desktop_view(record)["data"], record["params"]
     trace = params.get("provenance", {})
     source = trace.get("inputs", [])
     caption="\n".join([title,data["summary"],data.get("axis",""),
+        *spectrum_output.caption_lines(record),
         *(["指标 "+pack(data["metrics"])] if data.get("metrics") else []),
         *(["脚注 "+cfg["footnote"]] if "footnote" in cfg else []),
         f"结果 {record['id']} · 版本 {trace.get('version','未知')} · 引擎 {record['engine']}",
@@ -743,7 +752,7 @@ def build(record, project_name, options, preview=False):
         raise ValueError("请从仪器方法导出参数记录或选择项目报告。")
     batch = record["params"].get("provenance", {}).get("batch", {})
     cfg = style({**batch.get("publication", {}), **options})
-    data=record["data"]
+    data=spectrum_output.publication_data(record)
     if "reverse" not in options and data.get("axes",{}).get("xReverse"):
         cfg["reverse"]=True
     if "mono" not in options and data.get("spectral_view"):
