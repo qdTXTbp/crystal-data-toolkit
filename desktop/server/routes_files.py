@@ -146,6 +146,13 @@ def pick(_q):
         title, ftypes = "选择样品库备份", [("样品库","*.crystalbackup")]
     elif kind == "photo":
         title, ftypes = "选择包裹体照片", [("照片","*.jpg *.jpeg *.png")]
+    elif kind == "spectroscopy":
+        from workbench import analysis
+        title = "选择红外、拉曼或 UV–Vis–NIR 光谱"
+        formats = analysis.TEXT | analysis.SPECTRUM | analysis.opus.SUFFIXES
+        ftypes = [("光谱", " ".join("*" + s for s in sorted(formats))),
+                  ("Bruker OPUS · 含数字扩展名", "*.opus *.0 *.1 *.0000 *.? *.?? *.??? *.???? *.????? *.??????"),
+                  ("所有文件", "*.*")]
     elif kind == "xrd":
         from workbench import analysis
         title = "选择粉末衍射数据"

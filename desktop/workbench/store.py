@@ -71,6 +71,7 @@ def input_record(asset):
     metadata = json.loads(asset["metadata"])
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
+            **({"opus": metadata["opus"]} if "opus" in metadata else {}),
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 
@@ -228,6 +229,13 @@ class Projects:
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
         metadata = dict(analysis.inspect(asset), conditions=conditions)
+        if "opus" in metadata:
+            block = metadata["opus"]
+            block["original_name"] = filename
+            # The same immutable file may back several independently archived channels.
+            alias = f"{PureWindowsPath(filename).stem} [OPUS {block['id']} {block['label']}]{suffix}"
+            asset["name"] = filename = name(alias, "含 OPUS 谱块的文件名")
+            conditions["intensity_unit"] = block["unit"]
         if sheet is not None:
             metadata["sheet"] = sheet
         if derivation is not None:

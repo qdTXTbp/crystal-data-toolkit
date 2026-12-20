@@ -28,7 +28,10 @@ class _Client extends Api {
   @override
   Future<dynamic> getJson(String path) async {
     if (path.startsWith('/api/pick')) {
-      if (path != '/api/pick' || selection == null) throw StateError('picker');
+      if (!const {'/api/pick', '/api/pick?kind=spectroscopy'}.contains(path) ||
+          selection == null) {
+        throw StateError('picker');
+      }
       final file = selection!;
       selection = null;
       return <String, dynamic>{

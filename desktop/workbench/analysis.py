@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments, gsas_std
+from . import instruments, gsas_std, opus
 import math
 import re
 import struct
@@ -25,6 +25,7 @@ BINARY = {".jws", ".spc", ".jdx", ".dx"}
 SPECTRUM = BINARY | {".xlsx"}
 PARSERS = (("text","分隔文本",TEXT,instruments.text),
            ("spectra","仪器光谱",BINARY,instruments.spectrum),
+           ("opus","Bruker OPUS · 逐文件选谱（含 1–6 位数字后缀）",opus.SUFFIXES,opus.read),
            ("gsas_std","粉末 XRD · 单 BANK GSAS CONST STD",gsas_std.SUFFIXES,gsas_std.read),
            ("excel","单工作表 · 数值曲线",{".xlsx"},instruments.workbook))
 STRUCTURE = {".cif", ".cif2"}
@@ -122,6 +123,8 @@ def _jcamp_unit(content, axis):
 
 def instrument_axis(asset):
     """Recover a JCAMP axis even if an older project stored a generic label."""
+    if "content" in asset.keys() and opus.is_opus(asset["suffix"]):
+        return opus.selected(asset)["axis"]
     if "content" in asset.keys() and asset["suffix"].lower() in (".dx", ".jdx"):
         return _jcamp_unit(asset["content"] or b"", b"X")
     return ""
@@ -133,6 +136,8 @@ def instrument_signal(asset, channel):
         return ""
     suffix = asset["suffix"].lower()
     content = asset["content"] or b""
+    if opus.is_opus(suffix) and channel == 0:
+        return opus.selected(asset)["unit"]
     if suffix == ".jws" and channel < 3:
         # DataInfo carries up to three channel type codes. Do not decode a
         # second copy of the Y-Data stream just to recover a multichannel label.
@@ -218,6 +223,11 @@ def inspect(asset):
                 "warnings": st["warnings"]}
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
+    if opus.is_opus(suffix):
+        label, xs, series = read_series(asset)
+        return dict(quality=None, mapping=asset["mapping"], source_axis=label, axis=AXIS[kind],
+                    range=[xs[0], xs[-1]], points=len(xs), channels=[series[0][0]],
+                    opus=opus.selected(asset))
     if kind in AXIS and (suffix in TEXT | SPECTRUM or (kind == "xrd" and suffix in gsas_std.SUFFIXES)):
         if suffix in TEXT:
             from .large_spectrum import read

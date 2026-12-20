@@ -1,0 +1,12 @@
+[
+  {"field":"NPT","value":2,"reason":"below minimum 3"},
+  {"field":"NPT","value":13,"reason":"exceeds 12 allocated words"},
+  {"field":"FXV","value":500,"reason":"same value as LXV"},
+  {"field":"FXV","value":-1,"reason":"negative endpoint not allowed"},
+  {"field":"LXV","value":4000,"reason":"same value as FXV"},
+  {"field":"CSF","value":0,"reason":"CSF must be strictly positive"},
+  {"field":"CSF","value":-2,"reason":"CSF must be positive"},
+  {"field":"DPF","value":3,"reason":"DPF must be 1 or 2"},
+  {"field":"DPF","value":0,"reason":"DPF must be 1 or 2"},
+  {"field":"DXU","value":"wn","reason":"DXU must be exactly WN"}
+]

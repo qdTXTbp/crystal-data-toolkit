@@ -16,7 +16,7 @@ git diff --check
 
 所有开发、测试均限上述仓库。禁止到 F:\csv 或安装目录操作。保留已有未提交和未跟踪文件，禁止 reset、clean、覆盖式恢复、自动提交、推送、部署。不要访问密钥、个人资料或真实科研数据，不打包上传仓库。使用合成数据。DeepSeek 使用 deepseek-official/deepseek-flash，不改全局配置。以当前工作树和本文件最后一条交接为准，发现冲突先查差异。
 
-目标是完成 desktop/docs/晶体学与宝石学升级计划.md 的 UI、科研、易用性各项。先按需看 docs/升级实施记录.md 末尾和 docs/API.md 对应小节。先补功能，每批仅做相关核对。全部功能齐备后集中回归、微调。节约额度，避免扫描全仓、重复已完成任务或读取整段日志。
+目标是完成 desktop/docs/晶体学与宝石学升级计划.md 的 UI、科研、易用性各项。先按需看 docs/升级实施记录.md 末尾和 docs/API.md 对应小节。先补功能，每批仅做相关核对。按最新约定，大版本功能齐备后统一发布，小版本集中回归、修补和微调。节约额度，避免扫描全仓、重复已完成任务或读取整段日志。
 
 ## 2026-12-15 Codex → DSH
 
@@ -689,3 +689,15 @@ GitHub 与 CNB 的 dev/v5.0 均已核对到 875acf3b402a8d77b403162507dcbe39ebc2
 DeepSeek xt50-gsa32，Cospan Job dsh-261217191151-3d993b，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly，DONE。仅给虚构格式规则。12 个异常 BANK 头均纳入，其中超限点数样例同时越过角度上限，已将步长从 5 改为 0.01 隔离原因。前端协作接入导入与归档，本机复审增加缺失类型拒绝。77 项 Python、16 项 Flutter、两条界面联测通过，详见[验证报告](验证报告-v5.0.md)。
 
 旧候选 1hsejk63 不含两轮 GSAS-II 更新及新版手册，仍不发布。下一步补实测多相、独立仪器和旧项目验收，继续核对干净机、剪贴板、前台和纸面。正式构建前需要当前源码集中回归。
+
+### ILL D1A 实测与手册同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 73f71c9114305a43fa05d91c61ea9220d348865b，树 e3208fff9a4e1dd8bba7870fd4a407a604846296。GitHub 首次连接失败，同一提交重试成功，README 459ba33eec3deced6d3df3c028f895e2188a469d。36 份文件，main、v4.1 和实际暂存区未改。四张本地图片仍保留。试印目录和六个重复示例副本移入回收站。复跑路径为 flutter_ui/build/gsas-lab-5f6695f4，可同时作为 --data 和 --gsas-root，解释器位于其 ref/Scripts/python.exe，成功联测日志 d1a-57c2ec.log。该环境和公开原始测量文件均未上传。旧包未重建，未发布。此回执保留本地待下轮同步。
+
+## 2026-12-20 · Codex 接续 OPUS 原件与报告
+
+以[新版进度表](升级进度-v5.0.md)为准。大版本完成功能后先发布，小版本再集中回归、修补和复验。开发中只做必要核对。保留原 15 个方向和附加交付物。开发源码和 README 可同步 GitHub 与 CNB 的 dev/v5.0，保护 main、v4.1、用户暂存区和四张本地 PNG。旧候选不含本轮功能，不作正式包。
+
+- 工作台样品及工作流入口已接 [OPUS 逐文件选谱](OPUS光谱.md)。见 workbench/opus.py、server/routes_desktop.py、flutter_ui/lib/ui/opus_import.dart。样品元数据和结果来源保存选块，样品详情和 HTML 报告可核对扫描设置。3 个公开文件、7 块读回，1 个吸光度点与独立断言吻合。Dart 定向分析 4 条弃用提示。未运行新增合成及界面测试，未全量回归、打包或发版。
+- Cospan 工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly。xt50-opus34，dsh-261219235813-1dc764，done，10 条合成异常全部通过格式、字段和无效条件核对，纳入 tests/opus_invalid.json。此前迁移样例 dsh-261217192859-bec27a 同 ID 回收，done，8 条草稿待迁移阶段评审，未计入通过数。
+- 下一步沿用 JWS 和已有光谱处理，补测量条件与单位、处理历史和信号质检，再将峰高与积分同参考浓度、空白和质控绑定到模型版本。保留厂商方法执行与本地重建的区别。仪器联动需按可用接口和实机证据逐项启用。

@@ -6,6 +6,8 @@
 
 > **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
+开发分支支持从 Bruker OPUS 原件逐个选择一维谱块。样品单通道、参考单通道和吸光度可分别归档，保留原始方向、测量参数和文件指纹。见[操作步骤与格式限制](desktop/docs/OPUS光谱.md)。[开发计划](desktop/docs/升级进度-v5.0.md)保留原有 15 个方向，并纳入光谱定量、原方法兼容和仪器联动。大版本完成功能并发布，小版本集中回归和修补。
+
 此前[集中回归](desktop/docs/验证报告-v5.0.md)通过 542 项 Python 单元测试、81 个脚本和 390 项 Flutter 测试，含英文帮助与离线核验样本修复后的复测。单相 XRD 对齐使用完整模拟网格。[科研算法说明](desktop/docs/科研算法说明.md)列出了对齐方法和适用条件。
 
 此前完成[公开宝石光谱复测](desktop/tests/gem_reference/README.md)。4 份实测拉曼谱完成寻峰，钻石与石英走通拟合和报告导出。明确标为反射率的数据不能用于透射吸光度或透射色度计算。已补充[干净机离线核验步骤](desktop/docs/干净机核验.md)。真实仪器、独立盲样及干净机验收仍待完成。

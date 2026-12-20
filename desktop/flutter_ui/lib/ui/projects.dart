@@ -4,6 +4,7 @@ import 'lesson_coach.dart';
 import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
+import 'opus_import.dart';
 import 'large_spectrum.dart';
 import 'peak_review.dart';
 import 'fit_dialog.dart';
@@ -56,6 +57,10 @@ const _kinds = {
   'structure': '晶体结构 · CIF',
   'table': '普通表格',
 };
+String _opusHint(bool english) => english
+    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block.'
+    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。';
+
 const _gsasImportHint =
     'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
     '不套用分隔文本列映射，不支持厂商二进制 RAW。辐射类型和波长请以仪器配置为准。';
@@ -422,6 +427,8 @@ class ProjectsState extends State<ProjectsDialog> {
         children: [
           for (final item in _kinds.entries)
             _importKindOption(ctx, item),
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
+              child: Text(_opusHint(widget.english))),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
         ]));
     if (!mounted || kind == null) return;
@@ -890,9 +897,9 @@ class ProjectsState extends State<ProjectsDialog> {
               for (final item in _kinds.entries)
                 if (item.key != 'table')
                   _importKindOption(ctx, item),
-              const Padding(
-                  padding: EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: Text('曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
+              Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
+                  child: Text('${_opusHint(widget.english)}\n曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
               SimpleDialogOption(
                   onPressed: () => Navigator.pop(ctx), child: const Text('取消'))
             ]));
@@ -911,11 +918,31 @@ class ProjectsState extends State<ProjectsDialog> {
       final picker = await api.getJson(switch (kind) {
         'structure' => '/api/pick?kind=cif',
         'xrd' => '/api/pick?kind=xrd',
+        _ when opusKinds.contains(kind) => '/api/pick?kind=spectroscopy',
         _ => '/api/pick',
       }) as Map<String, dynamic>;
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
+    final opusSelections = <String, Map<String, String>>{};
+    if (opusKinds.contains(kind)) {
+      final files = paths.whereType<String>().where(isOpusPath).toSet().toList();
+      for (final (index, path) in files.indexed) {
+        if (!mounted || id != projectId) return null;
+        final selection = await showDialog<Map<String, String>>(
+            context: context,
+            barrierDismissible: false,
+            builder: (_) => OpusImportDialog(
+                api: api,
+                path: path,
+                kind: kind,
+                english: widget.english,
+                index: index + 1,
+                count: files.length));
+        if (!mounted || id != projectId || selection == null) return null;
+        opusSelections[path] = selection;
+      }
+    }
     Map<String, dynamic>? checked;
     if (const {'raman', 'ir', 'xrd', 'uvvis'}.contains(kind)) {
       final textPaths = paths.whereType<String>().where((p) => const [
@@ -933,7 +960,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 api: api,
                 path: textPaths.first,
                 kind: kind,
-                count: paths.length,
+                count: opusSelections.isEmpty ? paths.length : textPaths.length,
                 gsasFiles: kind == 'xrd'
                     ? paths.whereType<String>().where(isGsasStdPath).length
                     : 0,
@@ -946,6 +973,7 @@ class ProjectsState extends State<ProjectsDialog> {
       'kind': kind,
       'paths': paths,
       if (source != null) 'workspace_sha256': source['sha256'],
+      if (opusSelections.isNotEmpty) 'opus_selections': opusSelections,
       ...?checked
     }) as Map<String, dynamic>;
     if (!mounted || id != projectId) return null;
@@ -982,9 +1010,12 @@ class ProjectsState extends State<ProjectsDialog> {
             a['name'] == source['name'])
         .toList();
     final links = source['links'] as List;
+    final opus = isOpusPath(source['path'].toString());
     final compatible = source['structure'] == true
         ? _kind == 'structure'
-        : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
+        : opus
+            ? opusKinds.contains(_kind)
+            : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(12),
@@ -1014,7 +1045,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 const Text('新建或选择样品后即可归档。')
               else if (!compatible)
                 const Text('请在下方选择与文件格式相符的数据类型。')
-              else if (matches.isNotEmpty)
+              else if (matches.isNotEmpty && !opus)
                 TextButton(
                     onPressed: _busy
                         ? null
@@ -1740,6 +1771,8 @@ class ProjectsState extends State<ProjectsDialog> {
         open: (v) => _work(() => _readResult(v)));
     final info =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (meta?['opus'] case final Map block)
+        OpusDetails(block: block, english: widget.english),
       if (meta?['sheet'] case final Map sheet)
         SelectableText(
             '派生表 · 来源 ${sheet["parent"]}\n原件 SHA-256 ${sheet["source_sha256"]}'),
@@ -1876,6 +1909,8 @@ class ProjectsState extends State<ProjectsDialog> {
                     _workspaceCard(widget.workspace!, assets),
                   if (id != null) ...[
                     const Divider(),
+                    if (opusKinds.contains(_kind))
+                      Text(_opusHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
                     if (_kind == 'xrd')
                       Text(_gsasImportHint, style: Theme.of(context).textTheme.bodySmall),
                     Wrap(

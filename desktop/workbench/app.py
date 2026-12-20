@@ -35,13 +35,27 @@ def csv_result(data):
     return output.getvalue().encode("utf-8-sig")
 
 
+def _instrument_summary(asset):
+    block = asset.get("metadata", {}).get("opus")
+    if not block:
+        return ""
+    parts = [f"OPUS {block['id']} · {block['label']} · {block['points']} 点",
+             f"{block['start']:.8g} → {block['end']:.8g} {block['axis']}",
+             f"CSF {block['parameters']['CSF']}"]
+    for source, title in (("sample", "样品"), ("reference", "参考")):
+        fields = block.get("settings", {}).get(source)
+        if fields:
+            parts.append(title + " " + " / ".join(f"{k} {v}" for k, v in fields.items()))
+    return escape(" · ".join(parts)) + "<br>"
+
+
 def result_report(store, project, overview=None):
     overview = overview or store.overview(project)
     title = escape(overview["name"])
     sources = {asset["id"]: asset["name"] for asset in overview["assets"]}
     assets = "".join(
         f"<li>{escape(asset['name'])} · {analysis.KINDS[asset['kind']]}<br>"
-        f"<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
+        f"{_instrument_summary(asset)}<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
     )
     sections = []
     for item in reversed(overview["results"]):

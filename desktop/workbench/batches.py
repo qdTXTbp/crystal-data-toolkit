@@ -72,7 +72,11 @@ def mismatch(spec, kind, meta):
     if spec["unit"] != meta.get("conditions", {}).get("intensity_unit"):
         return "强度单位不一致"
     expected, actual = spec["mapping"], analysis.effective_mapping(meta)
-    if expected != actual:
+    if expected and actual and "opus_block" in expected and "opus_block" in actual:
+        # Directory offsets vary across files. Match the reviewed signal, not its position.
+        if not meta.get("opus") or spec["channels"] != meta.get("channels"):
+            return "OPUS 谱块类型不一致"
+    elif expected != actual:
         if expected and actual:
             for key, reason in (("header", "原始表头变化"), ("x_column", "横坐标列变化"),
                                 ("y_columns", "强度列或顺序变化"), ("error_columns", "强度误差列变化"),
@@ -106,6 +110,8 @@ def describe(store, project, template):
              for item in store.overview(project)["assets"]]
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
+    if "opus_block" in (spec["mapping"] or {}):
+        extensions = set()  # Require per-file preview before applying an archived method.
     if spec["kind"] == "xrd" and not spec["mapping"]:
         extensions = extensions | analysis.gsas_std.SUFFIXES
     return dict(items=items, spec=spec, extensions=sorted(extensions))

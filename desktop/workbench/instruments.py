@@ -70,7 +70,9 @@ def workbook(asset,curve):
 
 
 def reader(suffix):
-    from .analysis import PARSERS
+    from .analysis import PARSERS, opus
+    if opus.is_opus(suffix):
+        return opus.read
     for _,_,formats,fn in PARSERS:
         if suffix in formats:
             return fn

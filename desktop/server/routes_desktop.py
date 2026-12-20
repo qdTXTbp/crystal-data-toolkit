@@ -250,7 +250,8 @@ def workspace_file(raw):
 def project_identity(body):
     path = workspace_file(body.get("path"))
     suffix = path.suffix.lower()
-    if suffix not in (analysis.TEXT | analysis.SPECTRUM | analysis.STRUCTURE | analysis.gsas_std.SUFFIXES):
+    if not analysis.opus.is_opus(suffix) and suffix not in (
+            analysis.TEXT | analysis.SPECTRUM | analysis.STRUCTURE | analysis.gsas_std.SUFFIXES):
         raise ValueError("当前格式不支持直接归档。")
     checksum = hashlib.sha256(_read_asset(path)).hexdigest()
     db = store()
@@ -265,6 +266,13 @@ def project_identity(body):
     origin = next((a["id"] for a in links if path.parent == root/a["project"]/a["id"]), None)
     return dict(path=body["path"],name=path.name,sha256=checksum,links=links,origin=origin,
                 structure=suffix in analysis.STRUCTURE, text=suffix in analysis.TEXT)
+
+
+def project_opus(body):
+    path = Path(body.get("path") or "")
+    if not analysis.opus.is_opus(path.suffix):
+        raise ValueError("请选择 OPUS 文件（.opus 或 1–6 位数字扩展名）。")
+    return dict(name=path.name, **analysis.opus.preview(_read_asset(path), body.get("kind")))
 
 
 def project_add(body):
@@ -293,6 +301,14 @@ def project_add(body):
                 if read(content, body["kind"], mapping) is None:
                     curve = analysis.parse_curve(content, mapping)
                     _validate_axis(body["kind"], curve)
+            elif analysis.opus.is_opus(path.suffix):
+                choices = body.get("opus_selections")
+                choice = choices.get(raw) if isinstance(choices, dict) else None
+                if not isinstance(choice, dict) or not isinstance(choice.get("block"), str):
+                    raise ValueError("请先预览并选择 OPUS 谱块。")
+                if hashlib.sha256(content).hexdigest() != choice.get("sha256"):
+                    raise ValueError("OPUS 预览后原件已更改，请重新选择谱块。")
+                mapping = {"opus_block": choice["block"]}
             else:
                 mapping = None
             added.append(db.import_file(project, path.name, body.get("kind"), content, mapping, body.get("conditions")))
@@ -310,7 +326,9 @@ def project_add(body):
 
 def _materialize(db, project, item):
     asset = db.asset(project, item["id"])
-    suffix = asset["suffix"] if asset["suffix"] in SUFFIXES else ".bin"
+    suffix = asset["suffix"]
+    if suffix not in SUFFIXES and not analysis.opus.is_opus(suffix):
+        suffix = ".bin"
     folder = Path(settings.data_root()) / "项目" / project / asset["id"]
     folder.mkdir(parents=True, exist_ok=True)
     name = Path(asset["name"]).name
@@ -811,6 +829,7 @@ ROUTES = {
     ("GET", "/api/desktop/project/catalog"): project_catalog,
     ("POST", "/api/desktop/project/observe"): project_observe,
     ("POST", "/api/desktop/project/check"): project_check,
+    ("POST", "/api/desktop/project/opus"): project_opus,
     ("POST", "/api/desktop/project/issues"): project_issues,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,

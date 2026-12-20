@@ -875,3 +875,15 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 - `GET /api/pick?kind=xrd` 可选普通曲线和 .raw、.gsa、.gsas。原有 `POST /api/desktop/project/import` 用 kind=xrd。仅分隔文本使用列映射。gsas_std 内置解析器限 ASCII 标题、单 BANK、CONST 和可省略的 STD，3–150000 点。起点和步长单位 0.01°，范围限定在 (0,180)°，每点两列贡献数、六列整数计数。末记录可省略空位或填空白、零对。拒绝二进制 RAW。原件按原字节归档。
 - `POST /api/desktop/crystallography/gsas` 用 action=export，STD 原件指定 `options.weights="gsas_std"`，channel=0，confirmed=true，wavelength 单位 Å。导出 X、I、√(I/n)。其他原件继续使用 counts 或 sigma。
 - 回读按原件 n/I 校验外部权重，零计数权重为零。预览提供 params.instrument.Type 和 Lam。params.weights 为 gsas_std 时，params.contribution_range 给出 n 的范围。归档的 data.gsas_contributions 与 gsas_profile 等长，指标增加 STD 逐点 Rwp (%)。独立 CSV 和出版包均在已有列后追加 std_contributions 和 std_sigma。非 STD 结果不变。见[实测复核](GSAS交换验证.md)。
+
+## Bruker OPUS 光谱选块
+
+`GET /api/pick?kind=spectroscopy` 在样品光谱入口提供通用文件和 OPUS 筛选。数字后缀不会进入 XRD 解析器。
+
+`POST /api/desktop/project/opus` 传 path 和 kind（ir、raman、uvvis）。返回 name、sha256、blocks、warnings，不存档。每块提供 id、label、unit（仪器信号类型）、axis、start、end、points、available、reason，无法给出区间时端点为 null。可用块另含 parameters 和 settings，样品、参考条件分开。预览只检查目录与参数，导入再读取全部所选强度。
+
+`POST /api/desktop/project/import` 为每个 OPUS 路径传入对应选择。例如下列 sha256 用预览结果替换。缺少选择、摘要变化、禁用块和非有限值进入逐文件 errors。原件存入 SQLite，metadata.mapping.opus_block 标识目录位置，metadata.opus 保留原名、标签、偏移、原始坐标和参数，结果 params.provenance.inputs 继承 opus。禁止在不同文件间照搬块号。
+
+```json
+{"project":"sample-id","kind":"ir","paths":["D:/demo/test.0000"],"opus_selections":{"D:/demo/test.0000":{"sha256":"<preview.sha256>","block":"b9"}}}
+```
