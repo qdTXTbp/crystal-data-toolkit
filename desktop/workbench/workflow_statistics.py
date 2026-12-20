@@ -26,6 +26,8 @@ def options(op, raw):
         opts["field"] = raw.get("field")
         if opts["field"] not in GEM_FIELDS:
             raise ValueError("多样品统计须指定有效的宝石读数。")
+    elif op == "series_trend":
+        raise ValueError("序列帧不是独立样品，请将趋势节点直接连接排版，逐件报告。")
     elif op != "cell":
         raise ValueError("多样品统计只能连接寻峰、拟合、晶胞或宝石观察。")
     if set(opts) != set(raw) or not isinstance(opts["group_by"], str) or opts["group_by"] not in allowed:

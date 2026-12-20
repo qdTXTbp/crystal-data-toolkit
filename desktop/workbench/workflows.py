@@ -9,12 +9,12 @@ from .fit_profiles import SHAPES
 from .store import name, now, pack, input_record
 
 SPECTRA = ("raman", "uvvis", "ir")
-EDGES = {"source": ("quality",), "quality": ("preprocess", "peaks", "fit", "absorption", "colorimetry", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
+EDGES = {"source": ("quality",), "quality": ("series_trend", "preprocess", "peaks", "fit", "absorption", "colorimetry", "cell", "simulate", "gem", "sheet_table", "sheet_plot", "sheet_grid"),
          "sheet_table": ("paper_table",), "absorption": ("absorption_bands",),
          "preprocess": ("peaks", "fit"), "peaks": ("fit",)}
 OPS = {**{k: ("preprocess", "peaks", "fit")
            + (() if k=="raman" else ("absorption","absorption_bands"))
-           + (("colorimetry",) if k=="uvvis" else ()) for k in SPECTRA},
+           + (("colorimetry",) if k=="uvvis" else ()) + ("series_trend",) for k in SPECTRA},
        "xrd": ("peaks", "fit"), "structure": ("cell", "simulate"), "gem": ("gem",),
        "table": ("sheet_table","paper_table","sheet_plot","sheet_grid")}
 CHOICES = {"unit": ("percent","fraction","absorbance"), "spikes": ("none","mark","repair"), "smooth": tuple(preprocessing.SMOOTH), "baseline": ("none","linear","asls","snip","poly","adaptive"),
@@ -81,6 +81,11 @@ def validate(raw):
         op, parent, options=node["op"], node["from"], node["options"]
         if (op not in ("quality",*OPS[kind]) or op in seen or not valid_edge(parent,op) or parent not in seen):
             raise ValueError("节点连接无效，请检查类型、重复节点及上游顺序。")
+        if op=="series_trend":
+            from .series_trend import _options
+            _options(options)
+            seen.add(op)
+            continue
         if op=="colorimetry":
             from .workflow_color import check_template
             check_template(options)
@@ -135,6 +140,9 @@ def validate(raw):
         seen.add(op)
     # Independent branches use the same order as the canvas, including imported JSON.
     by_op={n["op"]:n for n in nodes}
+    if "series_trend" in by_op:
+        item=by_op["series_trend"]
+        by_op["series_trend"]=dict(item,options={"baseline":"linear","polarity":"positive",**item["options"]})
     if ("colorimetry" in by_op and "absorption" in by_op and
             by_op["colorimetry"]["options"]["unit"]!=by_op["absorption"]["options"]["unit"]):
         raise ValueError("同一原件通道的透射色度和吸光度换算必须使用一致的透过率单位。")
@@ -235,6 +243,9 @@ def verify_state(db,run,*,restoring=False):
     if "color_review" in state:
         from .workflow_color import verify_pending
         verify_pending(run,json.loads(asset["metadata"]))
+    if "trend_review" in state:
+        from .workflow_series import verify_pending
+        verify_pending(run)
     pending=state.get("peak_review")
     if pending is not None and (not isinstance(pending,dict) or "fit" in done
             or not any(n["op"]=="fit" and n["from"]=="peaks" for n in spec["nodes"])
@@ -271,6 +282,9 @@ def verify_state(db,run,*,restoring=False):
                 raise ValueError("工作流结果归属错误。")
             saved=json.loads(record["params"])
             proof=saved["provenance"]
+            if op=="series_trend":
+                from .workflow_series import verify_result
+                verify_result(saved,node["options"])
             if op=="colorimetry":
                 from .workflow_color import verify_result
                 verify_result(saved,spec,node["options"],json.loads(asset["metadata"]))
@@ -328,19 +342,24 @@ def checkpoint(db,run,result):
         run["state"].pop("peak_review",None)
     if op=="colorimetry":
         run["state"].pop("color_review",None)
+    if op=="series_trend":
+        run["state"].pop("trend_review",None)
     data=json.loads(result["data"])
     run["state"]["done"][op]=dict(id=result["id"],summary=data["summary"],
                                     warnings=data.get("warnings",[]),preview=data.get("rows",[])[:5])
     commit(db,run)
 
 
-def step(store,run,selection=None,color_confirmation=None):
+def step(store,run,selection=None,color_confirmation=None,trend_confirmation=None):
     spec=run["flow"]["spec"]
     state=run["state"]
     done=state["done"]
     if state.get("paused"):
         raise ValueError("请先恢复工作流。")
     node=next((n for n in spec["nodes"] if n["op"] not in done),None)
+    if trend_confirmation is not None and (
+            not node or node["op"]!="series_trend" or "trend_review" not in state):
+        raise ValueError("当前步骤没有待复核的序列趋势。")
     if color_confirmation is not None and (
             not node or node["op"]!="colorimetry" or "color_review" not in state):
         raise ValueError("当前步骤没有待复核的透射色度条件。")
@@ -385,8 +404,12 @@ def step(store,run,selection=None,color_confirmation=None):
     options=dict(node["options"])
     if op=="paper_table":
         options["sources"]=[parent]
-    if asset["kind"] in analysis.AXIS:
+    if asset["kind"] in analysis.AXIS and op!="series_trend":
         options["channel"]=spec["channel"]
+    review_sha256=None
+    if "trend_review" in state:
+        from .workflow_series import confirmed
+        review_sha256=confirmed(run,trend_confirmation)
     if "peak_review" in state:
         if not selection:
             raise ValueError("请先复核峰表并勾选拟合初始峰。")
@@ -397,6 +420,12 @@ def step(store,run,selection=None,color_confirmation=None):
         from .workflow_color import confirmed_path
         options.update(confirmed=True,path_mm=confirmed_path(state["color_review"],color_confirmation))
     try:
+        if op=="series_trend" and "trend_review" not in state:
+            from .workflow_series import measure
+            state["trend_review"],_=measure(asset,options)
+            with store.connect() as db:
+                commit(db,run)
+            return
         if op=="colorimetry" and "color_review" not in state:
             from .workflow_color import prepare
             state["color_review"]=prepare(run,json.loads(asset["metadata"]),node["options"],run["revision"])
@@ -412,10 +441,12 @@ def step(store,run,selection=None,color_confirmation=None):
         if op=="absorption":
             from .absorption_bands import workflow_input
             workflow_input(asset,json.loads(asset["metadata"]),spec["channel"],options["unit"])
-        store.calculate(run["project"],run["asset"],op,options,parent,workflow=run)
+        store.calculate(run["project"],run["asset"],op,options,parent,workflow=run,
+                        **({"review_sha256":review_sha256} if op=="series_trend" else {}))
     except (ValueError,ArithmeticError) as e:
         state.pop("peak_review",None)
         state.pop("color_review",None)
+        state.pop("trend_review",None)
         state["error"]=dict(op=op,message=str(e))
         with store.connect() as db:
             commit(db,run)
@@ -443,6 +474,8 @@ def handle(store,body,*,group=None):
             if (spec["kind"]!=asset["kind"] or (asset["kind"] in analysis.AXIS and
                     spec["channel"]>=len(meta["channels"]))):
                 raise ValueError("原件类型或通道与模板不匹配。")
+            from .workflow_series import check_spec
+            check_spec(meta,spec)
             key=uuid4().hex
             state=initial_state(asset)
             db.execute("INSERT INTO workflow_runs VALUES(?,?,?,?,?,?,?)",
@@ -469,6 +502,9 @@ def handle(store,body,*,group=None):
                 raise ValueError("任务已取消，请先恢复任务。")
             cancellation(db,run,False)
             return read(db,project,key)
+        if action=="trend_preview":
+            from .workflow_series import preview
+            return preview(store,run,body.get("revision"))
         if action=="revise":
             flow=spec_for(db,body.get("template"))
             old,new=run["flow"]["spec"],flow["spec"]
@@ -477,10 +513,14 @@ def handle(store,body,*,group=None):
             # Moving cards or changing only publication settings must retain
             # the whole analysis checkpoint, including a pending review or error.
             if old["nodes"]!=new["nodes"]:
+                from .workflow_series import check_spec
+                check_spec(json.loads(store.asset(project,run["asset"])["metadata"]),new)
                 stale=affected(old,new)
                 keep={n["op"] for n in new["nodes"]}-stale
                 state["done"]={k:v for k,v in state["done"].items() if k in keep}
                 next_op=next((n["op"] for n in new["nodes"] if n["op"] not in state["done"]),None)
+                if "series_trend" not in keep or next_op!="series_trend":
+                    state.pop("trend_review",None)
                 if "fit" not in keep or next_op!="fit":
                     state.pop("peak_review",None)
                 if "colorimetry" not in keep or next_op!="colorimetry":
@@ -499,6 +539,6 @@ def handle(store,body,*,group=None):
         if action!="step":
             commit(db,run)
             return read(db,project,key)
-    step(store,run,body.get("peak_selection"),body.get("color_confirmation"))
+    step(store,run,body.get("peak_selection"),body.get("color_confirmation"),body.get("trend_confirmation"))
     with store.connect() as db:
         return read(db,project,key)

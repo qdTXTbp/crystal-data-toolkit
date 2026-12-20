@@ -1009,3 +1009,15 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 - preview 可附同一原件同类结果 parent。返回 series_trend、summary、metrics、warnings、rows 和 review_sha256。行中 frame、channel、plane 从 1 起，区别于交换包从 0 起的序号。run 为原测次，segment 为绘图连续段，status 为逐帧说明。无结果时保留 null。
 - 以相同项目、原件、parent 和参数改 action 为 save，并传回 review_sha256。重算核对输入、参数和输出，至少两个有效点才保存。返回 operation 为 series_trend 的完整记录。
 - `{"action":"derive","project":"<项目 ID>","result":"<趋势结果 ID>"}` 复核原件及结果并生成逐帧表，返回 asset 和 result。打开表格再次校验来源与表内容。详见[趋势说明](序列特征窗趋势.md)。
+
+## 工作流中的序列趋势节点
+
+`POST /api/desktop/workflows` 的 schema 1、2 模板可在 ir、uvvis、raman 上添加下列节点。窗口和帧范围沿用趋势接口，趋势独立读取原件，不继承其他节点的预处理或通道。
+
+```json
+{"op":"series_trend","from":"quality","options":{"lo":1060,"hi":1140,"reference":{"lo":960,"hi":1040},"scope":"all","coordinate":"z","metric":"area_ratio","polarity":"positive","baseline":"linear"}}
+```
+
+- step 首次到达此节点返回 state.trend_review。自动执行等待复核。原件范围、坐标或有效点不足时返回明确原因。多样品使用 `POST /api/desktop/workflows/groups`，成员状态为 review，读取 item.trend_review。
+- 取该任务最新 revision，以 action=trend_preview、project、run、revision 请求完整趋势预览，组任务另带 group。响应为趋势数据与顶层 token。复核后以相同 revision 发 step，附 trend_confirmation 为该字符串。暂停恢复、切换模板或进度变化均须重新取预览。保存时重算并核对摘要，结果与进度同时写入。
+- 报告可直接选择 series_trend，可用独立子图，禁止共用图例、坐标和跨原件汇总统计。学习接口 lesson=series_flow 返回本地生成的 OPUS 教学原件标识及预置工作流 spec。

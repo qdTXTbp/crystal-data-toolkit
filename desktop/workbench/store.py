@@ -372,8 +372,14 @@ class Projects:
                 raise ValueError("原谱信息已变化，请重新预览。")
         elif operation == "series_trend":
             from . import series_trend
-            if batch or workflow or not review_sha256:
+            if batch or not review_sha256:
                 raise ValueError("请预览并核对序列趋势后保存。")
+            if workflow:
+                from .workflow_series import verify_pending
+                node = verify_pending(workflow)
+                if (parent or workflow["project"] != project or workflow["asset"] != asset_id
+                        or node["options"] != options or workflow["state"]["trend_review"]["digest"] != review_sha256):
+                    raise ValueError("序列趋势复核与当前节点不一致。")
             if parent:
                 series_trend.verified(self, project, parent)
             params, data = series_trend.calculate(asset, options, inputs[0])

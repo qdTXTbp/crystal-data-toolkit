@@ -148,6 +148,18 @@ class _LessonModelState extends State<LessonModel> {
   Widget build(BuildContext context) {
     final k = math.max(0, selection);
     switch (widget.lesson) {
+      case 'series_flow':
+        final frame = (setting ?? 4.0).round().clamp(1, 6).toInt();
+        final run = const [1, 2, 3, 6, 7, 8][frame - 1];
+        final mainArea = 1.8 * run;
+        final referenceArea = 0.5 * (9 - run);
+        return card(
+            '拖动帧号，找出时间跳跃处，再比较最后两帧的参考面积。',
+            slider(1, 6, 5, frame.toDouble(), '第 $frame 帧'),
+            '测次 $run　结束时间 ${4 * run - 1} s　'
+            '面积比 ${mainArea.toStringAsFixed(1)} ÷ ${referenceArea.toStringAsFixed(1)}'
+            ' ≈ ${(mainArea / referenceArea).toStringAsFixed(3)}。'
+            '${frame == 4 ? "测次 4 和 5 未保存，这里开始新线段。" : frame == 6 ? "参考窗面积减半，面积比随之放大。" : ""}');
       case 'quantitation':
         final result = setting ?? 4.0;
         final recovery = (result / 4 * 100).round();

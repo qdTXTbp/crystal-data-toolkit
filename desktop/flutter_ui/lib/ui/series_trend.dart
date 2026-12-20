@@ -27,18 +27,20 @@ String _metric(String key, bool english) {
 
 class SeriesTrendDialog extends StatefulWidget {
   const SeriesTrendDialog({super.key, required this.api, required this.project,
-      required this.asset, required this.english, this.parent});
+      required this.asset, required this.english, this.parent, this.workflowOptions});
   final Api api;
   final String project;
   final Map asset;
   final bool english;
   final Map? parent;
+  final Map? workflowOptions;
 
   @override
   State<SeriesTrendDialog> createState() => _SeriesTrendDialogState();
 }
 
 class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
+  bool get _template => widget.workflowOptions != null;
   Map get _meta => widget.asset['metadata'];
   bool get _opus => _meta['opus']?['series'] is Map;
   Map get _series => _opus ? _meta['opus']['series'] : _meta['spc'];
@@ -56,11 +58,11 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
   @override
   void initState() {
     super.initState();
-    final Map p = widget.parent?['data']?[seriesTrendOp]?['options'] ??
+    final Map p = widget.workflowOptions ?? widget.parent?['data']?[seriesTrendOp]?['options'] ??
         widget.parent?['params'] ?? const {};
     _metricKey = p['metric'] ?? 'height';
-    _coordinate = p['coordinate'] ?? 'frame';
-    _scope = p['scope'] ?? 'selected';
+    _coordinate = p['coordinate'] ?? (_template ? '' : 'frame');
+    _scope = p['scope'] ?? (_template ? '' : 'selected');
     _baseline = p['baseline'] ?? 'linear';
     _polarity = p['polarity'] ?? 'positive';
     _reference = p['reference'] != null || _ratio;
@@ -81,7 +83,10 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
   }
 
   Map<String, dynamic> _options() {
-    if ((_scope == 'selected' ? _selected : _series['count'] as int) < 2) {
+    if (_scope.isEmpty || _coordinate.isEmpty) {
+      throw FormatException(tr('请明确选择处理范围和趋势横轴。', 'Select a frame scope and trend axis.'));
+    }
+    if (!_template && (_scope == 'selected' ? _selected : _series['count'] as int) < 2) {
       throw FormatException(tr('至少需要两帧。可明确选择全部帧，或重新导入多个通道。',
           'At least two frames required. Select all frames or reimport more channels.'));
     }
@@ -92,14 +97,22 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
           'The windows may share an endpoint but cannot overlap.'));
     }
     return {
-      ...main, 'baseline': _baseline, 'polarity': _polarity, 'scope': _scope,
-      'coordinate': _coordinate, 'metric': _metricKey,
+      ...main, 'baseline': _baseline, 'polarity': _polarity,
       if (ref != null) 'reference': ref,
+      'scope': _scope, 'coordinate': _coordinate, 'metric': _metricKey,
     };
   }
 
   Future<void> _submit() async {
     if (_busy) return;
+    if (_template) {
+      try {
+        Navigator.pop(context, _options());
+      } on FormatException catch (e) {
+        setState(() => _error = e.message);
+      }
+      return;
+    }
     final save = _preview != null;
     setState(() {
       _busy = true;
@@ -139,7 +152,8 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
         child: InputDecorator(
             decoration: InputDecoration(labelText: title, isDense: true),
             child: DropdownButtonHideUnderline(child: DropdownButton<String>(
-                isExpanded: true, isDense: true, value: value,
+                isExpanded: true, isDense: true, value: choices.containsKey(value) ? value : null,
+                hint: Text(tr('请选择', 'Select')),
                 items: [
                   for (final entry in choices.entries)
                     DropdownMenuItem(value: entry.key, child: Text(entry.value, overflow: TextOverflow.ellipsis))
@@ -165,29 +179,35 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
   }
 
   Widget _settings() {
-    final range = _meta['range'] as List?;
-    final total = _series['count'];
-    final available = _scope == 'selected' ? _selected : total;
+    final range = _template ? null : _meta['range'] as List?;
+    final total = _template ? 0 : _series['count'] as int;
+    final available = !_template && _scope == 'selected' ? _selected : total;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      SelectableText([
+      if (_template)
+        Text(tr('按每份原始光谱的横轴单位填写窗口。全局通道只用于质检与其他节点。序列按原始帧序处理，逐样品复核后保存。SRT 和时间中点仅适用于 OPUS。',
+            'Use original axis units. The global channel applies only to quality checks and other nodes. Review each series in frame order. SRT and midpoint are OPUS only.'))
+      else SelectableText([
         widget.asset['name'],
         if (_opus) 'OPUS · ${_meta["opus"]["id"]}' else 'SPC',
         if (range != null) range.join(' – '),
         _meta['axis'] ?? '', _opus ? _meta['opus']['unit'] : _series['signal'],
       ].join(' · ')),
       _choice(tr('处理范围', 'Frame scope'), _scope, {
-        'selected': tr('已选通道 · $_selected 帧', 'Selected channels · $_selected frames'),
-        'all': _opus ? tr('本 OPUS 块全部 $total 帧（含未选帧）', 'All $total frames in this block, including unselected')
+        'selected': _template ? tr('仅归档时选中的帧', 'Only frames selected at import')
+            : tr('已选通道 · $_selected 帧', 'Selected channels · $_selected frames'),
+        'all': _template ? tr('原件全部帧（含未选帧，OPUS 限当前块）', 'All frames including unselected, OPUS within this block')
+            : _opus ? tr('本 OPUS 块全部 $total 帧（含未选帧）', 'All $total frames in this block, including unselected')
             : tr('SPC 全部 $total 帧（含未选帧）', 'All $total SPC spectra, including unselected'),
       }, (v) => _scope = v),
-      Text(available < 2
+      if (!_template) Text(available < 2
           ? tr('至少需要两帧。可明确选择全部帧或重新导入更多通道。', 'At least two frames required. Choose all or reimport more channels.')
           : tr('按原始帧序计算，帧号从 1 开始，与通道排序无关。', 'Original frame order from 1, independent of channel order.'),
           style: TextStyle(color: available < 2 ? Theme.of(context).colorScheme.error : null)),
       _choice(tr('趋势横轴', 'Trend axis'), _coordinate, {
         'frame': tr('原始帧号', 'Original frame number'),
-        'z': _opus ? tr('结束时间 ERT (s)', 'End time ERT (s)') : tr('SPC 原生 Z 坐标', 'Native SPC Z'),
-        if (_opus) ...{
+        'z': _template ? tr('SPC 原生 Z 或 OPUS 结束时间 ERT (s)', 'SPC native Z or OPUS ERT (s)')
+            : _opus ? tr('结束时间 ERT (s)', 'End time ERT (s)') : tr('SPC 原生 Z 坐标', 'Native SPC Z'),
+        if (_template || _opus) ...{
           'srt': tr('开始时间 SRT (s)', 'Start time SRT (s)'),
           'mid': tr('时间中点 (SRT + ERT) / 2 (s)', 'Midpoint (SRT + ERT) / 2 (s)'),
         },
@@ -229,7 +249,8 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
             child: SizedBox(width: preview == null ? 670 : 990, height: 810,
                 child: Padding(padding: const EdgeInsets.all(18),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr('序列特征窗趋势', 'Series window trends'), style: Theme.of(context).textTheme.titleLarge),
+          Text(_template ? tr('序列特征窗趋势 · 模板参数', 'Series window trends · Template')
+              : tr('序列特征窗趋势', 'Series window trends'), style: Theme.of(context).textTheme.titleLarge),
           if (_busy) const LinearProgressIndicator(),
           Expanded(child: SingleChildScrollView(
               key: ValueKey(preview != null),
@@ -251,8 +272,9 @@ class _SeriesTrendDialogState extends State<SeriesTrendDialog> {
               }), child: Text(tr('修改参数', 'Edit settings'))),
             FilledButton.icon(
                 onPressed: _busy || !allowed ? null : _submit,
-                icon: Icon(preview == null ? Icons.show_chart : Icons.save_outlined),
-                label: Text(preview == null ? tr('预览趋势', 'Preview trend') : tr('确认保存', 'Confirm and save'))),
+                icon: Icon(_template ? Icons.check : preview == null ? Icons.show_chart : Icons.save_outlined),
+                label: Text(_template ? tr('应用参数', 'Apply settings')
+                    : preview == null ? tr('预览趋势', 'Preview trend') : tr('确认保存', 'Confirm and save'))),
           ]),
         ])))));
   }

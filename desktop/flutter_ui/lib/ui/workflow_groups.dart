@@ -3,6 +3,8 @@ import '../api.dart';
 import 'report_dialog.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
+import 'workflow_series.dart';
+import 'series_trend.dart';
 
 const groupPath = '/api/desktop/workflows/groups';
 const _titles = {
@@ -10,6 +12,7 @@ const _titles = {
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
   workflowColorOp: workflowColorTitle,
+  seriesTrendOp: workflowTrendTitle,
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -116,6 +119,18 @@ class _GroupState extends State<WorkflowGroupsDialog> {
     final selected = items[i];
     final args = target(selected);
     if (action == 'review' && selected['status'] == 'review' &&
+        selected['trend_review'] is Map) {
+      final preview = await call('trend_preview', args);
+      if (!mounted) return;
+      setState(() => reviewingSample = true);
+      final token = await confirmWorkflowTrend(context, selected['trend_review'], preview,
+          '${selected["sample"]} · ${selected["name"]}');
+      if (mounted) setState(() => reviewingSample = false);
+      if (token == null || !mounted || items[i]['run'] != args['run'] ||
+          items[i]['revision'] != args['revision']) return;
+      args['trend_confirmation'] = token;
+      action = 'step';
+    } else if (action == 'review' && selected['status'] == 'review' &&
         selected['color_review'] is Map) {
       setState(() => reviewingSample = true);
       final decision = await confirmWorkflowColor(context, selected['color_review'],
@@ -156,7 +171,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
         if (items[i]['status'] != 'failed') continue;
         await advance(i, 'retry');
       }
-      while (mounted && !stop && items[i]['status'] == 'pending') {
+      while (mounted && !stop && items[i]['status'] == 'pending' && items[i]['trend_review'] == null) {
         await advance(i, 'step');
         if (single) break;
       }
@@ -208,6 +223,8 @@ class _GroupState extends State<WorkflowGroupsDialog> {
   Widget selection() {
     if (widget.flow == null)
       return const Center(child: Text('新建任务前，请先在科研工作流中保存模板。也可从上方恢复已有任务。'));
+    final trend = (widget.flow!['spec']?['nodes'] as List? ?? const [])
+        .where((n) => n['op'] == seriesTrendOp).firstOrNull;
     final visible = catalog
         .where((v) => '${v['sample']} ${v['name']} ${v['point']}'
             .toLowerCase()
@@ -216,6 +233,8 @@ class _GroupState extends State<WorkflowGroupsDialog> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
           '${widget.flow!['title']} v${widget.flow!['version']} · 已选 ${chosen.length}/100 份。首项为当前原件。实验性功能，请核对通道、单位和实验条件。'),
+      if (trend != null)
+        Text('序列趋势 · ${trendConditions(trend["options"])}。按原始帧序处理，逐样品复核，质检通道不限制帧范围。'),
       Row(children: [
         Expanded(
             child: TextField(
@@ -295,11 +314,15 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                               if ((row['replaced'] as List).isNotEmpty)
                                 Text(
                                     '已替换的原件　${row['replaced'].map((e) => e['name']).join('、')}'),
+                              if (row['trend_review'] case final Map pending)
+                                PendingTrend(pending: pending),
                               if (!cancelled && status == 'review')
                                 OutlinedButton(
                                     onPressed: () =>
                                         work(() => advance(i, 'review')),
-                                    child: Text(row['color_review'] is Map
+                                    child: Text(row['trend_review'] is Map
+                                        ? '预览并复核此样品趋势'
+                                        : row['color_review'] is Map
                                         ? '复核此样品色度'
                                         : row['needs_peaks'] == true ? '复核此样品峰表并拟合' : '已核对此样品，允许继续')),
                               if (status == 'failed') ...[

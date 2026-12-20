@@ -31,6 +31,11 @@ class FigurePanels extends StatefulWidget {
 class _FigurePanelsState extends State<FigurePanels> {
   bool get workflow => widget.workflowLayout != null;
   late final ids = <String>[widget.initial];
+  late final trendIds = <String>{
+    for (final r in widget.records)
+      if (r['operation'] == 'series_trend') r['id'] as String,
+  };
+  bool get hasTrend => ids.any(trendIds.contains);
   late final labels = <String, String>{
     for (final r in widget.records) r['id']: describe(r),
   };
@@ -329,9 +334,9 @@ class _FigurePanelsState extends State<FigurePanels> {
     edit(() {
       width = w;
       height = h;
-      shared = share;
+      shared = share && !hasTrend;
       linked.clear();
-      if (value['linked'] is Map) {
+      if (!hasTrend && value['linked'] is Map) {
         for (final k in ['x', 'y']) {
           if ((value['linked'] as Map).containsKey(k)) linked[k] = null;
         }
@@ -544,19 +549,23 @@ class _FigurePanelsState extends State<FigurePanels> {
                       columns = i;
                       grid();
                     })),
-        for (final k in ['x', 'y'])
-          toggle(k == 'x' ? '共享 X' : '共享左 Y', linked.containsKey(k), (v) {
-            if (v) {
-              linked[k] = null;
-            } else {
-              linked.remove(k);
-              ranges.remove(k);
-            }
+        if (hasTrend)
+          const Text('序列趋势按各自的帧序和分段绘制。已关闭共享坐标和图例。')
+        else ...[
+          for (final k in ['x', 'y'])
+            toggle(k == 'x' ? '共享 X' : '共享左 Y', linked.containsKey(k), (v) {
+              if (v) {
+                linked[k] = null;
+              } else {
+                linked.remove(k);
+                ranges.remove(k);
+              }
+            }),
+          toggle('共享图例', shared, (v) {
+            shared = v;
+            grid();
           }),
-        toggle('共享图例', shared, (v) {
-          shared = v;
-          grid();
-        }),
+        ],
       ]),
       const Divider(),
       if (linked.isNotEmpty)
@@ -652,6 +661,10 @@ class _FigurePanelsState extends State<FigurePanels> {
                                   ids.add(id);
                                 }
                                 selected = ids.length - 1;
+                                if (hasTrend) {
+                                  linked.clear();
+                                  shared = false;
+                                }
                                 resetRanges();
                                 grid();
                               }));

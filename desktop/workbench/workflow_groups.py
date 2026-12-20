@@ -10,7 +10,7 @@ from .store import input_record, now, pack
 from .report_nodes import config as settings
 
 STATES = {"pending":"未完成","review":"待复核","failed":"失败","done":"已完成"}
-LABELS = {"colorimetry":"CIE 透射色度","absorption":"吸光度换算","absorption_bands":"吸收带与特征窗口",
+LABELS = {"series_trend":"序列特征窗趋势","colorimetry":"CIE 透射色度","absorption":"吸光度换算","absorption_bands":"吸收带与特征窗口",
           "preprocess":"预处理","peaks":"寻峰","fit":"峰型拟合","cell":"晶胞参数",
           "simulate":"模拟衍射","gem":"宝石观察","sheet_table":"派生三线表",
           "sheet_plot":"数据表联动图","sheet_grid":"网格制图","paper_table":"论文三线表"}
@@ -62,6 +62,13 @@ def describe(asset, flow, reference=None, *, archived=False):
         lo,hi=meta["range"]
         for node in spec["nodes"]:
             opts=node["options"]
+            if node["op"]=="series_trend":
+                from .workflow_series import preflight
+                try:
+                    preflight(meta,opts)
+                except ValueError as exc:
+                    reason=str(exc)
+                    break
             if node["op"]=="colorimetry":
                 from .workflow_color import preflight
                 try:
@@ -220,7 +227,8 @@ def overview(db,group,run,ref=None):
     error=state.get("error")
     if error:
         status="failed"
-    elif state.get("color_review") or state.get("peak_review") or done.get("quality",{}).get("warnings") and not state.get("reviewed"):
+    elif (state.get("color_review") or state.get("peak_review") or state.get("trend_review")
+          or done.get("quality",{}).get("warnings") and not state.get("reviewed")):
         status="review"
     else:
         status="done" if len(done)==len(group["flow"]["spec"]["nodes"]) else "pending"
@@ -228,6 +236,10 @@ def overview(db,group,run,ref=None):
                 error=error,sha256=row["sha256"],reviewed=state.get("reviewed",False),
                 replaced=state.get("replaced",[]),
                 results={k:r["id"] for k,r in done.items() if k!="quality"})
+    if "trend_review" in state:
+        from .workflow_series import verify_pending
+        verify_pending(run)
+        item["trend_review"]={k:v for k,v in state["trend_review"].items() if k!="digest"}
     if state.get("peak_review"):
         item["needs_peaks"]=True
     if "color_review" in state:
@@ -350,6 +362,7 @@ def advance(store,group,run,body):
     updated=wf.handle(store,dict(project=run["project"],run=key,revision=body.get("revision"),
                       peak_selection=body.get("peak_selection"),
                       color_confirmation=body.get("color_confirmation"),
+                      trend_confirmation=body.get("trend_confirmation"),
                       action="review" if action=="review" else "step"),group=group["id"])
     with store.connect() as db:
         return overview(db,group,updated)[0]
@@ -399,6 +412,11 @@ def handle(store,body,folder=None):
             raise ValueError("多样品任务已取消，请先恢复任务。")
         if action in ("alternatives","replace"):
             return replace_failed(store,db,group,body)
+        if action=="trend_preview":
+            from .workflow_series import preview
+            run=member(db,group,body.get("run"))
+            wf.verify_state(db,run)
+            return preview(store,run,body.get("revision"))
         if action=="peak_candidates":
             run=member(db,group,body.get("run"))
             wf.verify_state(db,run)
@@ -431,7 +449,7 @@ def result_for(store,group,item,op):
 
 
 def summarize(store,group,config,progress=None):
-    from .workflow_reports import cie_fields, effective_method
+    from .workflow_reports import cie_fields, effective_method, series_fields
     op=config["operation"]
     rows=[]
     methods=set()
@@ -466,6 +484,8 @@ def summarize(store,group,config,progress=None):
             row["吸收窗数"]=len(data["rows"])
             row["待复核窗口数"]=sum(bool(v["复核"]) for v in data["rows"])
             row["统计"]="仅列示，不合并不同吸收窗"
+        elif op=="series_trend":
+            row.update(series_fields(result))
         elif op=="colorimetry":
             row.update(cie_fields(result))
             row["统计"]="仅列示，不合并色度读数"
@@ -497,7 +517,7 @@ def summarize(store,group,config,progress=None):
         else:
             values.append(row[measure])
     summary=dict(rows=rows,operation=op,window=config["window"],measure=measure,
-                 axis=group["items"][0]["axis"],n=len(values),completed=count,
+                 axis=None if op=="series_trend" else group["items"][0]["axis"],n=len(values),completed=count,
                  mean=fmean(values) if values else None,sd=stdev(values) if len(values)>1 else None)
     summary["token"]=sha256(pack([group,config,summary]).encode()).hexdigest()
     return summary
@@ -606,7 +626,7 @@ def report(store,group,body,folder,progress=None):
                 if progress:
                     progress(f"生成第 {i} 份图表",done)
                 result=result_for(store,group,item,config["operation"])
-                if config["kind"] in ("supplement","experiment") or config["operation"]=="absorption_bands":
+                if config["kind"] in ("supplement","experiment") or config["operation"] in ("absorption_bands","series_trend"):
                     detail_tables.extend(workflow_reports.details(result,i))
                 style = config["style"]
                 if config["operation"]=="colorimetry":

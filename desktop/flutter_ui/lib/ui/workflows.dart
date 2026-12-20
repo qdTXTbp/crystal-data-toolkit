@@ -9,6 +9,8 @@ import 'report_dialog.dart';
 import 'workflow_peaks.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
+import 'workflow_series.dart';
+import 'series_trend.dart';
 import 'grid_plot.dart';
 import 'absorption_bands.dart';
 
@@ -20,6 +22,7 @@ const _names = {
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
   workflowColorOp: workflowColorTitle,
+  seriesTrendOp: workflowTrendTitle,
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -32,9 +35,9 @@ const _names = {
 };
 const _specOps = ['preprocess', 'peaks', 'fit'];
 const _kinds = {
-  'raman': _specOps,
-  'uvvis': [..._specOps, 'absorption', bandOp, workflowColorOp],
-  'ir': [..._specOps, 'absorption', bandOp],
+  'raman': [..._specOps, seriesTrendOp],
+  'uvvis': [..._specOps, 'absorption', bandOp, workflowColorOp, seriesTrendOp],
+  'ir': [..._specOps, 'absorption', bandOp, seriesTrendOp],
   'xrd': ['peaks', 'fit'],
   'structure': ['cell', 'simulate'],
   'gem': ['gem'],
@@ -44,6 +47,7 @@ const _fields = {
   'absorption': ['unit'],
   bandOp: <String>[],
   workflowColorOp: <String>[],
+  seriesTrendOp: <String>[],
   'preprocess': ['spikes','sigma','smooth','window','compare','baseline','degree','normalize','step','derivative'],
   'peaks': ['threshold', 'distance'],
   'fit': ['threshold','distance','lo','hi','max_peaks','shape','background'],
@@ -133,7 +137,7 @@ const _translations = {
   'split_gaussian':'非对称高斯峰'
 };
 
-bool workflowEdge(String a, String b) => b == workflowColorOp ? a == 'quality'
+bool workflowEdge(String a, String b) => (b == workflowColorOp || b == seriesTrendOp) ? a == 'quality'
     : b == bandOp ? a == 'absorption'
     : b == 'paper_table' ? a == 'sheet_table' : a == 'source'
     ? b == 'quality'
@@ -231,6 +235,10 @@ class _FlowState extends State<WorkflowDialog> {
   bool reviewingSample = false;
   Map? get peakReview => run?['state']['peak_review'];
   Map? get colorReview => run?['state']['color_review'];
+  Map? get trendReview => run?['state']['trend_review'];
+  bool get trendNeedsInput => nodes.containsKey(seriesTrendOp) &&
+      !trendTemplateReady(nodes[seriesTrendOp]!['options']);
+  bool get templateNeedsInput => colorNeedsInput || trendNeedsInput;
   bool get colorNeedsInput => nodes.containsKey(workflowColorOp) &&
       !colorTemplateReady(nodes[workflowColorOp]!['options']);
   bool get paused => run?['state']['paused'] == true;
@@ -323,8 +331,11 @@ class _FlowState extends State<WorkflowDialog> {
     await execute(false);
   }
 
-  bool get canStartBands =>
-      ops.contains(bandOp) && flow == null && run == null && output == null &&
+  bool get canStartBands => ops.contains(bandOp) && pristineSpectrum;
+  bool get canStartTrend => ops.contains(seriesTrendOp) && pristineSpectrum &&
+      hasSeriesTrend(asset['metadata']);
+  bool get pristineSpectrum =>
+      flow == null && run == null && output == null &&
       nodes.length == 3 && nodes['preprocess']?['from'] == 'quality' &&
       nodes['peaks']?['from'] == 'preprocess' &&
       nodes.values.every((n) => n['options'].isEmpty);
@@ -340,6 +351,24 @@ class _FlowState extends State<WorkflowDialog> {
       selected = bandOp;
     });
     edit('absorption');
+  }
+
+  Future<Map?> trendSettings(Map previous) => showDialog<Map>(
+      context: context, barrierDismissible: false,
+      builder: (_) => SeriesTrendDialog(api: widget.api, project: widget.project,
+          asset: const {}, english: false, workflowOptions: previous));
+
+  Future<void> startTrend() async {
+    if (!canStartTrend) return;
+    final options = await trendSettings(const {});
+    if (!mounted || options == null) return;
+    setState(() {
+      nodes = {
+        'quality': node('quality', 'source'),
+        seriesTrendOp: {...node(seriesTrendOp, 'quality'), 'options': options},
+      };
+      selected = seriesTrendOp;
+    });
   }
 
   Future<void> startColor() async {
@@ -427,6 +456,7 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> save() async {
     if (colorNeedsInput) throw const FormatException('请先设置色度节点的四项参数。');
+    if (trendNeedsInput) throw const FormatException('请先指定序列帧范围、横轴和窗口。');
     final saved = await call('save', {
       'title': title.text.trim(),
       'spec': spec,
@@ -440,6 +470,22 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> execute(bool all) async {
     stop = cancelAtBoundary = false;
+    if (trendReview != null) {
+      // Resume can change revision. Fetch the preview only after resuming.
+      if (paused) await advance('resume');
+      final pending = trendReview;
+      if (!mounted || pending == null) return;
+      final key = run!['id'], revision = run!['revision'];
+      final preview = await call('trend_preview', {'run': key, 'revision': revision});
+      if (!mounted) return;
+      setState(() => reviewingSample = true);
+      final token = await confirmWorkflowTrend(context, pending, preview,
+          '${asset["sample"] ?? widget.project} · ${asset["name"]}');
+      if (mounted) setState(() => reviewingSample = false);
+      if (token == null || !mounted || run?['id'] != key || run?['revision'] != revision) return;
+      await advance('step', {'trend_confirmation': token});
+      return;
+    }
     if (colorReview case final Map pending) {
       setState(() => reviewingSample = true);
       final decision = await confirmWorkflowColor(context, pending,
@@ -457,11 +503,11 @@ class _FlowState extends State<WorkflowDialog> {
           await call('start', {'asset': asset['id'], 'template': flow!['id']});
       await refresh();
     }
-    if (colorReview != null) return;
+    if (colorReview != null || trendReview != null) return;
     if (paused) await advance('resume');
-    if (review && colorReview == null) await advance('review');
+    if (review && colorReview == null && trendReview == null) await advance('review');
     do {
-      if (!mounted || stop || finished || colorReview != null) break;
+      if (!mounted || stop || finished || colorReview != null || trendReview != null) break;
       if (peakReview case final Map pending) {
         setState(() => reviewingSample = true);
         final decision = await chooseWorkflowPeaks(context, pending, asset['name']);
@@ -471,7 +517,7 @@ class _FlowState extends State<WorkflowDialog> {
       } else {
         await advance('step');
       }
-      if (run!['state']['error'] != null || review || peakReview != null || colorReview != null) break;
+      if (run!['state']['error'] != null || review || peakReview != null || colorReview != null || trendReview != null) break;
     } while (all);
     if (stop && !finished) {
       await advance(cancelAtBoundary ? 'cancel' : 'pause');
@@ -514,7 +560,9 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> edit(String op) async {
     if (!nodes.containsKey(op) || !_fields.containsKey(op)) return;
-    final opts = await showDialog<Map>(
+    final opts = op == seriesTrendOp
+        ? await trendSettings(nodes[op]!['options'])
+        : await showDialog<Map>(
         context: context, builder: (_) => op == workflowColorOp
            ? WorkflowColorOptions(previous: nodes[op]!['options'])
            : op=='sheet_grid'
@@ -709,6 +757,7 @@ class _FlowState extends State<WorkflowDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (review)
         for (final w in done['quality']['warnings']) Text('请复核 · $w'),
+      if (trendReview != null && !dirty) PendingTrend(pending: trendReview!),
       if (colorReview != null && !dirty)
         const Text('色度计算已暂停。请复核当前样品的透过率、参比、发光和光程条件。'),
       if (peakReview != null && !dirty)
@@ -765,9 +814,17 @@ class _FlowState extends State<WorkflowDialog> {
         TextButton.icon(onPressed: () => edit(workflowColorOp),
             icon: const Icon(Icons.warning_amber),
             label: const Text('请先设置色度节点的四项参数')),
-      if (selected == workflowColorOp && !colorNeedsInput)
+      if (nodes.containsKey(seriesTrendOp))
+        const Text('序列趋势直接连接质检，按原始帧序计算。全局通道只用于质检和其他节点，每份样品在保存趋势前暂停复核。'),
+      if (trendNeedsInput)
+        TextButton.icon(onPressed: () => edit(seriesTrendOp),
+            icon: const Icon(Icons.warning_amber),
+            label: const Text('请先指定序列帧范围、趋势横轴和特征窗')),
+      if (selected == seriesTrendOp && n != null && !trendNeedsInput)
+        Text(trendConditions(opts))
+      else if (selected == workflowColorOp && !colorNeedsInput)
         Text(colorConditions(opts))
-      else if (opts.isNotEmpty)
+      else if (selected != seriesTrendOp && opts.isNotEmpty)
         Text([
           for (final k in opts.keys)
             if (k == 'windows') '指定窗口 ${opts[k].length} 个'
@@ -923,12 +980,12 @@ class _FlowState extends State<WorkflowDialog> {
                                                     : 'v${flow!['version']}'))),
                                     if (imported.contains(asset['id']) && flow == null && run == null)
                                       FilledButton.tonalIcon(
-                                          onPressed: !colorNeedsInput && title.text.trim().isNotEmpty && nodes.length > 1
+                                          onPressed: !templateNeedsInput && title.text.trim().isNotEmpty && nodes.length > 1
                                               ? () => work(checkSource) : null,
                                           icon: const Icon(Icons.fact_check_outlined),
                                           label: const Text('保存模板并质检')),
                                     OutlinedButton(
-                                        onPressed: !colorNeedsInput && dirty && !cancelled &&
+                                        onPressed: !templateNeedsInput && dirty && !cancelled &&
                                                 title.text.trim().isNotEmpty &&
                                                 nodes.length > 1
                                             ? () => work(save)
@@ -936,7 +993,7 @@ class _FlowState extends State<WorkflowDialog> {
                                         child: Text(
                                             run == null ? '保存模板' : '保存并更新任务')),
                                     TextButton(
-                                        onPressed: colorNeedsInput ? null : () =>
+                                        onPressed: templateNeedsInput ? null : () =>
                                             work(() => transfer(true)),
                                         child: const Text('复制 JSON')),
                                     TextButton(
@@ -966,6 +1023,11 @@ class _FlowState extends State<WorkflowDialog> {
                                         label: const Text('多样品工作流'))
                                   ]),
                               const SizedBox(height: 14),
+                              if (canStartTrend)
+                                OutlinedButton.icon(
+                                  onPressed: startTrend,
+                                  icon: const Icon(Icons.show_chart),
+                                  label: const Text('改用序列特征窗趋势流程')),
                               if (canStartBands && ops.contains(workflowColorOp))
                                 OutlinedButton.icon(
                                   onPressed: startColor,
@@ -1052,7 +1114,8 @@ class _FlowState extends State<WorkflowDialog> {
                   onPressed: busy || dirty || finished
                       ? null
                       : () => work(() => execute(false)),
-                  child: Text(colorReview != null ? '复核色度并单步'
+                  child: Text(trendReview != null ? '预览序列并单步'
+                      : colorReview != null ? '复核色度并单步'
                       : peakReview != null ? '复核峰表并单步' : review
                       ? '确认复核并单步'
                       : run?['state']['error'] != null
@@ -1065,6 +1128,7 @@ class _FlowState extends State<WorkflowDialog> {
                       : () => work(() => execute(true)),
                   child: Text(finished
                       ? '已完成'
+                      : trendReview != null ? '预览并复核序列趋势'
                       : colorReview != null ? '复核样品色度'
                       : peakReview != null ? '复核峰表并拟合' : review
                           ? '确认复核并继续'

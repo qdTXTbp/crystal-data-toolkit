@@ -44,10 +44,32 @@ def cie_fields(result):
     return fields
 
 
+def series_fields(result):
+    """One reporting row per archived spectrum series, with no pooled observations."""
+    data = result["data"]
+    trend = data["series_trend"]
+    metrics = data["metrics"]
+    scope = ("所选帧" if trend["scope"] == "selected" else
+             "序列块全部实存帧" if trend["format"] == "OPUS" else "全部实存子谱")
+    return {
+        "通道": scope, "强度单位": trend["signal"], "格式": trend["format"],
+        "谱块": trend.get("block"), "原谱横轴": trend["axis"],
+        "趋势坐标": trend["coordinate_label"], "趋势指标": trend["metric_label"],
+        "总帧数": trend["total"], "有效帧数": trend["valid"],
+        "提示帧数": metrics["提示帧数"], "分段数": metrics["分段数"],
+        "最小值": metrics.get("最小值"), "最大值": metrics.get("最大值"),
+        "统计": "仅逐件列示，不合并帧或样品读数",
+    }
+
+
 def effective_method(result, *, shared_axes=()):
     from .preprocessing import SMOOTH
     op=result["operation"]
     p=result["params"]
+    if op == "series_trend":
+        from .series_plot import method
+        # Reuse the publication method. Its last line describes the standalone table.
+        return "".join(method(result["data"])[:-1])
     preparation=p if op=="preprocess" else p.get("preparation")
     parts=[]
     if preparation:
@@ -175,6 +197,14 @@ def details(result,index):
     op=result["operation"]
     data=result["data"]
     raw=data.get("rows",[])
+    if op == "series_trend":
+        from .series_plot import excerpt
+        headings, rows = excerpt(data)
+        scope = (f"首尾各 {len(rows)//2} 行，共 {len(raw)} 行" if len(rows) < len(raw)
+                 else f"共 {len(raw)} 行")
+        label = f"第 {index} 项　序列趋势主要字段（{scope}，完整数据见 {index:04d}.zip）"
+        yield label, headings, [[fmt(v) for v in row] for row in rows]
+        return
     axis=data.get("axis","")
     unit="nm" if "nm" in axis else "°" if "2θ" in axis else "cm⁻¹"
     p=result["params"]
@@ -258,7 +288,10 @@ def compose(group,cfg,summary,detail_tables=()):
         for text,indices in variants.items():
             scope="全部完成项" if len(variants)==1 else "第 "+"、".join(indices)+" 项"
             para(scope+"　"+text)
-        if axis:
+        if op == "series_trend":
+            para("每份原件单独分析。序列范围由所选帧或全部实存帧决定，OPUS 仅处理当前谱块。"
+                 "各帧按自身的光谱网格独立测量。横轴、信号与趋势指标均按各原件记录。")
+        elif axis:
             para(f'横轴为{axis}，分析通道序号为 {flow["spec"]["channel"]+1}。各原件的通道名和单位见下表。')
         if summary["window"]:
             lo,hi=summary["window"]
@@ -269,11 +302,13 @@ def compose(group,cfg,summary,detail_tables=()):
             para("已人工确认可比条件。仅作描述性统计，按原件计数，重复测次不代表独立样品。样本标准差采用 n − 1 分母。"
                  if cfg["confirmed"] else "未确认可比条件，仅列出单份读数，不计算合并均值。")
         fields=["序号","原件","测点","实验条件"]
-        if axis:
+        if axis and op != "series_trend":
             fields[2:2]=["通道","强度单位"]
         if op=="gem":
             fields.append("测法或条件")
         table("原件及实验条件",fields)
+        if op == "series_trend":
+            table("逐件来源与范围", ["序号","格式","谱块","通道","原谱横轴","强度单位"])
     def results():
         nonlocal number
         section("结果与复核" if kind!="supplement" else "论文附表")
@@ -299,6 +334,11 @@ def compose(group,cfg,summary,detail_tables=()):
             fields.append("RMSE")
         fields.append("版本")
         table("样品与结果版本",fields)
+        if op == "series_trend":
+            para("逐件列出有效帧的指标范围。各帧属于同一原件的序列观测，不能作为独立样品。"
+                 "不同指标、单位、平面和原件之间不合并计算均值或标准差。提示帧与有效帧可以重叠。")
+            table("逐件趋势与范围", ["序号","趋势坐标","趋势指标","最小值","最大值"])
+            table("逐件覆盖与复核", ["序号","总帧数","有效帧数","提示帧数","分段数"])
         if op=="colorimetry":
             table("逐样品透射条件",["序号","光源","观察者","光程 (mm)","透过率单位","积分范围 (nm)","积分说明"])
             table("三刺激值与色度坐标",["序号","X","Y","Z","x","y"])
@@ -349,6 +389,10 @@ def compose(group,cfg,summary,detail_tables=()):
         para("0000.zip 收录多子图、毫米布局、各子图的数据与参数。")
         for s in panels:
             para(f'子图 {s["letter"]}　第 {s["item"]} 项　结果 {s["result"]}\n结果 SHA-256　{s["output_sha256"]}')
+    if op == "series_trend" or any(s["op"] == "series_trend" for s in panels):
+        para("序列趋势图使用全部有效帧。编号子包或拼版的对应子图目录中，table.csv 和 table.xlsx "
+             "保留全部逐帧字段和缺失记录，series-method.json 保存测量参数、原件来源和结果摘要。"
+             "多子图按各自坐标和图例展示，不对齐不同序列的帧号或时间。")
     if op=="colorimetry" or any(s["op"]=="colorimetry" for s in panels):
         para("CIE 数据与光谱轨迹采用 CC BY-SA 4.0 许可。色度子包内 cie-conditions.json 记录条件与参考表摘要，"
              "cie-integration.csv 收录逐波长贡献，cie-references.md 列出来源与许可。")

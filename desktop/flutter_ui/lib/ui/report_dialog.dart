@@ -16,6 +16,7 @@ const reportOps = {
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
   'colorimetry': 'CIE 透射色度',
+  'series_trend': '序列特征窗趋势',
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
@@ -111,6 +112,7 @@ class _ReportState extends State<ReportDialog> {
       for (final k in ops) {
         records.add({
           'id': '${i + 1}:$k',
+          'operation': k,
           'label': '第 ${i + 1} 项 · ${reportOps[k]}$name'
         });
       }
@@ -473,6 +475,9 @@ class _ReportState extends State<ReportDialog> {
                             ] else
                               chooser(),
                             if (!fixed || plate != null) plateControl(),
+                            if (op == 'series_trend' ||
+                                (plate?['panels'] as List? ?? const []).any((p) => p['op'] == 'series_trend'))
+                              const Text('序列趋势按原始帧序绘制。缺值、分段或切面变化处不连线。多图使用独立坐标和图例。'),
                             if (op == 'colorimetry')
                               const Text(
                                   '逐件列出 XYZ、xy、CIELAB、参比白与透射条件。380–780 nm 为截断估算。色度读数不合并统计。'),

@@ -175,7 +175,7 @@ def _run(db, project, added, template):
         if state.get("error"):
             added["workflow_error"] = state["error"]["message"]
             return "计算失败，请从工作流继续。"
-        if (state.get("paused") or "color_review" in state or "peak_review" in state
+        if (state.get("paused") or "color_review" in state or "peak_review" in state or "trend_review" in state
                 or (done.get("quality", {}).get("warnings") and not state.get("reviewed"))):
             return "等待工作流复核。"
         if all(node["op"] in done for node in nodes):

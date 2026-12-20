@@ -40,6 +40,9 @@ def state(store,key):
         if not seed:
             raise ValueError("教学预处理记录缺失，请检查备份。")
         result["original"]=seed["id"]
+    if key=="series_flow":
+        from .series_lab import spec
+        result["spec"]=spec()
     if key=="review_fit":
         result["spec"]=dict(schema=1,kind="raman",channel=0,nodes=[
             {"op":"quality","from":"source","options":{}},
@@ -71,6 +74,9 @@ def start(store,lab):
         guide=tutorial.progress(store,group["project"]) if group else tutorial.create(store,kind)
         project=guide["project"]
         asset=guide["asset"]
+        if key=="series_flow":
+            from .series_lab import create
+            asset = create(store, project)
         if key=="quantitation":
             from .quantitation_lab import create
             asset = create(store, project)
@@ -216,6 +222,9 @@ def valid(store,lab,context,record,folder=None,copy=None):
         spec=workflow_groups.settings(group,dict(operation="peaks",confirmed=True,window=[460,470]))
         result=workflow_groups.summarize(store,group,spec)
         return result["n"]==2 and abs(result["mean"]-465)<.1
+    if key=="series_flow":
+        from .series_lab import verify
+        return verify(store,context,record)
     if key=="review_fit":
         proof=params.get("reviewed_peaks") or {}
         flow=trace.get("workflow") or {}

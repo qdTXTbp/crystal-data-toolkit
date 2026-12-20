@@ -44,6 +44,8 @@ def layout_style(style,nodes):
         seen.add((box["item"],box["op"]))
         boxes.append(dict(box,result=str(i)))
     checked=layout(dict(raw,panels=boxes))
+    if any(p["op"] == "series_trend" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
+        raise ValueError("序列趋势使用各自的原始帧、坐标与平面，请取消共享坐标和共享图例。")
     if any(p["op"]=="colorimetry" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
         raise ValueError("透射色度包含 xy 色度图和透过谱，请取消拼版共享坐标和共享图例。")
     spec={k:checked.get(k,False) for k in ("width","height","dpi","shared","linked","mono","eps","tiff")}
@@ -114,6 +116,8 @@ def config(group,body):
     op=body.get("operation")
     if op=="quality" or op not in [v["op"] for v in spec["nodes"]]:
         raise ValueError("请从该模板选择一个分析节点。")
+    if op == "series_trend" and stats:
+        raise ValueError("序列趋势请使用逐件报告，不能将连续帧合并为多样品统计。")
     pair=window(op,body.get("window"))
     field=body.get("field","相对密度") if op=="gem" else None
     if op=="gem" and field not in GEM_FIELDS:
