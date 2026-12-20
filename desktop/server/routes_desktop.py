@@ -170,7 +170,8 @@ def project_log(q):
         return compare(db,q.get("id",[""])[0],q.get("result",[""])[0],q["compare"][0])
     record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
     from workbench.instrument_methods import view
-    return {**view(record), "label": LABELS.get(record["operation"], record["operation"])}
+    from workbench.beam_records import view as beam_view
+    return {**beam_view(view(record)), "label": LABELS.get(record["operation"], record["operation"])}
 
 
 def _read_asset(path):
@@ -283,6 +284,11 @@ def project_check(body):
         result["error"] = str(exc)
         result["issue"] = diagnose(content,exc)
     return result
+
+
+def beam_correction(body):
+    from workbench.beam_records import handle
+    return handle(store(), body)
 
 
 def spectrum_window(body):
@@ -730,6 +736,9 @@ def project_source(body):
             channels = "、".join(str(k+1) for k in [origin["channel"], *origin.get("compare", [])])
             source=(f"原谱派生区间 {origin['lo']}–{origin['hi']} · 第 {channels} 通道 · "
                     f"全部实测点按横轴升序排列 · 来源结果 {origin['result']}。")
+        elif origin and origin.get("method") == "beam_correction":
+            source = (f"样品与参考校正派生谱 · {origin['unit']} · {origin['lo']}–{origin['hi']} · "
+                      f"来源结果 {origin['result']} · 原始输入及逐点记录请查看来源结果。")
         elif origin:
             source=f"扩展派生曲线 · {origin['plugin']} · 来源结果 {origin['result']}。"
     else:
@@ -900,6 +909,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/analyze"): project_analyze,
     ("POST", "/api/desktop/tables"): desktop_tables,
     ("POST", "/api/desktop/tables/paper"): paper_preview,
+    ("POST", "/api/desktop/spectroscopy/beam"): beam_correction,
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
     ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,

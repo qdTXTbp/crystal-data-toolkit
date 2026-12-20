@@ -203,6 +203,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         height=max(127,width*.94)
     if data.get("vendor_comparison"):
         height=max(130,width*.94)
+    if data.get("beam_correction"):
+        height=max(128,width*.96)
     if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
         height=max(115,width*.85)
     if data.get("section"):
@@ -280,6 +282,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             draw(fig,data,cfg)
         elif data.get("gsas_profile"):
             from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("beam_correction"):
+            from .beam_plot import draw
             draw(fig,data,cfg)
         elif data.get("vendor_comparison"):
             from .vendor_plot import draw
@@ -532,6 +537,11 @@ def describe(record, title, cfg, outputs):
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
           any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
         *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("beam_correction"):
+        from .beam_plot import method, attachment, csv_bytes
+        caption += "\n" + "\n".join(method(data))
+        outputs["beam-correction.json"] = pack(attachment(record)).encode()
+        outputs["beam-points.csv"] = csv_bytes(data)
     if data.get("vendor_comparison"):
         from .vendor_plot import method, attachment
         caption += "\n" + "\n".join(method(data))
@@ -727,7 +737,11 @@ def build(record, project_name, options, preview=False):
     from html import escape
     quant_note = ""
     quant_report = ""
-    if data.get("vendor_comparison"):
+    if data.get("beam_correction"):
+        from .beam_plot import report
+        quant_note = data["summary"]
+        quant_report = report(data)
+    elif data.get("vendor_comparison"):
         from .vendor_plot import report, status
         quant_note = status(data)
         quant_report = report(data)
@@ -749,7 +763,7 @@ def build(record, project_name, options, preview=False):
     ).encode()
     note=" ".join(filter(None,[quant_note,(paper or {}).get("note",""),cfg.get("footnote","")]))
     outputs.update({"caption.txt":caption.encode(),"record.json":pack(record).encode(),
-                    "table.csv":csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],note),
+                    "table.csv":csv_result({"rows":data["rows"]}) if data.get("beam_correction") else csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],note),
                     "tables.tex":standalone(title,head,rows,stats_head,stats_rows,cfg["decimals"],note),
                     "table.xlsx":workbook(head,rows,title,cfg["decimals"],caption,stats,paper)})
     if stats:

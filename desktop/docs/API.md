@@ -967,3 +967,12 @@ vendor 使用 jasco、bruker 或 other。adapter 为 files、snapshot 或 visa�
 事件含 id、revision、checked、observed、status、message、state、byte、firmware、sha256。reported、stale 是快照导入时的记录，mismatch 表示身份不符。responded 只表示读到了状态字节。VISA 先持久化 pending，再启动独立进程，最长等待 12 秒。timeout、error、mismatch 及中断遗留的 pending 均保留阻止，后者 60 秒后才允许确认。acknowledged 是人工复核事件。设备返回的序列号、文件路径和原始响应均不作为事件字段返回。
 
 `/api/desktop/instruments/inbox` 的 import 可附 profile 对象，含 id 和 revision。后端自行读取已启用档案，核对仪器名并将可移植信息固化至 metadata.instrument_source.profile。不附 profile 时沿用既有手填逻辑。档案的资源地址、权限和依据不随项目导出。
+
+## 多通道参考校正（实验性）
+
+POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入、公式和练习](样品与参考校正.md)。
+
+- preview 提交样品 asset、可选 parent 同原谱历史校正结果 ID 及 options。options 中 channel 为样品通道，reference 和可选 dark 分别传含 asset、channel 的对象。通道从 0 开始。ir、uvvis 使用 mode=fraction 或 absorbance，raman 使用 subtract 且不传 dark。align 为 exact 或 linear，lo、hi 同时给出或同时省略。confirmed 必须为 true，表示已核对量纲与条件。
+- 回复 review_sha256、summary、warnings、rows 和 beam_correction。rows[0] 记录 points、invalid、interpolated、min、max。beam_correction 含 sources、examples、实际范围、单位、can_derive 和 parameters_sha256。同一原件多列的来源在 sources 中按角色分别列出，在 provenance.inputs 只保存一份。
+- save 原样提交上述输入并附 review_sha256。服务端重读归档原件和条件，核对预览再创建 beam_correction 历史。返回记录及项目结果详情省略完整数组。完整数据在记录 JSON 的 data.beam_points 与逐点 CSV，出版包附带 beam-correction.json 和 beam-points.csv。
+- derive 提交 result，返回 asset 和 result。要求全部校正值有效。自动生成单通道 CSV，以 metadata.derivation 记录来源、版本、模式、通道、摘要、对齐和区间。重复请求同一版本复用资产。校正处方调整生成新结果，不重写既有资产。

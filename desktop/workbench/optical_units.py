@@ -46,6 +46,10 @@ def check_measurement(asset, channel, label, unit, db):
     origin = meta.get("derivation")
     if origin is None:
         return
+    if isinstance(origin, dict) and origin.get("method") == "beam_correction":
+        from .beam_records import verify_asset
+        verify_asset(db, asset, channel=channel, unit=unit)
+        return
     if not isinstance(origin, dict) or origin.get("method") != "spectrum_window" or db is None:
         raise ValueError("无法核实派生数据的信号单位，请使用实测原件。")
     try:

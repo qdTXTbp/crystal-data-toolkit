@@ -132,11 +132,15 @@ def _window(db, asset, params, meta):
 
 def _instrument(proof):
     """Only stable registered identity, never an observation, belongs in model provenance."""
-    p = proof.get("instrument_source", {}).get("profile")
-    if not p:
-        return {}
-    return {"profile": {k: p[k] for k in ("id", "revision", "vendor", "manufacturer",
-                                           "model", "firmware", "software")}}
+    origin = proof.get("derivation") or {}
+    p = proof.get("instrument_source", {}).get("profile") or origin.get("profile")
+    context = {}
+    if p:
+        context["profile"] = {k: p[k] for k in ("id", "revision", "vendor", "manufacturer",
+                                               "model", "firmware", "software")}
+    if origin.get("method") == "beam_correction":
+        context["beam_sha256"] = origin["output_sha256"]
+    return context
 
 
 def collect(db, anchor, params, warnings, measure):
@@ -154,6 +158,15 @@ def collect(db, anchor, params, warnings, measure):
         meta = json.loads(asset["metadata"])
         proof = input_record(asset)
         origin = meta.get("derivation") or {}
+        if origin.get("method") == "beam_correction":
+            if params["signal"] not in ("fraction", "percent", "absorbance"):
+                from .beam_records import verify_asset
+                verify_asset(db, asset, channel=params["channel"])
+                if origin["mode"] != "subtract":
+                    raise ValueError("透射校正派生谱不能作为普通强度使用。")
+            recipe = (origin["mode"], origin["align"], len(origin["sources"]))
+            if conditions.setdefault("beam_recipe", recipe) != recipe:
+                raise ValueError("校正模式、暗信号使用或网格策略不同，请分别标定。")
         identity = (origin.get("source_sha256") or proof["sha256"], meta.get("opus", {}).get("id"))
         if identity in seen:
             raise ValueError("同一原谱不能重复计入标定、质控或预测，请使用独立测量。")
@@ -184,6 +197,9 @@ def collect(db, anchor, params, warnings, measure):
         raise ValueError("JWS 原件之间的横轴或所选通道信号代码不一致。")
     if len(signals) > 1 and params["signal"] in ("intensity", "counts"):
         raise ValueError("原件信号类型不同，请分别建立标定。")
+    if "beam_recipe" in conditions and any(
+            (p.get("derivation") or {}).get("method") != "beam_correction" for p in inputs):
+        raise ValueError("请勿混用参考校正派生谱和未经同一流程校正的原件。")
     profiles = [_instrument(proof).get("profile") for proof in inputs]
     known = [p for p in profiles if p]
     if known:

@@ -765,3 +765,13 @@ GitHub 和 CNB 的 dev/v5.0 均为 5125d9e88a77b821d7c4fe665984150d8901c7dd，�
 - Cospan xt50-status40，dsh-261220005852-d76434，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅向 DeepSeek 提供虚构字段，六份状态快照按约定审查后存入 docs/示例工程/仪器状态。仅作离线练习。
 - 本批未启动应用、访问设备、运行测试或构建。VISA 身份与状态字节查询仍为实验性，不推断具体机型兼容性。真实设备采集、原厂 SDK 授权执行、许可证和实机独立验证仍未完成。不要在开发环境自动试探硬件。
 - 保留原计划 15 个方向。接续可在无厂商驱动环境完成的光谱多通道、样品与参考背景、处理历史互通和报告。按用户要求先完成功能，再集中测试和微调，最终更新合订手册与发布包。
+
+### 本机仪器档案与状态同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 2744d7ff565f8d46d8258bcf4c3e50810c5f5f28，树 b04395ce4f24b0409aa64a7719c340a2665af6df，README 090e15b4ad3dacfd36eba700eac36c5d5b7b3ecb。已同步 30 份开发文件，保留 main、v4.1、实际暂存区与四张本地图片。回执随下一批同步。
+
+## 2026-12-20 · 样品与参考校正、派生谱
+
+- 开发目录 F:\new tool\desktop。新增 workbench/beam_correction.py、beam_records.py、beam_plot.py 和 flutter_ui/lib/ui/beam_correction.dart。项目页、API 和版本历史已接入，详见[使用说明](样品与参考校正.md)。本工具的派生来源已贯通，原厂完整处理历史仍有缺口。
+- DeepSeek xt50-beam41，Cospan dsh-261220010743-d11003，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅使用虚构计数。两份各 17 行的样例已按合成规则核对并保存至 docs/示例工程。未运行应用、分析器、数值测试、构建或发布。
+- 续接原计划中的仪器格式和批量数据处理，优先处理目前拒绝或仅取首条的多子谱、通道与坐标记录。结合公开规范和可用样本划清支持范围，避免将时间、空间或序列坐标误作光谱横轴。其余 15 个方向、厂商授权接口、独立基准及正式交付保留。按照用户顺序先开发，再统一测试与微调。

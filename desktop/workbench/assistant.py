@@ -69,6 +69,11 @@ def verified(store,body):
         raise ValueError("未找到该结果对应的主原件。")
     source=next(item for item in inputs if item["id"]==primary["id"])
     origin=source.get("derivation") or {}
+    if origin.get("method") == "beam_correction":
+        from .beam_records import verify_asset
+        if input_record(primary).get("derivation") != origin:
+            raise ValueError("校正来源与当前原件不一致。")
+        verify_asset(store, primary)
     if origin.get("method")=="spectrum_window":
         saved=store.result(project,origin["result"])
         record=input_record(primary)
@@ -110,6 +115,14 @@ def method_text(result,kind):
         if op=="peaks" and not p.get("preparation"):
             text+=f"，基线 {p['baseline']}"
         return text
+    if op == "beam_correction":
+        detail = result["data"]["beam_correction"]
+        formula = {"fraction": "透过率比例 T = (S − D)/(R − D)",
+                   "absorbance": "吸光度 A = −log₁₀((S − D)/(R − D))",
+                   "subtract": "拉曼样品强度减参考背景，保留负值"}[p["mode"]]
+        alignment = "逐点同网格" if p["align"] == "exact" else "在样品网格上线性对齐，不外推"
+        dark = "，D 取零" if "dark" not in p and p["mode"] != "subtract" else ""
+        return f"{formula}{dark}。{alignment}，范围 {detail['lo']:.10g}–{detail['hi']:.10g}，{detail['axis']}"
     if op=="spectrum_window":
         extra=p.get("compare",[])
         compare="，同步对照通道 "+"、".join(str(i+1) for i in extra) if extra else ""
@@ -284,6 +297,9 @@ def describe(result,asset,intent):
     method=method_text(result,kind)
     if "channel" in p and type(p["channel"]) is int:
         method=f"第 {p['channel']+1} 通道，"+method
+    if origin.get("method") == "beam_correction":
+        method = (f"输入为校正派生谱，来源 v{origin['version']}，{origin['unit']}，"
+                  f"{'原网格' if origin['align'] == 'exact' else '线性对齐'}。" + method)
     description="；".join(f"{v} {cond[k]}" for k,v in CONDITIONS.items() if cond.get(k) not in ("",None))
     procedure=f"{title}。{method}。"+(f"\n主原件记录的条件为 {description}。" if description else "")
     summary=str(data.get("summary") or f"已归档 {len(rows)} 行")
@@ -321,7 +337,10 @@ def describe(result,asset,intent):
     if origin.get("method")=="spectrum_window":
         trace["spectrum_origin"]={k:origin[k] for k in ("source","source_sha256","result","output_sha256",
                                                          "lo","hi","channel","compare") if k in origin}
-    if op in ("colorimetry","crystallite","cell_refine","absorption_bands","compare","multiphase","extension",
+    if origin.get("method") == "beam_correction":
+        trace["spectrum_origin"] = {k: origin[k] for k in ("method", "result", "version", "output_sha256",
+                                                          "mode", "align", "lo", "hi", "sources")}
+    if op in ("beam_correction","colorimetry","crystallite","cell_refine","absorption_bands","compare","multiphase","extension",
               "fit","joint_fit","spectrum_window","spectral_map","spectral_stats","peak_match","gsas_profile","difference","gem_report"):
         trace["method_details"]=method
     return dict(title=INTENTS[intent]+"草稿",text=text,warnings=warnings,trace=trace,

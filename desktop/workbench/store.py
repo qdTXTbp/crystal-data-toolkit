@@ -303,6 +303,9 @@ class Projects:
                   review_sha256=None, instrument_record=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
+        if (inputs[0].get("derivation") or {}).get("method") == "beam_correction":
+            from .beam_records import verify_asset
+            verify_asset(self, asset)
         sheet_reference = None
         if isinstance(options, dict) and "sheet_reference" in options:
             if operation not in ("sheet_table", "sheet_plot", "sheet_grid"):
@@ -348,6 +351,14 @@ class Projects:
             params, data, checked = instrument_record
             if inputs[0] != checked:
                 raise ValueError("原谱信息已变化，请重新预览。")
+        elif operation == "beam_correction":
+            from .beam_correction import calculate
+            from .beam_records import review_digest
+            if batch or workflow or not review_sha256:
+                raise ValueError("请先预览并确认样品与参考校正。")
+            params, data, inputs = calculate(self, asset, options)
+            if review_digest(asset, parent, params, data, inputs) != review_sha256:
+                raise ValueError("原谱、通道或参数已改变，请重新预览。")
         elif operation=="spectrum_window":
             from .large_spectrum import calculate
             params,data=calculate(asset,options)

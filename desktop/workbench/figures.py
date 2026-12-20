@@ -261,7 +261,7 @@ def build(db, body, preview, ranges=None):
 
 def package(cfg, records, project, titles, preview, ranges=None):
     """Use resolved, verified records so a workflow may span more than one project."""
-    if any(r.get("operation") in ("instrument_method", "vendor_comparison") for r in records):
+    if any(r.get("operation") in ("instrument_method", "vendor_comparison", "beam_correction") for r in records):
         raise ValueError("仪器记录请使用单独导出或项目报告。")
     files = draw(cfg, records, preview)
     if preview:

@@ -18,6 +18,9 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("beam_correction"):
+        names.update(points="样品点数", invalid="无效点数", interpolated="插值点数",
+                     min="校正最小值", max="校正最大值")
     if data.get("vendor_comparison"):
         unit = data["vendor_comparison"]["unit"]
         names.update(sample="厂商样品", name="本地原件", role="用途", analyte="组分", external="厂商值",

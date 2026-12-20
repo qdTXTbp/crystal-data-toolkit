@@ -8,6 +8,7 @@ import 'opus_import.dart';
 import 'instrument_inbox.dart';
 import 'instrument_profiles.dart';
 import 'instrument_method.dart';
+import 'beam_correction.dart';
 import 'vendor_comparison.dart';
 import 'large_spectrum.dart';
 import 'peak_review.dart';
@@ -103,6 +104,7 @@ const _methods = {
   'fit': '分峰拟合',
   'joint_fit': '联合拟合',
   'instrument_method': '仪器方法记录',
+  beamCorrectionOp: '样品与参考校正',
   vendorComparisonOp: '厂商结果对照',
   quantitationOp: '光谱定量',
   plsOp: 'PLS1 多变量定量',
@@ -1119,6 +1121,24 @@ class ProjectsState extends State<ProjectsDialog> {
     if (mounted && id == project) setState(() => _showResult(saved));
   }
 
+  Future<void> _deriveBeam(Map record) async {
+    final project = id!;
+    final saved = await api.postJson(beamPath, {
+      'action': 'derive', 'project': project, 'result': record['id'],
+    });
+    if (!mounted || id != project) return;
+    await _pick(project);
+    if (!mounted || id != project) return;
+    final key = saved['asset'];
+    if (key is! String || !(_project!['assets'] as List).any((a) => a['id'] == key)) {
+      throw FormatException(widget.english ? 'Derived spectrum not found.' : '未找到生成的派生谱。');
+    }
+    setState(() {
+      _selectSource(key);
+      _notice = widget.english ? 'Selected the derived spectrum. Originals unchanged.' : '已选中派生谱，原件保持不变。';
+    });
+  }
+
   Future<void> _instrumentMethod(Map<String, dynamic> asset) async {
     final project = id!;
     final saved = await _toolDialog<Map<String, dynamic>>(
@@ -1133,6 +1153,17 @@ class ProjectsState extends State<ProjectsDialog> {
   Future<void> _analyze(Map<String, dynamic> asset, String method,
       {Map<String, dynamic>? parent, bool locked = false}) async {
     final projectId = id!;
+    if (method == beamCorrectionOp) {
+      final saved = await _toolDialog<Map<String, dynamic>>(
+          context: context, barrierDismissible: false,
+          builder: (_) => BeamCorrectionDialog(api: api, project: projectId,
+              asset: asset, assets: _project!['assets'], english: widget.english,
+              parent: parent));
+      if (!mounted || saved == null || id != projectId) return;
+      await _pick(projectId);
+      if (mounted && id == projectId) setState(() => _showResult(saved));
+      return;
+    }
     if (method == quantitationOp || method == plsOp) {
       List files = _project!['assets'];
       if (_inLesson && widget.practice?['key'] == quantitationOp) {
@@ -1539,7 +1570,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 const JsonEncoder.withIndent('  ').convert(record['params']))
           ],
         ),
-      if (data['series'] == null ||
+      if (data['series'] == null || data[beamCorrectionOp] != null ||
           data['spectral_view'] != null || data['preprocessing'] != null ||
           data['sheet_plot'] == true)
         for (final warning in data['warnings'] as List? ?? [])
@@ -1608,7 +1639,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (record['operation'] == 'instrument_method')
         InstrumentMethodSummary(key: ValueKey(record['id']), api: api, record: record,
             english: widget.english),
-      if (data[quantitationOp] != null || data[plsOp] != null || data[vendorComparisonOp] != null ||
+      if (data[beamCorrectionOp] != null || data[quantitationOp] != null || data[plsOp] != null || data[vendorComparisonOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
           data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
@@ -1673,7 +1704,9 @@ class ProjectsState extends State<ProjectsDialog> {
           ExpansionTile(
               title: const Text('原始读数与排除记录'),
               children: [StatisticsView(rows: data['rows'])]),
-      ] else if (data['preprocessing'] != null) ...[
+      ] else if (record['operation'] == beamCorrectionOp)
+        BeamSummary(key: ValueKey((beamCorrectionOp, record['id'])), data: data, english: widget.english)
+      else if (data['preprocessing'] != null) ...[
         Text('处理参数、尖峰候选与逐点结果已归档。调整参数可从原谱生成新版本。')
       ] else if (record['operation'] != 'absorption' &&
           data['sheet_plot'] != true &&
@@ -1693,6 +1726,11 @@ class ProjectsState extends State<ProjectsDialog> {
       else if (data['rows'] is List)
         RecordTable(key: ValueKey(record['id']), rows: data['rows']),
       Wrap(spacing: 8, children: [
+        if (data[beamCorrectionOp]?['can_derive'] == true)
+          FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _work(() => _deriveBeam(record)),
+              icon: const Icon(Icons.add_chart_outlined),
+              label: Text(widget.english ? 'Create derived spectrum' : '生成派生谱')),
         if (asset != null && record['operation'] == plsOp)
           FilledButton.tonalIcon(
               onPressed: _busy ? null : () => _work(() =>
@@ -1783,14 +1821,14 @@ class ProjectsState extends State<ProjectsDialog> {
           TextButton.icon(onPressed:_busy?null:()=>_work(()=>_section(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改切片与原子选择')),
         if(record['operation']=='lattice'&&asset!=null)
           TextButton.icon(onPressed:_busy?null:()=>_work(()=>_lattice(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改晶面与晶向')),
-        if (record['operation'] != vendorComparisonOp &&
+        if (!const {beamCorrectionOp, vendorComparisonOp}.contains(record['operation']) &&
             data['rows'] is List && (data['rows'] as List).isNotEmpty)
           FilledButton.tonalIcon(
               onPressed: _busy ? null : () => _work(() => _paperTable(record)),
               icon: const Icon(Icons.table_rows_outlined),
               label: Text(
                   record['operation'] == 'paper_table' ? '编辑三线表' : '论文三线表')),
-        if (!const {'instrument_method', vendorComparisonOp}.contains(record['operation']))
+        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp}.contains(record['operation']))
         FilledButton.tonalIcon(
             onPressed: _busy
                 ? null
@@ -1812,7 +1850,7 @@ class ProjectsState extends State<ProjectsDialog> {
             icon: const Icon(Icons.dashboard_customize_outlined),
             label: const Text('多子图排版')),
         if (asset != null &&
-            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', quantitationOp, plsOp}
+            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', beamCorrectionOp, quantitationOp, plsOp}
                 .contains(record['operation']))
           TextButton.icon(
               onPressed: _busy
@@ -1821,7 +1859,7 @@ class ProjectsState extends State<ProjectsDialog> {
                       _analyze(asset, record['operation'], parent: record)),
               icon: const Icon(Icons.tune),
               label: const Text('调整参数生成新版本')),
-        if (!const {'instrument_method', vendorComparisonOp}.contains(record['operation']))
+        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp}.contains(record['operation']))
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),
@@ -1830,7 +1868,9 @@ class ProjectsState extends State<ProjectsDialog> {
           TextButton.icon(
               onPressed: _busy ? null : () => _work(() => _export(kind)),
               icon: const Icon(Icons.download_outlined),
-              label: Text('导出结果 ' + kind.toUpperCase())),
+              label: Text(record['operation'] == beamCorrectionOp && kind == 'csv'
+                  ? (widget.english ? 'Export point-by-point CSV' : '导出逐点 CSV')
+                  : '导出结果 ' + kind.toUpperCase())),
       ]),
     ]);
   }
@@ -1842,6 +1882,9 @@ class ProjectsState extends State<ProjectsDialog> {
     final records = _project?['results'] as List? ?? [];
     final active = assets.where((a) => a['id'] == _assetId).firstOrNull;
     final meta = active?['metadata'] as Map?;
+    final origin = meta?['derivation'] as Map?;
+    final corrected = origin?['method'] == beamCorrectionOp;
+    final derivedLabel = widget.english ? 'Corrected spectrum' : '校正派生谱';
     final currentDocument = layout.find(layout.active);
     final cond = meta?['conditions'] as Map? ?? {};
     final channels = meta?['channels'] as List? ?? [];
@@ -1851,6 +1894,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final title = [
       if (id != null) _project!['name'],
       if (active != null) ...[
+        if (corrected) derivedLabel,
         '测点 ${pointOf(active)}',
         '测次 ${runOf(active)}',
         active['name'],
@@ -1874,6 +1918,20 @@ class ProjectsState extends State<ProjectsDialog> {
         open: (v) => _work(() => _readResult(v)));
     final info =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (corrected && origin != null) ...[
+        Text(derivedLabel, style: Theme.of(context).textTheme.titleSmall),
+        SelectableText('${origin["mode"]} · ${origin["unit"]} · ${origin["align"]}\n'
+            '${origin["lo"]} – ${origin["hi"]} ${meta?["axis"] ?? ""}'),
+        TextButton.icon(
+            onPressed: _busy || !records.any((r) => r['id'] == origin['result'])
+                ? null : () => _work(() => _readResult(origin['result'])),
+            icon: const Icon(Icons.history),
+            label: Text(widget.english ? 'Open correction result' : '查看校正结果')),
+        BeamSources(data: origin, english: widget.english, open: _busy ? null : (key) {
+          if (assets.any((a) => a['id'] == key)) setState(() => _selectSource(key));
+        }),
+        const SizedBox(height: 8),
+      ],
       if (meta?['instrument_source'] case final Map source) ...[
         Text(widget.english ? 'Instrument folder' : '仪器目录接收',
             style: Theme.of(context).textTheme.titleSmall),
@@ -1938,7 +1996,7 @@ class ProjectsState extends State<ProjectsDialog> {
       ],
       if (active != null) ...[
         const Divider(),
-        SelectableText('原件 SHA-256\n${active["sha256"]}')
+        SelectableText('${corrected ? derivedLabel : "原件"} SHA-256\n${active["sha256"]}')
       ],
     ]);
     final embedded = widget.onOpenTool != null;
@@ -1971,9 +2029,11 @@ class ProjectsState extends State<ProjectsDialog> {
               final i = sourceIndex[doc.asset];
               final source = i == null ? null : assets[i];
               final filename = source?['name'] ?? '原件';
-              final name = source != null && repeated.contains(filename)
+              final fileLabel = source != null && repeated.contains(filename)
                   ? '#${i! + 1} · ${pointOf(source)} · $filename'
                   : filename;
+              final name = source?['metadata']?['derivation']?['method'] == beamCorrectionOp
+                  ? '$derivedLabel · $fileLabel' : fileLabel;
               final rec =
                   records.where((r) => r['id'] == doc.result).firstOrNull;
               if (rec == null) return name;
@@ -2038,7 +2098,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   tree
                 else
                   ExpansionTile(
-                      title: Text('测点与测次 · ${assets.length} 个原件'),
+                      title: Text('测点与测次 · ${assets.length} 个文件'),
                       children: [tree]),
             ]);
             final body = ListView(
@@ -2152,6 +2212,11 @@ class ProjectsState extends State<ProjectsDialog> {
                                 onPressed: _busy ? null : () => _work(() => _instrumentMethod(active)),
                                 icon: const Icon(Icons.description_outlined),
                                 label: Text(widget.english ? 'Instrument method record' : '仪器方法记录')),
+                            if (meta?['derivation'] == null)
+                              OutlinedButton.icon(
+                                  onPressed: _busy ? null : () => _work(() => _analyze(active, beamCorrectionOp)),
+                                  icon: const Icon(Icons.compare_arrows),
+                                  label: Text(widget.english ? 'Sample and reference correction' : '样品与参考校正')),
                             OutlinedButton.icon(
                                 onPressed: _busy ? null : () => _work(() => _analyze(active, quantitationOp)),
                                 icon: const Icon(Icons.science_outlined),
@@ -2205,8 +2270,10 @@ class ProjectsState extends State<ProjectsDialog> {
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           title: Text(asset['name'].toString()),
-                          subtitle: Text(_kinds[asset['kind']] ??
-                              asset['kind'].toString()),
+                          subtitle: Text([
+                            if (corrected) derivedLabel,
+                            _kinds[asset['kind']] ?? asset['kind'].toString()
+                          ].join(' · ')),
                           onTap: _busy
                               ? null
                               : () => _work(() => _open(asset['id'] as String)),
@@ -2232,7 +2299,10 @@ class ProjectsState extends State<ProjectsDialog> {
                                                   'absorption',
                                                 if (asset['kind'] != 'xrd') 'preprocess',
                                                 if (const {'ir', 'raman', 'uvvis'}.contains(asset['kind']))
-                                                  ...[quantitationOp, plsOp],
+                                                  ...[
+                                                    if (asset['metadata']?['derivation'] == null) beamCorrectionOp,
+                                                    quantitationOp, plsOp
+                                                  ],
                                                 'peaks',
                                                 'baselines',
                                                 'fit'
@@ -2241,7 +2311,8 @@ class ProjectsState extends State<ProjectsDialog> {
                                           value: method,
                                           enabled: method != 'absorption' ||
                                               !isReflectanceSource(asset),
-                                          child: Text(_methods[method]!)),
+                                          child: Text(method == beamCorrectionOp && widget.english
+                                              ? 'Sample and reference correction' : _methods[method]!)),
                                   ],
                                 ),
                         ),
@@ -2263,7 +2334,7 @@ class ProjectsState extends State<ProjectsDialog> {
                           if (_result != null) ...['图与分析', '结果表']
                         ])
                           ChoiceChip(
-                              label: Text(tab),
+                              label: Text(corrected && tab == '原始数据' ? derivedLabel : tab),
                               selected: _tab == tab,
                               onSelected: _busy
                                   ? null
@@ -2313,6 +2384,8 @@ class ProjectsState extends State<ProjectsDialog> {
                             api: api,
                             project: id!,
                             asset: active['id'])
+                      else if (_tab == '结果表' && _result?['operation'] == beamCorrectionOp)
+                        BeamSummary(key: ValueKey(_result!['id']), data: _result!['data'], english: widget.english)
                       else if (_tab == '结果表' && _result != null)
                         RecordTable(
                             key: ValueKey(_result!['id']),

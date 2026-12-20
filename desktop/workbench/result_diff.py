@@ -54,6 +54,9 @@ def sections(store,project,key):
         metrics["峰表（按行序，未匹配峰位）"]=data["rows"]
     if data.get("fit_diagnostics",{}).get("parameters"):
         metrics["拟合参数"]=data["fit_diagnostics"]["parameters"]
+    if "beam_correction" in data:
+        metrics["逐点校正"] = data["rows"][0]
+        source["校正通道"] = data["beam_correction"]["sources"]
     if "colorimetry" in data:
         metrics["色度"]={k:data["colorimetry"][k] for k in ("xyz","xy","lab") if k in data["colorimetry"]}
     if record["operation"]=="cell" and data.get("rows"):
