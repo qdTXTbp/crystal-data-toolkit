@@ -257,11 +257,10 @@ def build(store,root,sink,base=None,review=None,allow_missing=False,automatic=Fa
     return desc
 
 
-def export(store,root,body):
+def export(store,root,body,*,target=None):
     require("project" in body and body.get("confirmed") is True,"请先确认项目范围。")
-    folder=root/"项目包"
-    folder.mkdir(parents=True,exist_ok=True)
-    path=folder/f"科研项目-{uuid4().hex[:12]}.crystalproject"
+    path = target or root/"项目包"/f"科研项目-{uuid4().hex[:12]}.crystalproject"
+    path.parent.mkdir(parents=True, exist_ok=True)
     with archive.new_bundle(path) as bundle:
         desc=build(store,root,bundle,body["project"],body.get("review"),body.get("allow_missing"))
     return dict(path=str(path),counts=desc["counts"],unavailable=desc["unavailable"])

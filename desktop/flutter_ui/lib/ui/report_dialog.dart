@@ -87,7 +87,7 @@ class _ReportState extends State<ReportDialog> {
   bool confirmed = false, busy = false, stopping = false;
   late Map? plate = old['plate'];
   Map? preview, job;
-  String? error, path;
+  String? error, path, cancelledExport;
   bool get peaks => op == 'peaks' || op == 'fit';
   bool get measure =>
       op == 'gem' || op == 'cell' || (peaks && lo.isNotEmpty && hi.isNotEmpty);
@@ -161,6 +161,7 @@ class _ReportState extends State<ReportDialog> {
         fn();
         preview = null;
         error = null;
+        cancelledExport = null;
         path = null;
         job = null;
         if (reset) confirmed = false;
@@ -187,6 +188,7 @@ class _ReportState extends State<ReportDialog> {
       busy = true;
       error = null;
       path = null;
+      cancelledExport = null;
       stopping = false;
       job = null;
     });
@@ -247,6 +249,9 @@ class _ReportState extends State<ReportDialog> {
         return;
       }
       await follow(response);
+    } on ExportCancelled catch (e) {
+      // No job started. The user can retry with the same reviewed summary.
+      cancelledExport = e.toString();
     } catch (e) {
       error = e.toString();
       if (job == null) preview = null;
@@ -558,13 +563,14 @@ class _ReportState extends State<ReportDialog> {
                                   key: ObjectKey(preview),
                                   rows: preview!['rows']),
                               const Text(
-                                  '导出将在本机分析结果目录生成新 ZIP，含报告、CSV、流程清单和编号图表包。')
+                                  '导出时请选择保存位置。ZIP 包含报告、CSV、流程清单和编号图表包。')
                             ],
                             if (error != null)
                               Text(error!,
                                   style: TextStyle(
                                       color:
                                           Theme.of(context).colorScheme.error)),
+                            if (cancelledExport != null) Text(cancelledExport!),
                             if (path != null) SelectableText(path!)
                           ])))),
           actions: [

@@ -2,6 +2,7 @@
 
 from collections import Counter
 from itertools import product
+import hashlib
 import math
 
 import elements
@@ -12,6 +13,22 @@ def color(symbol):
     if symbol in sl.D.COLORS:
         return "#%02x%02x%02x" % sl.element_color(symbol)
     return elements.color_of(symbol)
+
+
+def view_id(model):
+    """Bind a pick to the ordered 3D sites that were actually drawn."""
+    digest = hashlib.sha256()
+    digest.update(repr((model.get("source"), model["cell"])).encode("utf-8"))
+    for atom in model["atoms"]:
+        digest.update(repr((atom.get("element"), atom.get("label"), atom.get("occ"),
+                            atom["cart"])).encode("utf-8"))
+    return digest.hexdigest()
+
+
+def check_view(model, query):
+    # Older clients and the PNG fallback do not send a view identifier.
+    if "view" in query and query["view"] != [view_id(model)]:
+        raise ValueError("当前晶体已更改，请重新载入结构后再测量。")
 
 
 def atom_details(model, index):
@@ -61,6 +78,9 @@ def view_geometry(model, source):
                "color": color(symbol)} for symbol in elements_in_cell]
     mixed = [atom for atom in atoms if atom["alternatives"]]
     summary = sl.structure_summary(model)
+    origin = model.get("_powder_source") or {}
+    summary["source_formula"] = model.get("source_formula") or origin.get("formula_sum") or ""
+    summary["repeats"] = model.get("repeat")
     summary.update(name=model.get("name") or source, chemistry=chemistry,
                    mixed_count=len(mixed),
                    mixed=[{key: a[key] for key in ("index", "label", "element", "frac",
@@ -68,5 +88,6 @@ def view_geometry(model, source):
                           for a in mixed[:12]],
                    warnings=model.get("warnings", []))
     return {"atoms": atoms, "bonds": bonds, "polys": polys, "name": source,
+            "view_id": view_id(model),
             "cell": model["cell"], "cell_corners": corners, "cell_axes": axes,
             "legend": legend, "summary": summary}

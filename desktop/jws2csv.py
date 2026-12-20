@@ -16409,7 +16409,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.0.2"
+_MANUAL_VERSION = "5.0.3"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16427,6 +16427,13 @@ Windows """ + _MANUAL_VERSION + """ 入口
 
   新用户请从【学习中心】开始。当前工作台的完整操作和课程见
   docs/说明书与实操课程.html，打印版见 docs/说明书与实操课程.pdf。
+
+  导入 CIF 后，选择【结构 → 三维测量】或检查器中的【CrystalWalk 三维】，
+  都能打开当前晶体。查看原子、晶胞和晶胞参数。拖动旋转，滚轮缩放，
+  双击空白处复位。a、b、c 轴随模型旋转，也可沿各轴观察。
+  依次点击原子，两点测直线距离（Å），三点测以第二点为顶点的夹角（°），
+  四点测二面角（°）。清空后可重选。测量使用显示的原子坐标，不自动查找
+  跨晶胞最近邻。【空白晶格设计】供独立设计，不载入当前 CIF，也不修改原件。
 
 本书的适用范围
   这是经典光谱工具和源码命令行的参考资料。第 1 章介绍当前入口。
@@ -16456,7 +16463,14 @@ _MANUAL_SECTIONS = [
 
 【第 5 步】在【数据】页按 Ctrl+K 搜索【导出 PNG】、【导出 CSV】
           或【导出 Excel（带图表）】。要处理一批文件，可搜【开始批处理】。
-          CSV 只保存文本数据。需要内嵌图表时请选择 Excel。"""),
+          CSV 只保存文本数据。需要内嵌图表时请选择 Excel。
+
+Windows 桌面版的导出位置
+  格式已确定的单个文件先打开【另存为】。多文件批处理、后台工作流报告、
+  大光谱区间和原始方法附件先选择文件夹。取消选择不会启动导出。
+  普通文件直接写入所选位置，不覆盖已有文件。已登记的项目输出还会保留
+  内部归档副本，供核验历史记录和生成项目包。预览、自动快照和项目内保存
+  不会弹出位置选择窗口。"""),
 
     ("2. 界面总览", """以下为经典工具布局。""" + _MANUAL_VERSION + """ 的页面导航和快捷键见 docs/说明书与实操课程.html。
 
@@ -16535,7 +16549,8 @@ _MANUAL_SECTIONS = [
   .png  光谱图               *_peaks.csv 峰列表
   *_fit.csv 峰拟合表         .jdx JCAMP-DX（等间距用 X++ 写法）"""),
 
-    ("4. 输出内容与文件位置", """输出位置有两种选择，在【② 输出位置】里切换：
+    ("4. 输出内容与文件位置", """当前 Windows 桌面版导出时先选择文件名或文件夹，详见第 1 章。
+以下是经典界面中【② 输出位置】的两种选择：
   ☑ 保存到源文件所在目录（推荐）—— 输出与源文件放在一起
   ☐ 取消勾选后，可自己指定“输出文件夹”（点【浏览…】）
 
@@ -16548,9 +16563,8 @@ _MANUAL_SECTIONS = [
 
 ☑ 跳过已存在的 CSV（不覆盖）：重复转换时不会覆盖已有结果。
 
-注意：这里说的是“你自己样品”的转换结果，默认与样品放在一起；
-      工具自身的分析输出（聚类、成像、报告等）统一进“工具数据”
-      文件夹，不会污染样品目录（见下一章）。"""),
+以下章节中的固定输出目录指经典工具。当前桌面版普通导出直接写入所选位置。
+项目中已登记的输出另有内部副本，核对和打包时请保留。"""),
 
     ("5. 数据文件夹与容量管理", """Windows 发行目录与常用数据子目录示意
   晶体数据处理工具/
@@ -17105,7 +17119,7 @@ _MANUAL_SECTIONS = [
   --lang zh|en                  中文 / 英文界面（命令行输出、报告、图注一并切换）
 
 提示：命令行配对报告默认写在“待测文件所在目录”（便于脚本取用），
-      界面运行时统一写在“工具数据/分析结果”。"""),
+      当前 Windows 桌面版导出时按提示选择保存位置。"""),
 
     ("17. 常见任务速查", """我想做的事 → 怎么做
 
@@ -17157,10 +17171,9 @@ _MANUAL_SECTIONS = [
 仪器峰位有小偏差
   → 高级设置 → 拉曼位移校准填“实测 → 标准”（1 对平移，2 对带缩放）"""),
 
-    ("18. 常见问题", """Q1 数据会不会被写到别的盘？
-   不会。下载的参考谱、RRUFF 数据包、分析结果全部在工具目录的
-   “工具数据”里；转换你自己的样品时才按“输出位置”保存。
-   若工具目录不可写，会自动改用系统用户目录并显示实际路径。
+    ("18. 常见问题", """Q1 在哪里查找导出文件？
+   先查看导出时选择的位置。参考谱、RRUFF 数据包及项目内部归档仍在
+   工具数据目录中。可在【工具与设置】→【数据目录】核对实际路径。
 
 Q2 数据包占空间太大怎么办？
    菜单【设置】→【数据文件夹…】看占用与上限，可一键清理数据包；
@@ -17337,6 +17350,17 @@ Windows """ + _MANUAL_VERSION + """
   Begin with [Learning center]. See the current workspace manual and courses
   in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
 
+  After importing a CIF, choose Structure → 3D measurements or CrystalWalk in
+  the inspector. Both open the current crystal, its atoms and unit cell.
+  Check the cell parameters. Drag to rotate, scroll to zoom and double-click
+  an empty area to reset the view. The a, b and c axes rotate with the model.
+  You can also look along each axis.
+  Select two atoms for their straight-line distance (Å), three for the angle
+  at the second atom (°), or four for the dihedral angle (°). Clear to start
+  over. The viewer uses displayed coordinates and does not automatically find
+  the nearest neighbor across unit cell boundaries. For independent design,
+  Blank lattice design starts without loading the CIF or changing the original.
+
 About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
   classic tool names, menus and shortcuts may differ from version """ + _MANUAL_VERSION + """.
@@ -17360,6 +17384,15 @@ _MANUAL_SECTIONS_EN = [
 [Step 5] On [Data], press Ctrl+K and search for PNG, CSV or Excel to export.
   Choose Excel for an embedded chart or CSV for plain data. For a batch,
   search for Start batch.
+
+Export locations on Windows
+  A single file with a known format opens Save As. Choose a folder for
+  multi-file batches, background workflow reports, large spectrum intervals
+  and original method attachments. Cancelling the picker stops the export
+  before it starts. Existing files are never overwritten.
+  Ordinary files go directly to the chosen location. Registered project
+  outputs also retain an internal copy for history checks and project
+  packages. Previews, automatic snapshots and in-project saves skip the picker.
 
 Classic peak controls
   The following notes describe the classic interface. Check the current
@@ -17465,14 +17498,14 @@ Notes
   are recognised and skipped, so they are never mistaken for spectra.
   Files in the reference library can themselves be selected as references."""),
 
-    ("4. What is output, and where", """Two choices in [2. Output location]:
+    ("4. What is output, and where", """For current Windows exports, see Chapter 1. The following two choices
+belong to the classic interface under [2. Output location]:
   Save next to the source file (recommended)   outputs go beside the .jws
   A folder I choose                            outputs go to that folder
 
-Analysis results (peak fits, pairing reports, similarity matrices, clustering,
-imaging, reports, unknown-spectrum searches) always go to
-  工具数据/分析结果            inside the tool data folder,
-so your sample folders are never cluttered by analysis output.
+Fixed output folders such as 工具数据/分析结果 in later chapters refer to
+classic tools. Current Windows exports go to the location you choose.
+Keep the internal copies of registered outputs for verification and packaging.
 
 File naming
   Conversion     <name>.xlsx / .csv / .png
@@ -18067,13 +18100,10 @@ My peaks are wider after irradiation
   -> fit them (Gaussian / Lorentzian / pseudo-Voigt), look at the FWHM and the
      area in the fit table, and compare samples with the similarity matrix"""),
 
-    ("18. Frequently asked questions", """Q1 Will data be written to another disk?
-  No. Downloads (reference spectra and RRUFF packages), analysis results and
-  reports all go to 工具数据 inside the tool folder (or to
-  %LOCALAPPDATA%\\晶体数据处理工具\\工具数据 when the tool folder is read-only). The
-  only exception is the conversion output, which by default goes next to your
-  source file because that is usually what you want; change [2. Output location]
-  if you prefer somewhere else.
+    ("18. Frequently asked questions", """Q1 Where can I find exported files?
+  Check the location you selected when exporting. Reference spectra, RRUFF
+  packages and internal project archives remain in the data folder. Check
+  the current path under [Tools and settings] → [Data folder].
 
 Q2 Why does my CSV show only numbers in WPS?
   A CSV cannot contain a chart. Choose "Excel (with chart)" or PNG instead.

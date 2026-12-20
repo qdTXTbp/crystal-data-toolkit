@@ -430,7 +430,20 @@ def _window(job, store, root, body):
             discard_created(stage, owner)
 
 
-def window(store, root, body):
-    if body.get("action") not in ("preview", "probe", "derive", "export") or not body.get("asset"):
+def window(store, root, body, *, deliver=None):
+    action = body.get("action")
+    if action not in ("preview", "probe", "derive", "export") or not body.get("asset"):
         raise ValueError("请选择大谱图操作。")
-    return _start(store, root, body["project"], body["asset"], lambda job: _window(job, store, root, body))
+
+    def run(job):
+        result = _window(job, store, root, body)
+        # Deliver only after the transaction and the staged-file cleanup have
+        # finished. Neither the calculation worker nor the rollback sees it.
+        if action == "export" and deliver is not None:
+            try:
+                result = deliver(result)
+            except Exception as exc:
+                raise ValueError("另存区间数据到所选位置失败。内部副本已保留，可从导出历史查看。") from exc
+        return result
+
+    return _start(store, root, body["project"], body["asset"], run)

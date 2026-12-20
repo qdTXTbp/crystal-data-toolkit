@@ -184,15 +184,13 @@ def chart(q):
 
     # fmt=png：用项目自带的 SVG 光栅器转一张位图，给不方便渲染 SVG 的客户端（Flutter）用
     if q.get("fmt", ["svg"])[0] == "png":
-
-
-
         import svgpreview
 
-        tmp = os.path.join(tempfile.gettempdir(), "_chart_%s.png" % kind)
-        svgpreview.render(svg, tmp, scale=2)
-        with open(tmp, "rb") as fh:
-            return fh.read()
+        with tempfile.TemporaryDirectory(prefix="crystal-chart-") as directory:
+            tmp = os.path.join(directory, "chart.png")
+            svgpreview.render(svg, tmp, scale=2)
+            with open(tmp, "rb") as fh:
+                return fh.read()
     out = {"type": kind, "svg": svg}
     if ternary_pts is not None:
         out["points"] = ternary_pts
@@ -207,8 +205,8 @@ def chart_export(q):
     复用 chart() 本身，保证"看到的"和"导出的"是同一套渲染；
     fmt=svg 存文本，fmt=png 走光栅化。
     """
-    import base64
     import time
+    from .export_destination import export_target
 
     fmt = str(q.get("fmt", ["png"])[0]).lower()
     if fmt not in ("png", "svg"):
@@ -219,21 +217,17 @@ def chart_export(q):
     kind = out.get("type", "chart") if isinstance(out, dict) else str(q.get("type", ["chart"])[0])
     try:
         import jws2csv as _J
-        root = _J.data_root()
+        root = _J.data_root(create=False)
     except Exception:      # noqa: BLE001
         root = os.getcwd()
     out_dir = os.path.join(root, "导出")
-    os.makedirs(out_dir, exist_ok=True)
     name = "图_%s_%s.%s" % (kind, time.strftime("%Y%m%d-%H%M%S"), fmt)
-    path = os.path.join(out_dir, name)
-
-    if fmt == "svg":
-        with open(path, "w", encoding="utf-8", newline="") as fh:
-            fh.write(out.get("svg", "") if isinstance(out, dict) else "")
-    else:
-        with open(path, "wb") as fh:
-            fh.write(out)
-    return {"saved": path, "fmt": fmt, "type": kind}
+    with export_target(out_dir, name) as (temporary, final):
+        if fmt == "svg":
+            temporary.write_text(out["svg"], encoding="utf-8", newline="")
+        else:
+            temporary.write_bytes(out)
+    return {"saved": str(final), "fmt": fmt, "type": kind}
 
 
 ROUTES = {

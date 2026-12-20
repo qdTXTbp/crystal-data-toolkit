@@ -9,6 +9,8 @@ import base64
 import os
 import tempfile
 
+from .export_destination import export_target
+
 __all__ = ["molecule", "ROUTES"]
 
 
@@ -18,6 +20,11 @@ def _style(q):
 
 
 def molecule(q):
+    with tempfile.TemporaryDirectory(prefix="crystal-molecule-") as directory:
+        return _molecule(q, os.path.join(directory, "molecule_api.png"))
+
+
+def _molecule(q, tmp):
     smiles = str(q.get("smiles", [""])[0]).strip()
     if not smiles:
         raise ValueError("缺少 smiles 参数")
@@ -28,7 +35,6 @@ def molecule(q):
         raise ValueError("化学引擎不可用：%s" % exc)
 
     mol = cheminfo.from_smiles(smiles)
-    tmp = os.path.join(tempfile.gettempdir(), "molecule_api.png")
     if _style(q) == "3d":
         svg = mollib.molecule_3d_svg(mol, width_mm=110, height_mm=95, style="ball")
         import svgpreview
@@ -42,42 +48,32 @@ def molecule(q):
             svgpreview.render(svg, tmp, scale=2)
 
     fmt = str(q.get("fmt", ["png"])[0]).lower()
-    if fmt == "svg":
-        # 矢量版：贴进论文/报告不糊（PNG 只有位图）
-        svg_text = mollib.molecule_3d_svg(mol, width_mm=110, height_mm=95, style="ball")             if _style(q) == "3d" else mollib.molecule_svg(mol)
-        if str(q.get("save", ["0"])[0]) in ("1", "true", "yes"):
-            try:
-                import jws2csv as _J
-                root = _J.data_root()
-            except Exception:      # noqa: BLE001
-                root = os.getcwd()
-            out_dir = os.path.join(root, "导出")
-            os.makedirs(out_dir, exist_ok=True)
-            name = str(q.get("name", ["molecule"])[0]) or "molecule"
-            dst = os.path.join(out_dir, name + ".svg")
-            with open(dst, "w", encoding="utf-8", newline="") as fh:
-                fh.write(svg_text)
-            return {"saved": dst, "fmt": "svg", "formula": mol.formula()}
-        return {"svg": svg_text, "fmt": "svg", "formula": mol.formula(),
-                "mw": round(mol.molecular_weight(), 2)}
-
-    if str(q.get("save", ["0"])[0]) in ("1", "true", "yes"):
+    save = str(q.get("save", ["0"])[0]) in ("1", "true", "yes")
+    if save:
         try:
             import jws2csv as _J
-            root = _J.data_root()
+            root = _J.data_root(create=False)
         except Exception:      # noqa: BLE001
             root = os.getcwd()
         out_dir = os.path.join(root, "导出")
-        os.makedirs(out_dir, exist_ok=True)
         name = str(q.get("name", ["molecule"])[0]) or "molecule"
-        dst = os.path.join(out_dir, name + ".png")
-        with open(tmp, "rb") as fh, open(dst, "wb") as out:
-            out.write(fh.read())
-        try:
-            os.remove(tmp)
-        except Exception:      # noqa: BLE001
-            pass
-        mol_meta = {"saved": dst, "formula": mol.formula(),
+
+    if fmt == "svg":
+        # 矢量版：贴进论文/报告不糊（PNG 只有位图）
+        svg_text = (mollib.molecule_3d_svg(mol, width_mm=110, height_mm=95, style="ball")
+                    if _style(q) == "3d" else mollib.molecule_svg(mol))
+        if save:
+            with export_target(out_dir, name + ".svg") as (temporary, final):
+                temporary.write_text(svg_text, encoding="utf-8", newline="")
+            return {"saved": str(final), "fmt": "svg", "formula": mol.formula()}
+        return {"svg": svg_text, "fmt": "svg", "formula": mol.formula(),
+                "mw": round(mol.molecular_weight(), 2)}
+
+    if save:
+        with export_target(out_dir, name + ".png") as (temporary, final):
+            with open(tmp, "rb") as fh:
+                temporary.write_bytes(fh.read())
+        mol_meta = {"saved": str(final), "formula": mol.formula(),
                     "mw": round(mol.molecular_weight(), 2)}
         return mol_meta
 

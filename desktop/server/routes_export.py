@@ -1,14 +1,12 @@
 # -*- coding: utf-8 -*-
 """/api/export —— 导出当前曲线为 png / svg / pdf / csv。
 
-两种模式：
-  save=1  → 写到 工具数据/导出/，返回 {"path": ...}（桌面端默认，省掉保存对话框）
-  否则    → 直接回字节（目前只支持 png）
+save=1、峰表与 XLSX 返回保存位置；未指定目标时保留原默认目录。
+PNG 预览直接返回字节。
 """
 import csv as _csv
 import io
 from pathlib import Path
-from core.output import save_version
 import os
 import tempfile
 import time
@@ -16,13 +14,14 @@ from types import SimpleNamespace
 
 import jws2csv as J
 
-from .core import STATE, series, active_spectrum, plot_from
+from .core import series, active_spectrum, plot_from
+from .export_destination import export_target
 
 
-def _out_dir():
-    d = os.path.join(J.data_root(), "导出")
-    os.makedirs(d, exist_ok=True)
-    return d
+def _save(filename, data):
+    with export_target(Path(J.data_root(create=False)) / "导出", filename) as (temporary, final):
+        temporary.write_bytes(data)
+    return str(final)
 
 
 def _stamp():
@@ -53,8 +52,7 @@ def _export(q, path, directory):
         with open(tmp, "rb") as fh:
             data = fh.read()
         base = os.path.splitext(os.path.basename(path))[0]
-        out = os.path.join(_out_dir(), "%s_峰表_%s.csv" % (base, _stamp()))
-        out = str(save_version(Path(out), data))
+        out = _save("%s_峰表_%s.csv" % (base, _stamp()), data)
         return {"path": out, "bytes": len(data), "peaks": len(peaks), "fmt": "peaks"}
     if fmt not in ("png", "svg", "pdf", "csv", "xlsx"):
         raise ValueError("不支持的格式：%s" % fmt)
@@ -71,10 +69,10 @@ def _export(q, path, directory):
             raise ValueError("Excel 图表要求各通道使用相同的横坐标。")
         spectrum = SimpleNamespace(x_values=lambda: xs, channel_number=len(ser),
                                    y_data=[row[2] for row in ser])
-        out = os.path.join(_out_dir(), "%s_%s.xlsx" % (base, _stamp()))
+        name = "%s_%s.xlsx" % (base, _stamp())
         tmp = Path(directory) / "curve.xlsx"
         J._write_xlsx(str(tmp), spectrum, [xlabel or "x", *(row[0] for row in ser)], True)
-        out = str(save_version(Path(out), tmp.read_bytes()))
+        out = _save(name, tmp.read_bytes())
         return {"path": out, "bytes": os.path.getsize(out), "fmt": fmt}
     title = base
     plot = dict(J._plot_opts(None))
@@ -139,8 +137,7 @@ def _export(q, path, directory):
 
     if q.get("save", ["0"])[0] in ("1", "true", "yes"):
         name = "%s_%s.%s" % (base, _stamp(), fmt)
-        out = os.path.join(_out_dir(), name)
-        out = str(save_version(Path(out), data))
+        out = _save(name, data)
         return {"path": out, "bytes": len(data), "fmt": fmt}
 
     if fmt != "png":

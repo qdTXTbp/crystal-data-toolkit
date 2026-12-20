@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import '../api.dart' show exportFailure;
 
 /// 绘图工作台：左边选图型，中间看预览，右边改标题，底部导出。
 ///
@@ -42,6 +43,28 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
   final _hiCtrl = TextEditingController();
   Future<Uint8List>? _img;
   String _note = '';
+  bool _exporting = false;
+
+  Future<void> _export(String format) async {
+    if (_exporting) return;
+    setState(() {
+      _exporting = true;
+      _note = '';
+    });
+    String message;
+    try {
+      await widget.onExport(type, format, _rangeTitle());
+      message = '已导出 ${format.toUpperCase()}';
+    } catch (e) {
+      message = exportFailure(e, '导出失败：');
+    }
+    if (mounted) {
+      setState(() {
+        _exporting = false;
+        _note = message;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -209,17 +232,11 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                               onPressed: _reload, child: const Text('应用')),
                           const SizedBox(height: 6),
                           OutlinedButton(
-                              onPressed: () async {
-                                await widget.onExport(type, 'png', _rangeTitle());
-                                setState(() => _note = '已导出 PNG');
-                              },
+                              onPressed: _exporting ? null : () => _export('png'),
                               child: const Text('导出 PNG')),
                           const SizedBox(height: 4),
                           OutlinedButton(
-                              onPressed: () async {
-                                await widget.onExport(type, 'svg', _rangeTitle());
-                                setState(() => _note = '已导出 SVG');
-                              },
+                              onPressed: _exporting ? null : () => _export('svg'),
                               child: const Text('导出 SVG')),
                           const Spacer(),
                           Text(_note,

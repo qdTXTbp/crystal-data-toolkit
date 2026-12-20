@@ -982,3 +982,11 @@ Cospan 工作区为 `F:\new tool\desktop`，路由 `deepseek-official/deepseek-f
 本次提交包括原生启动器源码、离线编译与切换逻辑、无参启动成品验证、测试和使用说明。定向 Python 81 项、脚本 1 个、Flutter 31 项通过。CMake 自身的编译器探测信息曾被识别成复核项，修正配置日志后重新执行启动器测试，最后 8 项全部通过。日志在 flutter_ui/build/checks62-51a5107。测试报告来源为 regression-eb1541dbef 及复跑的 regression-a0a345fd4b。
 
 Cospan 工作区 F:\new tool\desktop，短标签 exe502-version，Job ID dsh-261220073025-24016b，状态 done。限制权限、只读，使用 deepseek-official/deepseek-flash，仅给定合成格式规则，不读工程文件。生成 3 个有效和 7 个异常清单，已审查后存入 tests/launcher_versions.json，通过实际原生启动器检查。
+
+### 2026-12-20 · v5.0.3 当前晶体与导出
+
+本轮用户明确要求更新并上传 5.0.3。源码基线 dev/v5.0.2 的 b39c00fa5c4ebd1368cd31a8420ba8e79a630fb3，维护分支 dev/v5.0.3。使用独立索引保护工作区 HEAD 和真实暂存区，不要用工作区旧 HEAD 覆盖文件。后续按[版本说明](发行说明-v5.0.3.md)及 docs/API.md 检查，保留原工作区的四张测试图和已有工具数据。
+
+CrystalViewer 用当前模型打开，CrystalWalkView 只负责空白设计。不要再从“当前晶体”直接进入空白的 index.html。导出在本机 HTTP 分发时按明确的操作询问位置，目标不进入项目参数。新文件导出需要登记到 server/export_prompt.py，区分直接写出、项目副本和后台结果。
+
+Cospan 工作区 F:\new tool\desktop，短标签“三维点选合成用例503”，任务 dsh-261220080024-36a194，DeepSeek Flash 只读受限模式，状态 done。只发合成点设计说明，6 组期望值经独立复算均符合后纳入 tests/test_crystal_current.py。

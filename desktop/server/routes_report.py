@@ -1,24 +1,18 @@
 # -*- coding: utf-8 -*-
 """/api/report —— 生成自包含的 HTML 分析报告（图片内嵌 base64，单文件可转发）。"""
 import base64
-import io
 import os
 import tempfile
 import time
 
 import jws2csv as J
 
-from .core import STATE, series, active_spectrum
+from .core import series, active_spectrum
+from .export_destination import export_target
 
 
 def _stamp():
     return time.strftime("%Y-%m-%d %H:%M:%S")
-
-
-def _out_dir():
-    d = os.path.join(J.data_root(), "分析结果")
-    os.makedirs(d, exist_ok=True)
-    return d
 
 
 def report(q):
@@ -29,11 +23,12 @@ def report(q):
     base = os.path.splitext(os.path.basename(path))[0]
 
     # 图：用与预览同一套渲染，保证"报告里的图就是屏幕上看到的图"
-    png = os.path.join(tempfile.gettempdir(), "_report.png")
-    J.render_png(png, ser, base, xlabel or "Raman shift (cm-1)", "Intensity",
-                 plot=dict(J._plot_opts(None)), width=1600, height=1000)
-    with open(png, "rb") as fh:
-        img64 = base64.b64encode(fh.read()).decode("ascii")
+    with tempfile.TemporaryDirectory(prefix="crystal-report-") as directory:
+        png = os.path.join(directory, "_report.png")
+        J.render_png(png, ser, base, xlabel or "Raman shift (cm-1)", "Intensity",
+                     plot=dict(J._plot_opts(None)), width=1600, height=1000)
+        with open(png, "rb") as fh:
+            img64 = base64.b64encode(fh.read()).decode("ascii")
 
     # 峰表
     found = J.analyze_peaks(ser[0][1], ser[0][2], None)
@@ -86,10 +81,11 @@ footer{margin-top:28px;color:#8a97a6;font-size:11.5px;border-top:1px solid #e3e8
         "rows": "".join(rows), "src": os.path.basename(path),
     }
 
-    out = os.path.join(_out_dir(), "%s_报告_%s.html" % (base, time.strftime("%Y%m%d-%H%M%S")))
-    with io.open(out, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write(html)
-    return {"path": out, "bytes": len(html.encode("utf-8")), "peaks": len(found)}
+    name = "%s_报告_%s.html" % (base, time.strftime("%Y%m%d-%H%M%S"))
+    out_dir = os.path.join(J.data_root(create=False), "分析结果")
+    with export_target(out_dir, name) as (temporary, final):
+        temporary.write_text(html, encoding="utf-8", newline="\n")
+    return {"path": str(final), "bytes": len(html.encode("utf-8")), "peaks": len(found)}
 
 
 ROUTES = {

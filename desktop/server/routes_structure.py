@@ -214,13 +214,14 @@ def geometry(_q):
     """本地渲染所需的完整几何（一次取回，之后拖动不再请求）。"""
     from .structure_display import view_geometry
     path, model = _model()
-    return view_geometry(model, os.path.basename(path))
+    return {**view_geometry(model, os.path.basename(path)), "source_path": path}
 
 
 def view_export(body):
     """Export the edited structure using the current camera and display choices."""
     from pathlib import Path
     from uuid import uuid4
+    from .export_destination import export_target
 
     path, model = _model()
     style = {"ballStick": "ball", "spaceFill": "space", "wireframe": "wire",
@@ -241,23 +242,24 @@ def view_export(body):
             "show_info": body.get("info", True) and bool(info_items), "info_items": info_items,
             "hide_elements": body.get("hidden", []), "title_text": str(body.get("title") or model.get("name") or "")[:90],
             "legend_labels": body.get("labels") if isinstance(body.get("labels"), dict) else {}}
-    out_dir = Path(J.data_root()) / "导出"
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir = Path(J.data_root(create=False)) / "导出"
     tag = "三视图" if three else "结构视角"
-    out = out_dir / f"{Path(path).stem}_{tag}_{uuid4().hex[:8]}.png"
-    if three:
-        opts.update(width=max(520, width // 3), zoom=1.0)
-        structurelib.render_three_views(out, model, opts=opts)
-    else:
-        structurelib.render_structure(out, model, opts=opts)
-    return {"path": str(out)}
+    name = f"{Path(path).stem}_{tag}_{uuid4().hex[:8]}.png"
+    with export_target(out_dir, name) as (temporary, final):
+        if three:
+            opts.update(width=max(520, width // 3), zoom=1.0)
+            structurelib.render_three_views(temporary, model, opts=opts)
+        else:
+            structurelib.render_structure(temporary, model, opts=opts)
+    return {"path": str(final)}
 
 
 def figure(q):
-    """导出论文级多面体图（白底、晶胞框、坐标轴三角），存到 工具数据/导出。"""
+    """导出论文级多面体图（白底、晶胞框、坐标轴三角）。"""
     import time
 
     import polyrender
+    from .export_destination import export_target
 
     p = cif_path()
     if not p:
@@ -271,20 +273,19 @@ def figure(q):
     if cluster and cluster not in ("", "none", "0"):
         cl = {"element": cluster, "shells": int(float(q.get("shells", ["1"])[0]))}
     base = os.path.splitext(os.path.basename(p))[0]
-    out_dir = os.path.join(J.data_root(), "导出")
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join(J.data_root(create=False), "导出")
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
-    out = os.path.join(out_dir, "%s_多面体_%s.png" % (base, stamp))
-    polyrender.render_poly(
-        p, out, width=w, height=h,
-        yaw_deg=float(q.get("yaw", ["24"])[0]),
-        pitch_deg=float(q.get("pitch", ["16"])[0]),
-        show_cell=q.get("cell", ["1"])[0] in ("1", "true", "yes"),
-        show_axes=q.get("axes", ["1"])[0] in ("1", "true", "yes"),
-        cluster=cl,
-        supersample=int(float(q.get("ss", ["2"])[0]) or 1),
-    )
-    return {"path": out, "width": w, "height": h,
+    with export_target(out_dir, "%s_多面体_%s.png" % (base, stamp)) as (temporary, final):
+        polyrender.render_poly(
+            p, str(temporary), width=w, height=h,
+            yaw_deg=float(q.get("yaw", ["24"])[0]),
+            pitch_deg=float(q.get("pitch", ["16"])[0]),
+            show_cell=q.get("cell", ["1"])[0] in ("1", "true", "yes"),
+            show_axes=q.get("axes", ["1"])[0] in ("1", "true", "yes"),
+            cluster=cl,
+            supersample=int(float(q.get("ss", ["2"])[0]) or 1),
+        )
+    return {"path": str(final), "width": w, "height": h,
             "cluster": cluster or None,
             "supersample": int(float(q.get("ss", ["2"])[0]) or 1)}
 
@@ -294,6 +295,7 @@ def anim(q):
     import time
 
     import polyrender
+    from .export_destination import export_target
 
     p = cif_path()
     if not p:
@@ -306,19 +308,18 @@ def anim(q):
     if cluster and cluster not in ("", "none", "0"):
         cl = {"element": cluster, "shells": int(float(q.get("shells", ["1"])[0]))}
     base = os.path.splitext(os.path.basename(p))[0]
-    out_dir = os.path.join(J.data_root(), "导出")
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join(J.data_root(create=False), "导出")
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
-    out = os.path.join(out_dir, "%s_旋转图_%s.gif" % (base, stamp))
-    polyrender.render_anim(
-        p, out, frames=frames, width=w, height=h,
-        pitch_deg=float(q.get("pitch", ["16"])[0]),
-        duration_ms=int(float(q.get("ms", ["90"])[0])),
-        cluster=cl,
-        supersample=int(float(q.get("ss", ["1"])[0]) or 1),
-    )
-    return {"path": out, "frames": frames, "width": w, "height": h,
-            "bytes": os.path.getsize(out)}
+    with export_target(out_dir, "%s_旋转图_%s.gif" % (base, stamp)) as (temporary, final):
+        polyrender.render_anim(
+            p, str(temporary), frames=frames, width=w, height=h,
+            pitch_deg=float(q.get("pitch", ["16"])[0]),
+            duration_ms=int(float(q.get("ms", ["90"])[0])),
+            cluster=cl,
+            supersample=int(float(q.get("ss", ["1"])[0]) or 1),
+        )
+    return {"path": str(final), "frames": frames, "width": w, "height": h,
+            "bytes": final.stat().st_size}
 
 
 def panels(q):
@@ -326,6 +327,7 @@ def panels(q):
     import time
 
     import polyrender
+    from .export_destination import export_target
 
     raw = str(q.get("cifs", [""])[0]).strip()
     cifs = [c for c in raw.split("|") if c and os.path.isfile(c)]
@@ -359,15 +361,14 @@ def panels(q):
                          "show_cell": False},
             })
 
-    out_dir = os.path.join(J.data_root(), "导出")
-    os.makedirs(out_dir, exist_ok=True)
+    out_dir = os.path.join(J.data_root(create=False), "导出")
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
-    out = os.path.join(out_dir, "多面板_%s.png" % stamp)
-    polyrender.render_panels(out, panels, width=w, height=h, cols=cols,
-                             supersample=int(float(q.get("ss", ["2"])[0]) or 1),
-                             col_titles=col_titles if len(cifs) > 1 else None,
-                             title=str(q.get("title", [""])[0] or ""))
-    return {"path": out, "panels": len(panels), "cifs": len(cifs)}
+    with export_target(out_dir, "多面板_%s.png" % stamp) as (temporary, final):
+        polyrender.render_panels(str(temporary), panels, width=w, height=h, cols=cols,
+                                 supersample=int(float(q.get("ss", ["2"])[0]) or 1),
+                                 col_titles=col_titles if len(cifs) > 1 else None,
+                                 title=str(q.get("title", [""])[0] or ""))
+    return {"path": str(final), "panels": len(panels), "cifs": len(cifs)}
 
 
 ROUTES = {

@@ -5,12 +5,38 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:crystal_ui/ui/workbench.dart';
+import 'package:crystal_ui/api.dart' show ExportCancelled;
 
 // 一张真实的 1×1 PNG（假字节会让 Image.memory 抛 Invalid image data）
 final _png = base64Decode(
     'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==');
 
 void main() {
+  testWidgets('取消另存不会误报成功或失败，可直接重新导出', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: WorkbenchDialog(
+        loader: (_) async => _png,
+        onExport: (type, fmt, title) async {
+          if (++attempts == 1) throw const ExportCancelled();
+          if (attempts == 2) throw const FormatException('写入受限');
+        },
+      ),
+    ));
+    await tester.pump();
+    await tester.tap(find.text('导出 PNG'));
+    await tester.pump();
+    expect(find.text('已取消导出'), findsOneWidget);
+    expect(find.textContaining('已导出'), findsNothing);
+    expect(find.textContaining('导出失败'), findsNothing);
+    await tester.tap(find.text('导出 SVG'));
+    await tester.pump();
+    expect(find.textContaining('导出失败'), findsOneWidget);
+    await tester.tap(find.text('导出 PNG'));
+    await tester.pump();
+    expect(find.text('已导出 PNG'), findsOneWidget);
+  });
+
   testWidgets('十个图型都在左栏', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: WorkbenchDialog(

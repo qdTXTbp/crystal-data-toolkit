@@ -1,9 +1,9 @@
 ﻿Crystal Data Toolkit  User Guide · Classic Tool Reference
 (JASCO .jws conversion - Raman peak analysis - mineral identification)
-(guide version: 5.0.2)
+(guide version: 5.0.3)
 ============================================================
 
-Windows 5.0.2
+Windows 5.0.3
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
   and optional components on first launch. To return to setup, open
@@ -14,9 +14,20 @@ Windows 5.0.2
   Begin with [Learning center]. See the current workspace manual and courses
   in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
 
+  After importing a CIF, choose Structure → 3D measurements or CrystalWalk in
+  the inspector. Both open the current crystal, its atoms and unit cell.
+  Check the cell parameters. Drag to rotate, scroll to zoom and double-click
+  an empty area to reset the view. The a, b and c axes rotate with the model.
+  You can also look along each axis.
+  Select two atoms for their straight-line distance (Å), three for the angle
+  at the second atom (°), or four for the dihedral angle (°). Clear to start
+  over. The viewer uses displayed coordinates and does not automatically find
+  the nearest neighbor across unit cell boundaries. For independent design,
+  Blank lattice design starts without loading the CIF or changing the original.
+
 About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
-  classic tool names, menus and shortcuts may differ from version 5.0.2.
+  classic tool names, menus and shortcuts may differ from version 5.0.3.
   Press Ctrl+K on the relevant tool page to search for a command.
   [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
   Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
@@ -63,6 +74,15 @@ About this reference
   Choose Excel for an embedded chart or CSV for plain data. For a batch,
   search for Start batch.
 
+Export locations on Windows
+  A single file with a known format opens Save As. Choose a folder for
+  multi-file batches, background workflow reports, large spectrum intervals
+  and original method attachments. Cancelling the picker stops the export
+  before it starts. Existing files are never overwritten.
+  Ordinary files go directly to the chosen location. Registered project
+  outputs also retain an internal copy for history checks and project
+  packages. Previews, automatic snapshots and in-project saves skip the picker.
+
 Classic peak controls
   The following notes describe the classic interface. Check the current
   workspace manual for mouse controls and shortcuts.
@@ -85,7 +105,7 @@ Peaks were detected that should not be there
 2. Interface overview
 ============================================================
 
-Classic layout. For the 5.0.2 workspace, open docs/说明书与实操课程.html.
+Classic layout. For the 5.0.3 workspace, open docs/说明书与实操课程.html.
 
 The window has three parts: a toolbar on top, operations on the left, charts on
 the right.
@@ -179,14 +199,14 @@ Notes
 4. What is output, and where
 ============================================================
 
-Two choices in [2. Output location]:
+For current Windows exports, see Chapter 1. The following two choices
+belong to the classic interface under [2. Output location]:
   Save next to the source file (recommended)   outputs go beside the .jws
   A folder I choose                            outputs go to that folder
 
-Analysis results (peak fits, pairing reports, similarity matrices, clustering,
-imaging, reports, unknown-spectrum searches) always go to
-  工具数据/分析结果            inside the tool data folder,
-so your sample folders are never cluttered by analysis output.
+Fixed output folders such as 工具数据/分析结果 in later chapters refer to
+classic tools. Current Windows exports go to the location you choose.
+Keep the internal copies of registered outputs for verification and packaging.
 
 File naming
   Conversion     <name>.xlsx / .csv / .png
@@ -837,13 +857,10 @@ My peaks are wider after irradiation
 18. Frequently asked questions
 ============================================================
 
-Q1 Will data be written to another disk?
-  No. Downloads (reference spectra and RRUFF packages), analysis results and
-  reports all go to 工具数据 inside the tool folder (or to
-  %LOCALAPPDATA%\晶体数据处理工具\工具数据 when the tool folder is read-only). The
-  only exception is the conversion output, which by default goes next to your
-  source file because that is usually what you want; change [2. Output location]
-  if you prefer somewhere else.
+Q1 Where can I find exported files?
+  Check the location you selected when exporting. Reference spectra, RRUFF
+  packages and internal project archives remain in the data folder. Check
+  the current path under [Tools and settings] → [Data folder].
 
 Q2 Why does my CSV show only numbers in WPS?
   A CSV cannot contain a chart. Choose "Excel (with chart)" or PNG instead.

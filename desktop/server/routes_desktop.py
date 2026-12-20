@@ -14,6 +14,7 @@ from workbench.app import LABELS, csv_result, result_report, verify_calibration
 from workbench.store import Projects, pack
 from .core import STATE, reload_session, list_files, save_session
 from .routes_files import post_add
+from .export_destination import delivery, export_target, selected_file
 
 ROOT = Path(settings.app_dir())
 PROJECT_LOCK = Lock()
@@ -40,6 +41,10 @@ def store():
 def project_protection(body):
     from workbench.protection import handle
     root=Path(settings.data_root())
+    if body.get("action") == "export" and selected_file():
+        with export_target(root / "项目包", "科研项目.crystalproject") as (temp, final):
+            result = handle(project_path(), root, body, target=temp)
+        return {**result, "path": str(final)}
     result=handle(project_path(),root,body)
     if body.get("action")=="catalog":
         example=first_run.example_path(root)
@@ -213,9 +218,9 @@ def _validate_axis(kind, curve):
 def learning_center(body):
     if body.get("action")=="export":
         from workbench.learning_docs import html
-        folder=Path(settings.data_root())/"学习资料"
-        folder.mkdir(parents=True,exist_ok=True)
-        return dict(path=str(save_version(folder/"使用说明书与实操课程.html",html())))
+        with export_target(Path(settings.data_root())/"学习资料", "使用说明书与实操课程.html") as (temp, final):
+            temp.write_bytes(html())
+        return dict(path=str(final))
     from workbench.learning import handle
     return handle(store(),body,Path(settings.data_root()) / "分析结果" if body.get("lesson") in ("report","protect") else None)
 
@@ -286,7 +291,10 @@ def spectrum_window(body):
     if body.get("background") is True:
         from workbench import spectrum_jobs
         with PROJECT_LOCK:
-            return spectrum_jobs.window(store(), settings.data_root(), body)
+            root = settings.data_root()
+            if body.get("action") == "export" and (send := delivery(root)):
+                return spectrum_jobs.window(store(), root, body, deliver=send)
+            return spectrum_jobs.window(store(), root, body)
     from workbench.large_spectrum import handle
     return handle(store(), settings.data_root(), body)
 
@@ -296,7 +304,10 @@ def project_issues(body):
     check = project_check(body)
     if check["sha256"] != body.get("sha256"):
         raise ValueError("文件已变化，请重新预览后导出。")
-    return export(check,Path(settings.data_root())/"导入检查")
+    with export_target(Path(settings.data_root())/"导入检查", "导入质检.csv") as (temp, final):
+        result = export(check, temp.parent)
+        Path(result["path"]).rename(temp)
+    return {**result, "path": str(final)}
 
 
 def workspace_file(raw):
@@ -532,6 +543,12 @@ def project_archive(body):
     root=Path(settings.data_root())
     if body["action"]=="restore":
         return archive.restore(Path(body["path"]),root)
+    if body["action"] in ("backup", "diagnostics") and selected_file():
+        backup = body["action"] == "backup"
+        action = archive.backup if backup else archive.diagnostics
+        with export_target(root, "样品库.crystalbackup" if backup else "诊断.json") as (temp, final):
+            result = action(store(), root, target=temp)
+        return {**result, "path": str(final)}
     if body["action"]=="backup":
         return archive.backup(store(),root)
     if body["action"]=="diagnostics":
@@ -572,7 +589,10 @@ def section_preview(body):
 
 def workflow_groups(body):
     from workbench.workflow_groups import handle
-    return handle(store(),body,Path(settings.data_root()) / "分析结果")
+    root = Path(settings.data_root())
+    if body.get("action") == "export_start" and (send := delivery(root)):
+        return handle(store(),body,root / "分析结果",deliver=send)
+    return handle(store(),body,root / "分析结果")
 
 
 def extensions(body):

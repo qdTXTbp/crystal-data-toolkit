@@ -412,7 +412,7 @@ def snapshot(store,body):
         return status(db,read(db,project,body.get("group")))
 
 
-def handle(store,body,folder=None):
+def handle(store,body,folder=None,*,deliver=None):
     action=body.get("action")
     project=body["project"]
     if action in ("quant_catalog", "quant_preview", "quant_save"):
@@ -420,6 +420,8 @@ def handle(store,body,folder=None):
         return quantify(store, body)
     if action in ("export_start","export_status","export_cancel"):
         from .report_jobs import handle as jobs
+        if action == "export_start" and deliver is not None:
+            return jobs(store,body,folder,deliver=deliver)
         return jobs(store,body,folder)
     if action in ("statistics","summary","export"):
         return report(store,snapshot(store,body),body,folder)

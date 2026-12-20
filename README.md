@@ -4,13 +4,27 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **[下载 v5.0 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [文件校验与性能实测](desktop/docs/发行核验-v5.0.md) · [v4.1 迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
+> **[下载 v5.0.3 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0.3)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [升级说明](desktop/docs/发行说明-v5.0.3.md) · [迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
 
-## v5.0.2 · 双击 EXE 启动
+## v5.0.3 · 查看当前晶体并测量
+
+在「结构」中导入 CIF，点「三维测量」或检查器里的「CrystalWalk 三维」。默认打开当前晶体。拖动旋转，滚轮缩放，双击空白处复位。可沿 a、b、c 观察，右侧列出晶胞、空间群和选中位点的参数。「空白晶格设计」单独打开原来的离线设计器。
+
+依次点选两个原子测直线距离，第三点测以第二点为顶点的夹角，第四点测二面角。测量基于当前显示的三维坐标，不自动改用相邻晶胞的最近原子。
+
+![低堇青石三维视图与 O–Al–O 夹角测量](desktop/docs/v503-crystal.png)
+
+图中使用[低堇青石参考 CIF](desktop/tests/cordierite_refs/堇青石_低堇青石_1527410.cif)。O–Al 和 Al–O 距离分别为 1.750 Å、1.756 Å，O–Al–O 夹角为 95.37°。
+
+**导出前选择位置**　单文件先选文件名，多文件批处理和后台导出先选文件夹。取消不启动导出。需要核验的项目输出在库内保留一份归档。
+
+**从 5.0.0 更新**　可直接在「工具与设置 → 检查更新」选择安装包或绿色版。先备份，退出旧程序后再安装或解压到新目录。程序不会静默替换正在运行的版本。
+
+## 启动 Windows 工作台
 
 - **已完成构建和核验的源码工作区**　双击根目录的 `Start.exe`。启动器带蓝白莲花图标，直接打开已核验的工作台。请保留整个目录结构。
 - **绿色版和安装版**　完整解压绿色版后双击 `晶体数据处理工具.exe`，安装版可从开始菜单启动。两者都不需要运行命令脚本。
-- **从仓库获取源码**　根目录启动器由本机打包核验过程生成，绑定到该次构建。详见 [v5.0.2 启动与核验](desktop/docs/启动与核验-v5.0.2.md)。上方 v5.0 下载仍对应原始发行包。
+- **从仓库获取源码**　根目录启动器由本机打包核验过程生成，绑定到该次构建。详见 [v5.0.2 启动与核验](desktop/docs/启动与核验-v5.0.2.md)。[原版核验记录](desktop/docs/发行核验-v5.0.md)只对应 v5.0。
 
 延续 [v5.0.1 的修复](desktop/docs/修复与验证-v5.0.1.md)，支持大谱图后台处理、完整网格出版和独立质控核对。可参阅 [v5.0.1 性能实测](desktop/docs/成品核验-v5.0.1.md)。
 

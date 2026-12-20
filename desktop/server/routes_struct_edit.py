@@ -29,7 +29,9 @@ def measure(q):
             idx.append(int(float(raw)))
     if len(idx) < 2:
         raise ValueError("至少要两个原子")
+    from .structure_display import check_view
     model = _model()
+    check_view(model, q)
     atoms = model.get("atoms") or []
     pts = []
     labels = []

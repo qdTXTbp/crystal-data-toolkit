@@ -1,8 +1,11 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+
+import '../theme.dart' show Dim;
+
+part 'crystal_overlay.dart';
 
 /// 结构的三维几何（一次从后端取回，之后旋转/缩放全在本地算）。
 ///
@@ -45,7 +48,13 @@ class MolPoly {
 }
 
 class StructGeometry {
-  StructGeometry(this.atoms, this.bonds, [this.polys = const []]);
+  StructGeometry(this.atoms, this.bonds,
+      [this.polys = const [], this.cell, this.viewId]);
+  final CrystalCell? cell;
+  final String? viewId;
+
+  String get viewQuery =>
+      viewId == null ? '' : '&view=${Uri.encodeQueryComponent(viewId!)}';
   final List<Atom3> atoms;
   final List<Bond3> bonds;
   final List<MolPoly> polys;
@@ -53,15 +62,26 @@ class StructGeometry {
   bool get isEmpty => atoms.isEmpty;
 
   static StructGeometry fromJson(Map<String, dynamic> j) {
-    final atoms = ((j['atoms'] as List?) ?? <dynamic>[])
-        .whereType<Map>()
-        .map((m) => Atom3.fromJson(m.cast<String, dynamic>()))
-        .toList();
+    // The indices are shared by the inspector, edits and the measuring API.
+    // Dropping a malformed row would silently reassign all subsequent picks.
+    final atoms = <Atom3>[];
+    for (final row in (j['atoms'] as List?) ?? const []) {
+      if (row is! Map ||
+          (row['index'] != null && row['index'] != atoms.length)) {
+        throw const FormatException('原子索引与当前模型不匹配');
+      }
+      final a = Atom3.fromJson(row.cast<String, dynamic>());
+      if (![a.x, a.y, a.z, a.radius].every((v) => v.isFinite) ||
+          a.radius <= 0) {
+        throw const FormatException('原子坐标或半径无效');
+      }
+      atoms.add(a);
+    }
     final bonds = ((j['bonds'] as List?) ?? <dynamic>[])
         .whereType<Map>()
-        .map((m) => Bond3(
-            (m['i'] as num).toInt(), (m['j'] as num).toInt()))
-        .where((b) => b.i < atoms.length && b.j < atoms.length)
+        .map((m) => Bond3((m['i'] as num).toInt(), (m['j'] as num).toInt()))
+        .where((b) =>
+            b.i >= 0 && b.j >= 0 && b.i < atoms.length && b.j < atoms.length)
         .toList();
     final polys = <MolPoly>[];
     for (final raw in ((j['polys'] as List?) ?? <dynamic>[])) {
@@ -87,7 +107,8 @@ class StructGeometry {
         faces,
       ));
     }
-    return StructGeometry(atoms, bonds, polys);
+    return StructGeometry(
+        atoms, bonds, polys, CrystalCell.fromJson(j), j['view_id'] as String?);
   }
 }
 
@@ -115,6 +136,14 @@ class Camera3 {
     zoom = (zoom * math.pow(1.12, step).toDouble()).clamp(0.25, 6.0);
   }
 
+  /// Look along a direct lattice vector (not the normal to a Miller plane).
+  void along(List<double> vector) {
+    final horizontal = math.sqrt(vector[0] * vector[0] + vector[2] * vector[2]);
+    yaw = horizontal < 1e-12 ? 0 : math.atan2(-vector[0], vector[2]);
+    pitch = math.atan2(vector[1], horizontal);
+    zoom = 1;
+  }
+
   void reset() {
     yaw = 0.6;
     pitch = 0.35;
@@ -129,10 +158,79 @@ class Projected {
   final double x, y, r, depth;
 }
 
-/// 把三维模型投到二维画布。
-///
-/// 正交投影 + 按深度排序（先画远的）：结构图里原子半径差异很大，
-/// 不做深度排序会出现"后面的原子压在前面原子的上面"。
+/// A single orthographic transform for all layers. The server translates the
+/// atoms, polyhedra and eight corners by the SAME centroid, not the cell centre.
+class Projection3 {
+  Projection3(StructGeometry g, Camera3 camera, double width, double height,
+      {double padding = 24, double radiusScale = 1})
+      : cy = math.cos(camera.yaw),
+        sy = math.sin(camera.yaw),
+        cp = math.cos(camera.pitch),
+        sp = math.sin(camera.pitch) {
+    var loX = double.infinity, hiX = double.negativeInfinity;
+    var loY = double.infinity, hiY = double.negativeInfinity;
+    void include(double x, double y, double z, double r) {
+      final u = cy * x + sy * z;
+      final v = cp * y - sp * (-sy * x + cy * z);
+      loX = math.min(loX, u - r);
+      hiX = math.max(hiX, u + r);
+      loY = math.min(loY, v - r);
+      hiY = math.max(hiY, v + r);
+    }
+
+    final corners = g.cell?.corners ?? const <List<double>>[];
+    for (final a in g.atoms) {
+      include(a.x, a.y, a.z,
+          a.radius * (corners.isEmpty ? 1 : math.max(1, radiusScale)));
+    }
+    for (final p in corners) {
+      include(p[0], p[1], p[2], 0);
+    }
+    final fitX = math.max(1.0, width - 2 * padding);
+    final fitY = math.max(1.0, height - 2 * padding);
+    if (corners.isEmpty) {
+      // Molecules and older servers keep their origin-based framing.
+      final extent =
+          math.max(1e-9, math.max(math.max(-loX, hiX), math.max(-loY, hiY)));
+      scale = math.min(fitX, fitY) * camera.zoom / (2 * extent);
+      ox = width / 2;
+      oy = height / 2;
+    } else {
+      scale = math.min(fitX / math.max(1e-9, hiX - loX),
+              fitY / math.max(1e-9, hiY - loY)) *
+          camera.zoom;
+      ox = (width - (hiX + loX) * scale) / 2;
+      oy = (height + (hiY + loY) * scale) / 2;
+    }
+  }
+  final double cy, sy, cp, sp;
+  late final double scale, ox, oy;
+
+  List<double> rotate(List<double> p) {
+    final z = -sy * p[0] + cy * p[2];
+    return [cy * p[0] + sy * p[2], cp * p[1] - sp * z, sp * p[1] + cp * z];
+  }
+
+  Offset screen(List<double> rotated) =>
+      Offset(ox + rotated[0] * scale, oy - rotated[1] * scale);
+
+  List<Projected> atoms(StructGeometry g, double radiusScale) {
+    final out = List<Projected>.generate(g.atoms.length, (i) {
+      final a = g.atoms[i];
+      final z = -sy * a.x + cy * a.z;
+      // Match the exported view: negative camera Z faces the viewer.
+      return Projected(
+          i,
+          ox + (cy * a.x + sy * a.z) * scale,
+          oy - (cp * a.y - sp * z) * scale,
+          math.max(1.6, a.radius * scale * radiusScale),
+          -(sp * a.y + cp * z));
+    }, growable: false);
+    out.sort((a, b) => a.depth.compareTo(b.depth));
+    return out;
+  }
+}
+
 List<Projected> projectGeometry(
   StructGeometry g,
   Camera3 cam,
@@ -140,37 +238,10 @@ List<Projected> projectGeometry(
   double height, {
   double padding = 24,
   double radiusScale = 1.0,
-}) {
-  if (g.isEmpty) return const [];
-  final cosY = math.cos(cam.yaw), sinY = math.sin(cam.yaw);
-  final cosP = math.cos(cam.pitch), sinP = math.sin(cam.pitch);
-
-  // 先求屏幕空间范围，再统一缩放到画布
-  final tmp = Float64List(3 * g.atoms.length);
-  var cursor = 0;
-  var maxExt = 1e-9;
-  for (final a in g.atoms) {
-    final x1 = a.x * cosY + a.z * sinY;
-    final z1 = -a.x * sinY + a.z * cosY;
-    final y2 = a.y * cosP - z1 * sinP;
-    final z2 = a.y * sinP + z1 * cosP;
-    tmp[cursor++] = x1;
-    tmp[cursor++] = y2;
-    tmp[cursor++] = z2;
-    final ext = math.max(x1.abs(), y2.abs()) + a.radius;
-    if (ext > maxExt) maxExt = ext;
-  }
-
-  final scale = (math.min(width, height) / 2 - padding) / maxExt * cam.zoom;
-  final cx = width / 2, cy = height / 2;
-  final out = List<Projected>.generate(g.atoms.length, (i) {
-    final j = 3 * i;
-    return Projected(i, cx + tmp[j] * scale, cy - tmp[j+1] * scale,
-        math.max(1.6, g.atoms[i].radius * scale * radiusScale), tmp[j+2]);
-  }, growable: false);
-  out.sort((a, b) => a.depth.compareTo(b.depth)); // 远→近
-  return out;
-}
+}) =>
+    Projection3(g, cam, width, height,
+            padding: padding, radiusScale: radiusScale)
+        .atoms(g, radiusScale);
 
 /// 投影后的一个多面体三角面（供画家算法使用）
 class FaceProj {
@@ -188,28 +259,12 @@ List<FaceProj> projectPolyFaces(
   double width,
   double height, {
   double padding = 24,
+  Projection3? projection,
 }) {
   if (g.isEmpty || g.polys.isEmpty) return const [];
-  final cosY = math.cos(cam.yaw), sinY = math.sin(cam.yaw);
-  final cosP = math.cos(cam.pitch), sinP = math.sin(cam.pitch);
-
-  var maxExt = 1e-9;
-  for (final a in g.atoms) {
-    final x1 = a.x * cosY + a.z * sinY;
-    final z1 = -a.x * sinY + a.z * cosY;
-    final y2 = a.y * cosP - z1 * sinP;
-    final ext = math.max(x1.abs(), y2.abs()) + a.radius;
-    if (ext > maxExt) maxExt = ext;
-  }
-  final scale = (math.min(width, height) / 2 - padding) / maxExt * cam.zoom;
-  final cx = width / 2, cy = height / 2;
-
-  List<double> rot(List<double> p) {
-    final x1 = p[0] * cosY + p[2] * sinY;
-    final z1 = -p[0] * sinY + p[2] * cosY;
-    return [x1, p[1] * cosP - z1 * sinP, p[1] * sinP + z1 * cosP];
-  }
-
+  final frame =
+      projection ?? Projection3(g, cam, width, height, padding: padding);
+  final rot = frame.rotate;
   final out = <FaceProj>[];
   for (final poly in g.polys) {
     for (final f in poly.faces) {
@@ -221,12 +276,8 @@ List<FaceProj> projectPolyFaces(
       final nz = ux * vy - uy * vx;
       final nlen = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-9;
       out.add(FaceProj(
-        (r0[2] + r1[2] + r2[2]) / 3.0,
-        [
-          Offset(cx + r0[0] * scale, cy - r0[1] * scale),
-          Offset(cx + r1[0] * scale, cy - r1[1] * scale),
-          Offset(cx + r2[0] * scale, cy - r2[1] * scale),
-        ],
+        -(r0[2] + r1[2] + r2[2]) / 3.0,
+        [frame.screen(r0), frame.screen(r1), frame.screen(r2)],
         nz / nlen,
         poly.color,
       ));
@@ -236,28 +287,35 @@ List<FaceProj> projectPolyFaces(
   return out;
 }
 
-/// 点选：返回最近的原子下标（按屏幕距离与半径判断）。
-int? pickProjected(List<Projected> pts, double x, double y, {double slack = 1.3}) {
+/// Prefer a painted circle over the hit slop of its neighbour. Points are in
+/// painter's order, so occluded atoms must not win by being nearer the centre.
+int? pickProjected(List<Projected> pts, double x, double y,
+    {double slack = 1.3}) {
   int? best;
   var bestD = double.infinity;
-  for (final p in pts) {
+  for (final p in pts.reversed) {
     final dx = p.x - x, dy = p.y - y;
     final d2 = dx * dx + dy * dy;
-    final limit = (p.r * slack) * (p.r * slack);
-    if (d2 < bestD && d2 <= limit) {
+    if (d2 <= p.r * p.r) return p.index;
+    final limit = math.max(p.r * slack, 5.0);
+    if (d2 < bestD && d2 <= limit * limit) {
       bestD = d2;
       best = p.index;
     }
   }
   return best;
 }
+
 /// 画布：用本地投影直接绘制结构（拖动不掉帧）。
-class Struct3View extends StatelessWidget {
+class Struct3View extends StatefulWidget {
   const Struct3View({
     super.key,
     required this.geometry,
     required this.camera,
     this.selected = const <int>{},
+    this.order = const <int>[],
+    this.showCell = true,
+    this.showAxes = true,
     this.highlight,
     this.onPick,
     this.onDrag,
@@ -270,6 +328,8 @@ class Struct3View extends StatelessWidget {
   final StructGeometry geometry;
   final Camera3 camera;
   final Set<int> selected;
+  final List<int> order;
+  final bool showCell, showAxes;
   final Set<int>? highlight;
   final void Function(int index)? onPick;
   final void Function(double dx, double dy)? onDrag;
@@ -279,29 +339,71 @@ class Struct3View extends StatelessWidget {
   final StructStyle style;
 
   @override
+  State<Struct3View> createState() => _Struct3ViewState();
+}
+
+class _Struct3ViewState extends State<Struct3View> {
+  Offset? _lastEmpty;
+  DateTime? _lastTime;
+
+  @override
   Widget build(BuildContext context) {
+    final geometry = widget.geometry,
+        camera = widget.camera,
+        style = widget.style;
     return LayoutBuilder(builder: (context, cons) {
       final w = cons.maxWidth.isFinite ? cons.maxWidth : 600.0;
       final h = cons.maxHeight.isFinite ? cons.maxHeight : 480.0;
-      final pts = projectGeometry(geometry, camera, w, h,
-          radiusScale: style.radiusScale);
+      final frame =
+          Projection3(geometry, camera, w, h, radiusScale: style.radiusScale);
+      final pts = frame.atoms(geometry, style.radiusScale);
       return GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
-          final hit = pickProjected(pts, d.localPosition.dx, d.localPosition.dy);
-          if (hit != null) onPick?.call(hit);
+          final hit =
+              pickProjected(pts, d.localPosition.dx, d.localPosition.dy);
+          // Flutter's double tap recognizer also consumes two fast clicks on
+          // adjacent sites. Only two clicks on empty canvas should reset.
+          if (hit != null) {
+            _lastEmpty = null;
+            widget.onPick?.call(hit);
+          } else {
+            final now = DateTime.now();
+            if (_lastEmpty != null &&
+                (_lastEmpty! - d.localPosition).distance < 14 &&
+                now.difference(_lastTime!) < kDoubleTapTimeout) {
+              _lastEmpty = null;
+              widget.onReset?.call();
+            } else {
+              _lastEmpty = d.localPosition;
+              _lastTime = now;
+            }
+          }
         },
-        onPanUpdate: (d) => onDrag?.call(d.delta.dx, d.delta.dy),
-        onPanEnd: (_) => onPanEnd?.call(),
-        onDoubleTap: () => onReset?.call(),
+        onPanUpdate: (d) {
+          _lastEmpty = null;
+          widget.onDrag?.call(d.delta.dx, d.delta.dy);
+        },
+        onPanEnd: (_) => widget.onPanEnd?.call(),
         child: Listener(
           onPointerSignal: (e) {
-            if (e is PointerScrollEvent) onWheel?.call(e.scrollDelta.dy);
+            if (e is PointerScrollEvent) widget.onWheel?.call(e.scrollDelta.dy);
           },
-          child: CustomPaint(
+          child: ClipRect(
+              child: CustomPaint(
             size: Size(w, h),
-            painter: _Struct3Painter(geometry, pts, selected,
-                highlight ?? const <int>{}, style, camera),
-          ),
+            painter: _Struct3Painter(
+                geometry,
+                pts,
+                widget.selected,
+                widget.highlight ?? const <int>{},
+                style,
+                camera,
+                frame,
+                widget.showCell,
+                widget.showAxes,
+                widget.order),
+          )),
         ),
       );
     });
@@ -310,7 +412,10 @@ class Struct3View extends StatelessWidget {
 
 class _Struct3Painter extends CustomPainter {
   _Struct3Painter(this.g, this.pts, this.selected, this.highlight, this.style,
-      this.cam);
+      this.cam, this.frame, this.showCell, this.showAxes, this.order);
+  final Projection3 frame;
+  final bool showCell, showAxes;
+  final List<int> order;
   final Camera3 cam;
   final StructGeometry g;
   final List<Projected> pts;
@@ -320,8 +425,11 @@ class _Struct3Painter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    final cell = g.cell;
+    if (cell != null && showCell) _drawCell(canvas, frame, cell, showAxes);
     if (style == StructStyle.polyhedra && g.polys.isNotEmpty) {
-      final faces = projectPolyFaces(g, cam, size.width, size.height);
+      final faces =
+          projectPolyFaces(g, cam, size.width, size.height, projection: frame);
       for (final f in faces) {
         final c = Color(f.color);
         final path = Path()
@@ -340,10 +448,6 @@ class _Struct3Painter extends CustomPainter {
                   .withValues(alpha: 0.55));
       }
     }
-    final centres = <int>{
-      if (style == StructStyle.polyhedra)
-        for (final p in g.polys) p.centre
-    };
     final bondPaint = Paint()
       ..color = const Color(0xFF8A97A6)
       ..strokeWidth = 2.0
@@ -355,7 +459,8 @@ class _Struct3Painter extends CustomPainter {
         pos[p.index] = Offset(p.x, p.y);
       }
       for (final b in g.bonds) {
-        if (b.i<0 || b.i>=pos.length || b.j<0 || b.j>=pos.length) continue;
+        if (b.i < 0 || b.i >= pos.length || b.j < 0 || b.j >= pos.length)
+          continue;
         canvas.drawLine(pos[b.i], pos[b.j], bondPaint);
       }
     }
@@ -366,11 +471,28 @@ class _Struct3Painter extends CustomPainter {
       ..strokeWidth = 1.0;
     for (final p in pts) {
       final atom = g.atoms[p.index];
-      if (centres.contains(p.index) && !selected.contains(p.index)) {
-        continue;
-      }
+      // Keep small centre markers in polyhedra too, so every hit is visible.
       final c = Offset(p.x, p.y);
-      canvas.drawCircle(c, p.r, fill..color = Color(atom.color));
+      final base = Color(atom.color);
+      if (p.r >= 5 && pts.length < 500 && style != StructStyle.polyhedra) {
+        fill.shader = RadialGradient(
+            center: const Alignment(-0.32, -0.4),
+            radius: .72,
+            colors: [
+              Color.lerp(base, Colors.white, .62)!,
+              base,
+              Color.lerp(base, const Color(0xFF0E274C), .55)!
+            ],
+            stops: const [
+              0,
+              .45,
+              1
+            ]).createShader(Rect.fromCircle(center: c, radius: p.r));
+      } else {
+        fill.shader = null;
+        fill.color = base;
+      }
+      canvas.drawCircle(c, p.r, fill);
       canvas.drawCircle(c, p.r, outline);
       if (selected.contains(p.index) || highlight.contains(p.index)) {
         canvas.drawCircle(
@@ -384,6 +506,11 @@ class _Struct3Painter extends CustomPainter {
               ..strokeWidth = 2.0);
       }
     }
+    if (cell != null && showAxes) {
+      if (showCell) _drawAxisLabels(canvas, frame, cell);
+      _drawCompass(canvas, size, frame, cell);
+    }
+    if (order.isNotEmpty) _drawMeasurement(canvas, pts, order);
   }
 
   @override
@@ -392,10 +519,10 @@ class _Struct3Painter extends CustomPainter {
 
 /// 结构显示样式。Tkinter 版有球棍 / 空间填充 / 线框三种，这里保持一致。
 enum StructStyle {
-  ballStick,   // 球棍：半径按元素共价半径，画键
-  spaceFill,   // 空间填充：半径放大 1.6 倍，不画键
-  wireframe,   // 线框：原子缩成小点，只强调键
-  polyhedra,   // 多面体：半透明配位多面体（论文插图那种）
+  ballStick, // 球棍：半径按元素共价半径，画键
+  spaceFill, // 空间填充：半径放大 1.6 倍，不画键
+  wireframe, // 线框：原子缩成小点，只强调键
+  polyhedra, // 多面体：半透明配位多面体（论文插图那种）
 }
 
 extension StructStyleX on StructStyle {

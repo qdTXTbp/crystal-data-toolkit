@@ -30,7 +30,8 @@ import 'ui/project_protection.dart';
 import 'ui/learning_center.dart';
 import 'ui/research_assistant.dart';
 import 'ui/action_bar.dart';
-import 'ui/crystalwalk_view.dart';
+import 'ui/crystal_viewer.dart';
+import 'ui/crystal_measure.dart';
 import 'ui/mol_editor.dart';
 import 'theme.dart';
 import 'ui/theme_preference.dart';
@@ -389,13 +390,18 @@ class _HomePageState extends State<HomePage> {
   Camera3 _cam3 = Camera3();     // 本地相机
   StructStyle _structStyle = StructStyle.ballStick;
   int? editSel;
-  int _geometryRequest = 0, _atomRequest = 0, _measureRequest = 0;
+  int _geometryRequest = 0, _atomRequest = 0;
+  bool _openingCrystal = false;
+  Future<void>? _geometryFlight;
+  String? _geometryProblem;
+  bool _showCrystalCell = true, _showCrystalAxes = true;
   bool _geometryPending = false, _geometryTried = false, _fallbackTried = false;
 
   void _invalidateStructure() {
     _geometryRequest++;
     _atomRequest++;
-    _measureRequest++;
+    _geometryFlight = null;
+    _geometryProblem = null;
     _structSeq++;
     _geometryPending = _geometryTried = _fallbackTried = false;
     _viewTimer?.cancel();
@@ -405,8 +411,7 @@ class _HomePageState extends State<HomePage> {
     _siteRows = [];
     _selectedSite = null;
     editSel = null;
-    pickedAtomIdx = [];
-    measureResult = null;
+    _measure.reset(notify: false);
   }
   List<Map<String,dynamic>> _siteRows = [];
   Map<String,dynamic>? _selectedSite;
@@ -415,8 +420,21 @@ class _HomePageState extends State<HomePage> {
   final TextEditingController _fyCtrl = TextEditingController(text: '0');
   final TextEditingController _fzCtrl = TextEditingController(text: '0');
   int scA = 1, scB = 1, scC = 1;
-  List<int> pickedAtomIdx = <int>[];
-  Map<String, dynamic>? measureResult;
+  late final _measure = CrystalMeasure((url) => api.getJson(url))
+    ..addListener(_measureChanged);
+  List<int> get pickedAtomIdx => _measure.order;
+  Map<String,dynamic>? get measureResult => _measure.result;
+
+  void _measureChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _clearMeasurement() {
+    _atomRequest++;
+    editSel = null;
+    _selectedSite = null;
+    _measure.reset();
+  }
   bool serverDown = false;
   final FocusNode keyFocus = FocusNode();
   final TextEditingController cmdQ = TextEditingController();
@@ -664,6 +682,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _viewTimer?.cancel();
+    _measure.dispose();
     if (_apiReady || _startupIssue != null) api.close();
     _serverProc?.kill();
     _sessionChannel.setMethodCallHandler(null);
@@ -1359,7 +1378,7 @@ class _HomePageState extends State<HomePage> {
         }
       });
     } catch (e) {
-      setState(() => status = '批处理启动失败：' + e.toString());
+      setState(() => status = exportFailure(e, '批处理启动失败：'));
     }
   }
 
@@ -1416,10 +1435,10 @@ class _HomePageState extends State<HomePage> {
       final j = await api.getJson('/api/report') as Map<String, dynamic>;
       setState(() {
         _lastReport = (j['path'] as String?) ?? '';
-        status = '报告已生成（' + (j['peaks'] ?? 0).toString() + ' 个峰）';
+        status = '报告已生成（${j["peaks"]??0} 个峰）· $_lastReport';
       });
     } catch (e) {
-      setState(() => status = '生成报告失败：' + e.toString());
+      setState(() => status = exportFailure(e, '生成报告失败：'));
     }
   }
 
@@ -1442,10 +1461,15 @@ class _HomePageState extends State<HomePage> {
       final j = await api.getJson(q) as Map<String, dynamic>;
       setState(() {
         _lastExport = (j['path'] as String?) ?? '';
-        status = '已导出 ' + fmt.toUpperCase();
+        _lastReport = null;
+        status = '已导出 ${fmt.toUpperCase()} · $_lastExport';
       });
     } catch (e) {
-      _fail('导出失败：' + e.toString());
+      if (e is ExportCancelled) {
+        if (mounted) setState(() => status = e.toString());
+      } else {
+        _fail('导出失败：' + e.toString());
+      }
     }
   }
 
@@ -1845,6 +1869,7 @@ class _HomePageState extends State<HomePage> {
     ...switch (tab) {
       1 => [
         DesktopAction('导入 CIF', Icons.add_box_outlined, importCif),
+        DesktopAction('三维测量', Icons.view_in_ar_outlined, _openCrystalWalk),
         DesktopAction('XRD 模拟', Icons.stacked_line_chart, _quickXrd),
         DesktopAction('出版图', Icons.photo_outlined, exportFigure),
         DesktopAction('导出 CIF', Icons.download_outlined, () => _exportStruct('cif')),
@@ -2437,7 +2462,7 @@ class _HomePageState extends State<HomePage> {
         _toolNote = '完成';
       });
     } catch (e) {
-      setState(() => _toolNote = '失败：' + e.toString());
+      if (mounted) setState(() => _toolNote = exportFailure(e, '失败：'));
     }
   }
 
@@ -2455,7 +2480,7 @@ class _HomePageState extends State<HomePage> {
         _toolNote = '批处理已启动';
       });
     } catch (e) {
-      setState(() => _toolNote = '失败：' + e.toString());
+      if (mounted) setState(() => _toolNote = exportFailure(e, '失败：'));
     }
   }
 
@@ -2522,30 +2547,41 @@ class _HomePageState extends State<HomePage> {
   }
 
   /// 一次性取回三维几何；之后旋转/缩放全在本地，不发请求。
-  Future<void> _loadGeometry3() async {
+  Future<void> _loadGeometry3() {
+    if (_geometryPending && _geometryFlight != null) return _geometryFlight!;
+    return _geometryFlight = _requestGeometry3();
+  }
+
+  Future<void> _requestGeometry3() async {
     final request = ++_geometryRequest;
     _geometryPending = _geometryTried = true;
     _fallbackTried = false;
-    _measureRequest++;
-    final source = cifName;
+    _geometryProblem = null;
+    final source = _structurePath;
+    _measure.reset(notify: false);
     _atomRequest++;
     try {
       final j = await api.getJson('/api/structure/geometry')
           as Map<String, dynamic>;
+      if (!mounted || request != _geometryRequest || source != _structurePath) return;
+      if (source != null && j['source_path'] != null && source != j['source_path']) {
+        throw StateError('当前 CIF 已更改，请重新打开所需文件。');
+      }
       final g = StructGeometry.fromJson(j);
       if (g.isEmpty) throw StateError('没有可显示的原子');
-      if (!mounted || request != _geometryRequest || source != cifName) return;
       setState(() {
         _geom3 = g;
         _siteRows = (j['atoms'] as List).cast<Map<String,dynamic>>();
         _selectedSite = null;
         editSel = null;
-        pickedAtomIdx.clear();
-        measureResult = null;
+        _measure.reset(notify: false);
       });
     } catch (e) {
-      if (mounted && request == _geometryRequest && source == cifName) {
-        setState(() => status = '结构几何加载失败：' + e.toString());
+      if (mounted && request == _geometryRequest && source == _structurePath) {
+        setState(() {
+          _geometryProblem = e.toString();
+          status = '结构几何加载失败：$e';
+        });
       }
     } finally {
       if (request == _geometryRequest) _geometryPending = false;
@@ -2588,9 +2624,7 @@ class _HomePageState extends State<HomePage> {
             .toList();
         structW = (g['width'] as int?) ?? 900;
         structH = (g['height'] as int?) ?? 700;
-        _measureRequest++;
-        pickedAtomIdx = <int>[];
-        measureResult = null;
+        _measure.reset(notify: false);
       });
     } catch (e) {
       if (mounted && mySeq == _structSeq && _geom3 == null) {
@@ -2664,7 +2698,7 @@ class _HomePageState extends State<HomePage> {
       if (!mounted) return;
       setState(() => status = '已保存：' + (r['saved'] ?? '').toString());
     } catch (e) {
-      if (mounted) setState(() => status = '保存失败：' + e.toString());
+      if (mounted) setState(() => status = exportFailure(e, '保存失败：'));
     }
   }
 
@@ -2885,9 +2919,10 @@ class _HomePageState extends State<HomePage> {
                   : '&title=' + Uri.encodeQueryComponent(title.trim()));
           try {
             final r = await api.getJson(url) as Map<String, dynamic>;
-            setState(() => status = '已导出：' + (r['saved'] ?? '').toString());
+            if (mounted) setState(() => status = '已导出：' + (r['saved'] ?? '').toString());
           } catch (e) {
-            setState(() => status = '导出失败：' + e.toString());
+            if (mounted) setState(() => status = exportFailure(e, '导出失败：'));
+            rethrow;
           }
         },
       ),
@@ -3062,45 +3097,39 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// 内嵌 CrystalWalk（WebView2，不跳浏览器）。
+  /// Present current CIF geometry first. The standalone designer starts empty
+  /// and is deliberately reachable only from the explicit design action.
   Future<void> _openCrystalWalk() async {
-    final dir = File(Platform.resolvedExecutable).parent.path;
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      builder: (c) => Dialog(
-        insetPadding: const EdgeInsets.all(18),
-        child: SizedBox(
-          width: 960,
-          height: 680,
-          child: Column(
-            children: [
-              Container(
-                height: 32,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(
-                  color: tok.panel2,
-                  border: Border(bottom: BorderSide(color: tok.line)),
-                ),
-                child: Row(children: [
-                  Text('CrystalWalk · 三维',
-                      style: TextStyle(
-                          fontSize: 11.5,
-                          color: tok.text,
-                          fontWeight: FontWeight.w600)),
-                  const Spacer(),
-                  Text('离线 · WebView2',
-                      style: TextStyle(fontSize: 10, color: tok.dim2)),
-                  const SizedBox(width: 8),
-                  _actionBtn('关闭', () => Navigator.pop(c)),
-                ]),
-              ),
-              Expanded(child: CrystalWalkView(exeDir: dir)),
-            ],
+    if (_openingCrystal) return;
+    _openingCrystal = true;
+    try {
+      while (mounted) {
+        final source = _structurePath;
+        final name = cifName;
+        if (name != null && _geom3 == null) await _loadGeometry3();
+        if (!mounted || source != _structurePath || name != cifName) return;
+        final model = _geom3;
+        final retry = await showDialog<bool>(
+          context: context,
+          builder: (c) => CrystalViewer(
+            tok: tok, name: name, model: model, sites: _siteRows,
+            measure: _measure, error: _geometryProblem,
+            exeDir: File(Platform.resolvedExecutable).parent.path,
+            onPick: (index) {
+              if (mounted && identical(model,_geom3)) _pickAtom(index);
+            },
+            onClear: _clearMeasurement,
           ),
-        ),
-      ),
-    );
+        );
+        if (retry != true || !mounted) return;
+        if (name == null) {
+          await importCif();
+          if (!mounted || cifName == null) return;
+        }
+      }
+    } finally {
+      _openingCrystal = false;
+    }
   }
 
   /// 2D 分子编辑器：画完把 MOL 块发给后端换成 SMILES。
@@ -3211,7 +3240,7 @@ class _HomePageState extends State<HomePage> {
     final request = ++_atomRequest;
     final source = cifName;
     try {
-      final r = await api.getJson('/api/structure/pick?index=$index') as Map<String, dynamic>;
+      final r = await api.getJson('/api/structure/pick?index=$index${_geom3?.viewQuery??""}') as Map<String, dynamic>;
       if (!mounted || request != _atomRequest || source != cifName ||
           editSel != index || r['index'] != index) return;
       setState(() {
@@ -3289,7 +3318,7 @@ class _HomePageState extends State<HomePage> {
           fmt + '&save=1&name=edited') as Map<String, dynamic>;
       setState(() => status = '已导出：' + (r['saved'] ?? '').toString());
     } catch (e) {
-      setState(() => status = '导出失败：' + e.toString());
+      if (mounted) setState(() => status = exportFailure(e, '导出失败：'));
     }
   }
 
@@ -3301,7 +3330,11 @@ class _HomePageState extends State<HomePage> {
           as Map<String, dynamic>;
       setState(() => status = '旋转图已保存：' + (j['path'] ?? '').toString());
     } catch (e) {
-      _fail('旋转图失败：' + e.toString());
+      if (e is ExportCancelled) {
+        if (mounted) setState(() => status = e.toString());
+      } else {
+        _fail('旋转图失败：' + e.toString());
+      }
     }
   }
 
@@ -3318,7 +3351,11 @@ class _HomePageState extends State<HomePage> {
       setState(() => status =
           '多面板图已保存：' + (j['path'] ?? '').toString());
     } catch (e) {
-      _fail('多面板图失败：' + e.toString());
+      if (e is ExportCancelled) {
+        if (mounted) setState(() => status = e.toString());
+      } else {
+        _fail('多面板图失败：' + e.toString());
+      }
     }
   }
 
@@ -3333,35 +3370,21 @@ class _HomePageState extends State<HomePage> {
           as Map<String, dynamic>;
       setState(() => status = '出版图已保存：' + (j['path'] ?? '').toString());
     } catch (e) {
-      setState(() => status = '导出失败：' + e.toString());
+      if (mounted) setState(() => status = exportFailure(e, '导出失败：'));
     }
   }
 
-  Future<void> _pickAtom(int index) async {
-    final request = ++_measureRequest;
-    final source = _structurePath;
-    setState(() {
-      if (pickedAtomIdx.contains(index)) {
-        pickedAtomIdx.remove(index);
-      } else {
-        if (pickedAtomIdx.length >= 4) pickedAtomIdx.clear();
-        pickedAtomIdx.add(index);
-      }
-      measureResult = null;
-    });
-    if (pickedAtomIdx.length < 2) return;
-    try {
-      var q = '/api/structure/measure?i=' + pickedAtomIdx[0].toString() +
-          '&j=' + pickedAtomIdx[1].toString();
-      if (pickedAtomIdx.length >= 3) q += '&k=' + pickedAtomIdx[2].toString();
-      if (pickedAtomIdx.length >= 4) q += '&l=' + pickedAtomIdx[3].toString();
-      final r = await api.getJson(q) as Map<String, dynamic>;
-      if (!mounted || request != _measureRequest || source != _structurePath) return;
-      setState(() => measureResult = r);
-    } catch (e) {
-      if (!mounted || request != _measureRequest || source != _structurePath) return;
-      setState(() => status = '测量失败：' + e.toString());
-    }
+  void _pickAtom(int index) {
+    final g = _geom3;
+    if (index < 0 || (g != null && index >= g.atoms.length)) return;
+    final removing = pickedAtomIdx.contains(index);
+    final nextSite = removing
+        ? pickedAtomIdx.where((n) => n != index).lastOrNull : index;
+    editSel = nextSite;
+    _selectedSite = null;
+    _atomRequest++;
+    unawaited(_measure.pick(index, g));
+    if (nextSite != null) unawaited(_fetchAtomInfo(nextSite));
   }
 
   /// SMILES → 可交互三维（对照 chemistry.ink/mol 的用法）。
@@ -3407,7 +3430,8 @@ class _HomePageState extends State<HomePage> {
     if (g3 != null && !g3.isEmpty) {
       return Padding(
         padding: const EdgeInsets.all(6),
-        child: RepaintBoundary(
+        child: Column(children: [
+          Expanded(child: RepaintBoundary(
           child: StatefulBuilder(
             builder: (context, redraw) => Struct3View(
               geometry: g3,
@@ -3416,11 +3440,10 @@ class _HomePageState extends State<HomePage> {
                 if (editSel != null) editSel!,
                 ...pickedAtomIdx,
               },
-              onPick: (i) {
-                setState(() {editSel = i; _selectedSite = null;});
-                _pickAtom(i);
-                _fetchAtomInfo(i);
-              },
+              order: pickedAtomIdx,
+              showCell: _showCrystalCell,
+              showAxes: _showCrystalAxes,
+              onPick: _pickAtom,
               // Only the viewport depends on the camera. Keep the project
               // tree and the full site list out of each drag frame.
               onDrag: (dx, dy) => redraw(() => _cam3.drag(dx, dy)),
@@ -3429,7 +3452,10 @@ class _HomePageState extends State<HomePage> {
               style: _structStyle,
             ),
           ),
-        ),
+        )),
+        CrystalMeasureBar(measure: _measure, tok: tok, onClear: _clearMeasurement,
+            onUndo: () { if (pickedAtomIdx.isNotEmpty) _pickAtom(pickedAtomIdx.last); }),
+        ]),
       );
     }
     if (structPng == null) {
@@ -3497,9 +3523,7 @@ class _HomePageState extends State<HomePage> {
             c.y,
           );
           if (hit != null) {
-            setState(() {editSel = hit; _selectedSite = null;});
             _pickAtom(hit);
-            _fetchAtomInfo(hit);
           }
         },
         child: Stack(children: [
@@ -4370,6 +4394,18 @@ class _HomePageState extends State<HomePage> {
                       Text('两者独立：左边树里带底色的是当前光谱，结构来源以这一行为准。',
                           style: TextStyle(fontSize: 9, color: tok.dim2)),
                     ]),
+                  if (tab == 1 && _geom3 != null)
+                    _section('晶胞参数', [
+                      CrystalParameters(model:_geom3!, tok:tok),
+                      const SizedBox(height: 6),
+                      Wrap(spacing: 4, runSpacing: 4, children:[
+                        _actionBtn(_showCrystalCell?'隐藏晶胞':'显示晶胞',
+                            () => setState(()=>_showCrystalCell=!_showCrystalCell)),
+                        _actionBtn(_showCrystalAxes?'隐藏晶轴':'显示晶轴',
+                            () => setState(()=>_showCrystalAxes=!_showCrystalAxes)),
+                        _actionBtn('复位视角', () => setState(_cam3.reset)),
+                      ]),
+                    ]),
                   if (tab == 1)
                     _section('显示样式', [
                       Wrap(spacing: 5, runSpacing: 5, children: [
@@ -4400,10 +4436,7 @@ class _HomePageState extends State<HomePage> {
                                 dense: true, selected: editSel == i, contentPadding: EdgeInsets.zero,
                                 title: Text('${i+1} · ${row['label']}  对称操作 ${row['symmetry_op'] ?? '—'}'),
                                 subtitle: Text((row['frac'] as List).map((v)=>(v as num).toStringAsFixed(4)).join('  ')),
-                                onTap: () {
-                                  setState(() {editSel=i; _selectedSite=null;});
-                                  _fetchAtomInfo(i);
-                                });
+                                onTap: () => _pickAtom(i));
                             }))],
                         ),
                       if (_selectedSite != null)
@@ -4516,25 +4549,7 @@ class _HomePageState extends State<HomePage> {
                       ]),
                       if (measureResult != null) ...[
                         const SizedBox(height: 6),
-                        Text(
-                          (measureResult!['atoms'] as List).join(' – ') +
-                              (measureResult!['d12'] != null
-                                  ? '   ' +
-                                      (measureResult!['d12'] as num).toStringAsFixed(3) +
-                                      ' Å'
-                                  : '') +
-                              (measureResult!['angle'] != null
-                                  ? '   角 ' +
-                                      (measureResult!['angle'] as num).toStringAsFixed(1) +
-                                      '°'
-                                  : '') +
-                              (measureResult!['torsion'] != null
-                                  ? '   扭转 ' +
-                                      (measureResult!['torsion'] as num).toStringAsFixed(1) +
-                                      '°'
-                                  : ''),
-                          style: TextStyle(fontSize: 9.5, color: tok.dim2),
-                        ),
+                        SelectableText(_measure.message, style:TextStyle(fontSize:11.5,color:tok.text)),
                       ],
                       if (xrdCmp != null) ...[
                         const SizedBox(height: 6),
@@ -5212,7 +5227,7 @@ class _HomePageState extends State<HomePage> {
                     Text(
                       _lastReport ??
                           _lastExport ??
-                          '导出到「工具数据 / 导出」，报告写到「分析结果」。',
+                          '导出前会询问保存位置，批量导出请先选择文件夹。',
                       style: TextStyle(fontSize: 9.5, color: tok.dim2),
                     ),
                   ]),

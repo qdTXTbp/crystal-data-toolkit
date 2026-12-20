@@ -21,6 +21,7 @@ const englishNavigation = <String, String>{
   "文件": "Files",
   "参数": "Parameters",
   "导入 CIF": "Import CIF",
+  "三维测量": "3D measurements",
   "XRD 模拟": "XRD simulation",
   "出版图": "Publication figure",
   "导出 CIF": "Export CIF",

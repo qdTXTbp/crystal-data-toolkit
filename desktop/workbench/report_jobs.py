@@ -29,12 +29,19 @@ class Job:
             if total is not None:
                 self.info["total"]=total
 
-    def run(self,store,body,folder):
+    def run(self,store,body,folder,deliver=None):
         from .workflow_groups import snapshot,report
         try:
             self.update("核对归档记录")
             group=snapshot(store,body)
             result=report(store,group,{**body,"action":"export"},folder,self.update)
+            # The archive and its history entry are now committed. A failed
+            # external copy cannot undo them or turn into a cancelled export.
+            if deliver is not None:
+                try:
+                    result=deliver(result)
+                except Exception as exc:
+                    raise ValueError("另存报告到所选位置失败。内部副本已保留，可从导出历史查看。") from exc
             final=dict(status="done",message="已导出",result=result)
         except Cancelled:
             final=dict(status="cancelled",message="已取消，未生成输出")
@@ -45,7 +52,7 @@ class Job:
             self.info.update(final)
 
 
-def handle(store,body,folder):
+def handle(store,body,folder,*,deliver=None):
     action=body["action"]
     library=str(store.path.resolve())
     with _lock:
@@ -60,7 +67,8 @@ def handle(store,body,folder):
             job=Job(store,body)
             _jobs[job.key]=job
             try:
-                Thread(target=job.run,args=(store,body,folder),name="report-export",daemon=True).start()
+                args=(store,body,folder) if deliver is None else (store,body,folder,deliver)
+                Thread(target=job.run,args=args,name="report-export",daemon=True).start()
             except Exception:
                 del _jobs[job.key]
                 raise

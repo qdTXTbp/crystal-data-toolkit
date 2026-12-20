@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 class ReportsApi extends Api {
   ReportsApi() : super('http://localhost');
   final calls = <Map>[];
-  bool cancelled = false, interrupted = false;
+  bool cancelled = false, interrupted = false, cancelLocation = false;
   Map? flow;
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
@@ -38,6 +38,7 @@ class ReportsApi extends Api {
           'report_title': '归档复核'
         };
       case 'export_start':
+        if (cancelLocation) throw const ExportCancelled();
         return {
           'status': 'queued',
           'job': 'J',
@@ -70,6 +71,35 @@ class ReportsApi extends Api {
 }
 
 void main() {
+  testWidgets('取消保存位置不启动报告任务，保留已核对预览并允许重试', (t) async {
+    await t.binding.setSurfaceSize(const Size(1200, 980));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = ReportsApi()..cancelLocation = true;
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(body: ReportDialog({
+        'project':'P', 'id':'G',
+        'flow':{'spec':{'nodes':[{'op':'quality'},{'op':'preprocess'}]}}
+      }, api))));
+    await t.tap(find.text('预览汇总'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('导出对照包'));
+    await t.pumpAndSettle();
+    expect(find.text('已取消导出'), findsOneWidget);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(api.calls.map((c) => c['action']), ['summary', 'export_start']);
+    api.cancelLocation = false;
+    api.interrupted = true;
+    await t.tap(find.text('导出对照包'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 340));
+    await t.pumpAndSettle();
+    expect(api.calls.map((c) => c['action']),
+        ['summary', 'export_start', 'export_start', 'export_status']);
+    expect(api.calls[2]['token'], 'demo');
+    expect(find.textContaining('synthetic.zip'), findsOneWidget);
+    expect(find.text('已取消导出'), findsNothing);
+  });
+
   testWidgets('中断后先预览再校验并复用多样品图表', (t) async {
     await t.binding.setSurfaceSize(const Size(1200, 980));
     addTearDown(() => t.binding.setSurfaceSize(null));

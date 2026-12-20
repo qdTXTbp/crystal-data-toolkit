@@ -156,9 +156,80 @@ def set_element(model, index, element):
     return _refresh(out)
 
 
+def _supercell_edges(model, offsets):
+    """Prepare one directed edge per existing bond, in the wrapped source cell."""
+    atoms = model["atoms"]
+    for bond in model.get("bonds") or ():
+        i, j = bond["i"], bond["j"]
+        shift = bond.get("shift") or (0, 0, 0)
+        if len(shift) != 3 or any(int(x) != x for x in shift) or (bond.get("image") and not any(shift)):
+            raise ValueError("跨胞键缺少有效的晶格平移，请先重建键。")
+        shift = tuple(map(int, shift))
+        # A previous rebond may have stored a j→i displacement with sorted i,j.
+        # Reverse it only when the recorded length confirms that orientation.
+        if any(shift) and "d" in bond:
+            delta = frac_to_cart(model, shift)
+            start, end = atoms[i]["cart"], atoms[j]["cart"]
+            forward = math.dist(start, [x + d for x, d in zip(end, delta)])
+            if not math.isclose(forward, bond["d"], abs_tol=1e-9):
+                reverse = math.dist(start, [x - d for x, d in zip(end, delta)])
+                if math.isclose(reverse, bond["d"], abs_tol=1e-9):
+                    shift = tuple(-v for v in shift)
+        yield bond, tuple(s + b - a for s, a, b in zip(shift, offsets[i], offsets[j]))
+
+
 def supercell(model, rep=(2, 1, 1)):
-    """超胞：复用结构引擎里的复制逻辑，保证与查看器一致。"""
-    return _refresh(SL.replicate_model(model, rep))
+    """构造实际超胞。依母胞的位点与键逐份平移，不再次展开对称操作或全局成键。"""
+    from itertools import product
+
+    ra, rb, rc = (max(1, int(n)) for n in (rep or (1, 1, 1)))
+    factors = ra, rb, rc
+    # Keep sg_name / it_number as source metadata. The unedited diffraction
+    # input must not bypass the new cell or its mixed-site checks.
+    replaced = {"atoms", "bonds", "mixed", "chemistry", "_powder_source"}
+    out = copy.deepcopy({k: v for k, v in model.items() if k not in replaced})
+    out["repeat"] = tuple(n * old for n, old in zip(factors, model.get("repeat", (1, 1, 1))))
+    cell = model["cell"]
+    out["cell"] = tuple(n * float(x) for n, x in zip(factors, cell)) + tuple(cell[3:])
+    out["cell_matrix"] = tuple(tuple(n * x for x in row)
+                               for n, row in zip(factors, model["cell_matrix"]))
+    out["volume"] = SL.cell_volume(out["cell"])
+    offsets, positions, amounts = [], [], {}
+    for atom in model["atoms"]:
+        frac = tuple(float(atom[k]) for k in ("fx", "fy", "fz"))
+        offset = tuple(map(math.floor, frac))
+        offsets.append(offset)
+        positions.append(tuple(x - m for x, m in zip(frac, offset)))
+        amounts.setdefault(atom["element"], []).append(atom.get("occ", 1.0))
+        for element, occupancy in atom.get("alts") or ():
+            amounts.setdefault(element, []).append(occupancy)
+    edges = list(_supercell_edges(model, offsets))
+    count = len(positions)
+    atoms, bonds = [], []
+    for tile in product(range(ra), range(rb), range(rc)):
+        base = len(atoms)
+        for atom, pos in zip(model["atoms"], positions):
+            frac = tuple((x + t) / n for x, t, n in zip(pos, tile, factors))
+            cloned = copy.deepcopy(atom)
+            cloned.update(fx=frac[0], fy=frac[1], fz=frac[2], cart=frac_to_cart(out, frac))
+            atoms.append(cloned)
+        for bond, shift in edges:
+            # Remainder selects the neighbour tile, quotient is its image in
+            # units of the NEW lattice. Only zero-image bonds are drawn.
+            (qa, a), (qb, b), (qc, c) = (divmod(t + s, n) for t, s, n in zip(tile, shift, factors))
+            i = base + bond["i"]
+            j = ((a * rb + b) * rc + c) * count + bond["j"]
+            image = (qa, qb, qc)
+            if i > j:
+                i, j = j, i
+                image = (-qa, -qb, -qc)
+            edge = copy.deepcopy(bond)
+            edge.update(i=i, j=j, shift=image, image=any(image))
+            bonds.append(edge)
+    out.update(atoms=atoms, bonds=bonds, mixed=SL._mixed_positions(atoms),
+               chemistry={el: round(math.fsum(values) * ra * rb * rc, 8)
+                          for el, values in amounts.items()})
+    return out
 
 
 def to_cif(model, name=None):

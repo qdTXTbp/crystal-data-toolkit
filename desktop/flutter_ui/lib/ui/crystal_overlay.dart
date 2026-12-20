@@ -1,0 +1,223 @@
+part of 'mol3d.dart';
+
+/// Corners have already been shifted to the atom centroid by view_geometry.
+/// The server enumerates product((0,1), repeat=3), so a/b/c flip bits 4/2/1.
+class CrystalCell {
+  CrystalCell._(this.parameters, this.corners, this.summary);
+
+  final List<double> parameters;
+  final List<List<double>> corners;
+  final Map<String, dynamic> summary;
+  static const axisBits = [4, 2, 1];
+  static const labels = ['a', 'b', 'c'];
+  static const colors = [
+    Color(0xFFCE374F),
+    Color(0xFF008267),
+    Color(0xFF185ED0)
+  ];
+
+  List<double> vector(int i) =>
+      [for (var k = 0; k < 3; k++) corners[axisBits[i]][k] - corners.first[k]];
+  static CrystalCell? fromJson(Map<String, dynamic> j) {
+    List<double>? vectorOf(Object? row, int n) {
+      if (row is! List ||
+          row.length != n ||
+          !row.every((v) => v is num && v.isFinite)) return null;
+      return row.cast<num>().map((x) => x.toDouble()).toList(growable: false);
+    }
+
+    final cell = vectorOf(j['cell'], 6);
+    if (cell == null ||
+        cell.take(3).any((v) => v <= 0) ||
+        cell.skip(3).any((v) => v <= 0 || v >= 180)) return null;
+    final rows = j['cell_corners'];
+    final corners = <List<double>>[];
+    if (rows is List && rows.length == 8) {
+      for (final row in rows) {
+        final v = vectorOf(row, 3);
+        if (v == null) {
+          corners.clear();
+          break;
+        }
+        corners.add(v);
+      }
+    }
+    return CrystalCell._(cell, corners,
+        (j['summary'] as Map?)?.cast<String, dynamic>() ?? const {});
+  }
+}
+
+void _arrow(
+    Canvas canvas, Offset start, Offset end, Color color, double width) {
+  final v = end - start;
+  final n = v.distance;
+  if (n < 1) return;
+  final dir = v / n;
+  final perp = Offset(-dir.dy, dir.dx);
+  final length = math.min(7.0, n * .35);
+  final base = end - dir * length;
+  final paint = Paint()
+    ..color = color
+    ..strokeCap = StrokeCap.round
+    ..strokeWidth = width;
+  canvas.drawLine(start, base, paint);
+  final left = base + perp * length * .46, right = base - perp * length * .46;
+  canvas.drawPath(
+      Path()
+        ..moveTo(end.dx, end.dy)
+        ..lineTo(left.dx, left.dy)
+        ..lineTo(right.dx, right.dy)
+        ..close(),
+      paint);
+}
+
+void _dotLabel(Canvas canvas, Offset at, String text, Color ink, Color paper,
+    {double radius = 9}) {
+  canvas.drawCircle(at, radius, Paint()..color = paper);
+  final painter = TextPainter(
+      text: TextSpan(
+          text: text,
+          style: TextStyle(
+              fontFamily: Dim.font,
+              fontSize: radius * 1.45,
+              fontWeight: FontWeight.w800,
+              color: ink,
+              height: 1)),
+      textDirection: TextDirection.ltr)
+    ..layout();
+  painter.paint(canvas, at - Offset(painter.width / 2, painter.height / 2));
+  painter.dispose();
+}
+
+void _drawCell(Canvas canvas, Projection3 frame, CrystalCell cell, bool axes) {
+  if (cell.corners.isEmpty) return;
+  final points = [for (final p in cell.corners) frame.screen(frame.rotate(p))];
+  final pen = Paint()
+    ..strokeWidth = 1.25
+    ..color = const Color(0xB07D95AF);
+  for (var i = 0; i < 8; i++) {
+    for (final bit in CrystalCell.axisBits) {
+      if ((i & bit) == 0) canvas.drawLine(points[i], points[i | bit], pen);
+    }
+  }
+  if (!axes) return;
+  for (var i = 0; i < 3; i++) {
+    final origin = points.first, tip = points[CrystalCell.axisBits[i]];
+    final color = CrystalCell.colors[i];
+    _arrow(canvas, origin, tip, color, 2.3);
+  }
+}
+
+// Axis labels go over the model, just as the measurement annotations do.
+// Otherwise atoms near a corner can cover the end of an entire axis.
+void _drawAxisLabels(Canvas canvas, Projection3 frame, CrystalCell cell) {
+  if (cell.corners.isEmpty) return;
+  final origin = frame.screen(frame.rotate(cell.corners.first));
+  for (var i = 0; i < 3; i++) {
+    final tip =
+        frame.screen(frame.rotate(cell.corners[CrystalCell.axisBits[i]]));
+    final color = CrystalCell.colors[i];
+    final axis = tip - origin;
+    if (axis.distance > 26) {
+      _dotLabel(canvas, tip + axis / axis.distance * 11, CrystalCell.labels[i],
+          color, Colors.white);
+    }
+  }
+}
+
+/// Unit-length axes remain in view while zoomed in. A dot / cross denotes
+/// the positive axis coming out of / receding into the screen.
+void _drawCompass(
+    Canvas canvas, Size size, Projection3 frame, CrystalCell cell) {
+  if (cell.corners.isEmpty || size.shortestSide < 105) return;
+  final r = size.shortestSide < 320 ? 40.0 : 51.0;
+  final origin = Offset(r + 7, size.height - r - 7);
+  canvas.drawCircle(origin, r, Paint()..color = const Color(0xEFFFFFFF));
+  canvas.drawCircle(
+      origin,
+      r,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..color = const Color(0xFFD6E1F2));
+  final used = <Offset>[];
+  for (var i = 0; i < 3; i++) {
+    final v = frame.rotate(cell.vector(i));
+    final len = math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    if (len < 1e-10) continue;
+    final delta = Offset(v[0], -v[1]) / len;
+    final color = CrystalCell.colors[i];
+    final end = origin + delta * (r - 18);
+    Offset label;
+    if (delta.distance < .12) {
+      final p = Paint()
+        ..color = color
+        ..strokeWidth = 1.8
+        ..style = PaintingStyle.stroke;
+      canvas.drawCircle(origin, 6, p);
+      if (v[2] < 0) {
+        canvas.drawCircle(origin, 2.5, p..style = PaintingStyle.fill);
+      } else {
+        for (final d in [const Offset(3, 3), const Offset(3, -3)]) {
+          canvas.drawLine(origin - d, origin + d, p);
+        }
+      }
+      label = origin + const Offset(-13, 11);
+    } else {
+      _arrow(canvas, origin, end, color, 2.25);
+      label = origin + delta / delta.distance * (r - 10);
+    }
+    // Keep all three labels legible when an edge-on projection aligns axes.
+    for (var n = 0; n < 6 && used.any((p) => (p - label).distance < 18); n++) {
+      label = origin +
+          Offset.fromDirection((label - origin).direction + .62, r - 10);
+    }
+    used.add(label);
+    _dotLabel(canvas, label, CrystalCell.labels[i], color, Colors.white);
+  }
+}
+
+void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order) {
+  final picked = {
+    for (final p in pts)
+      if (order.contains(p.index)) p.index: p
+  };
+  final line = Paint()..strokeCap = StrokeCap.round;
+  const blue = Color(0xFF104793);
+  for (var i = 1; i < order.length; i++) {
+    final a = picked[order[i - 1]], b = picked[order[i]];
+    if (a == null || b == null) continue;
+    final from = Offset(a.x, a.y), to = Offset(b.x, b.y);
+    canvas.drawLine(
+        from,
+        to,
+        line
+          ..color = Colors.white
+          ..strokeWidth = 4.5);
+    canvas.drawLine(
+        from,
+        to,
+        line
+          ..color = blue
+          ..strokeWidth = 2.2);
+  }
+  final used = <Offset>[];
+  for (var n = 0; n < order.length; n++) {
+    final p = picked[order[n]];
+    if (p == null) continue;
+    final centre = Offset(p.x, p.y);
+    canvas.drawCircle(
+        centre,
+        p.r + 3,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2.7
+          ..color = const Color(0xFFEC8900));
+    var at = centre + Offset.fromDirection(-.78, p.r + 10);
+    for (var k = 1; k < 8 && used.any((v) => (v - at).distance < 21); k++) {
+      at = centre + Offset.fromDirection(-.78 - k * .82, p.r + 10);
+    }
+    used.add(at);
+    canvas.drawCircle(at, 11, Paint()..color = Colors.white);
+    _dotLabel(canvas, at, '${n + 1}', Colors.white, blue, radius: 9.5);
+  }
+}

@@ -68,7 +68,14 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _run(self, fn, arg):
         try:
-            out = fn(arg)
+            if self.headers.get("X-Crystal-Export") == "choose":
+                from .export_destination import run_interactive, ExportCancelled
+                try:
+                    out = run_interactive(self.command, urlparse(self.path).path, fn, arg)
+                except ExportCancelled:
+                    return self._json({"cancelled": "export"}, 409)
+            else:
+                out = fn(arg)
         except Exception as exc:      # noqa: BLE001
             return self._json({"error": "%s: %s" % (type(exc).__name__, exc)}, 400)
         if isinstance(out, (bytes, bytearray)):

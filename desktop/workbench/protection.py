@@ -235,7 +235,7 @@ def recover(root,key,*,verify=False):
         return dict(id=key,verified=True,counts=counts,unavailable=trial["unavailable"])
 
 
-def handle(path,root,body):
+def handle(path,root,body,*,target=None):
     action=body.get("action")
     try:
         if action=="catalog":
@@ -261,7 +261,7 @@ def handle(path,root,body):
                 require("project" in body,"请明确选择导出范围。")
                 return package.preview(Projects(path),root,body["project"])
             if action=="export":
-                return package.export(Projects(path),root,body)
+                return package.export(Projects(path),root,body,target=target)
             return snapshot(root,path,action=="tick")
         finally:
             _busy.release()

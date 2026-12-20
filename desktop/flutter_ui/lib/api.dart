@@ -11,6 +11,16 @@ class ApiError implements Exception {
   String toString() => status == null ? message : 'HTTP $status: $message';
 }
 
+/// The user dismissed the destination picker. This is not a failed export.
+class ExportCancelled implements Exception {
+  const ExportCancelled();
+  @override
+  String toString() => '已取消导出';
+}
+
+String exportFailure(Object error, String prefix) =>
+    error is ExportCancelled ? error.toString() : '$prefix$error';
+
 /// 本机 HTTP 客户端（零第三方依赖，只用 dart:io）。
 ///
 /// 与 webui 走同一套接口：docs/API.md 是唯一契约。
@@ -28,14 +38,20 @@ class Api {
   Future<HttpClientRequest> _request(String method, String path) async {
     final req = await _client.openUrl(method, _uri(path));
     if (token != null) req.headers.set('X-Crystal-Desktop', token!);
+    req.headers.set('X-Crystal-Export', 'choose');
     return req;
   }
 
   String _err(String body, int code) {
     try {
       final j = jsonDecode(body);
+      if (code == 409 && j is Map && j['cancelled'] == 'export') {
+        throw const ExportCancelled();
+      }
       if (j is Map && j['error'] != null) return j['error'].toString();
-    } catch (_) {}
+    } on FormatException {
+      // Older servers can also return plain text.
+    }
     return body.isEmpty ? 'HTTP $code' : body;
   }
 

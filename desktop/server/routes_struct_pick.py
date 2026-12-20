@@ -38,6 +38,7 @@ def _model():
         model = structurelib.build_model(st)
         # Keep exactly the parsed source of this view for unedited powder calculations.
         model["_powder_source"] = st
+        model["source_formula"] = st.get("formula_sum") or ""
         STATE["edit_model"] = model
         STATE["edit_undo"] = []
         STATE["edit_redo"] = []
@@ -106,9 +107,11 @@ def _int(q, key, default):
 def pick(q):
     """点选：按屏幕坐标找最近的原子（取最靠前的）。"""
     import structurelib as SL
-    from .structure_display import atom_details
+    from .structure_display import atom_details, check_view
     if "index" in q:
-        return atom_details(_model(), _int(q, "index", -1))
+        model = _model()
+        check_view(model, q)
+        return atom_details(model, _int(q, "index", -1))
     w = _int(q, "w", 900)
     h = _int(q, "h", 700)
     x = float(q.get("x", ["0"])[0])
@@ -192,34 +195,29 @@ def reset(_body=None):
 
 
 def export(q):
-    """导出：fmt=cif|html，返回文件内容（前端触发下载）。"""
+    """CIF / HTML：保存文件或返回内容供前端使用。"""
     model = _model()
     fmt = str(q.get("fmt", ["cif"])[0]).lower()
     name = str(q.get("name", ["edited"])[0])
     save = str(q.get("save", ["0"])[0]) in ("1", "true", "yes")
     if save:
         import os
-        from .core import STATE as _S
+        from .export_destination import export_target
         try:
             import jws2csv as _J
-            _root = _J.data_root()
+            _root = _J.data_root(create=False)
         except Exception:      # noqa: BLE001
             _root = os.getcwd()
         out_dir = os.path.join(_root, "导出")
-        os.makedirs(out_dir, exist_ok=True)
-        if fmt == "cif":
-            path = os.path.join(out_dir, name + ".cif")
-            text = structedit.to_cif(model, name=name)
-        elif fmt == "html":
-            import html3d
-            path = os.path.join(out_dir, name + ".html")
-            html3d.write_html(path, model, title=name)
-            return {"saved": path}
-        else:
+        if fmt not in ("cif", "html"):
             raise ValueError("不支持的格式：%s" % fmt)
-        with open(path, "w", encoding="utf-8", newline="") as fh:
-            fh.write(text)
-        return {"saved": path}
+        with export_target(out_dir, name + "." + fmt) as (temporary, final):
+            if fmt == "cif":
+                temporary.write_text(structedit.to_cif(model, name=name), encoding="utf-8", newline="")
+            else:
+                import html3d
+                html3d.write_html(str(temporary), model, title=name)
+        return {"saved": str(final)}
 
     if fmt == "cif":
         return {"filename": name + ".cif",

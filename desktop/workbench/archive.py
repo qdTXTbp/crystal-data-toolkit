@@ -65,10 +65,9 @@ def new_bundle(path):
         discard_created(pending,owner,complete=complete)
 
 
-def backup(store, root):
-    folder=root/"备份"
-    folder.mkdir(parents=True,exist_ok=True)
-    path=folder/f"样品库-{uuid4().hex[:12]}.crystalbackup"
+def backup(store, root, *, target=None):
+    path = target or root/"备份"/f"样品库-{uuid4().hex[:12]}.crystalbackup"
+    path.parent.mkdir(parents=True, exist_ok=True)
     counts={}
     with new_bundle(path) as archive:
         with store.connect() as db:
@@ -196,13 +195,13 @@ def restore_data(archive,target):
     return {"path":str(target),"counts":meta["tables"]}
 
 
-def diagnostics(store,root):
+def diagnostics(store,root,*,target=None):
     with store.connect() as db:
         counts={t:db.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in TABLES}
         integrity=db.execute("PRAGMA quick_check").fetchone()[0]=="ok"
     report={"runtime":sys.version.split()[0],"sqlite":sqlite3.sqlite_version,"counts":counts,
             "integrity":integrity,"frozen":bool(getattr(sys,"frozen",False)),
             "libraries":{f:(root/f).is_dir() for f in ("RRUFF数据包","参考谱库","晶体结构")}}
-    folder=root/"诊断"
-    folder.mkdir(parents=True,exist_ok=True)
-    return {"path":str(save_version(folder/"诊断.json",pack(report).encode()))}
+    path = target or root/"诊断"/"诊断.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    return {"path":str(save_version(path,pack(report).encode()))}
