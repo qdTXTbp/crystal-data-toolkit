@@ -952,3 +952,9 @@ Cospan 工作区为 `F:\new tool\desktop`，路由 `deepseek-official/deepseek-f
 | xt59-grid | dsh-261220043310-00dabb | done | 14 条损坏文件头用例，见 tests/jasco_grid_cases.json |
 
 完成集中回归和受影响模块复测。按末次结果统计 682 项 Python、81 个脚本、451 项 Flutter。测试时使用开发机隔离目录和隔离桌面。按最新范围移除其他 Windows 10/11 干净机、实际仪器和硬件、独立专业复核，不再等待或排期，也不作通过声明。历史 57ng86ly 不包含本批修补，不能作为发布附件。只使用独立索引更新开发分支和发布记录，不改主工作区 HEAD、暂存区与四张未跟踪图片。
+
+### 2026-12-20 · v5.0 最终构建回执
+
+程序和随包资料来自 dev/v5.0 的 77dba2cc17e57374e058d7e19535e0309f10bc58，对应树 113d4a9fc861b25e2cd8889bdb012f844e6eb2bd。构建目录为 _desktop_build/candidate-v5.0-st5e2lo4，已执行 --window --record，Start.cmd 从 verified-v5.0.json 读取当前版本。见[发行核验](发行核验-v5.0.md)。程序包内的验证记录按构建时刻冻结。最终发行提交仅增加发行核验、README 与本条交接。
+
+同机隔离测量通过，百万点双通道中位数 627.726 ms，千原子视图 97.09 和 71.04 FPS。本机系统拒绝创建隔离剪贴板站，未读写用户剪贴板。十万行四列 TSV 及 UTF-16 编解码通过。验证日志放在 flutter_ui/build/checks59-511a9d，不入库。公开发布状态以 GitHub 与 CNB 的 v5.0 版本页和附件为准。不要重复构建已核验的版本或覆盖同名发布文件。

@@ -4,7 +4,7 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **v5.0 · Windows x64**　已完成本机集中回归。绿色版、安装包和校验清单请从 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 选择同一版本。查看[验证报告](desktop/docs/验证报告-v5.0.md)及[迁移指南](desktop/docs/迁移指南.md)。
+> **[下载 v5.0 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [文件校验与性能实测](desktop/docs/发行核验-v5.0.md) · [v4.1 迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
 
 ![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
 
