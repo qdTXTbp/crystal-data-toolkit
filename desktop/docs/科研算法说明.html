@@ -42,7 +42,8 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <a href="#m9">09　仪器展宽、Scherrer 和 Williamson–Hall</a>
 <a href="#m10">10　显微照片标尺、长度和面积</a>
 <a href="#m11">11　透射色 XYZ、xy 与 Lab</a>
-<a href="#m12">12　单变量光谱外标与独立质控</a>
+<a href="#m12">12　PLS1 分组验证与跨项目重建</a>
+<a href="#m13">13　单变量光谱外标与独立质控</a>
 </nav></aside><div>
 <section id="m1"><h2><span>01</span>光谱坐标、缺测和大文件</h2>
 <p>XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。</p>
@@ -128,7 +129,13 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p>全零透射的 xy 无定义。截断模式同时截断白点，不能与全波段结果混用。光程只记录条件，程序不推算其他厚度。荧光、散射、切工与方向效应须另行评估。</p>
 <p class="check"><strong>手算核对　</strong>全波段恒定透过率 50% 时，Y = 50，xy 与该光源和观察者的白点一致。</p>
 <footer>实现文件　workbench/colorimetry.py<br>核对入口　tests/test_colorimetry.py</footer></section>
-<section id="m12"><h2><span>12</span>单变量光谱外标与独立质控</h2>
+<section id="m12"><h2><span>12</span>PLS1 分组验证与跨项目重建</h2>
+<p>在共同窗口内插值，按方法进行吸光度换算、端点扣底或 SNV。对同一实物的多次扫描求组均值，以组为单位划分验证折。每折只在训练组估计中心、缩放和潜变量。折外误差与独立测试误差分别按实物组等权计算。</p>
+<p>本工具模型记录在其他项目使用时，按原件摘要、技术、测量条件和选块匹配标准与独立测试谱，重算特征与模型。训练摘要和响应摘要必须相等。重算系数、验证指标、标定与测试预测按相对 1e−8、绝对 1e−10 取较宽容差核对。附件中的系数不进入本地计算。摘要只能核对内容，不能认证来源。</p>
+<p>另选本批质控并复核测量条件。分组折外 Q² 不为正、独立测试或质控未通过时，未知样不报告浓度。单样超出训练浓度或谱域范围时也留空。需独立实样验证。</p>
+<p class="check"><strong>手算核对　</strong>两个独立实物组的残差分别为 (1, 1) 与 (3)，各组均方误差为 1 和 9，等组权均方根误差为 √5。</p>
+<footer>实现文件　workbench/pls.py、workbench/pls_model.py、workbench/pls_transfer.py、workbench/pls_plot.py<br>核对入口　tests/test_pls_transfer.py、tests/test_workflow_quantitation.py</footer></section>
+<section id="m13"><h2><span>13</span>单变量光谱外标与独立质控</h2>
 <p>在每条原谱上分别截取同一物理区间，仅对窗口端点插值。透过率先转换为吸光度。响应可选正峰峰高或梯形法有符号面积。两端连线扣底与减去空白的平均响应是两个独立步骤。</p>
 <p>仅对标准样用不加权最小二乘拟合 y = a + bx，保留截距。至少三个不同浓度。质控回收率为反算浓度除以参考浓度乘 100%。质控须在标定区间内并通过本批设定的容差，未知样超出区间不外推。</p>
 <p>反算浓度 x₀ = (y₀ − a) / b。独立等方差且参考浓度误差可忽略时，单次响应的反算标准误估计为 s / |b| 乘以 √(1 + 1/n + (x₀ − x̄)² / Sxx)。其中 s 为响应残差标准差，Sxx 为标准浓度离均差平方和。残差接近计算精度时不报告标准误。未计入配标、空白和系统误差，不能直接作为扩展不确定度。</p>

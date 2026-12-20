@@ -101,6 +101,6 @@ Future<String?> confirmWorkflowTrend(
                 icon: const Icon(Icons.save_outlined),
                 label: const Text('确认并保存本样品趋势')),
           ]),
-        ])))));
+        ]))));
       }));
 }

@@ -30,6 +30,8 @@ class SampleTree extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    String digestPrefix(Object? value) =>
+        value is String && value.length >= 8 ? value.substring(0, 8) : '—';
     final points = <String, Map<String, List<Map>>>{};
     final versions = <String, List<Map>>{};
     for (final asset in assets) {
@@ -68,7 +70,7 @@ class SampleTree extends StatelessWidget {
                             title: Text(a['name'],
                                 maxLines: 2, overflow: TextOverflow.ellipsis),
                             subtitle: Text(
-                                '${a["kind"]} · ${a["sha256"].toString().substring(0, 8)} · ${versions[a["id"]]?.length ?? 0} 版'),
+                                '${a["kind"]} · ${digestPrefix(a["sha256"])} · ${versions[a["id"]]?.length ?? 0} 版'),
                             selected: current == a['id'],
                             selectedTileColor: Theme.of(context)
                                 .colorScheme

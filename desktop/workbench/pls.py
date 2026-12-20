@@ -300,6 +300,11 @@ def review_digest(anchor, params, data, inputs):
 
 
 def calculate(db, anchor, options, *, group_prediction=False):
+    if isinstance(options, dict) and "transfer" in options:
+        from . import pls_transfer
+        if group_prediction:
+            raise ValueError("请先在本项目复核并保存重建结果，再用于工作流。")
+        return pls_transfer.reconstruct(db, anchor, options)
     params = _settings(options, anchor["id"])
     grid = np.linspace(params["lo"], params["hi"], params["points"])
     if np.any(np.diff(grid) <= 0):

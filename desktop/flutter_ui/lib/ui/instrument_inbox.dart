@@ -505,10 +505,11 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       return;
     }
     if (!_alive || selected == null || session != _session || !_editable) return;
+    final profile = Map<String, dynamic>.unmodifiable(selected);
     await _changePolicy(() {
       if (_profile == null) _manualName = _instrument.text;
-      _profile = Map<String, dynamic>.unmodifiable(selected);
-      _instrument.text = selected['label'];
+      _profile = profile;
+      _instrument.text = profile['label'];
     });
   }
 

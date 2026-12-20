@@ -28,8 +28,8 @@ class Learning(TestCase):
 
     def test_library(self):
         data=self.act("catalog")
-        self.assertEqual(len(data["lessons"]),32)
-        self.assertEqual(len(data["chapters"]),29)
+        self.assertEqual(len(data["lessons"]),33)
+        self.assertEqual(len(data["chapters"]),30)
         self.assertEqual(self.db.list(),[])
         self.assertEqual(len({v["key"] for v in LABS}),len(LABS))
         for item in data["lessons"]:
@@ -39,7 +39,7 @@ class Learning(TestCase):
             path=Path(self.act("export")["path"])
             self.assertEqual(path.read_bytes(),learning_docs.html())
             self.assertNotEqual(path,Path(self.act("export")["path"]))
-            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),32)
+            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),33)
         docs=Path(__file__).resolve().parents[1]/"docs"
         self.assertEqual((docs/"专业使用说明书.md").read_text(encoding="utf8"),learning_docs.markdown())
         self.assertEqual((docs/"工具实操课程.md").read_text(encoding="utf8"),learning_docs.markdown(True))
@@ -137,6 +137,40 @@ class Learning(TestCase):
                   for v in self.db.overview(p)["results"] if v["asset"]==a and v["operation"]=="preprocess"]
             self.assertEqual(len(refs),2)
             return self.db.calculate(p,a,method,dict(mode="methods",channel=0,display="shape",versions=refs))
+        if key=="series_flow":
+            self.assertEqual(c["spec"]["kind"],"ir")
+            asset=self.db.asset(p,a)
+            self.assertEqual(json.loads(asset["metadata"])["opus"]["original_name"],"OPUS-间隔采集.0")
+            self.assertEqual(asset["mapping"],{"opus_block":"b1","opus_indices":[3,0]})
+            self.assertFalse(self.act("verify",key,result=r)["ok"])
+            flow=routes.workflows(dict(action="save",project=p,title="间隔采集",spec=c["spec"]))
+            run=routes.workflows(dict(action="start",project=p,asset=a,template=flow["id"]))
+            def advance(action="step",**options):
+                return routes.workflows(dict(action=action,project=p,run=run["id"],
+                                             revision=run["revision"],**options))
+            run=advance()
+            if run["state"]["done"]["quality"]["warnings"]:
+                run=advance("review")
+            run=advance()
+            self.assertNotIn("series_trend",run["state"]["done"])
+            pending=run["state"]["trend_review"]
+            self.assertEqual((pending["total"],pending["valid"]),(6,6))
+            preview=advance("trend_preview")
+            rows=preview["rows"]
+            self.assertEqual([row["run"] for row in rows],[1,2,3,6,7,8])
+            self.assertEqual([row["coordinate"] for row in rows],[3,7,11,23,27,31])
+            self.assertEqual([row["segment"] for row in rows],[1,1,1,2,2,2])
+            self.assertEqual(rows[3]["channel"],1)
+            self.assertAlmostEqual(rows[-1]["ref_area"]/rows[-2]["ref_area"],.5,places=5)
+            self.assertAlmostEqual(rows[-1]["area_ratio"],28.8,places=4)
+            with self.assertRaisesRegex(ValueError,"确认"):
+                advance(trend_confirmation="wrong")
+            run=advance(trend_confirmation=preview["token"])
+            self.assertNotIn("trend_review",run["state"])
+            saved=self.db.result(p,run["state"]["done"]["series_trend"]["id"])
+            self.assertEqual(saved["data"]["rows"],rows)
+            self.assertEqual(saved["params"]["provenance"]["workflow"]["run"],run["id"])
+            return saved
         if key=="review_fit":
             flow=routes.workflows(dict(action="save",project=p,title="双峰复核",spec=c["spec"]))
             run=routes.workflows(dict(action="start",project=p,asset=a,template=flow["id"]))

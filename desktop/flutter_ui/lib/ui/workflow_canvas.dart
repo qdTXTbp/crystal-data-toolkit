@@ -28,6 +28,15 @@ const _width = 144.0, _height = 134.0;
 const _scene = Size(1360, 950);
 const _center = Offset(_width / 2, _height / 2);
 
+// The surrounding page can scroll on small windows. A default pan waits for
+// twice the movement of a vertical drag, so the page would take the gesture.
+// Only the dedicated handle starts earlier. Background pan and zoom are intact.
+class _GripPan extends PanGestureRecognizer {
+  @override
+  bool hasSufficientGlobalDistanceToAccept(PointerDeviceKind kind, double? deviceTouchSlop) =>
+      globalDistanceMoved.abs() > computeHitSlop(kind, gestureSettings) / 2;
+}
+
 class _CanvasState extends State<WorkflowCanvas> {
   final view = TransformationController();
   String? moving;
@@ -87,6 +96,55 @@ class _CanvasState extends State<WorkflowCanvas> {
       return;
     }
     widget.onMove(op, xy);
+  }
+
+  Widget _grip(String op, Color color) {
+    final settings = MediaQuery.gestureSettingsOf(context);
+    return Tooltip(
+      message: '拖动调整位置 · ${widget.names[op]}',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.move,
+        child: RawGestureDetector(
+          key: ValueKey('workflow-move-$op'),
+          behavior: HitTestBehavior.opaque,
+          gestures: {
+            _GripPan: GestureRecognizerFactoryWithHandlers<_GripPan>(
+              _GripPan.new,
+              (gesture) {
+                gesture
+                  ..gestureSettings = settings
+                  ..dragStartBehavior = DragStartBehavior.down
+                  ..onStart = (d) {
+                    setState(() {
+                      moving = op;
+                      start = d.globalPosition;
+                      pending = locations[op];
+                    });
+                  }
+                  ..onUpdate = (d) {
+                    if (moving != op) return;
+                    final point = locations[op]! +
+                        (d.globalPosition - start!) / view.value.entry(0, 0);
+                    setState(() => pending = Offset(
+                        point.dx.clamp(0, 1200), point.dy.clamp(0, 800)));
+                  }
+                  ..onEnd = (_) { commit(op); }
+                  ..onCancel = () {
+                    if (moving != op) return;
+                    setState(() {
+                      moving = null;
+                      pending = null;
+                      start = null;
+                    });
+                  };
+              },
+            ),
+          },
+          child: SizedBox(width: _width, height: 28,
+              child: Icon(Icons.drag_handle, size: 22, color: color)),
+        ),
+      ),
+    );
   }
 
   @override
@@ -151,80 +209,7 @@ class _CanvasState extends State<WorkflowCanvas> {
                                                         color: colors
                                                             .outlineVariant)),
                                                 child: Column(children: [
-                                                  Tooltip(
-                                                      message:
-                                                          '拖动调整位置 · ${widget.names[op]}',
-                                                      child: MouseRegion(
-                                                          cursor:
-                                                              SystemMouseCursors
-                                                                  .move,
-                                                          child:
-                                                              GestureDetector(
-                                                                  key: ValueKey(
-                                                                      'workflow-move-$op'),
-                                                                  behavior:
-                                                                      HitTestBehavior
-                                                                          .opaque,
-                                                                  dragStartBehavior:
-                                                                      DragStartBehavior
-                                                                          .down,
-                                                                  onPanStart:
-                                                                      (d) {
-                                                                    setState(
-                                                                        () {
-                                                                      moving =
-                                                                          op;
-                                                                      start = d
-                                                                          .globalPosition;
-                                                                      pending =
-                                                                          points[
-                                                                              op];
-                                                                    });
-                                                                  },
-                                                                  onPanUpdate:
-                                                                      (d) {
-                                                                    if (moving !=
-                                                                        op)
-                                                                      return;
-                                                                    final point = locations[
-                                                                            op]! +
-                                                                        (d.globalPosition -
-                                                                                start!) /
-                                                                            view.value.entry(0,
-                                                                                0);
-                                                                    setState(() => pending = Offset(
-                                                                        point.dx.clamp(
-                                                                            0,
-                                                                            1200),
-                                                                        point.dy.clamp(
-                                                                            0,
-                                                                            800)));
-                                                                  },
-                                                                  onPanEnd: (_) =>
-                                                                      commit(
-                                                                          op),
-                                                                  onPanCancel: () =>
-                                                                      setState(
-                                                                          () {
-                                                                        moving =
-                                                                            null;
-                                                                        pending =
-                                                                            null;
-                                                                        start =
-                                                                            null;
-                                                                      }),
-                                                                  child: SizedBox(
-                                                                      width:
-                                                                          _width,
-                                                                      height:
-                                                                          28,
-                                                                      child: Icon(
-                                                                          Icons
-                                                                              .drag_handle,
-                                                                          size:
-                                                                              22,
-                                                                          color:
-                                                                              colors.primary))))),
+                                                  _grip(op, colors.primary),
                                                   Expanded(
                                                       child: FittedBox(
                                                           fit: BoxFit.scaleDown,

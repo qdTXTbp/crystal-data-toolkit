@@ -145,6 +145,8 @@ def pick(_q):
     elif kind == "vendor_results":
         from workbench.method_fields import EXCHANGE
         title, ftypes = "选择厂商定量结果表", [("结果表", " ".join("*" + s for s in sorted(EXCHANGE)))]
+    elif kind == "pls_model":
+        title, ftypes = "选择 PLS1 模型文件", [("PLS1 模型记录", "*.json")]
     elif kind == "instrument_status":
         title, ftypes = "选择本机仪器状态快照", [("状态快照", "*.json")]
     elif kind == "instrument_method":
@@ -212,6 +214,9 @@ def pick(_q):
         if kind == "dir":
             one = filedialog.askdirectory(parent=root, title=title)
             picked = ([one] if one else [])
+        elif kind == "pls_model":
+            one = filedialog.askopenfilename(parent=root, title=title, filetypes=ftypes)
+            picked = [one] if one else []
         else:
             picked = filedialog.askopenfilenames(
                 parent=root, title=title, filetypes=ftypes)

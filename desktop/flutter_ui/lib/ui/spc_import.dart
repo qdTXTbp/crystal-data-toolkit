@@ -285,6 +285,6 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
                 onPressed: _selected.isEmpty ? null : () => Navigator.pop(context, List<int>.of(_selected)),
                 child: Text(tr('确认选择', 'Confirm selection'))),
           ]),
-        ])))));
+        ]))));
   }
 }

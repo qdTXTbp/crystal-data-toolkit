@@ -162,7 +162,8 @@ class FirstRun(TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(page,(root/"docs/科研算法说明.html").read_text("utf8"))
         self.assertEqual(algorithm_guide.markdown(),(root/"docs/科研算法说明.md").read_text("utf8"))
-        self.assertEqual(page.count("<section "),12)
+        self.assertEqual(page.count("<section "), 13)
+        self.assertIn("PLS1 分组验证与跨项目重建", page)
         for i,(title,modules,tests,notes,check) in enumerate(algorithm_guide.SECTIONS,1):
             self.assertIn(f'href="#m{i}"',page)
             self.assertIn(f'id="m{i}"',page)

@@ -1,3 +1,5 @@
+import 'dart:convert';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -53,6 +55,9 @@ class _PlsDialogState extends State<PlsDialog> {
   bool _confirmed = false, _busy = false;
   String _filter = '';
   Map<String, dynamic>? _reviewed, _preview;
+  Map? _imported, _draft;
+  String? _transfer;
+  bool get _locked => widget.locked || _imported != null;
 
   String tr(String zh, String en) => widget.english ? en : zh;
   String get _anchor => widget.asset['id'];
@@ -63,7 +68,15 @@ class _PlsDialogState extends State<PlsDialog> {
     super.initState();
     _files = [widget.asset, ...widget.assets.whereType<Map>().where(
         (a) => a['kind'] == widget.asset['kind'] && a['id'] != _anchor)];
-    final Map previous = widget.parent?['params'] ?? const {};
+    _loadSettings(widget.parent?['params'] ?? const {});
+  }
+
+  void _loadSettings(Map previous) {
+    _rolesById.clear();
+    _fixed.clear();
+    _groups.clear();
+    _values.clear();
+    _filter = '';
     const defaults = {'analyte': '', 'unit': '', 'lo': '', 'hi': '', 'points': '101',
       'components': '2', 'folds': '3', 'tolerance_pct': '10', 'max_rmsep': ''};
     for (final field in defaults.entries) {
@@ -76,10 +89,104 @@ class _PlsDialogState extends State<PlsDialog> {
     _rolesById[_anchor] = 'unknown';
     for (final row in previous['samples'] ?? const []) {
       final id = row['asset'];
-      if (widget.locked) _fixed[id] = row;
+      if (_locked) _fixed[id] = row;
       _rolesById[id] = row['role'];
       _groups[id] = row['group'];
       if (row['concentration'] != null) _values[id] = row['concentration'].toString();
+    }
+  }
+
+  Map _currentDraft() => {
+    ..._fields, 'channel': _channel, 'signal': _signal, 'transform': _transform, 'scale': _scale,
+    'samples': [
+      for (final item in _rolesById.entries)
+        {'asset': item.key, 'role': item.value, 'group': _groups[item.key] ?? '',
+          'concentration': _values[item.key]},
+    ],
+  };
+
+  void _exitImport() => _edit(() {
+    _imported = null;
+    _transfer = null;
+    _loadSettings(_draft!);
+    _draft = null;
+  });
+
+  Future<String> _readModel(String path) async {
+    const limit = 8 * 1024 * 1024;
+    if (!path.toLowerCase().endsWith('.json')) {
+      throw FormatException(tr('请选择本软件导出的 pls-model.json。', 'Choose a pls-model.json exported by this app.'));
+    }
+    final file = await File(path).open(mode: FileMode.read);
+    try {
+      final size = await file.length();
+      if (size <= 0 || size > limit) {
+        throw FormatException(tr('模型文件不能为空，最大 8 MiB。', 'Choose a nonempty model file up to 8 MiB.'));
+      }
+      final bytes = await file.read(size);
+      if (bytes.length != size || await file.length() != size) {
+        throw FormatException(tr('读取时模型文件发生变化，请重新选择。', 'The model file changed while reading. Select it again.'));
+      }
+      return base64Encode(bytes);
+    } finally {
+      await file.close();
+    }
+  }
+
+  void _checkMapping(Map reply) {
+    final params = reply['params'];
+    final ids = _files.map((file) => file['id']).toSet();
+    final invalid = FormatException(tr('重建信息不完整，或本项目缺少参考光谱，请核对原件后重新导入。',
+        'Incomplete reconstruction or missing project references. Check the source spectra and import again.'));
+    if (params is! Map || params['samples'] is! List || params['channel'] is! int ||
+        params['channel'] < 0 || params['scale'] is! bool || !_signals.containsKey(params['signal']) ||
+        !const {'none', 'linear', 'snv'}.contains(params['transform']) ||
+        params['folds'] is! int || !_fields.keys.every((key) => params[key] != null) ||
+        reply['result'] == null || reply['version'] == null ||
+        reply['sha256'] == null || reply['model_sha256'] == null) {
+      throw invalid;
+    }
+    final samples = params['samples'] as List;
+    if (samples.isEmpty || samples.length > 100) throw invalid;
+    for (final row in samples) {
+      if (row is! Map || !ids.remove(row['asset']) || row['group'] is! String ||
+          !const {'standard', 'test'}.contains(row['role']) || row['concentration'] is! num) {
+        throw invalid;
+      }
+    }
+  }
+
+  Future<void> _importModel() async {
+    if (_busy || widget.parent != null || _locked) return;
+    FocusScope.of(context).unfocus();
+    setState(() { _busy = true; _error = null; });
+    try {
+      final selection = await widget.api.getJson('/api/pick?kind=pls_model') as Map;
+      final paths = selection['paths'] as List;
+      if (!mounted || paths.isEmpty) return;
+      if (paths.length != 1) {
+        throw FormatException(tr('每次请选择一个模型文件。', 'Choose one model file at a time.'));
+      }
+      final transfer = await _readModel(paths.single as String);
+      if (!mounted) return;
+      final reply = await widget.api.postJson('/api/desktop/spectroscopy/pls/reconstruct', {
+        'project': widget.project, 'asset': _anchor, 'transfer': transfer,
+      }) as Map;
+      if (!mounted) return;
+      _checkMapping(reply);
+      _edit(() {
+        _draft = _currentDraft();
+        _imported = reply;
+        _transfer = transfer;
+        _loadSettings(reply['params']);
+      });
+    } on FileSystemException {
+      if (mounted) setState(() => _error = tr('无法读取模型文件，请核对文件及访问权限。',
+          'Cannot read the model. Check file access and try again.'));
+    } catch (e) {
+      if (mounted) setState(() => _error = e is FormatException ? e.message : e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -110,15 +217,15 @@ class _PlsDialogState extends State<PlsDialog> {
   }
 
   Map<String, dynamic> _method() {
-    if (widget.locked) {
-      final parent = widget.parent!;
+    if (_locked) {
+      final parent = _imported ?? widget.parent!;
       final ids = _files.map((file) => file['id']).toSet();
-      if (parent['asset'] != _anchor || !_fixed.containsKey(_anchor) ||
+      if ((widget.locked && (parent['asset'] != _anchor || !_fixed.containsKey(_anchor))) ||
           !_fixed.keys.every(ids.contains)) {
         throw FormatException(tr('原模型关联的光谱不完整，请核对项目。', 'Original model spectra are missing. Check the project.'));
       }
       return {
-        'source_result': parent['id'],
+        if (_imported != null) 'transfer': _transfer! else 'source_result': parent['id'],
         for (final key in const ['analyte', 'unit', 'channel', 'signal', 'lo', 'hi',
             'points', 'transform', 'scale', 'components', 'folds', 'tolerance_pct', 'max_rmsep'])
           key: parent['params'][key],
@@ -187,6 +294,10 @@ class _PlsDialogState extends State<PlsDialog> {
       throw FormatException(tr('折数超过标定组数，请返回上一步调整。', 'Reduce the folds to the number of calibration groups or less.'));
     }
     if (samples.length > 100) throw FormatException(tr('最多选择 100 份光谱。', 'Select at most 100 spectra.'));
+    if (_imported != null && !samples.any((s) => s['role'] == 'qc')) {
+      throw FormatException(tr('重建模型须加入本批独立质控样并填写标称浓度。',
+          'Add independent QC for this batch and enter its reference concentration.'));
+    }
     if (!_confirmed) throw FormatException(tr('请先确认材料分组及测量条件。', 'Confirm material groups and measurement conditions.'));
     return {...method, 'confirmed': true, 'samples': samples};
   }
@@ -256,7 +367,8 @@ class _PlsDialogState extends State<PlsDialog> {
   }
 
   Widget _lockedModel() {
-    final model = widget.parent!['data'][plsOp];
+    final source = _imported;
+    final model = source ?? widget.parent!['data'][plsOp];
     final signal = _signals[_signal]!;
     final transform = {
       'none': tr('无', 'None'), 'snv': 'SNV', 'linear': tr('两端连线扣底', 'Endpoint baseline')
@@ -267,8 +379,15 @@ class _PlsDialogState extends State<PlsDialog> {
     return ListView(children: [
       ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.lock_outline),
         title: Text('${_fields["analyte"]} · $unit'),
-        subtitle: Text(tr('沿用已保存的系数、交叉验证和独立测试结果。方法、限值和参考样固定。',
-            'Using saved coefficients, cross-validation and test results. Settings, limits and reference sets are fixed.'))),
+        subtitle: Text(source == null
+            ? tr('沿用已保存的系数、交叉验证和独立测试结果。方法、限值和参考样固定。',
+                'Using saved coefficients, cross-validation and test results. Settings, limits and reference sets are fixed.')
+            : tr('用本项目匹配的标定谱重建模型并重新验证。方法、限值、标定与独立测试集已锁定。',
+                'Rebuild and validate with matched project spectra. Settings, limits, calibration and test sets are locked.'))),
+      if (source != null) ...[
+        SelectableText('${tr("来源结果", "Source result")} ${source["result"]} · v${source["version"]}'),
+        SelectableText('${tr("文件", "File")} SHA-256  ${source["sha256"]}'),
+      ],
       SelectableText('Model SHA-256  ${model["model_sha256"]}'),
       const Divider(),
       Text('${tr("标定谱", "Calibration")} $standards · ${tr("独立测试谱", "Independent test")} $tests'),
@@ -278,13 +397,17 @@ class _PlsDialogState extends State<PlsDialog> {
       Text('${tr("潜变量数", "Components")} ${_fields["components"]} · ${tr("分组折数", "Folds")} ${_fields["folds"]}'),
       Text('RMSEP ≤ ${_fields["max_rmsep"]} $unit · ${tr("质控容差", "QC tolerance")} ±${_fields["tolerance_pct"]}%'),
       const SizedBox(height: 12),
-      Text(tr('下一步选择本次质控和未知样。要重新拟合，请返回结果并选择「调整参数生成新版本」。',
-          'Next, select QC and unknowns. To refit, return to the result and edit its parameters.')),
+      if (source != null)
+        Text(tr('请核对来源与模型摘要。下一步须补充本批独立质控、核对测量条件，并在保存前检查预览。',
+            'Check the source and model digest. Add fresh QC, confirm acquisition conditions and review the preview before saving.'))
+      else
+        Text(tr('下一步选择本次质控和未知样。要重新拟合，请返回结果并选择「调整参数生成新版本」。',
+            'Next, select QC and unknowns. To refit, return to the result and edit its parameters.')),
     ]);
   }
 
   Widget _settings() {
-    if (widget.locked) return _lockedModel();
+    if (_locked) return _lockedModel();
     final meta = widget.asset['metadata'];
     final channels = meta['channels'] as List;
     final range = meta['range'];
@@ -365,7 +488,7 @@ class _PlsDialogState extends State<PlsDialog> {
           _select('role-$id', tr('用途', 'Role'), role,
             {for (final e in _roles.entries)
               if ((e.key != 'exclude' || id != _anchor) &&
-                  (!widget.locked || const {'exclude', 'qc', 'unknown'}.contains(e.key)))
+                  (!_locked || const {'exclude', 'qc', 'unknown'}.contains(e.key)))
                 e.key: tr(e.value.$1, e.value.$2)},
             (v) {
               _rolesById[id] = v;
@@ -392,7 +515,10 @@ class _PlsDialogState extends State<PlsDialog> {
       Expanded(child: ListView.builder(key: ValueKey('pls-list-$_filter'),
         itemCount: shown.length + 1,
         itemBuilder: (_, i) => i == 0 ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (widget.locked)
+          if (_imported != null)
+            Text(tr('已锁定标定与测试集。质控和未知样须使用本批新测光谱。请填写材料组及质控标称浓度。',
+                'Reference sets are locked. Use fresh QC and unknown spectra. Enter material groups and QC concentrations.'))
+          else if (widget.locked)
             Text(tr('原标定与测试集固定。勾选本次使用的质控和未知样，也可加入新文件。当前谱须保留。',
                 'Calibration and test sets are locked. Select QC and unknowns or add new files. Keep the current spectrum.'))
           else Text(tr('同一材料的重复测量填写相同组名、用途和浓度。标定至少需要 4 个独立材料组、3 个浓度。',
@@ -438,7 +564,8 @@ class _PlsDialogState extends State<PlsDialog> {
             Row(children: [
               Icon(Icons.scatter_plot_outlined, color: theme.colorScheme.primary),
               const SizedBox(width: 10),
-              Expanded(child: Text(widget.locked ? tr('沿用已保存模型预测 · 实验性', 'Predict with saved model · Experimental')
+              Expanded(child: Text(_imported != null ? tr('从文件重建 PLS1 模型 · 实验性', 'Rebuild PLS1 from file · Experimental')
+                  : widget.locked ? tr('沿用已保存模型预测 · 实验性', 'Predict with saved model · Experimental')
                   : tr('PLS1 多变量定量 · 实验性', 'PLS1 calibration · Experimental'),
                   style: theme.textTheme.titleLarge)),
               IconButton(onPressed: _busy ? null : () => Navigator.pop(context),
@@ -461,6 +588,13 @@ class _PlsDialogState extends State<PlsDialog> {
               child: SingleChildScrollView(child: SelectableText(_error!, style: TextStyle(color: theme.colorScheme.error)))),
             const SizedBox(height: 8),
             Wrap(alignment: WrapAlignment.end, spacing: 10, children: [
+              if (_page == 0 && widget.parent == null)
+                OutlinedButton.icon(key: const ValueKey('pls-transfer'),
+                  onPressed: _busy ? null : (_imported == null ? _importModel : _exitImport),
+                  icon: Icon(_imported == null ? Icons.file_open_outlined : Icons.undo),
+                  label: Text(_imported == null
+                      ? tr('导入 pls-model.json（≤ 8 MiB）', 'Import pls-model.json (≤ 8 MiB)')
+                      : tr('退出导入，返回新建', 'Leave import and restore draft'))),
               TextButton(onPressed: _busy ? null : () {
                 if (_page == 0) { Navigator.pop(context); return; }
                 setState(() { _page--; _error = null; _filter = ''; });
@@ -488,6 +622,7 @@ class PlsResults extends StatelessWidget {
     final metrics = data['metrics'] as Map;
     final unit = model['unit'];
     final range = model['range'];
+    final source = model['reconstruction'];
     final labels = {
       'n': tr('标定谱数', 'Spectra'), 'groups': tr('标定组数', 'Groups'),
       'components': tr('潜变量数', 'Components'), 'folds': tr('折数', 'Folds'),
@@ -521,6 +656,12 @@ class PlsResults extends StatelessWidget {
         for (final row in data['rows'] ?? const [])
           {for (final e in columns.entries) e.value: entry(row, e.key)}
       ]),
+      if (source is Map) ...[
+        SelectableText('${tr("本地重建 · 来源结果", "Local reconstruction · source result")} '
+            '${source["result"]} · v${source["version"]}'),
+        SelectableText('${tr("来源文件", "Source file")} SHA-256  ${source["sha256"]}',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
       SelectableText('Model SHA-256  ${model["model_sha256"]}', style: Theme.of(context).textTheme.bodySmall),
     ]);
   }

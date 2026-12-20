@@ -109,6 +109,13 @@ def instrument_export(body):
     return export(store(), body)
 
 
+def pls_reconstruct(body):
+    from workbench import pls_transfer
+    db = store()
+    anchor = db.asset(body["project"], body["asset"])
+    return pls_transfer.prepare(db, anchor, body.get("transfer"))
+
+
 def pls_preview(body):
     from workbench import pls
     db = store()
@@ -1065,6 +1072,7 @@ ROUTES = {
     ("POST", "/api/desktop/instruments/methods"): instrument_history,
     ("POST", "/api/desktop/instruments/linear"): instrument_linear,
     ("POST", "/api/desktop/instruments/method/export"): instrument_export,
+    ("POST", "/api/desktop/spectroscopy/pls/reconstruct"): pls_reconstruct,
     ("POST", "/api/desktop/spectroscopy/pls"): pls_preview,
     ("POST", "/api/desktop/spectroscopy/drift"): calibration_drift,
     ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,

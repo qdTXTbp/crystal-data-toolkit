@@ -1110,3 +1110,9 @@ structure 工作流允许节点 {"op":"sites","from":"quality","options":{}}，�
 POST `/api/desktop/project/analyze` 使用 project、asset、operation=contrast，options.items 为 2–6 个 {project,id}，首项对应当前原件。可在人工核对轴、原点、设置与标签后传布尔 compare_sites=true。默认关闭。POST `/api/desktop/crystallography/view` 的多结构预览接受相同 options，旋转和保存时保留确认。
 
 data.rows 增加相对图 1 的匹配数、未匹配数、位移 RMS 与最大值。data.site_differences 含图号、标签、两边的元素与显式占位、状态、整数平移、Δx/y/z、位移 (Å)、Δ占位。Δ 为对照图加平移后减首图。标签需唯一，元素须显式给出，等距方向与未知量返回 null。按空间群声明和操作集合筛查冲突，不自动转换设置或搜索对称等价点。最多 50,000 条明细，单点最多 4,096 个候选，全组最多 300,000 个。出版包附 site-differences.csv。
+
+### 本工具 PLS1 模型记录的跨项目重建
+
+GET `/api/pick?kind=pls_model` 返回单选 JSON 的 paths。POST `/api/desktop/spectroscopy/pls/reconstruct` 提交 project、asset 和 transfer（出版包 pls-model.json 的原始字节转标准 Base64，解码后最多 8 MiB）。只在本地匹配原件，返回 {params,model_sha256,result,version,sha256}。sha256 对应附件原始字节。params 仅含固定方法与本地 standard 和 test。此时没有保存或认证模型。
+
+保持上述参数，补充新的 qc、可选 unknown 和 confirmed=true。把 transfer 一并放在 options 中，先 POST `/api/desktop/spectroscopy/pls` 预览。再以相同 options 和顶层 review_sha256 调用 `/api/desktop/project/analyze`，operation=pls。禁止与 source_result、parent 或工作流直接混用。保存后可再从当前项目复用。重算会对比参考浓度、特征、折外和独立测试预测、模型与评价指标。data.pls.reconstruction 记录来源结果、版本、训练摘要及附件摘要。附件内容不写入参数或结果，需另存原件。

@@ -33,6 +33,9 @@ def method(data, *, figure=True):
         status(data),
         (f"沿用已保存的模型版本 {q['source']['version']}，未重新拟合。来源结果 {q['source']['result']}。"
          if q.get("source") else "本次从标准样建立标定模型。"),
+        *([f"由本地标准样重建，核对独立测试预测。来源结果 {q['reconstruction']['result']}，"
+           f"版本 {q['reconstruction']['version']}，附件 SHA-256 {q['reconstruction']['sha256']}。"]
+          if q.get("reconstruction") else []),
         f"{q['analyte']} · 通道 {q['channel'] + 1} · {_SIGNAL[q['signal']]} · "
         f"{data['axis']} {_number(q['lo'])}–{_number(q['hi'])} · {q['points']} 点 · "
         f"{_TRANSFORM[q['transform']]} · 变量缩放{scaling}。",

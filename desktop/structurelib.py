@@ -170,10 +170,14 @@ def _num(value):
     text = str(value).strip()
     if text in ("", ".", "?"):
         return None
-    m = re.match(r"^([+-]?\d*\.?\d+(?:[eE][+-]?\d+)?)(\(\d+\))?$", text)
+    # GSAS-II also places the uncertainty before the exponent, e.g. 1.081(2)e0.
+    m = re.fullmatch(r"([+-]?(?:\d+(?:\.\d*)?|\.\d+))(\(\d+\))?"
+                     r"(?:([eE][+-]?\d+)(\(\d+\))?)?", text)
     if m:
+        if m[2] and m[4]:
+            return None
         try:
-            return float(m.group(1))
+            return float(m[1] + (m[3] or ""))
         except ValueError:
             return None
     try:

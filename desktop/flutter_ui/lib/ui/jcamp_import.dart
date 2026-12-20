@@ -194,6 +194,6 @@ class _JcampImportDialogState extends State<JcampImportDialog> {
                 child: Text(_selected == null ? tr('使用此数据块', 'Use this block')
                     : tr('使用数据块 $_selected', 'Use block $_selected'))),
           ]),
-        ])))));
+        ]))));
   }
 }

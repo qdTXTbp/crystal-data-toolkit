@@ -31,6 +31,12 @@ def markdown(course=False):
 # Print-only continuations begin at topic boundaries. The web manual stays
 # searchable as one article per chapter and the catalogue uses the same plan.
 CONTINUATIONS = {
+    "start": ("按研究方向选路线", "选择学习路线与复核结果"),
+    "projects": ("跨文件核对大谱图", "核对原谱与追溯图件"),
+    "xrd": ("GSAS-II 交换", "GSAS-II 交换与精修结果"),
+    "groups": ("将统计写入模板", "多样品统计与出版预览"),
+    "extensions": ("安装与启用", "扩展安装、运行与迁移"),
+    "quantitation": ("从公开方法重建", "外标与 PLS1 的重建和复用"),
     "sheets": ("建立计算列", "公式、重算与版本管理"),
     "plots": ("隐藏区间与缺测", "缺测、跨表对照与多图排版"),
     "workflows": ("批量处理吸收谱", "批量处理、执行与追溯"),

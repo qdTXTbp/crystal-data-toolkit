@@ -30,6 +30,15 @@ _atom_site_occupancy
 """.encode()
 
 
+class SiteNumbers(TestCase):
+    def test_uncertainty_on_either_side_of_exponent(self):
+        import structurelib
+        for text in ("1.081(2)e0", "1.081e0(2)", "1081(2)E-3", ".1081(2)e+1"):
+            self.assertEqual(structurelib._num(text), 1.081)
+        for text in ("1.081(2)e0(2)", ".", "?", "1.081(2)e"):
+            self.assertIsNone(structurelib._num(text))
+
+
 class SiteDifferences(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory(dir=Path(__file__).parent)

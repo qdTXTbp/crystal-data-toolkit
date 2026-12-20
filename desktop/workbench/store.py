@@ -439,6 +439,8 @@ class Projects:
             params,data=calculate(self,asset,options,previous)
         elif operation=="pls":
             from . import pls
+            if isinstance(options, dict) and "transfer" in options and (not review_sha256 or parent or workflow or batch):
+                raise ValueError("请单独预览并复核 PLS1 重建结果，保存为新模型。")
             params, data, inputs = pls.calculate(self, asset, options, group_prediction=quant_group is not None)
             if review_sha256 is not None:
                 token = pls.review_digest(asset, params, data, inputs)

@@ -1142,8 +1142,8 @@ class ProjectsState extends State<ProjectsDialog> {
 
   Future<void> _exportSignals(String asset, {bool jws = false}) async {
     final project = id!;
-    final format = jws ? 'jws' : 'text';
-    final reply = await api.postJson('$base/project/$format/export', {
+    final endpoint = jws ? '$base/project/jws/export' : '$base/project/text/export';
+    final reply = await api.postJson(endpoint, {
       'project': project, 'asset': asset,
     });
     if (!mounted || id != project) return;
