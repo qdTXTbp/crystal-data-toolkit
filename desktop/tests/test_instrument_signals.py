@@ -99,6 +99,36 @@ class InstrumentSignals(TestCase):
         self.assertEqual([analysis.instrument_signal(asset, c) for c in (0, 1, 2, 3, -1)],
                          ["ABSORBANCE", "FLUORESCENCE", "", "", ""])
 
+    def test_jws_metadata_and_channel_order(self):
+        from workbench import batches
+        original = jws()
+        meta = analysis.inspect(original)
+        self.assertEqual([v["signal"] for v in meta["jws"]["signals"]],
+                         ["ABSORBANCE", "FLUORESCENCE", ""])
+        spec = dict(kind="uvvis", axis=meta["axis"], channels=meta["channels"], unit=None,
+                    mapping=None, operation="peaks", jws_types=[268435715, 3, 14, 12345678])
+        self.assertEqual(batches.mismatch(spec, "uvvis", meta), "")
+        changed = bytearray(original["content"])
+        struct.pack_into("<II", changed, 1536 + 52, 14, 3)
+        other = analysis.inspect(dict(original, content=bytes(changed)))
+        self.assertEqual(meta["channels"], other["channels"])
+        self.assertIn("JWS", batches.mismatch(spec, "uvvis", other))
+
+    def test_jws_no_flattening_or_axis_guess(self):
+        original = jws()
+        for position, fmt, value in ((12, "I", 0), (20, "I", 9), (40, "d", -1)):
+            changed = bytearray(original["content"])
+            struct.pack_into("<" + fmt, changed, 1536 + position, value)
+            with self.subTest(position=position), self.assertRaisesRegex(ValueError, "JWS"):
+                analysis.inspect(dict(original, content=bytes(changed)))
+        with self.assertRaisesRegex(ValueError, "波长"):
+            analysis.inspect(dict(original, kind="ir"))
+        changed = bytearray(original["content"])
+        struct.pack_into("<d", changed, 1536 + 40, 0)
+        header = analysis.inspect(dict(original, content=bytes(changed)))["jws"]
+        self.assertTrue(header["derived_step"])
+        self.assertEqual(header["step"], 1.)
+
     def test_optical_calculations_use_the_embedded_signal(self):
         with TemporaryDirectory(dir=Path.cwd()) as folder:
             db = Projects(Path(folder) / "test.sqlite")

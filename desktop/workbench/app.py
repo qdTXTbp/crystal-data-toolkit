@@ -36,7 +36,16 @@ def csv_result(data):
 
 
 def _instrument_summary(asset):
-    block = asset.get("metadata", {}).get("opus")
+    meta = asset.get("metadata") or {}
+    if meta.get("jws"):
+        jws = meta["jws"]
+        parts = [f"JWS {jws['axis'] or jws['axis_code']} · {jws['start']:.8g} → {jws['end']:.8g}",
+                 f"{jws['points']} 点", f"步长 {jws['step']:.8g}" + ("（由端点计算）" if jws["derived_step"] else "")]
+        for entry in jws["signals"]:
+            signal = entry["signal"] or "未知"
+            parts.append(f"通道 {entry['channel'] + 1} {signal}")
+        return escape(" · ".join(parts)) + "<br>"
+    block = meta.get("opus")
     if not block:
         return ""
     parts = [f"OPUS {block['id']} · {block['label']} · {block['points']} 点",

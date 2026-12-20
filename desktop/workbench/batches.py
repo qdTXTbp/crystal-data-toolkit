@@ -41,6 +41,8 @@ def save(store,body):
               unit=meta.get("conditions",{}).get("intensity_unit"),
               mapping=analysis.effective_mapping(meta),mapping_version=1,
               publication=template_style(body.get("publication", {})))
+    if meta.get("jws"):
+        spec["jws_types"] = analysis.jws_metadata.channel_types(meta)
     key=uuid4().hex
     with store.connect() as db:
         db.execute("BEGIN IMMEDIATE")
@@ -71,6 +73,9 @@ def mismatch(spec, kind, meta):
         return "类型或横轴单位不同"
     if spec["unit"] != meta.get("conditions", {}).get("intensity_unit"):
         return "强度单位不一致"
+    codes = analysis.jws_metadata.channel_types(meta)
+    if spec.get("jws_types") != codes:
+        return "JWS 横轴或信号代码不同，或旧记录缺少通道信息"
     expected, actual = spec["mapping"], analysis.effective_mapping(meta)
     if expected and actual and "opus_block" in expected and "opus_block" in actual:
         # Directory offsets vary across files. Match the reviewed signal, not its position.
@@ -110,6 +115,8 @@ def describe(store, project, template):
              for item in store.overview(project)["assets"]]
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
+    if spec.get("jws_types"):
+        extensions = {".jws"}
     if "opus_block" in (spec["mapping"] or {}):
         extensions = set()  # Require per-file preview before applying an archived method.
     if spec["kind"] == "xrd" and not spec["mapping"]:

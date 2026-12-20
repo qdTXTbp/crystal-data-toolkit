@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments, gsas_std, opus
+from . import instruments, gsas_std, opus, jws_metadata
 import math
 import re
 import struct
@@ -234,12 +234,15 @@ def inspect(asset):
             large = read(asset["content"], kind, asset.get("mapping"))
             if large:
                 return large.metadata(asset.get("mapping"))
+        extra = {}
+        if suffix == ".jws":
+            extra["jws"] = jws_metadata.inspect(asset["content"], kind, MAX_CHANNELS, MAX_POINTS)
         curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
         label, xs, series = read_series(asset, curve)
         label = instrument_axis(asset) or label
         if suffix==".xlsx":
             validate_axis(kind,label,1)
-        return {"quality": curve.metadata() if curve else None,
+        return {**extra, "quality": curve.metadata() if curve else None,
                 "mapping": asset.get("mapping"), "source_axis": label, "axis": AXIS[kind],
                 "range": [xs[0], xs[-1]], "points": len(xs),
                 "channels": [str(name) for name, _ in series]}

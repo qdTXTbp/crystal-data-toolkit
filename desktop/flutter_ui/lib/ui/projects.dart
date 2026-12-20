@@ -1771,6 +1771,14 @@ class ProjectsState extends State<ProjectsDialog> {
         open: (v) => _work(() => _readResult(v)));
     final info =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (meta?['jws'] case final Map jws) ...[
+        SelectableText('JWS · ${jws["start"]} → ${jws["end"]} · ${jws["points"]} 点\n'
+            '步长 ${jws["step"]}${jws["derived_step"] == true ? "（由端点计算）" : ""}'),
+        for (final row in jws['signals'] as List)
+          SelectableText('通道 ${row["channel"] + 1} · '
+              '${row["signal"] == "" ? "未知信号" : row["signal"]} · ${row["code"] ?? "—"}'),
+        const SizedBox(height: 8),
+      ],
       if (meta?['opus'] case final Map block)
         OpusDetails(block: block, english: widget.english),
       if (meta?['sheet'] case final Map sheet)
@@ -2369,6 +2377,7 @@ class _OptionsDialogState extends State<_OptionsDialog> {
         ? widget.measured.where((e) => e['id'] == reference).firstOrNull
         : widget.asset;
     final names = (source?['metadata']?['channels'] as List? ?? []);
+    final signals = source?['metadata']?['jws']?['signals'] as List? ?? [];
     return AlertDialog(
       title: Text(widget.previous == null
           ? _methods[widget.method]!
@@ -2400,7 +2409,10 @@ class _OptionsDialogState extends State<_OptionsDialog> {
                   items: [
                     for (var i = 0; i < names.length; i++)
                       DropdownMenuItem(
-                          value: i, child: Text(names[i].toString()))
+                          value: i,
+                          child: Text(i < signals.length
+                              ? '${names[i]} · ${signals[i]["signal"] == "" ? "未知信号" : signals[i]["signal"]}'
+                              : names[i].toString()))
                   ],
                   onChanged: (value) {
                     if (value != null) setState(() => channel = value);

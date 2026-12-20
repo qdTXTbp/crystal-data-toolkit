@@ -887,3 +887,7 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 ```json
 {"project":"sample-id","kind":"ir","paths":["D:/demo/test.0000"],"opus_selections":{"D:/demo/test.0000":{"sha256":"<preview.sha256>","block":"b9"}}}
 ```
+
+## JASCO JWS 通道来源
+
+project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包含 points、start、end、step、derived_step、axis_code、axis、signals。每个信号保存零基 channel、原始 code 和可解释时的 signal，未知标签为空串。当前布局只解释前三个通道的类型码，其后 code 为 null。有效步长缺失时按端点和点数计算并标记。原 channels 名称及旧记录保持不变。方法模板和工作流按横轴及按序信号代码核对兼容性。

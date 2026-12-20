@@ -701,3 +701,9 @@ GitHub 和 CNB 的 dev/v5.0 均为 73f71c9114305a43fa05d91c61ea9220d348865b，�
 - 工作台样品及工作流入口已接 [OPUS 逐文件选谱](OPUS光谱.md)。见 workbench/opus.py、server/routes_desktop.py、flutter_ui/lib/ui/opus_import.dart。样品元数据和结果来源保存选块，样品详情和 HTML 报告可核对扫描设置。3 个公开文件、7 块读回，1 个吸光度点与独立断言吻合。Dart 定向分析 4 条弃用提示。未运行新增合成及界面测试，未全量回归、打包或发版。
 - Cospan 工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly。xt50-opus34，dsh-261219235813-1dc764，done，10 条合成异常全部通过格式、字段和无效条件核对，纳入 tests/opus_invalid.json。此前迁移样例 dsh-261217192859-bec27a 同 ID 回收，done，8 条草稿待迁移阶段评审，未计入通过数。
 - 下一步沿用 JWS 和已有光谱处理，补测量条件与单位、处理历史和信号质检，再将峰高与积分同参考浓度、空白和质控绑定到模型版本。保留厂商方法执行与本地重建的区别。仪器联动需按可用接口和实机证据逐项启用。
+
+### OPUS 同步回执与 JWS 新入库
+
+GitHub、CNB dev/v5.0 均已确认 8bbdbf367560745df409474927c1625dc0d949ff，README cfe626e79d56018e6b4a1c3b6edd1b9c6d8cbd91。公开 OPUS 样本在 flutter_ui/build/opus-ref-34bb7。已清理参考 wheel 和复验后未运行的 v4.1 临时 ZIP。
+
+workbench/jws_metadata.py 为新入库检查，原读取器继续服务旧项目。保留原通道名，附信号代码和步长来源，批量与工作流核对顺序。[合成核对](验证报告-v5.0.md)覆盖项目报告、错误点数和交换通道。未验证实机、额外通道类型和完整条件。继续从工作台光谱定量与报告推进，已有 speclib.linear_calibration 和经典工具路由可供复用。
