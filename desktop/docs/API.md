@@ -919,3 +919,14 @@ project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包�
 - signal 可为 absorbance、percent、fraction、counts、intensity。percent 和 fraction 在计算前转换成吸光度。channel 从零计。baseline 为 linear 或 none。feature 为 height 或 area。tolerance_pct 为回收率相对 100% 的允许偏差，取值大于 0 且不超过 100。
 - 响应含 rows、metrics、quantitation、summary、warnings。quantitation.readings 按输入顺序记录原始窗口响应，rows.response 已减空白均值。qc_status 取 pass、missing 或 fail。质控缺失或失败时所有未知样 predicted 为空，超范围仅拦截相应未知样。空值不能解释为零。quantitation.model_sha256 为训练配置与训练原件摘要。
 - 保存时向 `POST /api/desktop/project/analyze` 发送相同请求并加 `operation="quantitation"`，服务器从归档重新计算。重算可传 parent 引用同一主原件的定量结果，省略 options 原样复算，改动时传完整 options。使用现有 CSV、JSON、项目分析报告与出版包入口。
+
+## PLS1 多变量定量（实验性）
+
+`POST /api/desktop/spectroscopy/pls` 传 project、asset、options，返回预览和 review_sha256。沿用 project/analyze 保存，operation 为 pls，工作台在请求顶层附 review_sha256。保存时按归档谱重新计算核对。按原参数复算沿用 parent 机制。详见[使用步骤](多变量光谱定量.md)。
+
+- options 包含 analyte、unit、channel、signal、lo、hi、confirmed、tolerance_pct，含义同线性外标。还需给出 points（公共点数 5–4096）、transform（none、snv 或 linear）、scale（布尔值）、components（潜变量 1–12）、folds（分组折数 2–10）、max_rmsep（正的独立测试误差上限）和 samples。
+- samples 为 4–100 个项目内原件，字段 asset、group、role。role 取 standard、test、qc、unknown，前三者提供数值 concentration。标准样至少 3 个浓度和 4 个实物组。分组、用途及已知浓度不得冲突，当前原件须入选。
+- 可传 options.source_result 引用当前项目和主原件下已保存的 pls 结果。仍须携带完整方法和样品分配。复用原系数、权重、载荷与折外记录，锁定原方法、标准和测试集，保留来源摘要。调整建模设置时省略此字段并传完整新参数。
+- data.pls 保存模型配置、model_sha256、model、validation、readings、range、qc_status、test_status、gates 及可选 source。metrics 提供分组等权误差和独立测试偏差。rows 按原始请求顺序返回每条谱的预测与状态，标准样附 fold 和 cv_predicted。未报告数值为 null。
+
+`POST /api/desktop/spectroscopy/drift` 传 project、result。按同项目、同方法、同模型摘要查询 quantitation 或 pls 的质控历史，按保存顺序去除重复质控原件。返回 summary、warnings、model_sha256、history_sha256、rows。delta_pct 是相对同一参考浓度首次可计算回收率的变化，单位为百分点。导出另传 export=true 和预览的 history_sha256，历史变化时需重新打开。返回 path 和 output，登记所有来源结果。

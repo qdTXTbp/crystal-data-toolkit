@@ -71,6 +71,25 @@ def fit_catalog(body):
     return catalog(store(),body["project"],body["asset"])
 
 
+def pls_preview(body):
+    from workbench import pls
+    db = store()
+    anchor = db.asset(body["project"], body["asset"])
+    params, data, inputs = pls.calculate(db, anchor, body.get("options"))
+    return dict(data, review_sha256=pls.review_digest(anchor, params, data, inputs))
+
+
+def calibration_drift(body):
+    from workbench import calibration_drift as drift
+    db = store()
+    project, result = body["project"], body["result"]
+    report = drift.history(db, project, result)
+    if body.get("export") is True:
+        return drift.export(db, project, result, report, Path(settings.data_root()) / "分析结果",
+                            body.get("history_sha256"))
+    return report
+
+
 def quantitation_preview(body):
     from workbench.quantitation import calculate
     db = store()
@@ -641,10 +660,13 @@ def project_analyze(body):
     parent = body.get("parent")
     if parent:
         previous = db.result(body["project"], parent)
-        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report","quantitation")) and
+        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report","quantitation","pls")) and
                 not (previous["operation"]=="preprocess" and body.get("operation") in ("peaks","fit"))):
             options = {**previous["params"], **options}
         options.pop("provenance", None)
+    if body.get("operation") == "pls":
+        return db.calculate(body["project"], body["asset"], "pls", options, parent,
+                            review_sha256=body.get("review_sha256"))
     return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
 
 
@@ -849,6 +871,8 @@ ROUTES = {
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
     ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,
+    ("POST", "/api/desktop/spectroscopy/pls"): pls_preview,
+    ("POST", "/api/desktop/spectroscopy/drift"): calibration_drift,
     ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,
     ("POST", "/api/desktop/documents"): desktop_documents,
     ("POST", "/api/desktop/figures"): desktop_figures,

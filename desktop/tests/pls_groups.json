@@ -1,0 +1,10 @@
+[
+  {"id":"lower_ascii","items":[["control","standard",0],["control","standard",0]],"valid":true},
+  {"id":"mixed_case_spaces","items":[["  Qc 01  ","qc",0.5],["qc 01","qc",0.5]],"valid":true},
+  {"id":"nfkc_unknown","items":[["Ａｂｃ","unknown",null],["abc","unknown",null]],"valid":true},
+  {"id":"cross_role_fullwidth","items":[["Ａｂｃ","standard",1.5],["abc","test",1.5]],"valid":false},
+  {"id":"reference_mismatch","items":[["Dup","standard",1],["dup","standard",2]],"valid":false},
+  {"id":"empty_group","items":[["   ","standard",1]],"valid":false},
+  {"id":"unknown_non_null","items":[["Blank","unknown",0]],"valid":false},
+  {"id":"qc_zero","items":[["QC-01","qc",0]],"valid":false}
+]

@@ -199,6 +199,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         height=max(60,min(270,width*micro["height"]/micro["width"]))
     if data.get("quantitation"):
         height=max(117,width*.9)
+    if data.get("pls"):
+        height=max(127,width*.94)
     if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
         height=max(115,width*.85)
     if data.get("section"):
@@ -276,6 +278,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             draw(fig,data,cfg)
         elif data.get("gsas_profile"):
             from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("pls"):
+            from .pls_plot import draw
             draw(fig,data,cfg)
         elif data.get("quantitation"):
             from .quantitation_plot import draw
@@ -522,6 +527,10 @@ def describe(record, title, cfg, outputs):
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
           any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
         *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("pls"):
+        from .pls_plot import method, attachment
+        caption += "\n" + "\n".join(method(data))
+        outputs["pls-model.json"] = pack(attachment(record)).encode()
     if data.get("quantitation"):
         from .quantitation_plot import method
         caption += "\n" + "\n".join(method(data))
@@ -706,6 +715,10 @@ def build(record, project_name, options, preview=False):
     quant_report = ""
     if data.get("quantitation"):
         from .quantitation_plot import report, status
+        quant_note = status(data)
+        quant_report = report(data)
+    elif data.get("pls"):
+        from .pls_plot import report, status
         quant_note = status(data)
         quant_report = report(data)
     outputs["report.html"] = (

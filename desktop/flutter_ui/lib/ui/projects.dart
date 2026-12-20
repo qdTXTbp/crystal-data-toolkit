@@ -11,6 +11,7 @@ import 'fit_dialog.dart';
 import 'fit_parameters.dart';
 import 'joint_fit.dart';
 import 'quantitation.dart';
+import 'pls.dart';
 import 'spectral_stats.dart';
 import 'spectral_options.dart';
 import 'publication.dart';
@@ -98,6 +99,7 @@ const _methods = {
   'fit': '分峰拟合',
   'joint_fit': '联合拟合',
   quantitationOp: '光谱定量',
+  plsOp: 'PLS1 多变量定量',
   'spectral_map':'光谱面扫描',
   'spectral_stats':'光谱统计',
   'simulate': 'XRD 模拟',
@@ -1087,9 +1089,9 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _analyze(Map<String, dynamic> asset, String method,
-      {Map<String, dynamic>? parent}) async {
+      {Map<String, dynamic>? parent, bool locked = false}) async {
     final projectId = id!;
-    if (method == quantitationOp) {
+    if (method == quantitationOp || method == plsOp) {
       List files = _project!['assets'];
       if (_inLesson && widget.practice?['key'] == quantitationOp) {
         // Only the six originals issued for this exercise may enter the lesson.
@@ -1103,9 +1105,11 @@ class ProjectsState extends State<ProjectsDialog> {
       final saved = await _toolDialog<Map<String, dynamic>>(
           context: context,
           barrierDismissible: false,
-          builder: (_) => QuantitationDialog(
-              api: api, project: projectId, asset: asset,
-              assets: files, english: widget.english, parent: parent));
+          builder: (_) => method == plsOp
+              ? PlsDialog(api: api, project: projectId, asset: asset,
+                  assets: files, english: widget.english, parent: parent, locked: locked)
+              : QuantitationDialog(api: api, project: projectId, asset: asset,
+                  assets: files, english: widget.english, parent: parent));
       if (!mounted || saved == null || id != projectId) return;
       await _pick(projectId);
       if (mounted && id == projectId) setState(() => _showResult(saved));
@@ -1559,7 +1563,7 @@ class ProjectsState extends State<ProjectsDialog> {
         PhaseReadout(key:ValueKey(record['id']),view:view),
       if(data['line_width']!=null) WidthSummary(data:data),
       if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
-      if (data[quantitationOp] != null ||
+      if (data[quantitationOp] != null || data[plsOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
           data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
@@ -1570,7 +1574,7 @@ class ProjectsState extends State<ProjectsDialog> {
             result: record['id'],
             description: data['summary']),
       if (data['grid_plot'] != null) GridReadout(grid: data['grid_plot']),
-      if (data['metrics'] is Map && record['operation'] != quantitationOp)
+      if (data['metrics'] is Map && !const {quantitationOp, plsOp}.contains(record['operation']))
         SelectableText((data['metrics'] as Map)
             .entries
             .map((e) => '${e.key}: ${e.value}')
@@ -1633,12 +1637,26 @@ class ProjectsState extends State<ProjectsDialog> {
         PeakReview(key: ValueKey(record['id']), data: data)
       else if (record['operation'] == 'absorption')
         PeakReview(key: ValueKey(record['id']), data: {...data, 'rows': []})
+      else if (record['operation'] == plsOp)
+        PlsResults(key: ValueKey(record['id']), data: data, english: widget.english)
       else if (record['operation'] == quantitationOp)
         QuantitationTable(key: ValueKey(record['id']), data: data,
             unit: record['params']['unit'], english: widget.english)
       else if (data['rows'] is List)
         RecordTable(key: ValueKey(record['id']), rows: data['rows']),
       Wrap(spacing: 8, children: [
+        if (asset != null && record['operation'] == plsOp)
+          FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _work(() =>
+                  _analyze(asset, plsOp, parent: record, locked: true)),
+              icon: const Icon(Icons.lock_outline),
+              label: Text(widget.english ? 'Predict with saved model' : '沿用已保存模型预测')),
+        if (const {quantitationOp, plsOp}.contains(record['operation']))
+          TextButton.icon(
+              onPressed: _busy ? null : () => _toolDialog<void>(context: context,
+                  builder: (_) => DriftDialog(api: api, record: record, english: widget.english)),
+              icon: const Icon(Icons.trending_up),
+              label: Text(widget.english ? 'QC drift' : '质控漂移')),
         if (record['operation']=='preprocess' && asset!=null)
           TextButton.icon(onPressed:_busy?null:()=>_work(()=>_compareMethods(record,asset)),
             icon:const Icon(Icons.stacked_line_chart),label:const Text('对照处理方案')),
@@ -1738,7 +1756,7 @@ class ProjectsState extends State<ProjectsDialog> {
             icon: const Icon(Icons.dashboard_customize_outlined),
             label: const Text('多子图排版')),
         if (asset != null &&
-            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', quantitationOp}
+            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', quantitationOp, plsOp}
                 .contains(record['operation']))
           TextButton.icon(
               onPressed: _busy
@@ -2022,11 +2040,16 @@ class ProjectsState extends State<ProjectsDialog> {
                           if(active?['kind']=='table')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
-                          if (active != null && const {'ir', 'raman', 'uvvis'}.contains(active['kind']))
+                          if (active != null && const {'ir', 'raman', 'uvvis'}.contains(active['kind'])) ...[
                             OutlinedButton.icon(
                                 onPressed: _busy ? null : () => _work(() => _analyze(active, quantitationOp)),
                                 icon: const Icon(Icons.science_outlined),
                                 label: Text(widget.english ? 'Spectral quantitation' : '光谱定量')),
+                            OutlinedButton.icon(
+                                onPressed: _busy ? null : () => _work(() => _analyze(active, plsOp)),
+                                icon: const Icon(Icons.scatter_plot_outlined),
+                                label: Text(widget.english ? 'PLS1 calibration' : 'PLS1 多变量定量')),
+                          ],
                           if (isReflectanceSource(active))
                             const Text(reflectionWarning),
                           if(active?['kind']=='uvvis')
@@ -2098,7 +2121,7 @@ class ProjectsState extends State<ProjectsDialog> {
                                                   'absorption',
                                                 if (asset['kind'] != 'xrd') 'preprocess',
                                                 if (const {'ir', 'raman', 'uvvis'}.contains(asset['kind']))
-                                                  quantitationOp,
+                                                  ...[quantitationOp, plsOp],
                                                 'peaks',
                                                 'baselines',
                                                 'fit'

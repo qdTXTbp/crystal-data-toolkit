@@ -720,3 +720,16 @@ GitHub 与 CNB 的 dev/v5.0 均为 30062abf38852ac3d242d545be0e45678c554ba2，�
 - 应用内手册源文件是 workbench/handbook.py 和 lessons.py，课程目标核对位于 quantitation_lab.py。已同步离线 Markdown、HTML、65 页 PDF 与 packaging/handbook.json。以后仅在功能和文档齐备时统一更新印刷版。
 - DeepSeek xt50-quant36，Cospan dsh-261220001543-c152bc，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅发送虚构规则，8 组标定输入均通过规则审查，收录在 tests/quantitation_cases.json。完整测试留待后续统一执行。此前已核对合成教学链路和出版输出，详见验证报告。
 - 下一步继续多变量模型、分组交叉验证、独立测试集和仪器漂移。保留原 15 项和厂商方法兼容、仪器联动等未完工作。不要把实验性校准结果用于正式鉴定。
+
+### 光谱外标与课程同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 8a1498b6070f1f48c028d26c6e2c698c8b4d6794，树 c230b8c30c7f99ad5ad5f258e9ff9e2b447fb8f3。GitHub 常规推送超时后通过 Git 数据接口核对 PDF、树和提交摘要，再快进同一分支。手册临时目录已移入回收站，四张本地 PNG 未上传。下批同步本回执。
+
+## 2026-12-20 · PLS1 分组验证、沿用模型与质控漂移
+
+先继续完成功能开发，后续统一测试与微调。现有分支 dev/v5.0，主工作树仍是 main，加独立索引同步指定文件。保留 v4.1、真实暂存区和四张本地 PNG。
+
+- 新入口为项目光谱操作中的 PLS1 多变量定量。workbench/pls.py 负责来源、数据准备、验证及已存模型复用，pls_model.py 实现单响应回归，calibration_drift.py 支持两种定量历史，pls_plot.py 负责报告和附件。Flutter 入口为 projects.dart 和 pls.dart。见[使用说明](多变量光谱定量.md)和 API.md。
+- 参数与分组核对、成分秩不足、折外统计、独立测试泄漏、质控历史去重、母模型锁定、原件变动和超范围拒绝列入统一测试清单。本批未执行分析器、数值测试、组件测试、构建或发布，未更新合订 PDF。后续文档收口时将本批专题并入印刷版。
+- Cospan xt50-pls37，dsh-261220002817-f29870，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅提供虚构分组规则。8 条分组草稿收录在 tests/pls_groups.json，3 条有效和 5 条无效，待统一测试。
+- 接续原方法和仪器联动。优先从可审计的仪器导出目录、可读取的厂商记录和本地统一交换入口入手。按机型与有效授权区分结果查看、原方法执行、本地模型重建及实机采集。不要把本工具的模型 JSON 当作厂商可执行方法。

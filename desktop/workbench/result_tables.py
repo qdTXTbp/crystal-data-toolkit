@@ -25,6 +25,12 @@ def headers(data, keys):
                      response=f"响应 ({response})", predicted=f"反算浓度 ({unit})",
                      uncertainty=f"反算标准误估计 ({unit})", recovery_pct="回收率 (%)",
                      residual=f"标准样响应残差 ({response})", status="定量状态")
+    if data.get("pls"):
+        unit = data["pls"]["unit"]
+        names.update(name="原件", group="分组", role="用途", reference=f"参考浓度 ({unit})",
+                     predicted=f"拟合或预测浓度 ({unit})", residual=f"预测减参考 ({unit})",
+                     cv_predicted=f"折外预测浓度 ({unit})", fold="交叉验证折号",
+                     recovery_pct="回收率 (%)", distance="归一化距离", status="定量状态")
     if data.get("spectral_stats") or data.get("scan"):
         scan=data.get("scan",{})
         if scan:
@@ -85,6 +91,8 @@ def matrix(data):
         measurements.update(("x", "y"))
 
     def value(key, raw):
+        if key == "role" and data.get("pls"):
+            return {"standard": "标准样", "test": "独立测试样", "qc": "质控样", "unknown": "未知样"}.get(raw, raw)
         if key == "role" and data.get("quantitation"):
             return {"standard": "标准样", "blank": "空白", "qc": "质控样", "unknown": "未知样"}.get(raw, raw)
         if key in measurements and type(raw) is int:

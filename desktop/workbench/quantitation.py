@@ -130,8 +130,9 @@ def _window(db, asset, params, meta):
                 count=band["count"], position=band["position"], note=note)
 
 
-def _extract(db, anchor, params, warnings):
-    inputs, readings, rows = [], [], []
+def collect(db, anchor, params, warnings, measure):
+    """Check source lineage and comparable instrument conditions for either calibration."""
+    inputs, readings = [], []
     seen, conditions, signals = set(), {}, set()
     kind = anchor["kind"]
     if kind not in ("raman", "ir", "uvvis"):
@@ -156,7 +157,7 @@ def _extract(db, anchor, params, warnings):
             elif conditions.setdefault(key, value) != value:
                 raise ValueError(f"{asset['name']} 的{label}与已选数据不一致。")
         try:
-            reading = _window(db, asset, params, meta)
+            reading = measure(db, asset, params, meta)
         except ValueError as exc:
             raise ValueError(f"{asset['name']} · {exc}") from exc
         if meta.get("jws"):
@@ -170,15 +171,21 @@ def _extract(db, anchor, params, warnings):
             warnings.append(f"{asset['name']} · {reading['note']}。")
         readings.append(dict(asset=asset["id"], **reading))
         inputs.append(proof)
-        rows.append(dict(name=asset["name"], role=item["role"], reference=item.get("concentration"),
-                         response=reading["raw_response"], predicted=None, uncertainty=None,
-                         recovery_pct=None, residual=None, status=""))
     if len({s for s in signals if isinstance(s, tuple)}) > 1:
         raise ValueError("JWS 原件之间的横轴或所选通道信号代码不一致。")
     if len(signals) > 1 and params["signal"] in ("intensity", "counts"):
         raise ValueError("原件信号类型不同，请分别建立标定。")
     if missing:
         warnings.append("部分原件缺少" + "、".join(sorted(missing)) + "记录，使用本次人工可比性确认。")
+    return inputs, readings
+
+
+def _extract(db, anchor, params, warnings):
+    inputs, readings = collect(db, anchor, params, warnings, _window)
+    rows = [dict(name=proof["name"], role=item["role"], reference=item.get("concentration"),
+                 response=reading["raw_response"], predicted=None, uncertainty=None,
+                 recovery_pct=None, residual=None, status="")
+            for proof, item, reading in zip(inputs, params["samples"], readings)]
     return rows, inputs, readings
 
 

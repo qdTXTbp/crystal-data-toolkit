@@ -1,0 +1,712 @@
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import 'sample_browser.dart';
+
+const plsOp = 'pls';
+const _roles = {
+  'exclude': ('不参加', 'Exclude'),
+  'standard': ('标定', 'Calibrate'),
+  'test': ('独立测试', 'Test'),
+  'qc': ('质控', 'QC'),
+  'unknown': ('未知样', 'Unknown'),
+};
+const _signals = {
+  'counts': ('计数', 'Counts'),
+  'intensity': ('强度', 'Intensity'),
+  'absorbance': ('吸光度', 'Absorbance'),
+  'percent': ('透过率（%）', 'Transmittance (%)'),
+  'fraction': ('透过率（0–1）', 'Transmittance (0–1)'),
+};
+
+class PlsDialog extends StatefulWidget {
+  const PlsDialog({super.key, required this.api, required this.project,
+    required this.asset, required this.assets, required this.english, this.parent,
+    this.locked = false}) : assert(!locked || parent != null);
+
+  final Api api;
+  final String project;
+  final Map asset;
+  final List assets;
+  final bool english;
+  final Map? parent;
+  final bool locked;
+
+  @override
+  State<PlsDialog> createState() => _PlsDialogState();
+}
+
+class _PlsDialogState extends State<PlsDialog> {
+  late final List<Map> _files;
+  late int _channel;
+  late String _transform;
+  late bool _scale;
+  String? _signal, _error;
+  final _fields = <String, String>{};
+  final _rolesById = <String, String>{};
+  final _fixed = <String, Map>{};
+  final _groups = <String, String>{};
+  final _values = <String, String>{};
+  int _page = 0;
+  bool _confirmed = false, _busy = false;
+  String _filter = '';
+  Map<String, dynamic>? _reviewed, _preview;
+
+  String tr(String zh, String en) => widget.english ? en : zh;
+  String get _anchor => widget.asset['id'];
+  String get _axis => widget.asset['kind'] == 'uvvis' ? 'nm' : 'cm⁻¹';
+
+  @override
+  void initState() {
+    super.initState();
+    _files = [widget.asset, ...widget.assets.whereType<Map>().where(
+        (a) => a['kind'] == widget.asset['kind'] && a['id'] != _anchor)];
+    final Map previous = widget.parent?['params'] ?? const {};
+    const defaults = {'analyte': '', 'unit': '', 'lo': '', 'hi': '', 'points': '101',
+      'components': '2', 'folds': '3', 'tolerance_pct': '10', 'max_rmsep': ''};
+    for (final field in defaults.entries) {
+      _fields[field.key] = previous[field.key]?.toString() ?? field.value;
+    }
+    _channel = previous['channel'] ?? 0;
+    _signal = previous['signal'];
+    _transform = previous['transform'] ?? 'none';
+    _scale = previous['scale'] ?? false;
+    _rolesById[_anchor] = 'unknown';
+    for (final row in previous['samples'] ?? const []) {
+      final id = row['asset'];
+      if (widget.locked) _fixed[id] = row;
+      _rolesById[id] = row['role'];
+      _groups[id] = row['group'];
+      if (row['concentration'] != null) _values[id] = row['concentration'].toString();
+    }
+  }
+
+  void _edit(VoidCallback change) {
+    setState(() {
+      change();
+      _confirmed = false;
+      _error = null;
+      _reviewed = null;
+      _preview = null;
+    });
+  }
+
+  double _number(String? raw, String label) {
+    final value = double.tryParse(raw?.trim() ?? '');
+    if (value == null || !value.isFinite) {
+      throw FormatException(tr('请填写有效数值 · $label', 'Enter a finite number · $label'));
+    }
+    return value;
+  }
+
+  int _integer(String key, String label, int min, int max) {
+    final value = int.tryParse(_fields[key]!.trim());
+    if (value == null || value < min || value > max) {
+      throw FormatException(tr('$label 应为 $min–$max 的整数。', '$label must be an integer from $min to $max.'));
+    }
+    return value;
+  }
+
+  Map<String, dynamic> _method() {
+    if (widget.locked) {
+      final parent = widget.parent!;
+      final ids = _files.map((file) => file['id']).toSet();
+      if (parent['asset'] != _anchor || !_fixed.containsKey(_anchor) ||
+          !_fixed.keys.every(ids.contains)) {
+        throw FormatException(tr('原模型关联的光谱不完整，请核对项目。', 'Original model spectra are missing. Check the project.'));
+      }
+      return {
+        'source_result': parent['id'],
+        for (final key in const ['analyte', 'unit', 'channel', 'signal', 'lo', 'hi',
+            'points', 'transform', 'scale', 'components', 'folds', 'tolerance_pct', 'max_rmsep'])
+          key: parent['params'][key],
+      };
+    }
+    final analyte = _fields['analyte']!.trim(), unit = _fields['unit']!.trim();
+    if (analyte.isEmpty || unit.isEmpty || _signal == null) {
+      throw FormatException(tr('请填写待测物、浓度单位并选择输入信号。', 'Enter the analyte, concentration unit and signal.'));
+    }
+    final lo = _number(_fields['lo'], tr('下限', 'Lower limit'));
+    final hi = _number(_fields['hi'], tr('上限', 'Upper limit'));
+    if (lo >= hi) throw FormatException(tr('下限须小于上限。', 'Lower limit must be below upper limit.'));
+    final tolerance = _number(_fields['tolerance_pct'], tr('质控容差', 'QC tolerance'));
+    final limit = _number(_fields['max_rmsep'], tr('RMSEP 上限', 'RMSEP limit'));
+    if (tolerance <= 0 || tolerance > 100 || limit <= 0) {
+      throw FormatException(tr('质控容差须大于 0 且不超过 100%，RMSEP 上限须为正。',
+          'QC tolerance must be over 0 and at most 100%. Set a positive RMSEP limit.'));
+    }
+    return {
+      'analyte': analyte, 'unit': unit, 'channel': _channel, 'signal': _signal,
+      'lo': lo, 'hi': hi, 'transform': _transform, 'scale': _scale,
+      'points': _integer('points', tr('网格点数', 'Grid points'), 5, 4096),
+      'components': _integer('components', tr('潜变量数', 'Components'), 1, 12),
+      'folds': _integer('folds', tr('折数', 'Folds'), 2, 10),
+      'tolerance_pct': tolerance, 'max_rmsep': limit,
+    };
+  }
+
+  Map<String, dynamic> _options() {
+    final method = _method();
+    final samples = <Map<String, dynamic>>[];
+    final materials = <String, (String, double?)>{};
+    final levels = <double>{};
+    for (final file in _files) {
+      final String id = file['id'], name = file['name'];
+      final role = _rolesById[id] ?? 'exclude';
+      if (role == 'exclude') continue;
+      final group = _groups[id]?.trim() ?? '';
+      if (group.isEmpty) {
+        throw FormatException(tr('请填写材料组 · $name', 'Enter a material group · $name'));
+      }
+      if (_channel >= (file['metadata']['channels'] as List).length) {
+        throw FormatException(tr('缺少所选通道 · $name', 'Selected channel unavailable · $name'));
+      }
+      final concentration = role == 'unknown' ? null : _number(_values[id], name);
+      if (concentration != null && (concentration < 0 || role == 'qc' && concentration == 0)) {
+        throw FormatException(tr('浓度须非负，质控浓度须大于零 · $name', 'Use nonnegative references and positive QC · $name'));
+      }
+      final assignment = (role, concentration);
+      if (materials.putIfAbsent(group, () => assignment) != assignment) {
+        throw FormatException(tr('同一材料组须使用相同用途和浓度 · $group', 'Use one role and concentration per group · $group'));
+      }
+      if (role == 'standard') levels.add(concentration!);
+      final fixed = _fixed[id];
+      samples.add(fixed != null ? Map<String, dynamic>.from(fixed) : {
+        'asset': id, 'role': role, 'group': group,
+        if (concentration != null) 'concentration': concentration,
+      });
+    }
+    final count = materials.values.where((m) => m.$1 == 'standard').length;
+    if (count < 4 || levels.length < 3) {
+      throw FormatException(tr('标定至少需要 4 个独立材料组、3 个不同浓度。',
+          'Calibration needs at least 4 material groups and 3 distinct concentrations.'));
+    }
+    if (count < (method['folds'] as int)) {
+      throw FormatException(tr('折数超过标定组数，请返回上一步调整。', 'Reduce the folds to the number of calibration groups or less.'));
+    }
+    if (samples.length > 100) throw FormatException(tr('最多选择 100 份光谱。', 'Select at most 100 spectra.'));
+    if (!_confirmed) throw FormatException(tr('请先确认材料分组及测量条件。', 'Confirm material groups and measurement conditions.'));
+    return {...method, 'confirmed': true, 'samples': samples};
+  }
+
+  Future<void> _next() async {
+    if (_busy) return;
+    FocusScope.of(context).unfocus();
+    try {
+      if (_page == 0) {
+        _method();
+        setState(() { _page = 1; _error = null; });
+        return;
+      }
+      final save = _page == 2;
+      final options = save ? _reviewed! : _options();
+      setState(() { _busy = true; _error = null; });
+      final reply = await widget.api.postJson(
+          save ? '/api/desktop/project/analyze' : '/api/desktop/spectroscopy/pls', {
+        'project': widget.project, 'asset': _anchor, 'options': options,
+        if (save) 'operation': plsOp,
+        if (save) 'review_sha256': _preview!['review_sha256'],
+        if (save && widget.parent != null) 'parent': widget.parent!['id'],
+      }) as Map<String, dynamic>;
+      if (!mounted) return;
+      if (save) {
+        Navigator.pop(context, reply);
+      } else {
+        if (reply['review_sha256'] is! String || (reply['review_sha256'] as String).isEmpty) {
+          throw FormatException(tr('预览缺少核对摘要，请重新计算。', 'Preview digest missing. Recalculate the preview.'));
+        }
+        setState(() { _reviewed = options; _preview = reply; _busy = false; _page = 2; });
+      }
+    } catch (e) {
+      if (mounted) setState(() { _busy = false; _error = e is FormatException ? e.message : e.toString(); });
+    }
+  }
+
+  Widget _field(String key, String title, {String? hint, double width = 208,
+      Map<String, String>? source, String? id}) {
+    final values = source ?? _fields;
+    return SizedBox(width: width, child: TextFormField(
+      key: ValueKey('pls-$key'), initialValue: values[id ?? key],
+      decoration: InputDecoration(labelText: title, hintText: hint),
+      onChanged: (v) => _edit(() => values[id ?? key] = v),
+    ));
+  }
+
+  Widget _select<T>(String key, String label, T? value, Map<T, String> items, ValueChanged<T> change,
+      {double width = 208}) => SizedBox(width: width, child: InputDecorator(
+    decoration: InputDecoration(labelText: label),
+    child: DropdownButtonHideUnderline(child: DropdownButton<T>(
+      key: ValueKey('pls-$key'), isExpanded: true, isDense: true, value: value,
+      hint: Text(tr('请选择', 'Choose')),
+      items: [for (final item in items.entries)
+        DropdownMenuItem(value: item.key, child: Text(item.value, overflow: TextOverflow.ellipsis))],
+      onChanged: (v) { if (v != null) _edit(() => change(v)); },
+    )),
+  ));
+
+  String _channelName(Map asset, int index) {
+    final meta = asset['metadata'];
+    final channels = meta['channels'] as List;
+    if (index >= channels.length) return tr('缺少通道', 'Missing channel');
+    final signals = meta['jws']?['signals'] as List? ?? const [];
+    final signal = index < signals.length ? signals[index]['signal'] : meta['conditions']?['intensity_unit'];
+    return [channels[index], if (signal != null && signal != '') signal].join(' · ');
+  }
+
+  Widget _lockedModel() {
+    final model = widget.parent!['data'][plsOp];
+    final signal = _signals[_signal]!;
+    final transform = {
+      'none': tr('无', 'None'), 'snv': 'SNV', 'linear': tr('两端连线扣底', 'Endpoint baseline')
+    }[_transform];
+    final unit = _fields['unit'];
+    final standards = _fixed.values.where((v) => v['role'] == 'standard').length;
+    final tests = _fixed.values.where((v) => v['role'] == 'test').length;
+    return ListView(children: [
+      ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.lock_outline),
+        title: Text('${_fields["analyte"]} · $unit'),
+        subtitle: Text(tr('沿用已保存的系数、交叉验证和独立测试结果。方法、限值和参考样固定。',
+            'Using saved coefficients, cross-validation and test results. Settings, limits and reference sets are fixed.'))),
+      SelectableText('Model SHA-256  ${model["model_sha256"]}'),
+      const Divider(),
+      Text('${tr("标定谱", "Calibration")} $standards · ${tr("独立测试谱", "Independent test")} $tests'),
+      Text('${tr("通道", "Channel")} ${_channel+1} · ${_channelName(widget.asset, _channel)} · ${tr(signal.$1,signal.$2)}'),
+      Text('${_fields["lo"]} – ${_fields["hi"]} $_axis · ${_fields["points"]} ${tr("点", "points")}'),
+      Text('${tr("预处理", "Pretreatment")} · $transform · ${_scale ? tr("标准差缩放", "Scaled") : tr("未缩放", "Unscaled")}'),
+      Text('${tr("潜变量数", "Components")} ${_fields["components"]} · ${tr("分组折数", "Folds")} ${_fields["folds"]}'),
+      Text('RMSEP ≤ ${_fields["max_rmsep"]} $unit · ${tr("质控容差", "QC tolerance")} ±${_fields["tolerance_pct"]}%'),
+      const SizedBox(height: 12),
+      Text(tr('下一步选择本次质控和未知样。要重新拟合，请返回结果并选择「调整参数生成新版本」。',
+          'Next, select QC and unknowns. To refit, return to the result and edit its parameters.')),
+    ]);
+  }
+
+  Widget _settings() {
+    if (widget.locked) return _lockedModel();
+    final meta = widget.asset['metadata'];
+    final channels = meta['channels'] as List;
+    final range = meta['range'];
+    return ListView(children: [
+      Text(tr('选择所有光谱共有的区间。等距插值的网格点数不能超过各谱在该区间内的实测点数。',
+          'Use a shared interval. Set the uniform grid size no higher than the measured point count in each window.')),
+      if (range is List && range.length == 2)
+        Text('${range.first} – ${range.last} $_axis · ${meta["points"] ?? "—"} ${tr("点", "points")}'),
+      const SizedBox(height: 14),
+      Wrap(spacing: 12, runSpacing: 14, children: [
+        _field('analyte', tr('待测物', 'Analyte')),
+        _field('unit', tr('浓度单位', 'Concentration unit'), hint: 'mg/L'),
+        _select('channel', tr('共同通道', 'Shared channel'), _channel,
+          {for (int i=0; i<channels.length; i++) i: '${i+1} · ${_channelName(widget.asset, i)}'},
+          (i) => _channel = i),
+        _select('signal', tr('输入信号', 'Input signal'), _signal,
+          {for (final e in _signals.entries)
+            if (widget.asset['kind'] != 'raman' || const {'counts','intensity'}.contains(e.key))
+              e.key: tr(e.value.$1,e.value.$2)}, (v) => _signal = v),
+        _field('lo', tr('下限 ($_axis)', 'Lower limit ($_axis)')),
+        _field('hi', tr('上限 ($_axis)', 'Upper limit ($_axis)')),
+        _field('points', tr('网格点数 5–4096', 'Grid points 5–4096')),
+        _select('transform', tr('谱预处理', 'Pretreatment'), _transform, {
+          'none': tr('不处理', 'None'), 'snv': tr('标准正态变量 SNV', 'SNV'),
+          'linear': tr('两端连线扣底', 'Endpoint baseline')}, (v) => _transform = v),
+        _field('components', tr('潜变量数 1–12', 'Components 1–12')),
+        _field('folds', tr('分组交叉验证折数 2–10', 'Grouped folds 2–10')),
+        _field('tolerance_pct', tr('质控容差 ± %', 'QC recovery ± %')),
+        _field('max_rmsep', tr('RMSEP 上限（浓度单位）', 'RMSEP limit (conc.)')),
+      ]),
+      CheckboxListTile(contentPadding: EdgeInsets.zero, value: _scale,
+        title: Text(tr('按标定集各波段标准差缩放', 'Scale wavelengths by calibration standard deviations')),
+        onChanged: (v) => _edit(() => _scale = v == true)),
+      Text(tr('先按实验要求设定预测误差上限。独立测试集仅用于最终评估，避免据此反复调整潜变量数。',
+          'Set the prediction error limit in advance. Reserve independent test spectra for final evaluation, not tuning.')),
+    ]);
+  }
+
+  Widget _fixedAssignment(String id, Map fixed) {
+    final String role = fixed['role'];
+    final label = _roles[role]!;
+    final description = [
+      tr(label.$1, label.$2), fixed['group'],
+      if (fixed['concentration'] != null) '${fixed["concentration"]} ${_fields["unit"]}',
+    ].join(' · ');
+    if (id == _anchor || role == 'standard' || role == 'test') {
+      return ListTile(contentPadding: EdgeInsets.zero, dense: true,
+        leading: const Icon(Icons.lock_outline), title: Text(description));
+    }
+    return CheckboxListTile(contentPadding: EdgeInsets.zero, dense: true,
+      title: Text(description), value: _rolesById[id] != 'exclude',
+      onChanged: (checked) => _edit(() => _rolesById[id] = checked == true ? role : 'exclude'));
+  }
+
+  Widget _sample(Map file) {
+    final String id = file['id'];
+    final role = _rolesById[id] ?? 'exclude';
+    final range = file['metadata']['range'];
+    final conditions = file['metadata']['conditions'] ?? const {};
+    final details = [
+      _channelName(file, _channel),
+      if (range is List && range.length == 2) '${range.first} – ${range.last} $_axis',
+      if (conditions['instrument'] != null) conditions['instrument'],
+      if (conditions['path_mm'] != null) '${conditions["path_mm"]} mm',
+      if (conditions['laser_nm'] != null) '${conditions["laser_nm"]} nm',
+      if (file['sha256'] case final String hash when hash.length >= 10) hash.substring(0, 10),
+    ].join(' · ');
+    return Padding(key: ValueKey(id), padding: const EdgeInsets.symmetric(vertical: 6),
+      child: LayoutBuilder(builder: (context, box) {
+        final name = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text((id == _anchor ? tr('当前 · ', 'Current · ') : '') + file['name'],
+              style: Theme.of(context).textTheme.titleSmall),
+          Text(details, style: Theme.of(context).textTheme.bodySmall),
+        ]);
+        final fixed = _fixed[id];
+        final controls = fixed != null ? _fixedAssignment(id, fixed)
+            : Wrap(spacing: 10, runSpacing: 6, children: [
+          _select('role-$id', tr('用途', 'Role'), role,
+            {for (final e in _roles.entries)
+              if ((e.key != 'exclude' || id != _anchor) &&
+                  (!widget.locked || const {'exclude', 'qc', 'unknown'}.contains(e.key)))
+                e.key: tr(e.value.$1, e.value.$2)},
+            (v) {
+              _rolesById[id] = v;
+              if (v == 'unknown' || v == 'exclude') _values.remove(id);
+            }, width: 136),
+          if (role != 'exclude')
+            _field('group-$id', tr('材料组', 'Material group'), width: 150, source: _groups, id: id),
+          if (role != 'exclude' && role != 'unknown')
+            _field('value-$id', _fields['unit']!, width: 120, source: _values, id: id),
+        ]);
+        if (box.maxWidth < 700) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [name, controls]);
+        }
+        return Row(children: [Expanded(child: name), const SizedBox(width: 12),
+          SizedBox(width: 430, child: controls)]);
+      }));
+  }
+
+  Widget _samples() {
+    final shown = _files.where((a) => a['id'] == _anchor ||
+        '${a["name"]} ${_groups[a["id"]] ?? ""}'.toLowerCase().contains(_filter)).toList();
+    final count = _rolesById.values.where((r) => r != 'exclude').length;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(child: ListView.builder(key: ValueKey('pls-list-$_filter'),
+        itemCount: shown.length + 1,
+        itemBuilder: (_, i) => i == 0 ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (widget.locked)
+            Text(tr('原标定与测试集固定。勾选本次使用的质控和未知样，也可加入新文件。当前谱须保留。',
+                'Calibration and test sets are locked. Select QC and unknowns or add new files. Keep the current spectrum.'))
+          else Text(tr('同一材料的重复测量填写相同组名、用途和浓度。标定至少需要 4 个独立材料组、3 个浓度。',
+              'Replicates share a group, role and concentration. Calibrate with at least 4 groups across 3 concentrations.')),
+          Text(tr('独立测试须含至少两个浓度。测试误差超限、质控缺失或未通过、超范围或光谱漂移时，不报告相应未知样浓度。',
+              'Use at least two independent test levels. Predictions are withheld for failed or missing checks, extrapolation or spectral drift.')),
+          const Divider(),
+        ]) : _sample(shown[i - 1]))),
+      Row(children: [
+        Expanded(child: TextField(decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search), hintText: tr('筛选文件或材料组', 'Filter by file or group'), isDense: true),
+          onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()))),
+        const SizedBox(width: 10), Text(tr('已选 $count / 100', 'Selected $count / 100')),
+      ]),
+      CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+        dense: true, value: _confirmed,
+        title: Text(tr('已核对信号、光程及测量条件，确认材料组独立，重复测量未跨用途。',
+            'I checked signal, path length and acquisition conditions. Replicates stay within one group and role.')),
+        onChanged: (v) => setState(() { _confirmed = v == true; _error = null; })),
+    ]);
+  }
+
+  Widget _review() {
+    final data = _preview!;
+    return ListView(children: [
+      SelectableText(data['summary'].toString(), style: Theme.of(context).textTheme.titleMedium),
+      for (final warning in data['warnings'] ?? const [])
+        SelectableText(warning.toString(), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      const SizedBox(height: 10),
+      PlsResults(data: data, english: widget.english),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final labels = [tr('方法', 'Method'), tr('材料分组', 'Material groups'), tr('验证结果', 'Validation')];
+    final actions = [tr('分配样品', 'Assign samples'), tr('计算预览', 'Preview'), tr('保存版本', 'Save version')];
+    final theme = Theme.of(context);
+    return PopScope(canPop: !_busy, child: Dialog(insetPadding: const EdgeInsets.all(14),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 960, maxHeight: 730),
+        child: Padding(padding: const EdgeInsets.all(18), child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.scatter_plot_outlined, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(widget.locked ? tr('沿用已保存模型预测 · 实验性', 'Predict with saved model · Experimental')
+                  : tr('PLS1 多变量定量 · 实验性', 'PLS1 calibration · Experimental'),
+                  style: theme.textTheme.titleLarge)),
+              IconButton(onPressed: _busy ? null : () => Navigator.pop(context),
+                  icon: const Icon(Icons.close), tooltip: tr('取消', 'Cancel')),
+            ]),
+            Text(widget.asset['name'], maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 10),
+            Wrap(spacing: 16, children: [
+              for (final e in labels.indexed)
+                Text('${e.$1 + 1}  ${e.$2}', style: theme.textTheme.titleSmall?.copyWith(
+                  color: _page == e.$1 ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant)),
+            ]),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: _busy ? null : (_page + 1) / 3),
+            const SizedBox(height: 12),
+            Expanded(child: AbsorbPointer(absorbing: _busy, child: switch (_page) {
+              0 => _settings(), 1 => _samples(), _ => _review(),
+            })),
+            if (_error != null) ConstrainedBox(constraints: const BoxConstraints(maxHeight: 64),
+              child: SingleChildScrollView(child: SelectableText(_error!, style: TextStyle(color: theme.colorScheme.error)))),
+            const SizedBox(height: 8),
+            Wrap(alignment: WrapAlignment.end, spacing: 10, children: [
+              TextButton(onPressed: _busy ? null : () {
+                if (_page == 0) { Navigator.pop(context); return; }
+                setState(() { _page--; _error = null; _filter = ''; });
+              }, child: Text(_page == 0 ? tr('取消', 'Cancel') : tr('上一步', 'Back'))),
+              FilledButton.icon(key: const ValueKey('pls-next'), onPressed: _busy ? null : _next,
+                icon: Icon(_page == 2 ? Icons.save_outlined : Icons.arrow_forward), label: Text(actions[_page])),
+            ]),
+          ],
+        )),
+      )));
+  }
+}
+
+Object? _display(dynamic value) => value is double ? value.toStringAsPrecision(6) : value;
+
+class PlsResults extends StatelessWidget {
+  const PlsResults({super.key, required this.data, required this.english});
+  final Map data;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String zh, String en) => english ? en : zh;
+    final model = data[plsOp] as Map;
+    final metrics = data['metrics'] as Map;
+    final unit = model['unit'];
+    final range = model['range'];
+    final labels = {
+      'n': tr('标定谱数', 'Spectra'), 'groups': tr('标定组数', 'Groups'),
+      'components': tr('潜变量数', 'Components'), 'folds': tr('折数', 'Folds'),
+      'r2': 'R²', 'q2': 'Q²', 'rmsec': 'RMSEC', 'rmsecv': 'RMSECV', 'rmsep': 'RMSEP',
+      'bias': tr('偏差', 'Bias')
+    };
+    final columns = {
+      'name': tr('样品', 'Sample'), 'group': tr('材料组', 'Group'), 'role': tr('用途', 'Role'),
+      'status': tr('状态', 'Status'), 'predicted': tr('反算 ($unit)', 'Estimate ($unit)'),
+      'reference': tr('标称 ($unit)', 'Reference ($unit)'), 'residual': tr('残差', 'Residual'),
+      'cv_predicted': tr('交叉验证预测', 'CV prediction'), 'fold': tr('验证折', 'Fold'),
+      'recovery_pct': tr('回收率 (%)', 'Recovery (%)'), 'distance': tr('光谱距离', 'Spectral distance'),
+    };
+    String status(dynamic s) => switch (s) {
+      'pass' => tr('通过', 'Passed'), 'fail' => tr('未通过', 'Failed'), _ => tr('缺少数据', 'Missing'),
+    };
+    Object? entry(Map row, String key) {
+      final role = _roles[row['role']];
+      if (key == 'role' && role != null) return tr(role.$1, role.$2);
+      return _display(row[key]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text('${tr("独立测试", "Independent test")} · ${status(model["test_status"])}     '
+           '${tr("质控", "QC")} · ${status(model["qc_status"])}',
+           style: Theme.of(context).textTheme.titleSmall),
+      if (range is List && range.length == 2)
+        SelectableText('${tr("标定范围", "Calibration range")}   ${range.first} – ${range.last} $unit'),
+      SelectableText([for (final e in labels.entries)
+        '${e.value} ${_display(metrics[e.key]) ?? "—"}'].join('  ·  ')),
+      RecordTable(rows: [
+        for (final row in data['rows'] ?? const [])
+          {for (final e in columns.entries) e.value: entry(row, e.key)}
+      ]),
+      SelectableText('Model SHA-256  ${model["model_sha256"]}', style: Theme.of(context).textTheme.bodySmall),
+    ]);
+  }
+}
+
+class DriftDialog extends StatefulWidget {
+  const DriftDialog({super.key, required this.api, required this.record, required this.english});
+  final Api api;
+  final Map record;
+  final bool english;
+  @override
+  State<DriftDialog> createState() => _DriftDialogState();
+}
+
+class _DriftDialogState extends State<DriftDialog> {
+  static const _path = '/api/desktop/spectroscopy/drift';
+  late final Future<dynamic> _request = widget.api.postJson(_path,
+    {'project': widget.record['project'], 'result': widget.record['id']});
+  bool _exporting = false;
+  String? _saved, _error;
+
+  Future<void> _export(Map data) async {
+    if (_exporting || (data['rows'] as List).isEmpty) return;
+    setState(() { _exporting = true; _saved = null; _error = null; });
+    try {
+      final result = await widget.api.postJson(_path, {
+        'project': widget.record['project'], 'result': widget.record['id'],
+        'export': true, 'history_sha256': data['history_sha256'],
+      });
+      if (!mounted) return;
+      setState(() { _saved = result['path'] as String; _exporting = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _exporting = false; });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String zh, String en) => widget.english ? en : zh;
+    final unit = widget.record['params']['unit'];
+    final columns = {
+      'created': tr('保存时间', 'Saved'), 'version': tr('版本', 'Version'),
+      'name': tr('质控样', 'QC sample'), 'reference': tr('标称 ($unit)', 'Reference ($unit)'),
+      'predicted': tr('反算 ($unit)', 'Estimate ($unit)'),
+      'recovery_pct': tr('回收率 (%)', 'Recovery (%)'),
+      'delta_pct': tr('较同浓度首次有效值 (百分点)', 'From first valid QC at this level (pp)'),
+      'tolerance_pct': tr('容差 ± %', 'Tolerance ± %'), 'status': tr('状态', 'Status'),
+    };
+    return AlertDialog(
+      title: Text(tr('同一模型 · 质控漂移', 'QC drift for this model')),
+      content: SizedBox(width: 860, height: 510, child: FutureBuilder<dynamic>(
+        future: _request, builder: (context, snapshot) {
+          if (snapshot.hasError) return SelectableText('${snapshot.error}');
+          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+          final data = snapshot.data as Map;
+          return ListView(children: [
+            SelectableText(data['summary'].toString()),
+            for (final warning in data['warnings'] ?? const [])
+              SelectableText(warning.toString(), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            if (data['rows'] is List && (data['rows'] as List).isNotEmpty)
+              Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
+                onPressed: _exporting || data['history_sha256'] == null ? null : () => _export(data),
+                icon: const Icon(Icons.download_outlined),
+                label: Text(_exporting ? tr('正在保存…', 'Saving…') : tr('导出全部质控记录 CSV', 'Export all QC records as CSV')))),
+            if (_saved != null) SelectableText('${tr("已保存", "Saved")} · $_saved'),
+            if (_error != null) SelectableText(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            _RecoveryPlot(rows: data['rows'] ?? const [], unit: unit, english: widget.english),
+            RecordTable(rows: [for (final row in data['rows'] ?? const [])
+              {for (final e in columns.entries) e.value: _display(row[e.key])}]),
+            SelectableText('Model SHA-256  ${data["model_sha256"]}', style: Theme.of(context).textTheme.bodySmall),
+          ]);
+        })),
+      actions: [TextButton(onPressed: _exporting ? null : () => Navigator.pop(context), child: Text(tr('关闭', 'Close')))],
+    );
+  }
+}
+
+/// Keep separate QC levels apart. The service returns records in save order,
+/// not necessarily in acquisition order or at equally spaced times.
+class _RecoveryPlot extends StatefulWidget {
+  const _RecoveryPlot({required this.rows, required this.unit, required this.english});
+  final List rows;
+  final String unit;
+  final bool english;
+  @override
+  State<_RecoveryPlot> createState() => _RecoveryPlotState();
+}
+
+class _RecoveryPlotState extends State<_RecoveryPlot> {
+  num? _level;
+  int? _selected;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String zh, String en) => widget.english ? en : zh;
+    final references = widget.rows.map((r) => r['reference']).whereType<num>().toSet().toList()..sort();
+    if (references.isEmpty) return const SizedBox.shrink();
+    final level = _level ?? references.first;
+    final rows = widget.rows.whereType<Map>().where((r) => r['reference'] == level).toList();
+    final index = _selected ?? rows.length - 1;
+    final current = rows[index];
+    final colors = Theme.of(context).colorScheme;
+    double span = 1;
+    for (final row in rows) {
+      final recovery = row['recovery_pct'];
+      final tolerance = row['tolerance_pct'];
+      if (recovery is num) span = math.max(span, (recovery.toDouble() - 100).abs());
+      if (tolerance is num) span = math.max(span, tolerance.toDouble());
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        Text(tr('按标称浓度查看回收率', 'Recovery by QC level')),
+        DropdownButton<num>(value: level,
+          items: [for (final ref in references)
+            DropdownMenuItem(value: ref, child: Text('$ref ${widget.unit}'))],
+          onChanged: (v) => setState(() { _level = v; _selected = null; })),
+      ]),
+      Text(tr('横轴按结果保存顺序排列，短线标出各次容差。点选查看记录。',
+          'Save order with individual tolerance marks. Select a point to inspect it.')),
+      Row(children: [
+        SizedBox(height: 148, child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          Text('${_display(100 + span)}%'), const Text('100%'), Text('${_display(100 - span)}%'),
+        ])),
+        Expanded(child: LayoutBuilder(builder: (context, box) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (event) {
+            final fraction = (event.localPosition.dx - 8) / math.max(1.0, box.maxWidth - 16);
+            setState(() => _selected = (fraction.clamp(0, 1) * (rows.length - 1)).round());
+          },
+          child: CustomPaint(size: Size(box.maxWidth, 148),
+            painter: _RecoveryPainter(rows, colors, span, index)),
+        ))),
+      ]),
+      Row(children: [
+        IconButton(tooltip: tr('上一条', 'Previous'),
+          onPressed: index > 0 ? () => setState(() => _selected = index - 1) : null,
+          icon: const Icon(Icons.chevron_left)),
+        Expanded(child: SelectableText('${index+1}/${rows.length} · ${current["created"]} · v${current["version"]}'
+          ' · ${current["name"]} · ${current["recovery_pct"] == null ? "—" : "${_display(current["recovery_pct"])}%"} · ${current["status"]}')),
+        IconButton(tooltip: tr('下一条', 'Next'),
+          onPressed: index + 1 < rows.length ? () => setState(() => _selected = index + 1) : null,
+          icon: const Icon(Icons.chevron_right)),
+      ]),
+    ]);
+  }
+}
+
+class _RecoveryPainter extends CustomPainter {
+  _RecoveryPainter(this.rows, this.colors, this.span, this.index);
+  final List<Map> rows;
+  final ColorScheme colors;
+  final double span;
+  final int index;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final mid = size.height / 2;
+    final pen = Paint()..color = colors.outlineVariant..strokeWidth = 1.5;
+    canvas.drawLine(Offset(0, mid), Offset(size.width, mid), pen);
+    Offset? previous;
+    for (int i = 0; i < rows.length; i++) {
+      final x = rows.length == 1 ? size.width / 2 : 8 + (size.width - 16) * i / (rows.length - 1);
+      final response = rows[i]['recovery_pct'];
+      final tolerance = rows[i]['tolerance_pct'];
+      if (i == index) {
+        canvas.drawLine(Offset(x, 0), Offset(x, size.height), pen..color = colors.outline);
+      }
+      if (tolerance is num) {
+        final edge = tolerance / span * (mid - 9);
+        for (final y in [mid - edge, mid + edge]) {
+          canvas.drawLine(Offset(x - 5, y), Offset(x + 5, y), pen..color = colors.outline);
+        }
+      }
+      if (response is! num) {
+        previous = null;
+        continue;
+      }
+      final point = Offset(x, mid - (response - 100) / span * (mid - 9));
+      if (previous != null) canvas.drawLine(previous, point, pen..color = colors.primary);
+      final failed = tolerance is num && (response - 100).abs() > tolerance;
+      canvas.drawCircle(point, i == index ? 5 : 3, pen..color = failed ? colors.error : colors.primary);
+      previous = point;
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RecoveryPainter old) =>
+      rows != old.rows || index != old.index || colors != old.colors || span != old.span;
+}

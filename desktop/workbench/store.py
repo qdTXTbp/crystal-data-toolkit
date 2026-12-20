@@ -277,7 +277,8 @@ class Projects:
         item["mapping"] = json.loads(item["metadata"]).get("mapping")
         return item
 
-    def calculate(self, project, asset_id, operation, options, parent=None, batch=None, *, workflow=None):
+    def calculate(self, project, asset_id, operation, options, parent=None, batch=None, *, workflow=None,
+                  review_sha256=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
         sheet_reference = None
@@ -314,6 +315,11 @@ class Projects:
         elif operation=="extension":
             from .extensions import calculate
             params,data=calculate(self,asset,options,previous)
+        elif operation=="pls":
+            from . import pls
+            params, data, inputs = pls.calculate(self, asset, options)
+            if review_sha256 is not None and pls.review_digest(asset, params, data, inputs) != review_sha256:
+                raise ValueError("PLS 原件、方法或预测与预览不符，请重新预览。")
         elif operation=="quantitation":
             from .quantitation import calculate
             params, data, inputs = calculate(self, asset, options)
