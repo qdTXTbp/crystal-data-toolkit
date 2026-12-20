@@ -201,6 +201,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         height=max(117,width*.9)
     if data.get("pls"):
         height=max(127,width*.94)
+    if data.get("vendor_comparison"):
+        height=max(130,width*.94)
     if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
         height=max(115,width*.85)
     if data.get("section"):
@@ -278,6 +280,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             draw(fig,data,cfg)
         elif data.get("gsas_profile"):
             from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("vendor_comparison"):
+            from .vendor_plot import draw
             draw(fig,data,cfg)
         elif data.get("pls"):
             from .pls_plot import draw
@@ -527,6 +532,10 @@ def describe(record, title, cfg, outputs):
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
           any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
         *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("vendor_comparison"):
+        from .vendor_plot import method, attachment
+        caption += "\n" + "\n".join(method(data))
+        outputs["vendor-comparison.json"] = pack(attachment(record)).encode()
     if data.get("pls"):
         from .pls_plot import method, attachment
         caption += "\n" + "\n".join(method(data))
@@ -683,6 +692,9 @@ def describe(record, title, cfg, outputs):
 
 
 def build(record, project_name, options, preview=False):
+    if record.get("operation") == "vendor_comparison":
+        from .instrument_methods import view as public_record
+        record = public_record(record)
     if record.get("operation") == "instrument_method":
         raise ValueError("请从仪器方法导出参数记录或选择项目报告。")
     batch = record["params"].get("provenance", {}).get("batch", {})
@@ -715,7 +727,11 @@ def build(record, project_name, options, preview=False):
     from html import escape
     quant_note = ""
     quant_report = ""
-    if data.get("quantitation"):
+    if data.get("vendor_comparison"):
+        from .vendor_plot import report, status
+        quant_note = status(data)
+        quant_report = report(data)
+    elif data.get("quantitation"):
         from .quantitation_plot import report, status
         quant_note = status(data)
         quant_report = report(data)
@@ -753,6 +769,11 @@ def build(record, project_name, options, preview=False):
         manifest["plot_limits"] = data["plot_limits"]
     if data.get("display_offsets"):
         manifest["display_offsets"] = data["display_offsets"]
+    if data.get("vendor_comparison"):
+        comparison = data["vendor_comparison"]
+        manifest["comparison"] = {k: comparison[k] for k in (
+            "source_result", "source_version", "source_sha256", "model_sha256",
+            "sha256", "method_record") if k in comparison}
     if paper:
         manifest["sources"]=paper["sources"]
     outputs["manifest.json"]=pack(manifest).encode()

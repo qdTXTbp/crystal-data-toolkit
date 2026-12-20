@@ -93,7 +93,7 @@ def _table(rows):
         yield tuple(row[columns[k]] if k in columns else "" for k in _ALIASES)
 
 
-def _worksheet(raw):
+def worksheet(raw, consume, *, columns=8, limit=1026):
     from openpyxl import load_workbook
     try:
         with ZipFile(BytesIO(raw)) as book:
@@ -107,16 +107,16 @@ def _worksheet(raw):
             if len(book.worksheets) != 1:
                 raise ValueError("请使用单工作表的方法文件。")
             sheet = book.worksheets[0]
-            if (sheet.max_column or 0) > 8 or (sheet.max_row or 0) > 1026:
+            if (sheet.max_column or 0) > columns or (sheet.max_row or 0) > limit:
                 raise ValueError("方法表应为单张短表，请先去除多余行列。")
             def values():
-                for row in islice(sheet.iter_rows(), 1027):
-                    if len(row) > 8:
-                        raise ValueError("工作表超过 8 列。")
+                for i, row in enumerate(islice(sheet.iter_rows(), limit + 1)):
+                    if i >= limit or len(row) > columns:
+                        raise ValueError(f"工作表限 {columns} 列，含表头最多 {limit} 行。")
                     if any(cell.data_type in ("e", "f") for cell in row):
                         raise ValueError("方法表不能含公式或错误值。")
                     yield [cell.value for cell in row]
-            return _collect(_table(values()))
+            return consume(values())
         finally:
             book.close()
     except (BadZipFile, KeyError, OSError, ET.ParseError) as exc:
@@ -196,7 +196,7 @@ def _pairs(text):
 
 def exchange(raw, suffix):
     if suffix == ".xlsx":
-        return _worksheet(raw)
+        return worksheet(raw, lambda rows: _collect(_table(rows)))
     if len(raw) > 1024 * 1024:
         raise ValueError("文本方法表最多 1 MiB。")
     text = _decode(raw)

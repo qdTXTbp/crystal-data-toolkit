@@ -7,6 +7,7 @@ import 'curve_import.dart';
 import 'opus_import.dart';
 import 'instrument_inbox.dart';
 import 'instrument_method.dart';
+import 'vendor_comparison.dart';
 import 'large_spectrum.dart';
 import 'peak_review.dart';
 import 'fit_dialog.dart';
@@ -101,6 +102,7 @@ const _methods = {
   'fit': '分峰拟合',
   'joint_fit': '联合拟合',
   'instrument_method': '仪器方法记录',
+  vendorComparisonOp: '厂商结果对照',
   quantitationOp: '光谱定量',
   plsOp: 'PLS1 多变量定量',
   'spectral_map':'光谱面扫描',
@@ -1106,6 +1108,16 @@ class ProjectsState extends State<ProjectsDialog> {
     }
   }
 
+  Future<void> _compareVendor(Map<String, dynamic> record) async {
+    final project = id!;
+    final saved = await _toolDialog<Map<String, dynamic>>(
+        context: context, barrierDismissible: false,
+        builder: (_) => VendorComparisonDialog(api: api, source: record, english: widget.english));
+    if (!mounted || id != project || saved == null) return;
+    await _pick(project);
+    if (mounted && id == project) setState(() => _showResult(saved));
+  }
+
   Future<void> _instrumentMethod(Map<String, dynamic> asset) async {
     final project = id!;
     final saved = await _toolDialog<Map<String, dynamic>>(
@@ -1595,7 +1607,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (record['operation'] == 'instrument_method')
         InstrumentMethodSummary(key: ValueKey(record['id']), api: api, record: record,
             english: widget.english),
-      if (data[quantitationOp] != null || data[plsOp] != null ||
+      if (data[quantitationOp] != null || data[plsOp] != null || data[vendorComparisonOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
           data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
@@ -1606,7 +1618,7 @@ class ProjectsState extends State<ProjectsDialog> {
             result: record['id'],
             description: data['summary']),
       if (data['grid_plot'] != null) GridReadout(grid: data['grid_plot']),
-      if (data['metrics'] is Map && !const {quantitationOp, plsOp}.contains(record['operation']))
+      if (data['metrics'] is Map && !const {quantitationOp, plsOp, vendorComparisonOp}.contains(record['operation']))
         SelectableText((data['metrics'] as Map)
             .entries
             .map((e) => '${e.key}: ${e.value}')
@@ -1669,6 +1681,9 @@ class ProjectsState extends State<ProjectsDialog> {
         PeakReview(key: ValueKey(record['id']), data: data)
       else if (record['operation'] == 'absorption')
         PeakReview(key: ValueKey(record['id']), data: {...data, 'rows': []})
+      else if (record['operation'] == vendorComparisonOp)
+        VendorComparisonResult(key: ValueKey(record['id']), api: api, record: record,
+            english: widget.english, source: (key) => _work(() => _readResult(key)))
       else if (record['operation'] == plsOp)
         PlsResults(key: ValueKey(record['id']), data: data, english: widget.english)
       else if (record['operation'] == quantitationOp)
@@ -1683,6 +1698,11 @@ class ProjectsState extends State<ProjectsDialog> {
                   _analyze(asset, plsOp, parent: record, locked: true)),
               icon: const Icon(Icons.lock_outline),
               label: Text(widget.english ? 'Predict with saved model' : '沿用已保存模型预测')),
+        if (const {quantitationOp, plsOp}.contains(record['operation']))
+          FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _work(() => _compareVendor(record)),
+              icon: const Icon(Icons.compare_arrows),
+              label: Text(widget.english ? 'Compare vendor results' : '厂商结果对照')),
         if (const {quantitationOp, plsOp}.contains(record['operation']))
           TextButton.icon(
               onPressed: _busy ? null : () => _toolDialog<void>(context: context,
@@ -1762,13 +1782,14 @@ class ProjectsState extends State<ProjectsDialog> {
           TextButton.icon(onPressed:_busy?null:()=>_work(()=>_section(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改切片与原子选择')),
         if(record['operation']=='lattice'&&asset!=null)
           TextButton.icon(onPressed:_busy?null:()=>_work(()=>_lattice(asset,record)),icon:const Icon(Icons.tune),label:const Text('修改晶面与晶向')),
-        if (data['rows'] is List && (data['rows'] as List).isNotEmpty)
+        if (record['operation'] != vendorComparisonOp &&
+            data['rows'] is List && (data['rows'] as List).isNotEmpty)
           FilledButton.tonalIcon(
               onPressed: _busy ? null : () => _work(() => _paperTable(record)),
               icon: const Icon(Icons.table_rows_outlined),
               label: Text(
                   record['operation'] == 'paper_table' ? '编辑三线表' : '论文三线表')),
-        if (record['operation'] != 'instrument_method')
+        if (!const {'instrument_method', vendorComparisonOp}.contains(record['operation']))
         FilledButton.tonalIcon(
             onPressed: _busy
                 ? null
@@ -1799,7 +1820,7 @@ class ProjectsState extends State<ProjectsDialog> {
                       _analyze(asset, record['operation'], parent: record)),
               icon: const Icon(Icons.tune),
               label: const Text('调整参数生成新版本')),
-        if (record['operation'] != 'instrument_method')
+        if (!const {'instrument_method', vendorComparisonOp}.contains(record['operation']))
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),

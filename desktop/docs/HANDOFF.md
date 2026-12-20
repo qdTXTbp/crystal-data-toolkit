@@ -744,3 +744,13 @@ GitHub 和 CNB 的 dev/v5.0 均为 c12b53f9e6ccae77a9a53a6322807bc9a144449d，�
 - 入口见 [仪器目录与方法记录](仪器目录与方法记录.md) 与 API.md。Flutter 的 projects、instrument_inbox、instrument_method 对应 server/routes_desktop.py 的四个接口。workbench/instrument_inbox.py 负责稳定接收与工作流衔接，method_fields.py 和 instrument_methods.py 负责字段、附件及版本比较。原件存于本机项目记录，普通导出隐藏附件内容。desktop/jws2csv.py 修正 SPC 标头解释。请在统一验证阶段覆盖升级实施记录的待测项。
 - DeepSeek xt50-method38，Cospan dsh-261220003755-1832c8，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。只提供合成字段规则。采用两份各 8 项的 CSV 草稿，保存到 docs/示例工程，预期差异见练习文档。
 - 后续保留原计划 15 项。接续厂商结果与自建模型的复现实证、原厂授权适配和仪器状态查询。目录监看仅属于文件层联动，不能据此宣称已控制实机、已执行专有方法或完成等效性验证。按机型和授权证据分别开放。
+
+### 仪器目录与方法同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 a90a6346c28d1e359401b2cbbe893235225153b1，树 6d390c3b8185507e8e62030c7f2800aa21bd6462，README 196ad3be84e00d3898f6e7800f57f4d5c21d6801。本批 23 份开发文件。main、v4.1 和实际暂存区未改，四张本地图片未上传。此回执随下一批同步。
+
+## 2026-12-20 · 厂商定量结果对照
+
+- 继续在 F:\new tool\desktop 工作。项目中选择已存外标或 PLS1 结果，进入「厂商结果对照」。[操作说明和示例](厂商结果对照.md)及 API.md 已更新。后台 vendor_exchange、vendor_comparison、vendor_plot 分别处理读取、配对和出版，复用仪器附件机制。Flutter 入口 projects.dart 和 vendor_comparison.dart。
+- Cospan xt50-compare39，dsh-261220005037-eec980，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅提供第 32 课虚构数据，采用合成 CSV 两条和 XML 五条，保存至 docs/示例工程。预期结果见专题文档。本轮未运行应用、测试、分析器或构建，合订 PDF 与安装包留待功能齐备后更新。
+- 继续保留原计划。外部结果交换和差异对照不证明原方法已被执行或等效。后续继续机型与授权能力登记、仪器适配与状态查询，并按实际证据限制实机操作。

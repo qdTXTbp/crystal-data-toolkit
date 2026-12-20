@@ -310,7 +310,8 @@ class Projects:
         previous = None
         if parent:
             previous = self.result(project, parent)
-            derived = ((workflow and previous["operation"]=="peaks" and operation=="fit"
+            derived = ((operation=="vendor_comparison" and previous["operation"] in ("pls", "quantitation")) or
+                       (workflow and previous["operation"]=="peaks" and operation=="fit"
                         and workflow["state"]["done"].get("peaks",{}).get("id")==parent
                         and workflow["state"].get("peak_review") is not None) or
                        (workflow and operation=="paper_table" and previous["operation"]=="sheet_table"
@@ -327,7 +328,17 @@ class Projects:
                         previous["operation"] in {"compare", "difference"}))
             if previous["asset"] != asset_id or (previous["operation"] != operation and not derived):
                 raise ValueError("父结果与当前文件或方法不匹配。")
-        if operation == "instrument_method":
+        if operation == "vendor_comparison":
+            if (instrument_record is None or not parent or workflow or batch
+                    or previous["operation"] not in ("quantitation", "pls")):
+                raise ValueError("请从已有定量结果预览并保存厂商对照。")
+            params, data, checked = instrument_record
+            prior = previous["params"]["provenance"]
+            if (params["source_result"] != parent or inputs[0] != checked[0] or checked != prior["inputs"]
+                    or params["source_sha256"] != hashlib.sha256(pack(previous["data"]).encode()).hexdigest()):
+                raise ValueError("定量来源与预览不符。")
+            inputs = checked
+        elif operation == "instrument_method":
             if instrument_record is None or parent or workflow or batch:
                 raise ValueError("请从仪器方法对话框预览后归档。")
             params, data, checked = instrument_record

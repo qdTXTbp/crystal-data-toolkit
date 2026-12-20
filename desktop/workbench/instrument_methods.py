@@ -67,12 +67,21 @@ def _source(asset, path):
         return dict(mode="embedded", filename=original or asset["name"],
                     sha256=asset["sha256"], format=asset["suffix"][1:].upper(),
                     fields=fields.embedded(asset)), None
-    if not isinstance(path, str):
-        raise ValueError("请选择本机方法文件。")
+    file, raw, digest = read_attachment(path, fields.OPAQUE | fields.EXCHANGE)
+    suffix = file.suffix.lower()
+    opaque = suffix in fields.OPAQUE
+    return dict(mode="opaque" if opaque else "exchange", filename=name(file.name, "方法文件"),
+                sha256=digest, format=suffix[1:].upper(),
+                fields=[] if opaque else fields.exchange(raw, suffix)), raw
+
+
+def read_attachment(path, allowed):
+    if not isinstance(path, str) or not path:
+        raise ValueError("请选择本机附件。")
     file = Path(path)
     suffix = file.suffix.lower()
-    if suffix not in fields.OPAQUE | fields.EXCHANGE or ":" in file.name:
-        raise ValueError("不支持该方法格式，请用参数表或公开交换文件。")
+    if suffix not in allowed or ":" in file.name:
+        raise ValueError("不支持该附件格式，请用公开交换文件。")
     folder = _folder(str(file.parent))
     file = folder / file.name
     if file.lstat().st_size > _MAX:
@@ -80,10 +89,7 @@ def _source(asset, path):
     raw, digest, _ = _read(file)
     if len(raw) > _MAX:
         raise ValueError("方法附件上限 8 MiB。")
-    opaque = suffix in fields.OPAQUE
-    return dict(mode="opaque" if opaque else "exchange", filename=name(file.name, "方法文件"),
-                sha256=digest, format=suffix[1:].upper(),
-                fields=[] if opaque else fields.exchange(raw, suffix)), raw
+    return file, raw, digest
 
 
 def _rows(current, previous):
@@ -152,20 +158,26 @@ def handle(db, body):
 
 
 def export(db, body):
+    record, _ = _verified(db, body.get("project"), body.get("result"))
+    return export_record(db, record, body.get("format"))
+
+
+def export_record(db, record, output_format):
     from core import settings
-    project = body.get("project")
-    record, _ = _verified(db, project, body.get("result"))
-    method = record["data"]["method"]
-    if body.get("format") == "original":
+    project = record["project"]
+    comparison = record["operation"] == "vendor_comparison"
+    method = record["data"]["vendor_comparison" if comparison else "method"]
+    allowed = fields.EXCHANGE if comparison else fields.EXCHANGE | fields.OPAQUE
+    if output_format == "original":
         suffix = Path(method["filename"]).suffix.lower()
-        if (method["mode"] == "embedded" or suffix not in fields.EXCHANGE | fields.OPAQUE
+        if (method.get("mode") == "embedded" or suffix not in allowed
                 or _ATTACHMENT not in record["data"]):
             raise ValueError("无可导出的方法附件，请从样品查看原谱。")
         payload = b64decode(record["data"][_ATTACHMENT], validate=True)
         if not 0 < len(payload) <= _MAX or sha256(payload).hexdigest() != method["sha256"]:
             raise ValueError("附件与方法摘要不符。")
-        prefix, kind = "方法附件", "instrument_original"
-    elif body.get("format") == "json":
+        prefix, kind = ("厂商结果原件" if comparison else "方法附件"), "instrument_original"
+    elif output_format == "json":
         payload = pack(view(record)).encode("utf-8")
         prefix, suffix, kind = "仪器方法", ".json", "json"
     else:

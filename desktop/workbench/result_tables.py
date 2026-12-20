@@ -18,6 +18,14 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("vendor_comparison"):
+        unit = data["vendor_comparison"]["unit"]
+        names.update(sample="厂商样品", name="本地原件", role="用途", analyte="组分", external="厂商值",
+                     unit="厂商单位", local=f"本地预测 ({unit})", delta=f"差值 ({unit})",
+                     relative_pct="相对差 (%)", limit=f"容差 ({unit})", status="对照结果",
+                     source_status="厂商状态", local_status="本地状态", raw_value="厂商原文",
+                     source_row="厂商记录序号", asset="原件编号", sample_sha256="本地原件摘要",
+                     reported_sha256="厂商原件摘要")
     if data.get("method"):
         names.update(section="分区", parameter="参数", value="当前值", unit="单位",
                      previous="历史值", change="变化")

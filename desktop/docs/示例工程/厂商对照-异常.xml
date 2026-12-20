@@ -1,0 +1,7 @@
+<results>
+<result sample="定量练习-质控4.csv" analyte="X" value="4.02" unit="g/L" status="UNIT_MISMATCH"></result>
+<result sample="定量练习-未知.csv" analyte="X" value="&lt;0.2" unit="mg/L" status="BELOW_DETECTION_LIMIT"></result>
+<result sample="定量练习-额外未配对.csv" analyte="X" value="6.30" unit="mg/L" status="UNPAIRED"></result>
+<result sample="定量练习-空白.csv" analyte="X" value="0.00" unit="mg/L" status="BLANK"></result>
+<result sample="定量练习-未知.csv" analyte="Y" value="1.25" unit="mg/L" status="UNEXPECTED_ANALYTE"></result>
+</results>

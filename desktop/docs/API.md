@@ -940,3 +940,12 @@ project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包�
 - `methods` 发送 project、asset，返回同项目同技术的 items，含 id、title、name、vendor、created、version。
 - `method` 发送 project、asset、title、vendor（jasco、bruker、other），可选 model、software、firmware、path 和 reference 历史记录 ID。无 path 时从已有原谱提取字段。预览返回 method、rows、summary、warnings、review_sha256。method.mode 为 embedded、exchange 或 opaque。再次提交相同请求并附 save 为 true 和 review_sha256，服务端重新核对后保存为 instrument_method 结果。通用 analyze 不接受客户端构造的方法记录。
 - `method/export` 发送 project、result、format（json 或 original），返回 path 和 output。original 限已附加的原件。记录 JSON 和项目结果查询排除原件附件，provenance.output_sha256 针对数据库完整记录。method.sha256 对应原始附件或所选原谱。不要将公开视图的摘要与整条存储记录混用。
+
+## 厂商定量结果对照（开发版）
+
+POST `/api/desktop/instruments/compare`，各请求均传 project、result 和 action。操作说明见[厂商结果对照](厂商结果对照.md)。
+
+- inspect 传本地已存的 quantitation 或 pls 结果 ID 与 path。返回附件 sha256、columns、建议 mapping、preview 前 5 条、count、samples、unit、analyte 和同技术 methods。系统选择器使用 kind=vendor_results。
+- preview 再传 sha256、mapping、vendor（jasco、bruker、other）、software、title、absolute、relative_pct，可选 method 为同项目同技术同厂商的仪器方法 ID。mapping 使用 sample、value、analyte、unit 映射不同列名，可选 sha256、status。已识别的状态与原件摘要不可换列。返回 review_sha256、vendor_comparison、summary、rows、metrics、by_role、warnings。rows.delta 非空才计入配对，source_row 是从 1 起的逻辑数据序号，本地缺项补行无序号。
+- save 原样重发 preview 参数并带 review_sha256。复核表、原件、模型与结果摘要后保存 vendor_comparison，父结果为所选定量记录。原件附件使用仪器方法相同的本地内嵌机制。普通响应仅返回公开视图。
+- original 传已保存的对照结果 ID，校验结果与原附件摘要后另存副本，返回 path、output。项目报告与出版包不携带附件字节。出版包提供 vendor-comparison.json 和 manifest.comparison。
