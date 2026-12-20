@@ -244,6 +244,16 @@ def embedded(asset):
             fields.append(("OPUS 谱块", key, opus[key], ""))
         for key, value in opus["parameters"].items():
             fields.append(("OPUS 状态", key, value, ""))
+        if "series" in opus:
+            for key in ("count", "declared"):
+                fields.append(("OPUS 序列", key, opus["series"][key], ""))
+            for channel, trace in enumerate(opus["series"]["selected"], 1):
+                section = f"OPUS 通道 {channel}"
+                fields.append((section, "原始帧编号", trace["index"] + 1, ""))
+                for key in ("run", "srt", "ert", "nss", "nsr", "nsn", "csf", "points", "first", "last", "grid"):
+                    if trace[key] is not None:
+                        unit = "s" if key in ("srt", "ert") else opus["axis"] if key in ("first", "last") else ""
+                        fields.append((section, key, trace[key], unit))
         for origin, settings in opus.get("settings", {}).items():
             for key, value in settings.items():
                 fields.append(("OPUS " + origin, key, value, ""))

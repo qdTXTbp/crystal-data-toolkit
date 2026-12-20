@@ -63,7 +63,8 @@ def _verified(db, project, key):
 
 def _source(asset, path):
     if not path:
-        original = json.loads(asset["metadata"]).get("opus", {}).get("original_name")
+        meta = json.loads(asset["metadata"])
+        original = (meta.get("opus") or meta.get("spc") or {}).get("original_name")
         return dict(mode="embedded", filename=original or asset["name"],
                     sha256=asset["sha256"], format=asset["suffix"][1:].upper(),
                     fields=fields.embedded(asset)), None

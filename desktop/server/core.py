@@ -109,7 +109,16 @@ class NotASpectrum(ValueError):
     """文件能读，但不是光谱（例如索引表 / 参数表）。"""
 
 
-def series(path, palette=None, strict=False, *, calibration=False):
+def _opus_path(path):
+    from workbench.opus import is_opus
+    return is_opus(Path(path).suffix)
+
+
+def _is_spectrum(path):
+    return str(path).lower().endswith(SPECTRUM_EXT) or _opus_path(path)
+
+
+def series(path, palette=None, strict=False, *, calibration=False, all_traces=False):
     ext = os.path.splitext(path)[1].lower()
     if ext in curve_import.TEXT:
         file = Path(path)
@@ -123,9 +132,9 @@ def series(path, palette=None, strict=False, *, calibration=False):
             xlabel, xs, channels = curve.values()
             return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
                             for i, (lab, ys) in enumerate(channels)]
-    elif ext in SPECTRUM_EXT:
+    elif _is_spectrum(path):
         file = Path(path)
-        if ext == ".spc" and file.parent.parent.parent == Path(J.data_root()) / "项目":
+        if (ext == ".spc" or _opus_path(file)) and file.parent.parent.parent == Path(J.data_root()) / "项目":
             # A materialized original still contains the unselected traces.
             from .routes_desktop import store, _read_asset
             from workbench import analysis
@@ -133,11 +142,17 @@ def series(path, palette=None, strict=False, *, calibration=False):
             project, key = file.parent.parent.name, file.parent.name
             asset = db.asset(project, key)
             if asset["suffix"] != ext or _read_asset(file) != asset["content"]:
-                raise ValueError("SPC 快照已更改，请从样品库重新打开。")
+                raise ValueError("仪器快照已更改，请从样品库重新打开。")
             xlabel, xs, channels = analysis.read_series(asset)
+            if not all_traces and len(channels) > 1:
+                raise ValueError("此操作只处理一条谱。请在样品库中明确选择要分析的通道。")
             return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
                             for i, (lab, ys) in enumerate(channels)]
+        if _opus_path(file):
+            raise ValueError("请在样品库中选择并保存 OPUS 谱块与帧，再从样品打开。")
         xlabel, rows = _series_from_spectrum(path, palette)
+        if ext == ".spc" and not all_traces and len(rows) > 1:
+            raise ValueError("请在样品库中选择单条 SPC 子谱后执行该操作。")
         if strict and not _looks_like_spectrum(rows[0][1], min_pts=3):
             raise NotASpectrum("曲线横坐标必须严格单调。")
         return xlabel, rows
@@ -225,7 +240,7 @@ def plot_from(q):
 def preview(path, w, h, mode, xmin=None, xmax=None, meta=False, extra=None):
     """返回 PNG 字节；meta=True 时返回 {png(base64), geom} 供前端做坐标换算。"""
     pal = (extra or {}).get("palette")
-    xlabel, ser = series(path, pal, strict=True)
+    xlabel, ser = series(path, pal, strict=True, all_traces=True)
     if not ser:
         raise ValueError("empty spectrum")
     plot = dict(J._plot_opts(None))
@@ -270,12 +285,12 @@ def active_spectrum(q=None):
     """当前曲线无效时向用户报告，禁止回退到另一个样品。"""
     act = STATE.get("active")
     expected = (q or {}).get("expected", [None])[0]
-    if expected is not None and (expected != act or not expected.lower().endswith(SPECTRUM_EXT)):
+    if expected is not None and (expected != act or not _is_spectrum(expected)):
         raise ValueError("当前曲线已切换或不是光谱，请重新选择文件。")
-    if act and str(act).lower().endswith(SPECTRUM_EXT):
+    if act and _is_spectrum(act):
         return act
     for p in STATE.get("files") or []:
-        if not str(p).lower().endswith(SPECTRUM_EXT):
+        if not _is_spectrum(p):
             continue
         try:
             _x, ser = series(p)

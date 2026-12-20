@@ -65,6 +65,13 @@ def measurement(values, kind):
     return record
 
 
+def _selection_label(series):
+    numbers = ",".join(str(t["index"] + 1) for t in series["selected"])
+    if len(numbers) > 48:
+        return numbers[:32] + "…" + hashlib.sha256(numbers.encode()).hexdigest()[:12]
+    return numbers
+
+
 def input_record(asset):
     if hashlib.sha256(asset["content"]).hexdigest() != asset["sha256"]:
         raise ValueError("原始文件校验失败，请从备份恢复样品。")
@@ -234,16 +241,16 @@ class Projects:
             series = metadata["spc"]
             series["original_name"] = filename
             if series["count"] > 1:
-                numbers = ",".join(str(t["index"] + 1) for t in series["selected"])
-                if len(numbers) > 48:
-                    numbers = numbers[:32] + "…" + hashlib.sha256(numbers.encode()).hexdigest()[:12]
+                numbers = _selection_label(series)
                 alias = f"{PureWindowsPath(filename).stem[:135]} [SPC {numbers}]{suffix}"
                 asset["name"] = filename = name(alias, "含 SPC 子谱的文件名")
         if "opus" in metadata:
             block = metadata["opus"]
             block["original_name"] = filename
             # The same immutable file may back several independently archived channels.
-            alias = f"{PureWindowsPath(filename).stem} [OPUS {block['id']} {block['label']}]{suffix}"
+            frames = " #" + _selection_label(block["series"]) if "series" in block else ""
+            tail = f" [OPUS {block['id']} {block['label']}{frames}]{suffix}"
+            alias = PureWindowsPath(filename).stem[:200-len(tail)] + tail
             asset["name"] = filename = name(alias, "含 OPUS 谱块的文件名")
             conditions["intensity_unit"] = block["unit"]
         if instrument_source:
@@ -263,7 +270,8 @@ class Projects:
                         "SELECT id,name,kind,metadata FROM assets WHERE project=? AND kind=? AND sha256=?",
                         (project, kind, asset["sha256"])):
                     old = json.loads(existing["metadata"])
-                    if "spc" in metadata and old.get("mapping") != metadata.get("mapping"):
+                    if (("spc" in metadata or "series" in metadata.get("opus", {}))
+                            and old.get("mapping") != metadata.get("mapping")):
                         continue
                     if old.get("opus", {}).get("id") == metadata.get("opus", {}).get("id"):
                         if "profile" in instrument_source:

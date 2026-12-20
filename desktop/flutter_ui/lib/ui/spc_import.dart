@@ -4,6 +4,14 @@ import '../api.dart';
 
 bool isSpcPath(String path) => path.toLowerCase().endsWith('.spc');
 
+bool validTraceList(dynamic traces) {
+  final seen = <int>{};
+  return traces is List && traces.isNotEmpty &&
+      traces.every((t) => t is Map && t['index'] is int && t['index'] >= 0 &&
+          t['index'] < traces.length && seen.add(t['index']) &&
+          t['grid'] is String && t['grid'].isNotEmpty);
+}
+
 /// Bind the selection to the inspected file. Never open UI from the automatic
 /// inbox path or silently turn a multi-spectrum file into its first trace.
 Future<Map<String, dynamic>?> selectSpc({
@@ -29,11 +37,7 @@ Future<Map<String, dynamic>?> selectSpc({
     throw FormatException(tr('SPC 原件摘要不符，请刷新后重试。', 'SPC digest mismatch. Refresh the file and retry.'));
   }
   final traces = data['traces'];
-  final seen = <int>{};
-  if (traces is! List || traces.isEmpty ||
-      !traces.every((t) => t is Map && t['index'] is int && t['index'] >= 0 &&
-          t['index'] < traces.length && seen.add(t['index']) &&
-          t['grid'] is String && t['grid'].isNotEmpty)) {
+  if (!validTraceList(traces)) {
     throw FormatException(tr('SPC 子谱编号或网格信息不完整。', 'Missing SPC trace indices or grid identifiers.'));
   }
   final warnings = data['warnings'] as List? ?? const [];
@@ -50,10 +54,15 @@ Future<Map<String, dynamic>?> selectSpc({
   return {'sha256': hash, 'indices': indices};
 }
 
-String _description(Map trace, bool english) {
+String traceDescription(Map trace, bool english, {bool opus = false}) {
   String quantity(String key) => '${trace[key]} ${trace["${key}_unit"] ?? ""}'.trim();
   return [
-    if (trace['z'] != null) 'Z = ${quantity("z")}',
+    if (opus) ...[
+      if (trace['run'] != null) 'RUN ${trace["run"]}',
+      for (final key in ['srt', 'ert'])
+        if (trace[key] != null) '${key.toUpperCase()} ${trace[key]} ${trace["z_unit"] ?? ""}'.trim(),
+      if (trace['csf'] != null) 'CSF ${trace["csf"]}',
+    ] else if (trace['z'] != null) 'Z = ${quantity("z")}',
     if (trace['w'] != null) 'W = ${quantity("w")}',
     '${trace["first"]} → ${trace["last"]}',
     '${trace["points"]} ${english ? "points" : "点"}',
@@ -90,7 +99,7 @@ class SpcDetails extends StatelessWidget {
               ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text('${english ? "Channel" : "通道"} ${i + 1} → SPC #${trace["index"] + 1}'),
-                  subtitle: SelectableText(_description(trace, english))),
+                  subtitle: SelectableText(traceDescription(trace, english))),
           ]),
       if (history.isNotEmpty)
         ExpansionTile(
@@ -104,18 +113,24 @@ class SpcDetails extends StatelessWidget {
   }
 }
 
-class SpcImportDialog extends StatefulWidget {
-  const SpcImportDialog({super.key, required this.data, required this.english,
-      required this.index, required this.count});
+class SpcImportDialog extends TraceSelectionDialog {
+  const SpcImportDialog({super.key, required super.data, required super.english,
+      required super.index, required super.count});
+}
+
+/// Ordered channel assignment shared by SPC subfiles and OPUS series frames.
+class TraceSelectionDialog extends StatefulWidget {
+  const TraceSelectionDialog({super.key, required this.data, required this.english,
+      required this.index, required this.count, this.opus = false});
   final Map data;
-  final bool english;
+  final bool english, opus;
   final int index, count;
 
   @override
-  State<SpcImportDialog> createState() => _SpcImportDialogState();
+  State<TraceSelectionDialog> createState() => _TraceSelectionDialogState();
 }
 
-class _SpcImportDialogState extends State<SpcImportDialog> {
+class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
   final _search = TextEditingController();
   final _grids = <String, int>{};
   final _selected = <int>[];
@@ -131,9 +146,9 @@ class _SpcImportDialogState extends State<SpcImportDialog> {
       final int i = trace['index'];
       _traces[i] = trace;
       final n = _grids.putIfAbsent(trace['grid'], () => _grids.length + 1);
-      _labels[i] = '#${i + 1} · ${tr("网格", "Grid")} $n · ${_description(trace, widget.english)}';
+      _labels[i] = '#${i + 1} · ${tr("网格", "Grid")} $n · ${traceDescription(trace, widget.english, opus: widget.opus)}';
     }
-    if (_traces.length == 1) _selected.add(_traces.keys.single);
+    if (!widget.opus && _traces.length == 1) _selected.add(_traces.keys.single);
   }
 
   @override
@@ -207,13 +222,18 @@ class _SpcImportDialogState extends State<SpcImportDialog> {
         child: SizedBox(width: 830, height: 720,
             child: Padding(padding: const EdgeInsets.all(16),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text(tr('选择 SPC 子谱', 'Select SPC spectra'), style: theme.textTheme.titleLarge),
+          Text(widget.opus ? tr('选择 OPUS 序列帧', 'Select OPUS frames') : tr('选择 SPC 子谱', 'Select SPC spectra'),
+              style: theme.textTheme.titleLarge),
           Text('${widget.index} / ${widget.count} · ${data["name"]} · ${data["axis"]} · ${data["signal"]}',
               maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
           const Divider(),
           Expanded(child: CustomScrollView(slivers: [
             SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(tr('共 ${_traces.length} 条子谱、${_grids.length} 个网格。每批选 1–32 条同网格子谱，按勾选顺序导入。可重新选择同一原件分批导入。',
+              if (widget.opus)
+                Text(tr('共 ${_traces.length} 帧、${_grids.length} 个网格。每批勾选 1–32 帧，须为同一网格。按勾选顺序导入，可再次打开此谱块分批选取。帧号从 1 开始，不代表采集时间。',
+                    '${_traces.length} frames on ${_grids.length} grids. Select 1–32 frames on one grid in channel order. Reopen the block for other batches. Frame numbers start at 1 and do not indicate time.'))
+              else
+                Text(tr('共 ${_traces.length} 条子谱、${_grids.length} 个网格。每批选 1–32 条同网格子谱，按勾选顺序导入。可重新选择同一原件分批导入。',
                   '${_traces.length} spectra on ${_grids.length} grids. Select 1–32 spectra on one grid in channel order. Reopen the original for additional batches.')),
               for (final w in data['warnings'] as List? ?? const [])
                 Text('$w', style: TextStyle(color: theme.colorScheme.error)),
@@ -221,19 +241,23 @@ class _SpcImportDialogState extends State<SpcImportDialog> {
                 const SizedBox(height: 10),
                 TextField(controller: _search, onChanged: (_) => setState(() {}),
                     decoration: InputDecoration(
-                        labelText: tr('按子谱编号、网格、Z、W、范围或编码筛选', 'Filter by number, grid, Z, W, range or encoding'),
+                        labelText: widget.opus
+                            ? tr('按帧号、网格、RUN、SRT、ERT、CSF 或范围筛选', 'Filter by frame, grid, RUN, SRT, ERT, CSF or range')
+                            : tr('按子谱编号、网格、Z、W、范围或编码筛选', 'Filter by number, grid, Z, W, range or encoding'),
                         prefixIcon: const Icon(Icons.search),
                         suffixIcon: IconButton(
                             onPressed: () => setState(_search.clear),
                             tooltip: tr('清除筛选', 'Clear filter'), icon: const Icon(Icons.close)))),
                 if (!gridKnown)
-                  Text(tr('先勾选一条确定网格，再批选筛选结果。', 'Select one spectrum to set the grid for batch selection.')),
+                  Text(tr('先勾选一项确定网格，再批选筛选结果。', 'Select an item to set the grid for batch selection.')),
               ],
               Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
                 if (!_review)
                   OutlinedButton(
                       onPressed: batch.isEmpty ? null : () => setState(() => _selected.addAll(batch)),
-                      child: Text(tr('加入筛选结果中同网格的 ${batch.length} 条', 'Add ${batch.length} matching spectra on this grid'))),
+                      child: Text(widget.opus
+                          ? tr('加入筛选结果中同网格的 ${batch.length} 帧', 'Add ${batch.length} matching frames on this grid')
+                          : tr('加入筛选结果中同网格的 ${batch.length} 条', 'Add ${batch.length} matching spectra on this grid'))),
                 OutlinedButton.icon(
                     onPressed: _selected.isEmpty ? null : () => setState(() => _review = !_review),
                     icon: Icon(_review ? Icons.arrow_back : Icons.swap_vert),
@@ -246,7 +270,9 @@ class _SpcImportDialogState extends State<SpcImportDialog> {
                   _review = false;
                 }), child: Text(tr('清空已选', 'Clear selection'))),
               ]),
-              if (visible.isEmpty) Text(tr('没有匹配的子谱。', 'No spectra match the filter.')),
+              if (visible.isEmpty) Text(widget.opus
+                  ? tr('没有匹配的帧。', 'No frames match the filter.')
+                  : tr('没有匹配的子谱。', 'No spectra match the filter.')),
             ])),
             SliverList(delegate: SliverChildBuilderDelegate(
                 (context, index) => _row(visible[index]), childCount: visible.length)),

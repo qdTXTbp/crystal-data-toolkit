@@ -41,6 +41,8 @@ def save(store,body):
               unit=meta.get("conditions",{}).get("intensity_unit"),
               mapping=analysis.effective_mapping(meta),mapping_version=1,
               publication=template_style(body.get("publication", {})))
+    if "series" in meta.get("opus", {}):
+        spec["opus_series"] = analysis.opus_series.signature(meta)
     if meta.get("spc"):
         spec["spc_series"] = analysis.spc.signature(meta)
     if meta.get("jws"):
@@ -75,6 +77,8 @@ def mismatch(spec, kind, meta):
         return "类型或横轴单位不同"
     if spec["unit"] != meta.get("conditions", {}).get("intensity_unit"):
         return "强度单位不一致"
+    if spec.get("opus_series") != analysis.opus_series.signature(meta):
+        return "OPUS 序列帧、原始测次、采集时间或采样坐标不同"
     if spec.get("spc_series") != analysis.spc.signature(meta):
         return "SPC 子谱、坐标、处理标记或信号不同，或旧记录缺少子谱信息"
     codes = analysis.jws_metadata.channel_types(meta)

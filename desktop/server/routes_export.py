@@ -61,7 +61,7 @@ def _export(q, path, directory):
 
     # v3：先取样式参数，配色要作用在 series 取色之前
     _style = plot_from(q)
-    xlabel, ser = series(path, _style.get("palette"), strict=True)
+    xlabel, ser = series(path, _style.get("palette"), strict=True, all_traces=True)
     if not ser:
         raise ValueError("empty spectrum")
     base = os.path.splitext(os.path.basename(path))[0]
@@ -122,6 +122,8 @@ def _export(q, path, directory):
             img = source.convert("RGB")
         img.save(tmp, "PDF", resolution=300.0)
     else:  # csv
+        if any(row[1] != ser[0][1] or len(row[2]) != len(ser[0][1]) for row in ser):
+            raise ValueError("共享横轴的 CSV 需要相同网格。请分别导出，或在样品库导出完整 SPC 序列。")
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
             w = _csv.writer(fh)
             w.writerow([xlabel or "x"] + [lab for lab, _x, _y, _c in ser])

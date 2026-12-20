@@ -97,6 +97,14 @@ def _instrument_summary(asset):
     parts = [f"OPUS {block['id']} · {block['label']} · {block['points']} 点",
              f"{block['start']:.8g} → {block['end']:.8g} {block['axis']}",
              f"CSF {block['parameters']['CSF']}"]
+    if "series" in block:
+        sequence = block["series"]
+        parts[-1] = f"实存 {sequence['count']} 帧 / 声明 {sequence['declared']} 帧"
+        for channel, t in enumerate(sequence["selected"], 1):
+            run = "" if t["run"] is None else f" 测次 {t['run']}"
+            parts.append(f"通道 {channel} ← 帧 #{t['index']+1}{run} · "
+                         f"{t['srt']:.9g}–{t['ert']:.9g} s · CSF {t['csf']:.8g}")
+        parts.extend(sequence["warnings"])
     for source, title in (("sample", "样品"), ("reference", "参考")):
         fields = block.get("settings", {}).get(source)
         if fields:

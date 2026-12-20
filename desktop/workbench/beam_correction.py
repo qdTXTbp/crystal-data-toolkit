@@ -134,6 +134,8 @@ def _inputs(db, anchor, params, warnings):
         if "spc" in meta:
             column = meta["spc"]["selected"][channel]["index"] + 1
         opus = meta.get("opus", {})
+        if "series" in opus:
+            column = opus["series"]["selected"][channel]["index"] + 1
         block = opus.get("id", "")
         settings = opus.get("settings", {}).get(role, {}) if kind != "raman" else {}
         for field in ("RES", "APF", "ZFF"):

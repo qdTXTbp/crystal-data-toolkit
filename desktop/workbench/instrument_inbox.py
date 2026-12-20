@@ -216,7 +216,7 @@ def _ingest(db, project, folder, kind, body):
     elif suffix == ".spc":
         mapping = analysis.spc.selection(raw, body.get("spc_selection"))
     elif is_opus:
-        mapping = dict(opus_block=body.get("block"))
+        mapping = analysis.opus.mapping_for(body)
     conditions = body.get("conditions") or {}
     if not isinstance(conditions, dict):
         raise ValueError("测量条件格式错误。")

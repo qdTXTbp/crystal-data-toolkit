@@ -66,8 +66,8 @@ const _kinds = {
   'table': '普通表格',
 };
 String _opusHint(bool english) => english
-    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block. For SPC, choose up to 32 spectra on the same grid per batch.'
-    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。SPC 可分批选择，每批最多 32 条同网格子谱。';
+    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block. For OPUS series and SPC, choose up to 32 spectra on the same grid per batch.'
+    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。OPUS 序列和 SPC 可分批选择，每批最多 32 条同网格子谱。';
 
 const _gsasImportHint =
     'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
@@ -947,12 +947,12 @@ class ProjectsState extends State<ProjectsDialog> {
       if (selection == null || !mounted || id != projectId) return null;
       spcSelections[path] = selection;
     }
-    final opusSelections = <String, Map<String, String>>{};
+    final opusSelections = <String, Map<String, dynamic>>{};
     if (opusKinds.contains(kind)) {
       final files = paths.whereType<String>().where(isOpusPath).toSet().toList();
       for (final (index, path) in files.indexed) {
         if (!mounted || id != projectId) return null;
-        final selection = await showDialog<Map<String, String>>(
+        final selection = await showDialog<Map<String, dynamic>>(
             context: context,
             barrierDismissible: false,
             builder: (_) => OpusImportDialog(
@@ -1085,6 +1085,17 @@ class ProjectsState extends State<ProjectsDialog> {
                         : () => _work(() => _import(workspace: true)),
                     label: Text('按${_kinds[_kind]}归档到「${_project!["name"]}」'))
             ])));
+  }
+
+  Future<void> _exportOpusSeries(String asset) async {
+    final project = id!;
+    final reply = await api.postJson('$base/project/opus/export', {
+      'project': project, 'asset': asset,
+    });
+    if (!mounted || id != project) return;
+    setState(() => _notice = widget.english
+        ? 'All frames in the selected OPUS block exported to ${reply["path"]}'
+        : '已导出所选 OPUS 序列块的全部帧 · ${reply["path"]}');
   }
 
   Future<void> _exportSpc(String asset) async {
@@ -2238,6 +2249,11 @@ class ProjectsState extends State<ProjectsDialog> {
                                 onPressed: _busy ? null : () => _work(() => _instrumentMethod(active)),
                                 icon: const Icon(Icons.description_outlined),
                                 label: Text(widget.english ? 'Instrument method record' : '仪器方法记录')),
+                            if (meta?['opus']?['series'] is Map)
+                              OutlinedButton.icon(
+                                  onPressed: _busy ? null : () => _work(() => _exportOpusSeries(active['id'])),
+                                  icon: const Icon(Icons.folder_zip_outlined),
+                                  label: Text(widget.english ? 'Export all frames in this OPUS block (ZIP)' : '导出所选 OPUS 块全部帧（ZIP）')),
                             if (meta?['spc'] != null || active['suffix']?.toString().toLowerCase() == '.spc')
                               OutlinedButton.icon(
                                   onPressed: _busy ? null : () => _work(() => _exportSpc(active['id'])),

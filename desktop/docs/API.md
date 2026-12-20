@@ -880,7 +880,7 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 
 `GET /api/pick?kind=spectroscopy` 在样品光谱入口提供通用文件和 OPUS 筛选。数字后缀不会进入 XRD 解析器。
 
-`POST /api/desktop/project/opus` 传 path 和 kind（ir、raman、uvvis）。返回 name、sha256、blocks、warnings，不存档。每块提供 id、label、unit（仪器信号类型）、axis、start、end、points、available、reason，无法给出区间时端点为 null。可用块另含 parameters 和 settings，样品、参考条件分开。预览只检查目录与参数，导入再读取全部所选强度。
+`POST /api/desktop/project/opus` 传 path 和 kind（ir、raman、uvvis）。返回 name、sha256、blocks、warnings，不存档。每块提供 id、label、unit（仪器信号类型）、axis、start、end、points、available、reason，无法给出区间时端点为 null。可用块另含 parameters 和 settings，样品、参考条件分开。一维谱预览检查目录与参数，导入再读取所选强度。序列预览另检查帧边界、时间、坐标与信号。
 
 `POST /api/desktop/project/import` 为每个 OPUS 路径传入对应选择。例如下列 sha256 用预览结果替换。缺少选择、摘要变化、禁用块和非有限值进入逐文件 errors。原件存入 SQLite，metadata.mapping.opus_block 标识目录位置，metadata.opus 保留原名、标签、偏移、原始坐标和参数，结果 params.provenance.inputs 继承 opus。禁止在不同文件间照搬块号。
 
@@ -982,3 +982,9 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 - POST `/api/desktop/project/spc` 接受 `path`、`kind`（uvvis、ir 或 raman）。返回 name、sha256、axis、signal、count、history、warnings 和 traces。每条谱记录 index、points、first、last、grid、scans、encoding、exponent、subflags、z、z_unit、plane、w、w_unit。grid 是升序 X 数组的小端双精度字节 SHA-256。
 - POST `/api/desktop/project/import` 保留原有 project、kind、paths，增加按 paths 原字符串索引的 spc_selections。每个值为 `{"indices":[4,0],"sha256":"预览返回的原件摘要"}`。索引从 0 起，顺序决定通道。收件箱扫描增加布尔字段 spc，单文件接收传 spc_selection 对象。仅单谱可省略选择。多谱要求同网格 1–32 条无重复子谱。归档 metadata.spc.selected 为选中子谱描述列表，多谱 mapping.spc_indices 保存选谱顺序。
 - POST `/api/desktop/project/spc/export` 使用 project、asset，返回 path、output、traces、points、selected 和 warnings。ZIP 进入分析结果目录和导出记录，含全部子谱，见[交换字段说明](SPC序列与子谱.md)。旧多谱无选择记录时 selected 为 null。
+
+## OPUS 序列块扩展
+
+- `POST /api/desktop/project/opus` 的可用序列块新增 series，含 count、declared、store_table、warnings、traces。count 为实际帧数，declared 为头部声明数，store_table 为闭区间列表。每帧含 index、run、srt、ert、points、first、last、grid、csf、encoding、nss、nsr、nsn。SRT 和 ERT 使用秒，run 没有区间表时为 null。grid 按点数和有序端点生成，仅在 OPUS 等距网格内比较。
+- 项目导入的 opus_selections 按文件传 `{"block":"b1","sha256":"预览摘要","indices":[3,0]}`。收件箱接收平铺同名字段。序列即使仅有一帧也须显式传 indices，限 1–32 个不重复同网格帧。一维块不得传该字段。保存 mapping.opus_indices 和 metadata.opus.series.selected，保留选择顺序。
+- `POST /api/desktop/project/opus/export` 使用 project 和 asset，返回 path、output、traces、points、selected、warnings。ZIP 的 series.json 使用 crystal.opus-series/1，traces.csv 在 SPC 的 11 列后追加 run、srt、ert、csf。trace_index、point_index、selected_channel 从 0 开始，未选的通道留空。run 保持文件原值。所选块所有实存帧均参与导出，其他块不导出。

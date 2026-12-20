@@ -6,7 +6,7 @@
 
 > **版本状态**　v5.0 开发源码在 `dev/v5.0` 分批更新，尚未完成正式验收。下图、课程和功能说明对应 v5.0。可下载的正式版本以 [GitHub Releases](https://github.com/qdTXTbp/crystal-data-toolkit/releases) 或 [CNB Releases](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 中的实际附件为准。
 
-开发分支支持核对 JASCO JWS 的通道顺序、点数和坐标，批量套用方法前会检查通道信号代码。支持从 Bruker OPUS 原件逐个选择一维谱块。样品单通道、参考单通道和吸光度可分别归档，保留原始方向、测量参数和文件指纹。见[操作步骤与格式限制](desktop/docs/OPUS光谱.md)。[开发计划](desktop/docs/升级进度-v5.0.md)保留原有 15 个方向，并纳入光谱定量、原方法兼容和仪器联动。大版本完成功能并发布，小版本集中回归和修补。
+开发分支支持核对 JASCO JWS 的通道顺序、点数和坐标，批量套用方法前会检查通道信号代码。支持从 Bruker OPUS 原件选择一维谱块或时间序列，按测次和采集时间选帧，按块导出全帧数据。可使用[六帧红外练习](desktop/docs/示例工程/OPUS-间隔采集.0)学习识别测次空缺。样品单通道、参考单通道和吸光度可分别归档，保留原始方向、测量参数和文件指纹。见[操作步骤与格式限制](desktop/docs/OPUS光谱.md)。[开发计划](desktop/docs/升级进度-v5.0.md)保留原有 15 个方向，并纳入光谱定量、原方法兼容和仪器联动。大版本完成功能并发布，小版本集中回归和修补。
 
 [SPC 序列与子谱](desktop/docs/SPC序列与子谱.md)支持按时间、位置和网格选谱、调整通道顺序、核对处理标记。可将包含未选子谱的完整序列导出为逐点 CSV 和来源 JSON。提供[五帧吸收光谱练习](desktop/docs/示例工程/SPC-吸收变化.spc)，尚待真实仪器文件验证。
 

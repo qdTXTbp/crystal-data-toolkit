@@ -1,4 +1,4 @@
-"""Export every native SPC trace without normalising, resampling or stacking grids."""
+"""Export native SPC traces or one OPUS series without resampling or stacking grids."""
 import csv
 import json
 import os
@@ -13,6 +13,7 @@ from .store import input_record, pack
 
 _COLUMNS = ("trace_index", "point_index", "x", "y", "axis", "signal",
             "z", "z_unit", "w", "w_unit", "selected_channel")
+_OPUS_FIELDS = ("run", "srt", "ert", "csf")
 _CHUNK = 4096
 
 
@@ -45,15 +46,14 @@ def _selection(meta, traces):
 
 def _write_table(stream, reader, info):
     writer = csv.writer(stream)
-    writer.writerow(_COLUMNS)
+    writer.writerow(info["columns"])
     axis, signal = _safe(info["axis"]), _safe(info["signal"])
     for trace in info["traces"]:
         index, n = trace["index"], trace["points"]
         x, y = reader.xy(index)
         if x.shape != (n,) or y.shape != (n,) or x.dtype.kind not in "fiu" or y.dtype.kind not in "fiu":
-            raise ValueError(f"SPC 子谱 {index} 的原始坐标或强度与点数不一致。")
-        context = (axis, signal, *(_safe(trace.get(key)) for key in ("z", "z_unit", "w", "w_unit")),
-                   trace["selected_channel"])
+            raise ValueError(f"子谱 {index} 的原始坐标或强度与点数不一致。")
+        context = (axis, signal, *(_safe(trace.get(key)) for key in info["columns"][6:]))
         for start in range(0, n, _CHUNK):
             stop = min(n, start + _CHUNK)
             # Python numeric values avoid truncation by NumPy's array display precision.
@@ -63,9 +63,9 @@ def _write_table(stream, reader, info):
         del x, y
 
 
-def _write_zip(folder, reader, info):
+def _write_zip(folder, reader, info, prefix):
     folder.mkdir(parents=True, exist_ok=True)
-    stem = "SPC_" + info["source"]["sha256"][:16]
+    stem = prefix + "_" + info["source"]["sha256"][:16]
     for version in count(1):
         path = folder / (stem + ("" if version == 1 else f"_v{version}") + ".zip")
         try:
@@ -110,14 +110,67 @@ def export_series(store, project_id, asset_id, output_dir):
     warnings = list(preview["warnings"])
     if selection == "unknown":
         warnings.append("旧版多谱记录缺少已选通道信息。已导出所有子谱，不推断选中关系。")
+    return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
+                   prefix="SPC", selection=selection, columns=_COLUMNS, history=preview["history"])
+
+
+def _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
+            *, prefix, selection, columns, **extra):
+    traces = preview["traces"]
     total = sum(t["points"] for t in traces)
-    info = dict(schema="crystal.spc-series/1", project=project_id, source=source,
-                axis=preview["axis"], signal=preview["signal"], history=preview["history"],
-                warnings=warnings, selection=selection, selected=list(channels),
-                points=total, table="traces.csv", columns=list(_COLUMNS),
-                index_base=0, order="native",
-                traces=[dict(t, selected_channel=channels.get(t["index"])) for t in traces])
-    path, owner = _write_zip(Path(output_dir), reader, info)
-    key = outputs.register_created(store, project_id, "spc_series", path, [], owner)
+    info = dict(schema=f"crystal.{prefix.lower()}-series/1", project=project_id, source=source,
+                axis=preview["axis"], signal=preview["signal"], warnings=warnings,
+                selection=selection, selected=list(channels), points=total,
+                table="traces.csv", columns=list(columns), index_base=0, order="native",
+                traces=[dict(t, selected_channel=channels.get(t["index"])) for t in traces],
+                **extra)
+    path, owner = _write_zip(Path(output_dir), reader, info, prefix)
+    key = outputs.register_created(store, project_id, prefix.lower() + "_series", path, [], owner)
     return dict(path=str(path), output=key, traces=len(traces), points=total,
                 selected=len(channels) if selection != "unknown" else None, warnings=warnings)
+
+
+def _opus_channels(saved, mapping, block, preview):
+    """Verify both physical block identity and ordered frame-to-channel membership."""
+    traces = preview["traces"]
+    if (not traces or preview["count"] != len(traces)
+            or any(t["index"] != i or t["points"] <= 0 for i, t in enumerate(traces))):
+        raise ValueError("OPUS 帧序号或点数不完整。")
+    if (not isinstance(saved, dict) or not isinstance(mapping, dict)
+            or mapping.get("opus_block") != block["id"]
+            or any(saved.get(k) != block[k] for k in ("id", "tag", "offset", "parameters"))):
+        raise ValueError("OPUS 谱块标识、目录位置或参数与归档不一致。")
+    series = saved.get("series")
+    indices = mapping.get("opus_indices")
+    if (not isinstance(series, dict) or not isinstance(indices, list) or not indices
+            or any(type(i) is not int or not 0 <= i < len(traces) for i in indices)
+            or len(set(indices)) != len(indices)):
+        raise ValueError("OPUS 归档缺少有效的选帧记录。")
+    # Normalise tuple-valued fields in the reader to their stored JSON representation.
+    expected = json.loads(pack(dict(count=preview["count"], declared=preview["declared"],
+                                    store_table=preview["store_table"],
+                                    selected=[traces[i] for i in indices])))
+    if (any(series.get(key) != value for key, value in expected.items())
+            or json.loads(pack(block["series"]["selected"])) != expected["selected"]):
+        raise ValueError("OPUS 已选帧或存储分组与原始序列不一致，请复核归档。")
+    return {index: channel for channel, index in enumerate(indices)}
+
+
+def export_opus(store, project_id, asset_id, output_dir):
+    """Export all frames of exactly the archived block, including unselected frames."""
+    from . import opus
+
+    asset = store.asset(project_id, asset_id)
+    if not opus.is_opus(asset["suffix"]):
+        raise ValueError("请选择已归档的 OPUS 序列原件。")
+    source = input_record(asset)
+    reader = opus.series_reader(asset)
+    preview = reader.preview()
+    channels = _opus_channels(source.get("opus"), asset.get("mapping"), reader.block, preview)
+    warnings = list(preview["warnings"])
+    warnings.append("SRT、ERT 分别为帧的起始和结束时间，单位为秒。保留原始读数，不推断绝对时刻。")
+    return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
+                   prefix="OPUS", selection="archived", columns=_COLUMNS + _OPUS_FIELDS,
+                   opus_block=reader.block["id"], count=preview["count"],
+                   time_units={"srt": "s", "ert": "s"},
+                   declared=preview["declared"], store_table=preview["store_table"])

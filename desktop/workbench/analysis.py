@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments, gsas_std, opus, jws_metadata, spc
+from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc
 import math
 import re
 import struct
@@ -131,8 +131,10 @@ def instrument_signal(asset, channel):
         return ""
     suffix = asset["suffix"].lower()
     content = asset["content"] or b""
-    if opus.is_opus(suffix) and channel == 0:
-        return opus.selected(asset)["unit"]
+    if opus.is_opus(suffix):
+        block = opus.selected(asset)
+        count = len(block["series"]["selected"]) if "series" in block else 1
+        return block["unit"] if channel < count else ""
     if suffix == ".jws" and channel < 3:
         # DataInfo carries up to three channel type codes. Do not decode a
         # second copy of the Y-Data stream just to recover a multichannel label.
@@ -225,10 +227,11 @@ def inspect(asset):
                     range=[xs[0], xs[-1]], points=len(xs), channels=[s[0] for s in channels],
                     spc=dict(details, selected=selected))
     if opus.is_opus(suffix):
-        label, xs, series = read_series(asset)
+        block, arrays = opus.inspect_selection(asset)
+        label, xs, series = normalize_series(kind, *arrays)
         return dict(quality=None, mapping=asset["mapping"], source_axis=label, axis=AXIS[kind],
-                    range=[xs[0], xs[-1]], points=len(xs), channels=[series[0][0]],
-                    opus=opus.selected(asset))
+                    range=[xs[0], xs[-1]], points=len(xs), channels=[name for name, _ in series],
+                    opus=block)
     if kind in AXIS and (suffix in TEXT | SPECTRUM or (kind == "xrd" and suffix in gsas_std.SUFFIXES)):
         if suffix in TEXT:
             from .large_spectrum import read

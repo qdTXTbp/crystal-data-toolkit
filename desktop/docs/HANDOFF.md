@@ -785,3 +785,13 @@ GitHub 和 CNB 的 dev/v5.0 均为 70c3cc9a34748241fd7c39e8c4e4566984f64abe，�
 - 续接 70c3cc9a。workbench/spc.py 和 spc_export.py 负责解析和交换。项目、仪器目录、快照重开、方法记录、批量、参考校正和报告已接入。导出走统一分析结果目录，避免记录找不到所选目录内的文件。详见 [SPC](SPC序列与子谱.md) 和 [API](API.md)。
 - Cospan 任务 dsh-261220011743-a9bd53，标签 xt50-spc42，状态 done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。只发送虚构数值规则，返回 5 帧共 60 个强度，核对格式和数值后纳入示例。两个并行任务分别承担 Flutter 与流式导出，主线程负责读取、存储、接线、审阅和文档。
 - 按用户要求先开发，未运行程序、测试、分析器、构建或实机验证。统一阶段需覆盖单谱兼容、子谱顺序、独立目录边界、异常头、Z/W 单位、浮点及定点、归档重开和 ZIP 复核。后续继续厂商多谱与处理记录、定量及报告、原计划 15 个方向遗留工作。无正式版发布。
+
+### SPC 序列开发分支同步回执
+
+GitHub 与 CNB 的 dev/v5.0 都已同步到 337b5ac39574f0d0ab53be5f808f60597b815a6c，树 fef67be89bd0edf89f02a8c00d69ff198ac147bf，README d1e5a14dab65e0d97f00da387f41a6b7cd8ca0e3。本批 26 份文件，保留 main、v4.1、真实暂存区及四张本地图片。回执随下批同步。
+
+### 第 43 批 · OPUS 时间序列与帧追踪
+
+- 续接 337b5ac3。新增 opus_series.py，复用既有 OPUS 选块和 SPC 通道排序、全帧 ZIP。SRT/ERT 为秒，支持存谱区间、跳采和单个末尾填充字。公开实谱的原始布局和待核对数值来源见 [OPUS](OPUS光谱.md)，未分发外部原件。保留一维路径。
+- Cospan 任务 dsh-261220012634-89864a，标签 xt50-opus43，状态 done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。只传虚构规则，6 帧共 90 个强度与测次核对后用于教学文件。并行完成 Flutter、交换和公开资料核对，主线程完成解析、接线和复核。
+- 尚未运行应用、测试、分析器、构建或发布。后续集中核对 95 帧实谱、非单位 CSF、跳采、最后一帧、缺失帧、批量与工作台重开。下一步接入 SPC 与 OPUS 采集序列的特征窗趋势分析，复用现有区间统计、报告和出版体系，保留原计划所有遗留方向与正式交付。

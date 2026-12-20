@@ -1,4 +1,5 @@
-"""Read a user-selected, unambiguous 1-D OPUS spectrum from immutable bytes."""
+"""Read explicitly selected spectra and series from immutable OPUS bytes."""
+from . import opus_series
 from collections import defaultdict
 import hashlib
 import math
@@ -74,7 +75,7 @@ def _parameters(raw, entry, types=_TYPES, required=True):
     raise ValueError("OPUS 参数过多或缺少 END。")
 
 
-def _settings(raw, by_tag, source):
+def _settings(raw, by_tag, source, family):
     """Keep sample/reference method codes separate. Skip free text and operator fields."""
     settings = {}
     for name, flag, scans in (("sample", 0, b"NSS"), ("reference", 8, b"NSR")):
@@ -82,7 +83,7 @@ def _settings(raw, by_tag, source):
             continue
         record = {}
         for tag, types in ((48, {scans: 0, b"RES": 1}), (64, {b"APF": 3, b"ZFF": 3})):
-            entries = by_tag.get(tag | flag, ())
+            entries = by_tag.get(family | tag | flag, ())
             if len(entries) != 1:
                 continue
             try:
@@ -98,7 +99,7 @@ def _settings(raw, by_tag, source):
     return settings
 
 
-def _blocks(raw, kind):
+def _blocks(raw, kind, target=None):
     if kind not in ("ir", "uvvis", "raman"):
         raise ValueError("OPUS 请选择红外、拉曼或 UV–Vis–NIR。")
     version, table = _directory(raw)
@@ -106,6 +107,8 @@ def _blocks(raw, kind):
     for entry in table:
         by_tag[entry[0]].append(entry)
     for index, (tag, words, offset) in enumerate(table):
+        if target is not None and target != f"b{index}":
+            continue
         code, source = tag >> 10 & 127, tag >> 2 & 3
         if tag >> 4 & 63 or not code or code == 13:
             continue
@@ -115,11 +118,15 @@ def _blocks(raw, kind):
             signal = "SINGLE BEAM"
         block = dict(id=f"b{index}", label=label, unit=signal, points=0, start=None, end=None,
                      axis="", available=False, reason="", version=version, tag=tag, offset=offset)
+        reader = None
         try:
-            if tag & 3 != 3 or tag >> 17:
-                raise ValueError("暂不展开复数、导数或序列块。")
+            # Preserve the full tag for matching. Some assembled files set extra high flags.
+            series = (tag >> 19 & 7) == 2
+            if (tag & 3 != 3 or tag >> 17 & 3 or (tag >> 19 & 7) not in (0, 2)
+                    or tag & 0xffc00000 not in (0, 0x40000000, 0x40400000)):
+                raise ValueError("暂不展开复数、导数或其他特殊编码的数据块。")
             if not signal or (code in (4, 5, 12) and source != 3):
-                raise ValueError("此块不能作为一维强度谱导入。")
+                raise ValueError("此块不能作为强度谱导入。")
             if len(by_tag[tag]) != 1 or len(by_tag[tag | 16]) != 1:
                 raise ValueError("光谱与状态块无法唯一配对。")
             p = _parameters(raw, by_tag[tag | 16][0])
@@ -139,15 +146,18 @@ def _blocks(raw, kind):
                 block["axis"] = "Raman shift (cm⁻¹)" if code == 10 else "cm⁻¹"
             else:
                 raise ValueError("要求明确的波数单位 WN。")
-            block["settings"] = _settings(raw, by_tag, source)
+            block["settings"] = _settings(raw, by_tag, source, tag & 0xff800000)
+            if series:
+                reader = opus_series.Series(raw, block, words * 4, kind)
+                block["series"] = reader.preview()
             block["available"] = True
         except ValueError as exc:
             block["reason"] = str(exc)
-        yield block
+        yield block, reader
 
 
 def preview(raw, kind):
-    blocks = list(_blocks(raw, kind))
+    blocks = [block for block, _ in _blocks(raw, kind)]
     if not blocks:
         raise ValueError("未找到可识别的 OPUS 光谱数据块。")
     warnings = ["仅导入所选谱块，保留完整原件。不同谱块的横轴可能不同。"]
@@ -156,20 +166,48 @@ def preview(raw, kind):
     return dict(sha256=hashlib.sha256(raw).hexdigest(), blocks=blocks, warnings=warnings)
 
 
-def selected(asset):
+def mapping_for(choice):
+    mapping = {"opus_block": choice.get("block")}
+    if "indices" in choice:
+        mapping["opus_indices"] = choice["indices"]
+    return mapping
+
+
+def _open(asset):
     mapping = asset.get("mapping")
-    if not isinstance(mapping, dict) or set(mapping) != {"opus_block"}:
+    if (not isinstance(mapping, dict) or not isinstance(mapping.get("opus_block"), str)
+            or set(mapping) - {"opus_block", "opus_indices"}):
         raise ValueError("请先预览并选择一个 OPUS 光谱块。")
-    for block in _blocks(asset["content"], asset["kind"]):
-        if block["id"] == mapping["opus_block"]:
-            if not block["available"]:
-                raise ValueError(block["reason"])
-            return block
+    for block, reader in _blocks(asset["content"], asset["kind"], mapping["opus_block"]):
+        if not block["available"]:
+            raise ValueError(block["reason"])
+        if reader is not None:
+            reader.select(mapping.get("opus_indices"))
+        elif "opus_indices" in mapping:
+            raise ValueError("一维 OPUS 谱块不支持按序列帧选取。")
+        return block, reader
     raise ValueError("所选 OPUS 谱块不存在，请重新预览。")
 
 
+def selected(asset):
+    return _open(asset)[0]
+
+
+def series_reader(asset):
+    reader = _open(asset)[1]
+    if reader is None:
+        raise ValueError("请先选择一个 OPUS 序列块。")
+    return reader
+
+
 def read(asset, curve=None):
-    block = selected(asset)
+    return inspect_selection(asset)[1]
+
+
+def inspect_selection(asset):
+    block, reader = _open(asset)
+    if reader is not None:
+        return block, reader.channels()
     p = block["parameters"]
     n, x0, x1 = p["NPT"], p["FXV"], p["LXV"]
     fmt = "f" if p["DPF"] == 1 else "i"
@@ -178,4 +216,4 @@ def read(asset, curve=None):
     ys = [y * p["CSF"] for y in values]
     xs = [x0 + (x1 - x0) * (i / (n - 1)) for i in range(n)]
     xs[-1] = x1
-    return block["axis"], xs, [(block["label"], ys)]
+    return block, (block["axis"], xs, [(block["label"], ys)])

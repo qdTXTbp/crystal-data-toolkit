@@ -347,6 +347,12 @@ def project_spc_export(body):
     return export_series(store(), body["project"], body["asset"], folder)
 
 
+def project_opus_export(body):
+    from workbench.spc_export import export_opus
+    folder = Path(settings.data_root()) / "分析结果"
+    return export_opus(store(), body["project"], body["asset"], folder)
+
+
 def project_opus(body):
     path = Path(body.get("path") or "")
     if not analysis.opus.is_opus(path.suffix):
@@ -391,7 +397,7 @@ def project_add(body):
                     raise ValueError("请先预览并选择 OPUS 谱块。")
                 if hashlib.sha256(content).hexdigest() != choice.get("sha256"):
                     raise ValueError("OPUS 预览后原件已更改，请重新选择谱块。")
-                mapping = {"opus_block": choice["block"]}
+                mapping = analysis.opus.mapping_for(choice)
             else:
                 mapping = None
             added.append(db.import_file(project, path.name, body.get("kind"), content, mapping, body.get("conditions")))
@@ -922,6 +928,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/spc"): project_spc,
     ("POST", "/api/desktop/project/spc/export"): project_spc_export,
     ("POST", "/api/desktop/project/opus"): project_opus,
+    ("POST", "/api/desktop/project/opus/export"): project_opus_export,
     ("POST", "/api/desktop/project/issues"): project_issues,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,

@@ -262,6 +262,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         }
         if (opus) {
           request['block'] = choice['block'];
+          if (choice['indices'] case final List indices) request['indices'] = indices;
         } else {
           request['mapping'] = choice['mapping'];
           if (choice['conditions'] case final Map conditions) {
@@ -331,7 +332,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         onPressed: !_busy && canImport ? () => _work(() => _ingest(item)) : null,
         child: Text(retry != null ? tr('手动重试', 'Retry')
             : spc ? (more ? tr('另选子谱', 'Another batch') : tr('选择子谱', 'Select spectra'))
-            : more ? tr('另选谱块', 'Another block')
+            : more ? tr('另选谱块或帧', 'More blocks or frames')
             : item['opus'] == true ? tr('选择谱块', 'Pick block')
             : item['text'] == true ? tr('核对列', 'Check columns') : tr('导入', 'Import')));
     return Padding(padding: const EdgeInsets.symmetric(vertical: 8),

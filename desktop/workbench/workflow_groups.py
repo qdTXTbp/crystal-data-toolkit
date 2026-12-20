@@ -98,6 +98,8 @@ def describe(asset, flow, reference=None, *, archived=False):
                 reason="最小间距超过横轴范围"
     signature=dict(kind=kind,axis=meta.get("axis"),channels=meta.get("channels"),unit=unit,
                    mapping=analysis.effective_mapping(meta),operation="workflow",sheet=schema)
+    if "series" in meta.get("opus", {}):
+        signature["opus_series"] = analysis.opus_series.signature(meta)
     if meta.get("spc"):
         signature["spc_series"] = analysis.spc.signature(meta)
         unit = meta["spc"]["signal"] or unit

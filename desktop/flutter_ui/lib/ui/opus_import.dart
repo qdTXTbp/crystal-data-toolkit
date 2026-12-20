@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'spc_import.dart';
 
 const opusPath = '/api/desktop/project/opus';
 const opusKinds = {'ir', 'raman', 'uvvis'};
@@ -16,10 +17,36 @@ class OpusDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = block['settings'] as Map? ?? {};
+    final series = block['series'] as Map?;
+    final selected = (series?['selected'] as List? ?? const []).whereType<Map>();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      SelectableText("OPUS · ${block['id']} · ${block['label']}\n"
-          "${block['original_name']}\n"
-          "${block['points']} · ${block['start']} → ${block['end']} ${block['axis']}"),
+      SelectableText([
+        "OPUS · ${block['id']} · ${block['label']}",
+        block['original_name'],
+        if (series == null)
+          "${block['points']} · ${block['start']} → ${block['end']} ${block['axis']}"
+        else
+          "${block['axis']} · ${block['unit']}",
+      ].join('\n')),
+      if (series != null) ...[
+        Text(english
+            ? '${selected.length} of ${series["count"]} frames selected. ZIP contains all frames in this block.'
+            : '已选 ${selected.length} / ${series["count"]} 帧。ZIP 包含所选谱块的全部帧。'),
+        if (series['declared'] != null)
+          Text(english ? 'Declared frames · ${series["declared"]}' : '声明帧数 · ${series["declared"]}'),
+        for (final w in series['warnings'] as List? ?? const [])
+          Text('$w', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(english ? 'Channel and frame numbers (from 1)' : '通道与原始帧编号（从 1 开始）'),
+            children: [
+              for (final (i, trace) in selected.indexed)
+                ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${english ? "Channel" : "通道"} ${i + 1} → OPUS #${trace["index"] + 1}'),
+                    subtitle: SelectableText(traceDescription(trace, english, opus: true))),
+            ]),
+      ],
       for (final item in settings.entries)
         if (item.value case final Map values)
           SelectableText([
@@ -64,19 +91,49 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
   String? _selected;
   String tr(String zh, String en) => widget.english ? en : zh;
 
+  bool _validSeries(dynamic series) => series == null ||
+      series is Map && validTraceList(series['traces']) &&
+          series['count'] == series['traces'].length;
+
+  Future<void> _choose(Map block, String hash, String name) async {
+    final series = block['series'];
+    List<int>? indices;
+    if (series != null) {
+      indices = await showDialog<List<int>>(
+          context: context, barrierDismissible: false,
+          builder: (_) => TraceSelectionDialog(
+              opus: true, english: widget.english, index: widget.index, count: widget.count,
+              data: {
+                'name': '$name · ${block["id"]} · ${block["label"]}',
+                'axis': block['axis'] ?? '', 'signal': block['unit'] ?? '',
+                'traces': series['traces'], 'warnings': series['warnings'],
+              }));
+      if (!mounted || indices == null || _selected != block['id']) return;
+    }
+    Navigator.pop(context, <String, dynamic>{
+      'sha256': hash, 'block': block['id'],
+      if (indices != null) 'indices': indices,
+    });
+  }
+
   Widget _block(Map block) {
     final colors = Theme.of(context).colorScheme;
     final id = block['id'] as String;
-    final enabled = block['available'] == true;
+    final series = block['series'];
+    final validSeries = _validSeries(series);
+    final enabled = block['available'] == true && validSeries;
     final active = _selected == id;
     final details = [
       if (block['axis'] case final String axis when axis.isNotEmpty) axis,
-      if (block['start'] != null && block['end'] != null)
+      if (series is Map) tr('序列 · ${series["count"]} 帧', 'Series · ${series["count"]} frames'),
+      if (series == null && block['start'] != null && block['end'] != null)
         "${block['start']} → ${block['end']}",
-      if (block['points'] case final int n when n > 0) tr('$n 点', '$n points'),
+      if (block['points'] case final int n when n > 0 && series == null) tr('$n 点', '$n points'),
       if (block['unit'] case final String unit when unit.isNotEmpty) unit,
     ];
-    final reason = block['reason']?.toString().trim() ?? '';
+    final reason = !validSeries && block['available'] == true
+        ? tr('序列帧索引或网格信息不完整。', 'Incomplete frame indices or grids.')
+        : block['reason']?.toString().trim() ?? '';
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Material(
@@ -150,7 +207,8 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
                       : rows.isEmpty
                           ? tr('未找到数据块。', 'No data blocks found.')
                           : null;
-              final selected = _selected;
+              final selected = rows.where((b) => b['id'] == _selected &&
+                  b['available'] == true && _validSeries(b['series'])).firstOrNull;
               return Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -210,12 +268,10 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
                           FilledButton(
                               onPressed: !valid || selected == null
                                   ? null
-                                  : () => Navigator.pop(
-                                          context, <String, String>{
-                                        'sha256': hash,
-                                        'block': selected
-                                      }),
-                              child: Text(tr('使用此数据块', 'Use this block'))),
+                                  : () => _choose(selected, hash, info['name'] ?? name),
+                              child: Text(selected?['series'] != null
+                                  ? tr('选择序列帧', 'Select frames')
+                                  : tr('使用此数据块', 'Use this block'))),
                         ])),
                   ]);
             },
