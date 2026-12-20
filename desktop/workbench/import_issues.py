@@ -5,6 +5,7 @@ from core import curve_import
 from core.output import save_version
 
 HINTS = {
+    "instrument": "核对 XYDATA 前的点数、端点、步长和单位。多次扫描请分别导出。",
     "duplicate": "核对测次与重复采样记录，分开导入独立扫描。",
     "order": "按原扫描方向检查相邻横坐标，拆分往返扫描。",
     "unit": "核对横轴单位与所选测试类型。",

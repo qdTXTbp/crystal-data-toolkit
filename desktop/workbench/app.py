@@ -87,6 +87,15 @@ def _instrument_summary(asset):
             signal = entry["signal"] or "未知"
             parts.append(f"通道 {entry['channel'] + 1} {signal}")
         return escape(" · ".join(parts)) + "<br>"
+    if info := meta.get("instrument_text"):
+        parts = [f"XYDATA · 原件第 {info['start_line']}–{info['end_line']} 行 · 原始 {info['points']} 点",
+                 info["data_type"], f"{info['first']:.8g} → {info['last']:.8g} {info['axis']}"]
+        for channel in meta["quality"]["channels"]:
+            col = channel["column"]
+            parts.append(f"原件第 {col} 列 {info['signals'][col-2] or '信号未声明'}")
+        parts.extend(f"{f['label']} {f['value']}（第 {f['line']} 行）" for f in info["fields"])
+        parts.extend(info["warnings"])
+        return escape(" · ".join(p for p in parts if p)) + "<br>"
     if meta.get("jcamp"):
         block = meta["jcamp"]
         parts = [f"JCAMP-DX · {block['original_name']} · 谱块 {block['id']}（共 {block['count']} 块）",

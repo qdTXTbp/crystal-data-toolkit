@@ -7,10 +7,31 @@ import os
 
 __all__ = ["table_export", "ROUTES"]
 
-TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc")
+TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc", ".dpt")
 
 
 def _read(path, rows):
+    if str(path).lower().endswith(".dpt"):
+        from core.curve_import import records
+        from itertools import islice
+        from pathlib import Path
+        data = records(Path(path).read_bytes())
+        first = next(data, None)
+        if not first:
+            raise ValueError("数据点表为空。")
+        head = first[1]
+        body = []
+        try:
+            float(head[0])
+        except ValueError:
+            pass
+        else:
+            body.append(head)
+            head = ["X", *[f"Y{i}" for i in range(1, len(head))]]
+        body.extend(row for _, row in islice(data, rows-len(body)))
+        if any(len(row) != len(head) for row in body):
+            raise ValueError("数据点表列数不一致。")
+        return head, body
     with io.open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
         data = [r for r in _csv.reader(fh)]
     if not data:

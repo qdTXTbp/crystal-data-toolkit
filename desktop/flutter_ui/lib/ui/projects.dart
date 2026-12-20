@@ -4,6 +4,7 @@ import 'lesson_coach.dart';
 import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
+import 'instrument_text.dart';
 import 'opus_import.dart';
 import 'jcamp_import.dart';
 import 'spc_import.dart';
@@ -987,6 +988,7 @@ class ProjectsState extends State<ProjectsDialog> {
             '.txt',
             '.dat',
             '.asc',
+            '.dpt',
             '.xy'
           ].any(p.toLowerCase().endsWith));
       if (textPaths.isNotEmpty) {
@@ -994,6 +996,7 @@ class ProjectsState extends State<ProjectsDialog> {
             context: context,
             builder: (_) => CurveImportDialog(
                 api: api,
+                english: widget.english,
                 path: textPaths.first,
                 kind: kind,
                 count: opusSelections.isEmpty && spcSelections.isEmpty && jcampSelections.isEmpty
@@ -1103,6 +1106,21 @@ class ProjectsState extends State<ProjectsDialog> {
                         : () => _work(() => _import(workspace: true)),
                     label: Text('按${_kinds[_kind]}归档到「${_project!["name"]}」'))
             ])));
+  }
+
+  Future<void> _exportTextSignals(String asset) async {
+    final project = id!;
+    final reply = await api.postJson('$base/project/text/export', {
+      'project': project, 'asset': asset,
+    });
+    if (!mounted || id != project) return;
+    setState(() => _notice = [
+      widget.english
+          ? 'Exported ${reply["channels"]} signals · ${reply["points"]} points each'
+          : '已按原始方向导出 ${reply["channels"]} 条信号 · 每条 ${reply["points"]} 点',
+      reply['path'],
+      for (final warning in reply['warnings'] as List? ?? const []) warning,
+    ].join('\n'));
   }
 
   Future<void> _exportJcampBlock(String asset) async {
@@ -2107,6 +2125,16 @@ class ProjectsState extends State<ProjectsDialog> {
         ],
         const SizedBox(height: 8),
       ],
+      if (meta?['instrument_text'] case final Map instrumentText)
+        InstrumentTextDetails(
+          key: ValueKey(active?['id']),
+          info: instrumentText,
+          english: widget.english,
+          selectedColumns: [
+            for (final row in meta?['quality']?['channels'] as List? ?? const [])
+              if (row['column'] case final int column) column,
+          ],
+        ),
       if (meta?['jws'] case final Map jws) ...[
         SelectableText('JWS · ${jws["start"]} → ${jws["end"]} · ${jws["points"]} 点\n'
             '步长 ${jws["step"]}${jws["derived_step"] == true ? "（由端点计算）" : ""}'),
@@ -2357,6 +2385,16 @@ class ProjectsState extends State<ProjectsDialog> {
                           if(active?['kind']=='table')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
+                          if (active != null && meta?['large'] != true && meta?['quality'] is Map &&
+                              (meta?['instrument_text'] is Map || active['suffix'] == '.dpt'))
+                            Tooltip(
+                                message: widget.english
+                                    ? 'One JDX file per mapped signal, CSV with source lines and JSON with provenance and gap handling'
+                                    : '按归档选列分别写出 JDX，附原始行号 CSV、来源与缺失处理记录 JSON',
+                                child: OutlinedButton.icon(
+                                    onPressed: _busy ? null : () => _work(() => _exportTextSignals(active['id'])),
+                                    icon: const Icon(Icons.file_download_outlined),
+                                    label: Text(widget.english ? 'Export mapped signals (ZIP)' : '导出已选信号（ZIP）'))),
                           if (active != null && meta?['jcamp'] is Map)
                             Tooltip(
                                 message: widget.english

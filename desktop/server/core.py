@@ -278,7 +278,7 @@ def cif_path():
 
 
 SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat",
-                ".asc", ".xy", ".tsv", ".xlsx", ".xlsm")
+                ".asc", ".xy", ".tsv", ".dpt", ".xlsx", ".xlsm")
 
 
 def active_spectrum(q=None):

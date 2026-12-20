@@ -257,6 +257,20 @@ def embedded(asset):
         for origin, settings in opus.get("settings", {}).items():
             for key, value in settings.items():
                 fields.append(("OPUS " + origin, key, value, ""))
+    if info := meta.get("instrument_text"):
+        for key in ("format", "data_type", "axis", "first", "last", "points"):
+            if info[key] != "":
+                fields.append(("XYDATA", key, info[key], info["axis"] if key in ("first", "last") else ""))
+        for index, signal in enumerate(info["signals"], 2):
+            fields.append(("XYDATA 信号", f"原始列 {index}", signal or "未声明", ""))
+        occurrences = {}
+        for item in info["fields"]:
+            section = "XYDATA 文件头" if item["section"] == "header" else "XYDATA 扩展信息"
+            pair = section, item["label"]
+            occurrences[pair] = index = occurrences.get(pair, 0) + 1
+            if index > 1:
+                section += f" ({index})"
+            fields.append((section, item["label"], item["value"], ""))
     jws = meta.get("jws")
     if jws:
         for key in ("start", "end", "step", "derived_step", "axis_code"):

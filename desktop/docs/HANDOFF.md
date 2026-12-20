@@ -835,3 +835,13 @@ GitHub 和 CNB 的 dev/v5.0 均已同步至 1743e575042f314f9a003ba1ab1d9be3d0dd
 - 主入口见 [JCAMP 光谱交换](JCAMP光谱交换.md)和 [API](API.md)。workbench/jcamp_codec.py 负责一维数据块和压缩数值，workbench/jcamp.py 负责技术、选块、来源和交换。Flutter 项目和仪器目录共用预览。每次归档一块，复合文件不自动猜选。保留旧映射，缺失的原始单位留空。未覆盖 NTUPLES、峰归属、私有原厂方法。
 - Cospan Job dsh-261220020428-daae97，短标签 xt50-jcamp47，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅使用合成数字，复核 13 个值后采用 SQZ 和 DIF 行，补写 DIFDUP 与不等距紫外块。
 - 新增 tests/test_jcamp_exchange.py 与 flutter_ui/test/jcamp_import_test.dart 草稿。按先完成功能的安排，未运行项目测试、分析器、打包、真机互读或完整回归。手册文字和离线 HTML 已同步，PDF 最终重排。
+
+### JCAMP-DX 压缩与选块同步回执
+
+GitHub 和 CNB 的 dev/v5.0 已同步至 fee1f93050c64023d40d6f3f6c4c0719883cfe3d，树 2bd08bd105c1a8bfcc3cb45c528185b254c0a566，README 71f3d16e3fa245ec2a126d4ccdef011df46e1cb0。35 份文件，main、v4.1、原暂存区和本地四张图片未改。接续优先核对带测量头的仪器文本交换，延续四层整合与原计划遗留工作。
+
+### 2026-12-20 · 第 48 批仪器文本与逐列交换
+
+- 入口见[操作与限制](仪器文本与数据点表.md)及 [API](API.md)。core/instrument_text.py 负责谱头、原始行、扩展参数，core/curve_import.py 保留通用选列和缺失处理。workbench/text_exchange.py 按归档列写 ZIP。DPT 使用普通数值表解析。仪器文本不自动接收，不假设单位，不推断厂商方法等效。
+- Cospan Job dsh-261220021921-c528b6，标签 xt50-ascii48，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅提供合成公式，逐行核对返回的 17 行及两个通道共 34 个数值后用于示例。并行完成 Flutter 导入与档案展示、测试草稿。另修复旧 CSV 同名覆盖及多谱错位截断。
+- 按用户要求未运行程序测试、分析器、性能测量与构建。tests/test_instrument_text.py、原格式兼容、双语 UI、归档重开及独立实测复核留待统一阶段。PDF 暂不重排。

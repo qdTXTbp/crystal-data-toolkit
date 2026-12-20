@@ -1033,10 +1033,10 @@ def find_input_files(paths):
     衍生表（峰列表、拟合表、汇总表、配对报告），
     避免它们被当成光谱再次参与分析。
     """
-    exts = (".jws", ".csv", ".spc", ".jdx", ".dx")
+    exts = (".jws", ".csv", ".spc", ".jdx", ".dx", ".dpt")
     # 显式选中的 .cif/.amc 也收进来（结构文件和光谱放在同一个列表里管，
     # 用户不用为"看结构"再走另一套入口）；但文件夹递归时不收，免得污染批处理。
-    direct_exts = (".jws", ".csv", ".spc", ".jdx", ".txt", ".dat", ".asc", ".xy",
+    direct_exts = (".jws", ".csv", ".spc", ".jdx", ".dx", ".dpt", ".txt", ".tsv", ".dat", ".asc", ".xy",
                    ".xlsx", ".xlsm", ".cif", ".amc")
     result = []
     for p in paths:
@@ -2898,7 +2898,11 @@ def export_generic(src, out_dir=None, formats=("csv", "png"), plot=None,
     wanted = set(formats) or {"csv"}
     targets = []
     if "csv" in wanted:
-        targets.append(os.path.join(base_dir, base + ".csv"))
+        csv_target = os.path.join(base_dir, base + ".csv")
+        if (os.path.normcase(os.path.realpath(src)) == os.path.normcase(os.path.realpath(csv_target))
+                or os.path.exists(csv_target) and os.path.samefile(src, csv_target)):
+            csv_target = os.path.join(base_dir, base + "_exchange.csv")
+        targets.append(csv_target)
     if "png" in wanted:
         targets.append(os.path.join(base_dir, base + ".png"))
     if "jcamp" in wanted:
@@ -2909,14 +2913,16 @@ def export_generic(src, out_dir=None, formats=("csv", "png"), plot=None,
         targets.append(jcamp_target)
     if "peaks" in wanted:
         targets.append(os.path.join(base_dir, base + "_peaks.csv"))
+    if any(os.path.exists(p) and os.path.samefile(src, p) for p in targets):
+        raise JwsError("导出目标指向输入原件，请选择其他目录。")
     if skip_existing and targets and all(os.path.exists(p) for p in targets):
         return targets[0], series, True
 
     p = _plot_opts(plot)
     if "csv" in wanted:
-        dst = os.path.join(base_dir, base + ".csv")
-        with open(dst, "w", encoding="utf-8-sig", newline="") as f:
-            f.write(",".join([xlabel] + [lab for lab, _x, _y in series]) + "\n")
+        import csv
+        with open(csv_target, "w", encoding="utf-8-sig", newline="") as f:
+            csv.writer(f, lineterminator="\n").writerow([xlabel] + [lab for lab, _x, _y in series])
             xs0 = series[0][1]
             for i in range(len(xs0)):
                 cells = ["%.6f" % xs0[i]]
@@ -5454,6 +5460,18 @@ def read_any_series(path):
                 else "通道%d" % (c + 1)
             series.append((label, xs, list(spec.y_data[c])))
         return spec.axis_name(_DEFAULT_X_HEADER), series
+    if low.endswith((".dpt", ".csv", ".tsv", ".asc", ".xy", ".dat", ".txt")):
+        from core import curve_import, instrument_text
+        with open(path, "rb") as stream:
+            if low.endswith(".dpt") or instrument_text.candidate(stream.read(131072)):
+                stream.seek(0)
+                try:
+                    curve = curve_import.parse(stream.read(), max_points=1_000_000, max_channels=32)
+                except ValueError as exc:
+                    raise JwsError(str(exc)) from exc
+                if low.endswith(".dpt") or curve.instrument_text:
+                    label, xs, channels = curve.values()
+                    return label, [(name, xs, ys) for name, ys in channels]
     if low.endswith(".csv"):
         return load_csv_series(path)
     if low.endswith((".xlsx", ".xlsm")):
@@ -10638,7 +10656,7 @@ def _run_gui():
             paths = filedialog.askopenfilenames(
                 title=T("选择光谱文件（.jws / .csv / .spc / .jdx / .txt / .xlsx）"),
                 filetypes=[("光谱 / 结构文件",
-                            "*.jws *.csv *.spc *.jdx *.dx *.txt *.dat *.asc *.xy *.xlsx "
+                            "*.jws *.csv *.spc *.jdx *.dx *.txt *.dat *.asc *.xy *.tsv *.dpt *.xlsx "
                             "*.cif *.amc"),
                            (T("JASCO 光谱(*.jws)"), "*.jws"),
                            ("CSV(*.csv)", "*.csv"),
@@ -13322,7 +13340,7 @@ def _run_gui():
                 path = filedialog.askopenfilename(
                     title=T("选择要鉴定的光谱文件"),
                     filetypes=[("光谱文件",
-                                "*.jws *.csv *.spc *.jdx *.dx *.txt *.dat *.asc *.xy"),
+                                "*.jws *.csv *.spc *.jdx *.dx *.txt *.dat *.asc *.xy *.tsv *.dpt"),
                                (T("所有文件"), "*.*")])
                 if not path:
                     return

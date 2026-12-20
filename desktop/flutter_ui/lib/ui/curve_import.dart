@@ -1,4 +1,5 @@
 import 'preset_buttons.dart';
+import 'instrument_text.dart';
 import 'package:flutter/material.dart';
 import '../api.dart';
 
@@ -34,10 +35,12 @@ class CurveImportDialog extends StatefulWidget {
       required this.kind,
       required this.count,
       this.gsasFiles = 0,
+      this.english = false,
       required this.projectName});
   final Api api;
   final String path, kind, projectName;
   final int count, gsasFiles;
+  final bool english;
 
   @override
   State<CurveImportDialog> createState() => _CurveImportDialogState();
@@ -283,6 +286,13 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                       check(
                           m['x_column'], (m['y_columns'] as List).cast<int>());
                     }),
+              if (data?['instrument_text'] case final Map instrumentText)
+                InstrumentTextDetails(
+                  info: instrumentText,
+                  english: widget.english,
+                  firstFileOnly: widget.count > 1,
+                  selectedColumns: ys,
+                ),
               if (choice != null) ...[
                 Text(data!['name'].toString(),
                     style: theme.textTheme.titleMedium),

@@ -1038,3 +1038,9 @@ quantitation.inverse_stats 包含 mean_y、sxx。沿用结果的 quantitation.so
 - `/project/import` 可带 `jcamp_selections`，键为原请求中的逐文件路径，值为 `{"block":"b2","sha256":"<预览返回的整份文件摘要>"}`。多谱必选，单谱兼容省略选项的旧调用。选块和文件指纹需同时匹配。复合文件归档映射为 `{"jcamp_block":"b2"}`，单谱保持原来的空映射。新归档的 `metadata.jcamp` 包含选块、总数、原始文件名、坐标、单位与警告。
 - `/instruments/inbox` 的 import 操作手动接收时使用单个 `jcamp_selection`，格式同上。自动接收限符合条件且横轴明确的稳定单谱。
 - `/project/jcamp/export` 接收 `project, asset`，输出 `path, output, block, points, warnings`，历史类型 `jcamp_block`。ZIP 仅含 `spectrum.jdx`、`points.csv` 和 `block.json`。清单 `crystal.jcamp-block/1` 记录 source、selected、order=native、index_base=0 及两份数据的 sha256。
+
+### 仪器 XYDATA 与 DPT 文本
+
+- `POST /api/desktop/project/check` 沿用 path、kind 和 mapping。对带 XYDATA 标记的测量文本，成功时除原有 quality、rows、sha256、mapping 外还返回 `instrument_text`。按原始行号返回数据。仪器横轴固定为第 1 列。DPT 使用现有文本选列，首个数字行属于数据。
+- 项目归档 `metadata.instrument_text` 与预览同形。format 为 XYDATA，separator 为 comma、tab 或 semicolon。origin、data_type、axis、signals 记录原始声明，未声明单位为空字符串。signals 从第 2 列顺排，不随选列重排。marker_line、start_line、end_line 和 fields[].line 均从 1 开始。points、first、last 为缺失处理前的点数和原始端点。fields 按出现顺序保存 label、value、line 及 section（header 或 extended）。warnings 为字符串数组。用户选择通道与原列的对应关系以 quality.channels[].column 为准。
+- `POST /api/desktop/project/text/export` 接收 project 和 asset，限 XYDATA 与 DPT 的常规规模曲线。返回 path、output、points、channels 和 warnings。历史类型为 text_signals。包内逐列 `column_N.jdx` 与 `points.csv` 的摘要写入 `signals.json`，schema 为 `crystal.text-signals/1`。仅输出已选信号列。掩蔽行不出现在点表，插值列号列在 interpolated_columns。

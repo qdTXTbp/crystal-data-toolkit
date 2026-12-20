@@ -58,6 +58,8 @@ def _signal(asset, meta, role, channel, label):
             valid = block["unit"] == "SINGLE BEAM" and (role, source) in (("sample", 1), ("reference", 2))
         if not valid:
             raise ValueError("请按 OPUS 的样品和参考单通道角色选谱。不能再次校正已换算的谱块。")
+    if meta.get("instrument_text") and _NON_RAW.search(optical_units.normalize(meta["instrument_text"]["data_type"])):
+        raise ValueError("XYDATA 声明的数据类型不适合原始强度校正。")
     if meta.get("jcamp") and _NON_RAW.search(optical_units.normalize(meta["jcamp"]["data_type"])):
         raise ValueError("JCAMP-DX 数据类型已换算，请选择未经换算的原始强度块。")
     declared = meta.get("conditions", {}).get("intensity_unit")

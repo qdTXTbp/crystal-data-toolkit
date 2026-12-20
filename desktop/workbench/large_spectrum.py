@@ -31,8 +31,12 @@ class Spectrum:
 
     def metadata(self, mapping):
         label, xs, channels = self.curve.values()
+        extra = {}
+        if info := self.curve.instrument_text:
+            label = info["axis"]
+            extra.update(instrument_text=info, warnings=info["warnings"])
         return dict(large=True, quality=self.curve.metadata(), mapping=mapping,
-                    source_axis=label, axis=analysis.AXIS[self.kind],
+                    source_axis=label, axis=analysis.AXIS[self.kind], **extra,
                     range=[float(min(xs[0], xs[-1])), float(max(xs[0], xs[-1]))],
                     points=len(xs), channels=[name for name, _ in channels])
 
@@ -67,6 +71,26 @@ def read(content, kind, mapping=None):
 
 
 def _parse(content, kind, config, sha):
+    from core.instrument_text import candidate
+    if candidate(content):
+        # Parse the complete envelope once. A truncated prefix would violate NPOINTS,
+        # and the numeric-only fast path must not discard the instrument footer.
+        curve = curve_import.parse(content, mapping=config, max_points=LIMIT,
+                                   max_channels=analysis.MAX_CHANNELS)
+        if len(curve.xs) <= analysis.MAX_POINTS:
+            return None
+        if curve.instrument_text:
+            analysis.validate_instrument(curve.instrument_text, kind)
+        else:
+            analysis.validate_axis(kind, curve.header[curve.x], curve.x+1)
+        lo, hi = sorted((curve.xs[0], curve.xs[-1]))
+        if kind == "uvvis" and lo <= 0 or kind == "xrd" and not 0 <= lo < hi <= 180:
+            raise ValueError("请检查仪器横轴的单位和取值范围。")
+        curve.xs = np.asarray(curve.xs, dtype=np.float64)
+        curve.columns = [np.asarray(c, dtype=np.float64) for c in curve.columns]
+        for values in (curve.xs, *curve.columns):
+            values.setflags(write=False)
+        return Spectrum(curve, kind, sha)
     start = 3 if content.startswith(b"\xef\xbb\xbf") else 0
     end = content.find(b"\n", start, start+65536)
     if end < 0:

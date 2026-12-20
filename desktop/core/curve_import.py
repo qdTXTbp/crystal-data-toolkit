@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from itertools import chain
 
-TEXT = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv"}
+TEXT = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".dpt"}
 NOTES = {"备注", "说明", "注释", "note", "notes", "comment", "comments", "remark", "remarks"}
 INDEX = {"序号", "索引", "编号", "id", "index", "no.", "no", "样品编号", "样品号", "sample id"}
 
@@ -29,8 +29,23 @@ def decode(content):
     raise CurveError("encoding", line, col, "编码无法识别，列号按字节计，请另存为 UTF-8。")
 
 
-def records(content):
-    stream = io.StringIO(decode(content), newline="")
+def records(content, *, details=None, detect_instrument=True):
+    from . import instrument_text
+    if detect_instrument and instrument_text.candidate(content):
+        if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+            try:
+                text = content.decode("utf-16")
+            except UnicodeError as exc:
+                raise CurveError("encoding", 1, 1, "仪器 UTF-16 文本不完整。") from exc
+        else:
+            text = decode(content)
+        layout = instrument_text.identify(text)
+        if layout:
+            yield from instrument_text.rows(text, layout, details if details is not None else {})
+            return
+    else:
+        text = decode(content)
+    stream = io.StringIO(text, newline="")
     separator = None
     for line in stream:
         if not line.strip() or line.lstrip().startswith(("#", "//")):
@@ -72,6 +87,7 @@ class Curve:
     error_columns: dict
     note_columns: list
     auxiliary: dict
+    instrument_text: dict | None = None
 
     def values(self):
         return self.header[self.x], self.xs, [
@@ -89,7 +105,8 @@ class Curve:
 
 
 def parse(content, *, mapping=None, max_points=None, max_channels=None, monotonic=True):
-    rows = records(content)
+    details = {}
+    rows = records(content, details=details)
     first = next(rows, None)
     if not first:
         raise CurveError("empty", 1, 1, "文件中没有数据。")
@@ -101,6 +118,8 @@ def parse(content, *, mapping=None, max_points=None, max_channels=None, monotoni
     x = mapping.get("x_column", 1)
     if type(x) is not int or not 1 <= x <= width:
         raise CurveError("mapping", start, 1, "横坐标列号无效。")
+    if details and x != 1:
+        raise CurveError("mapping", start, x, "仪器 XYDATA 已指定第 1 列为横轴，不能用信号列替换。")
     x -= 1
     try:
         float(cells[x])
@@ -194,7 +213,8 @@ def parse(content, *, mapping=None, max_points=None, max_channels=None, monotoni
                 left=right
     if len(xs) < (3 if monotonic else 2):
         raise CurveError("short", start, x+1, "采样点不足，请核对数据类型。")
-    return Curve(header, x, ys, xs, columns, preview, policy, corrections, errors, notes, auxiliary)
+    return Curve(header, x, ys, xs, columns, preview, policy, corrections, errors, notes, auxiliary,
+                 details or None)
 
 
 def _numeric(value):

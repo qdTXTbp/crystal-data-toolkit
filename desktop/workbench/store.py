@@ -78,7 +78,7 @@ def input_record(asset):
     metadata = json.loads(asset["metadata"])
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "instrument_source") if k in metadata},
+            **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "instrument_text", "instrument_source") if k in metadata},
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 

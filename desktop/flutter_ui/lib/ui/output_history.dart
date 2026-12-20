@@ -26,6 +26,7 @@ class _OutputHistoryState extends State<OutputHistory> {
   static const kinds = {
     'gsas_xye': 'GSAS-II 交换文件',
     'jcamp_block': 'JCAMP-DX 单谱块（ZIP）',
+    'text_signals': '仪器文本已选信号（ZIP）',
     'publication': '图表包',
     'panels': '多子图',
     'batch': '批次图表包',
@@ -99,10 +100,14 @@ class _OutputHistoryState extends State<OutputHistory> {
   Widget entry(Map item) {
     final graph = ['publication', 'batch', 'panels'].contains(item['kind']);
     final jcamp = item['kind'] == 'jcamp_block';
-    final label = jcamp && widget.english ? 'JCAMP-DX single block (ZIP)' : kinds[item['kind']] ?? item['kind'];
+    final signals = item['kind'] == 'text_signals';
+    final label = signals && widget.english ? 'Mapped text signals (ZIP)'
+        : jcamp && widget.english ? 'JCAMP-DX single block (ZIP)' : kinds[item['kind']] ?? item['kind'];
     return ExpansionTile(
         title: Text('$label · ${item["created"]}'),
-        subtitle: Text(jcamp
+        subtitle: Text(signals
+            ? '${item["filename"]} · ${widget.english ? "JDX per signal and CSV with source lines" : "逐通道 JDX 与原始行号 CSV"}'
+            : jcamp
             ? '${item["filename"]} · ${widget.english ? "Selected block only" : "仅所选块"}'
             : '${item["filename"]} · ${item["results"].length} 条记录'),
         children: [

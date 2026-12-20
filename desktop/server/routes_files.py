@@ -99,7 +99,7 @@ def post_remove(body):
     return {"files": list_files(), "active": STATE["active"]}
 
 
-TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc")
+TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc", ".dpt")
 
 
 def table(q):
@@ -117,6 +117,10 @@ def table(q):
         limit = max(1, min(2000, int(q.get("rows", ["200"])[0])))
     except Exception:      # noqa: BLE001
         limit = 200
+    if str(path).lower().endswith(".dpt"):
+        from .routes_table_export import _read
+        head, body = _read(path, limit)
+        return dict(header=head[:12], rows=[row[:12] for row in body], shown=len(body), limit=limit)
     rows = []
     with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
         for i, row in enumerate(csv.reader(fh)):

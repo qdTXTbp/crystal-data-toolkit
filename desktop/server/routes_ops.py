@@ -13,7 +13,7 @@ import jws2csv as J
 
 from .core import STATE, series
 
-SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat")
+SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat", ".tsv", ".asc", ".xy", ".dpt")
 
 
 def _load(path):
@@ -23,6 +23,24 @@ def _load(path):
         raise ValueError("空谱：%s" % os.path.basename(path))
     _lab, xs, ys, _c = ser[0]
     return xlabel, list(xs), list(ys)
+
+
+def _shared_grid(paths):
+    """Compare measured coordinates, never truncate two scans to a common row count."""
+    loaded = [_load(p) for p in paths]
+    label, xs, _ = loaded[0]
+    aligned = []
+    for axis, x, y in loaded:
+        if len(x) != len(xs) or len(y) != len(xs) or not x:
+            raise ValueError("采样点数不同，请先按物理坐标重采样。")
+        if x[0] > x[-1] and xs[0] < xs[-1] or x[0] < x[-1] and xs[0] > xs[-1]:
+            x, y = x[::-1], y[::-1]
+        if any(not math.isclose(a, b, rel_tol=1e-10, abs_tol=1e-10) for a, b in zip(xs, x)):
+            raise ValueError("采样坐标不一致，请先对齐光谱。")
+        if (axis or "").casefold().strip() != (label or "").casefold().strip():
+            raise ValueError("横轴声明不一致，请先核对单位和测量技术。")
+        aligned.append((axis, x, y))
+    return aligned
 
 
 def _png(ser, title, xlabel):
@@ -49,9 +67,9 @@ def ops(q):
         raise ValueError("没有可用的光谱文件")
 
     if op == "average":
-        loaded = [_load(p) for p in paths]
+        loaded = _shared_grid(paths)
         xs = loaded[0][1]
-        n = min(len(l[1]) for l in loaded)
+        n = len(xs)
         acc = [0.0] * n
         for _x, _xs, ly in loaded:
             for i in range(n):
@@ -65,9 +83,8 @@ def ops(q):
 
     if op == "subtract":
         _need(2, len(paths), "相减")
-        lab_a, xa, ya = _load(paths[0])
-        _lab_b, xb, yb = _load(paths[1])
-        n = min(len(ya), len(yb))
+        (lab_a, xa, ya), (_, _, yb) = _shared_grid(paths[:2])
+        n = len(ya)
         ys = [ya[i] - yb[i] for i in range(n)]
         ser = [("A−B", list(xa[:n]), ys, J.overlay_color(0))]
         return {"op": op, "points": n,
@@ -91,9 +108,9 @@ def ops(q):
                     _png(ser, "拼接", "x")).decode("ascii")}
 
     if op == "similarity":
-        loaded = [_load(p) for p in paths]
-        n = min(len(l[2]) for l in loaded)
-        cols = [l[2][:n] for l in loaded]
+        loaded = _shared_grid(paths)
+        n = len(loaded[0][2])
+        cols = [l[2] for l in loaded]
         m = len(cols)
         mat = [[0.0] * m for _ in range(m)]
         for i in range(m):

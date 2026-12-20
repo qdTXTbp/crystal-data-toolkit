@@ -41,7 +41,7 @@ def check_measurement(asset, channel, label, unit, db):
     meta = json.loads(asset["metadata"])
     check_axis(asset)
     check_signal(label, meta.get("conditions", {}).get("intensity_unit"), unit)
-    if asset["suffix"] not in analysis.TEXT:
+    if asset["suffix"] not in analysis.TEXT or meta.get("instrument_text"):
         check_signal(None, analysis.instrument_signal(asset, channel), unit)
     origin = meta.get("derivation")
     if origin is None:

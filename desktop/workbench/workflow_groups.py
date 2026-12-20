@@ -28,6 +28,9 @@ def conditions(meta):
                    if obs.get(key))
     if meta.get("space_group"):
         entries.append("空间群 "+str(meta["space_group"]))
+    if info := meta.get("instrument_text"):
+        entries.append(f"XYDATA · 第 {info['start_line']}–{info['end_line']} 行")
+        entries.extend(v for v in (info["data_type"], info["axis"]) if v)
     if meta.get("jcamp"):
         block = meta["jcamp"]
         entries.append(f"JCAMP-DX 谱块 {block['id']}（共 {block['count']} 块）")
@@ -66,10 +69,12 @@ def describe(asset, flow, reference=None, *, archived=False):
         lo,hi=meta["range"]
         for node in spec["nodes"]:
             opts=node["options"]
-            if not archived and meta.get("jcamp") and node["op"] in ("colorimetry", "absorption"):
+            if (not archived and (meta.get("jcamp") or meta.get("instrument_text"))
+                    and node["op"] in ("colorimetry", "absorption")):
                 from .optical_units import check_signal
                 try:
-                    check_signal(None, meta["jcamp"].get("signal"), opts["unit"])
+                    signal = meta.get("jcamp", {}).get("signal") or analysis.text_signal(meta, channel)
+                    check_signal(None, signal, opts["unit"])
                 except ValueError as exc:
                     reason = str(exc)
                     break
@@ -127,6 +132,9 @@ def describe(asset, flow, reference=None, *, archived=False):
         except ValueError as exc:
             reason = reason or str(exc)
         unit = meta["jcamp"].get("signal") or unit
+    if meta.get("instrument_text"):
+        signature["instrument_text"] = batches.text_signature(meta)
+        unit = analysis.text_signal(meta, channel) or unit
     if meta.get("jws"):
         signature["jws_types"] = analysis.jws_metadata.channel_types(meta)
         if channel < len(meta["jws"]["signals"]):

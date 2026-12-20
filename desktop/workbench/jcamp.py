@@ -51,30 +51,12 @@ def _summary(node, index):
 
 
 def _check(info, kind):
-    from .analysis import AXIS, validate_axis
+    from .analysis import AXIS, validate_instrument
     if kind not in AXIS:
         raise ValueError("请选择红外、拉曼、UV–Vis–NIR 或粉末 XRD。")
     if info["format"] == "PEAK TABLE":
         raise ValueError("峰表不是连续采样曲线，请导出 XY 数据或按表格处理。")
-    datatype = re.sub(r"[\s_-]", "", info["data_type"].upper())
-    for expected, prefixes in (("raman", ("RAMAN",)), ("ir", ("INFRARED", "IRSPECTRUM", "FTIR")),
-                               ("uvvis", ("UV", "VISIBLESPECTRUM", "ULTRAVIOLET")),
-                               ("xrd", ("XRD", "XRAYDIFFRACTION"))):
-        if datatype.startswith(prefixes) and expected != kind:
-            raise ValueError("谱块声明的测量技术与所选类型不符。")
-    if any(tag in datatype for tag in ("INTERFEROGRAM", "NMR", "MASSSPECTRUM", "CHROMATOGRAM")):
-        raise ValueError("此数据类型不能直接用作所选光谱。")
-    unit = info["axis"]
-    validate_axis(kind, unit, 1)
-    key = re.sub(r"[\s_]", "", unit.casefold())
-    accepted = {
-        "xrd": {"deg", "degrees", "degree", "°", "2theta", "2θ", "2-theta", "2theta(deg)", "2θ(°)", "2theta(degrees)"},
-        "uvvis": {"nm", "nanometer", "nanometers", "nanometre", "nanometres", "纳米"},
-        "ir": {"1/cm", "cm-1", "cm^-1", "cm⁻¹", "wavenumber", "wavenumbers", "波数"},
-    }
-    accepted["raman"] = accepted["ir"] | {"ramanshift", "ramanshift(cm-1)", "ramanshift(cm⁻¹)", "拉曼位移"}
-    if key and key not in accepted[kind]:
-        raise ValueError(f"无法按 {AXIS[kind]} 解释该横轴，请先转换坐标与单位。")
+    validate_instrument(info, kind)
 
 
 def _decode(node, info, kind):

@@ -5,8 +5,11 @@ import math
 
 
 def text(asset,curve):
-    from .analysis import parse_curve
-    return (curve or parse_curve(asset["content"],asset.get("mapping"))).values()
+    from .analysis import parse_curve, validate_instrument
+    curve = curve or parse_curve(asset["content"], asset.get("mapping"))
+    if curve.instrument_text:
+        validate_instrument(curve.instrument_text, asset["kind"])
+    return curve.values()
 
 
 def spectrum(asset,curve):

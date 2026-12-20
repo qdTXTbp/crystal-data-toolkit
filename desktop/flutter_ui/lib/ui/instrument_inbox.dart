@@ -266,7 +266,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
             ? OpusImportDialog(api: widget.api, path: item['path'], kind: widget.kind,
                 english: widget.english, index: 1, count: 1)
             : CurveImportDialog(api: widget.api, path: item['path'], kind: widget.kind,
-                count: 1, projectName: widget.projectName));
+                english: widget.english, count: 1, projectName: widget.projectName));
         if (!_alive || choice == null || session != _session) return;
         if (choice['sha256'] != item['sha256']) {
           throw FormatException(tr('预览与扫描的原件摘要不符，请刷新再试。', 'Digest changed. Refresh and retry.'));

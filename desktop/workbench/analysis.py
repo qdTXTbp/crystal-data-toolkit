@@ -74,6 +74,28 @@ def validate_axis(kind,title,column):
                                       "表头与所选物理量冲突，请检查数据类型和单位。")
 
 
+def validate_instrument(info, kind):
+    datatype = re.sub(r"[\s_-]", "", info["data_type"].upper())
+    for expected, prefixes in (("raman", ("RAMAN",)), ("ir", ("INFRARED", "IRSPECTRUM", "FTIR", "FT/IR")),
+                               ("uvvis", ("UV", "VISIBLESPECTRUM", "ULTRAVIOLET")),
+                               ("xrd", ("XRD", "XRAYDIFFRACTION"))):
+        if datatype.startswith(prefixes) and expected != kind:
+            raise ValueError("原件声明的测量技术与所选类型不符。")
+    if any(tag in datatype for tag in ("INTERFEROGRAM", "NMR", "MASSSPECTRUM", "CHROMATOGRAM")):
+        raise ValueError("此数据类型不能直接用作所选光谱。")
+    unit = info["axis"]
+    validate_axis(kind, unit, 1)
+    key = re.sub(r"[\s_]", "", unit.casefold())
+    accepted = {
+        "xrd": {"deg", "degrees", "degree", "°", "2theta", "2θ", "2-theta", "2theta(deg)", "2θ(°)", "2theta(degrees)"},
+        "uvvis": {"nm", "nanometer", "nanometers", "nanometre", "nanometres", "纳米"},
+        "ir": {"1/cm", "cm-1", "cm^-1", "cm⁻¹", "wavenumber", "wavenumbers", "波数"},
+    }
+    accepted["raman"] = accepted["ir"] | {"ramanshift", "ramanshift(cm-1)", "ramanshift(cm⁻¹)", "拉曼位移"}
+    if key and key not in accepted[kind]:
+        raise ValueError(f"无法按 {AXIS[kind]} 解释该横轴，请先转换坐标与单位。")
+
+
 def parse_curve(content, mapping=None):
     return curve_import.parse(content, mapping=mapping, max_points=MAX_POINTS,
                               max_channels=MAX_CHANNELS)
@@ -104,12 +126,29 @@ def instrument_axis(asset):
     return ""
 
 
+def text_signal(meta, channel):
+    """Resolve a selected channel back to its physical column before reading its unit."""
+    info = meta.get("instrument_text")
+    if not info:
+        return ""
+    selected = meta["quality"]["channels"]
+    if not 0 <= channel < len(selected):
+        return ""
+    col = selected[channel]["column"]
+    if not 2 <= col <= len(info["signals"])+1:
+        raise ValueError("仪器文本信号与原始列不匹配。")
+    return info["signals"][col-2]
+
+
 def instrument_signal(asset, channel):
     """Explicit instrument signal for a zero-based channel, never inferred from values."""
     if type(channel) is not int or channel < 0 or "content" not in asset.keys():
         return ""
     suffix = asset["suffix"].lower()
     content = asset["content"] or b""
+    if suffix in TEXT and "metadata" in asset.keys() and asset["metadata"]:
+        import json
+        return text_signal(json.loads(asset["metadata"]), channel)
     if opus.is_opus(suffix):
         block = opus.selected(asset)
         count = len(block["series"]["selected"]) if "series" in block else 1
@@ -228,6 +267,9 @@ def inspect(asset):
         curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
         label, xs, series = read_series(asset, curve)
         label = instrument_axis(asset) or label
+        if curve and curve.instrument_text:
+            label = curve.instrument_text["axis"]
+            extra.update(instrument_text=curve.instrument_text, warnings=curve.instrument_text["warnings"])
         if suffix==".xlsx":
             validate_axis(kind,label,1)
         return {**extra, "quality": curve.metadata() if curve else None,

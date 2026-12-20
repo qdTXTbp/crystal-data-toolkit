@@ -18,7 +18,7 @@ from .routes_files import post_add
 ROOT = Path(settings.app_dir())
 PROJECT_LOCK = Lock()
 MAX_ASSET = 32 * 1024 * 1024
-SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".jws", ".jdx", ".dx",
+SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".dpt", ".jws", ".jdx", ".dx",
             ".spc", ".cif", ".cif2", ".xlsx", ".xlsm", ".ins", ".res", ".vasp", ".pdb",
             ".cube", ".xsf", ".sdf", ".mol"} | analysis.gsas_std.SUFFIXES
 
@@ -275,8 +275,12 @@ def project_check(body):
         large = read(content, kind, choice)
         if large:
             result.update(large=True, quality=large.curve.metadata())
+            if large.curve.instrument_text:
+                result["instrument_text"] = large.curve.instrument_text
             return result
         curve = analysis.parse_curve(content, choice)
+        if curve.instrument_text:
+            result["instrument_text"] = curve.instrument_text
         _validate_axis(kind, curve)
         analysis.read_series({"kind": kind, "suffix": path.suffix.lower()}, curve)
         result["quality"] = curve.metadata()
@@ -356,6 +360,12 @@ def project_opus_export(body):
     from workbench.spc_export import export_opus
     folder = Path(settings.data_root()) / "分析结果"
     return export_opus(store(), body["project"], body["asset"], folder)
+
+
+def project_text_export(body):
+    from workbench import text_exchange
+    folder = Path(settings.data_root()) / "分析结果"
+    return text_exchange.export(store(), body["project"], body["asset"], folder)
 
 
 def project_jcamp_export(body):
@@ -776,8 +786,12 @@ def project_source(body):
         rows = enumerate(csv.reader(io.StringIO(asset["content"].decode("utf-8-sig"),newline="")),1)
         source = "派生数据表，原件保持不变。"
     elif asset["suffix"] in curve_import.TEXT:
-        rows = curve_import.records(asset["content"])
+        info = json.loads(asset["metadata"]).get("instrument_text")
+        rows = curve_import.records(asset["content"], detect_instrument=bool(info))
         source = "按原始行号显示，未应用掩蔽或插值。"
+        if info:
+            next(rows, None)  # XYDATA is the source marker, not a measured point.
+            source = "仅显示 XYDATA 原始数据行，测量条件见样品详情。"+source
         origin=json.loads(asset["metadata"]).get("derivation")
         if origin and origin.get("method")=="spectrum_window":
             channels = "、".join(str(k+1) for k in [origin["channel"], *origin.get("compare", [])])
@@ -958,6 +972,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/spc"): project_spc,
     ("POST", "/api/desktop/project/spc/export"): project_spc_export,
+    ("POST", "/api/desktop/project/text/export"): project_text_export,
     ("POST", "/api/desktop/project/jcamp"): project_jcamp,
     ("POST", "/api/desktop/project/jcamp/export"): project_jcamp_export,
     ("POST", "/api/desktop/project/opus"): project_opus,

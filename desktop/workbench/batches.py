@@ -22,6 +22,14 @@ def init(db):
     """)
 
 
+def text_signature(meta):
+    info = meta.get("instrument_text")
+    if not info:
+        return None
+    return dict(format=info["format"], data_type=" ".join(info["data_type"].split()).casefold(),
+                axis=info["axis"], signals=info["signals"])
+
+
 def jcamp_signature(meta):
     """Pin a reviewed LINK position and signal, excluding specimen titles and file hashes."""
     block = meta.get("jcamp")
@@ -61,6 +69,8 @@ def save(store,body):
         spec["opus_series"] = analysis.opus_series.signature(meta)
     if meta.get("spc"):
         spec["spc_series"] = analysis.spc.signature(meta)
+    if meta.get("instrument_text"):
+        spec["instrument_text"] = text_signature(meta)
     if meta.get("jcamp"):
         spec["jcamp"] = jcamp_signature(meta)
     if meta.get("jws"):
@@ -105,6 +115,8 @@ def mismatch(spec, kind, meta):
         return str(exc)
     if spec.get("jcamp") != selected:
         return "JCAMP-DX 谱块编号、块数、数据类型或轴与信号单位不同，或旧记录缺少谱块信息"
+    if spec.get("instrument_text") != text_signature(meta):
+        return "仪器文本格式、测量类型、坐标或信号声明不同，请核对 XYDATA 文件头"
     codes = analysis.jws_metadata.channel_types(meta)
     if spec.get("jws_types") != codes:
         return "JWS 横轴或信号代码不同，或旧记录缺少通道信息"
