@@ -18,6 +18,7 @@ CHECKS={
     "replicates":"与独立重复测量比较，并标明重复次数。",
     "source":"核对原件摘要、版本和参数，保留分析记录。",
     "residual":"检查残差趋势、参数边界和相关矩阵，再决定是否简化峰型。",
+    "calibration":"核对标准样、空白、模型版本和本批独立质控，避免报告超出校准范围的浓度。",
     "peaks":"叠加原谱，核对弱峰、平顶与背景处理的影响。",
     "crystal":"核对晶胞设置、占位及反射指派，避免仅凭峰位判定物相。",
     "limits":"注明方法适用范围，避免推断产地、天然性和处理方式。",
@@ -37,6 +38,8 @@ def envelope(body,facts):
     options=["conditions","units","replicates","source","limits"]
     if facts["kind"] in ("structure","xrd"):
         options.append("crystal")
+    if facts["method"] == "quantitation":
+        options.append("calibration")
     if facts["method"] in ("fit","joint_fit"):
         options.append("residual")
     if facts["method"] in ("fit","joint_fit","preprocess","peaks","spectrum_window","peak_match","spectral_map","series_trend"):

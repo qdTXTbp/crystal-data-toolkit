@@ -31,9 +31,14 @@ def _number(value, label):
 def _inputs(options, anchor):
     if not isinstance(options, dict) or options.get("confirmed") is not True:
         raise ValueError("请先确认所有光谱的信号、仪器设置、光程和测量条件可比。")
-    if set(options) - {*_METHOD, "confirmed", "tolerance_pct", "samples"}:
+    if set(options) - {*_METHOD, "confirmed", "tolerance_pct", "samples", "source_result"}:
         raise ValueError("定量参数含未识别字段，请重新核对方法。")
     params = {"confirmed": True}
+    if "source_result" in options:
+        source = options["source_result"]
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("请指定同一项目内保存的线性外标结果。")
+        params["source_result"] = source
     for key, label in (("analyte", "待测组分"), ("unit", "浓度单位")):
         if not isinstance(options.get(key), str):
             raise ValueError(f"请填写{label}。")
@@ -244,24 +249,26 @@ def _within(x, low, high):
             (x <= high or math.isclose(x, high, rel_tol=1e-12)))
 
 
-def _fit(rows, tolerance, warnings):
+def _fit(rows, tolerance, warnings, frozen=None):
     blanks = [row["response"] for row in rows if row["role"] == "blank"]
-    offset = fmean(blanks) if blanks else 0.
+    offset = frozen["blank"] if frozen else (fmean(blanks) if blanks else 0.)
     if not blanks:
-        warnings.append("未加入空白，使用原始特征响应拟合截距。")
+        warnings.append("原标定未加入空白，沿用零扣除量。" if frozen else "未加入空白，使用原始特征响应拟合截距。")
     standards, controls = [], []
     for row in rows:
         row["response"] -= offset
         if row["role"] == "blank":
-            row["status"] = "空白扣除"
+            row["status"] = "沿用原空白" if frozen else "空白扣除"
         elif row["role"] == "standard":
             standards.append((row["reference"], row["response"]))
-            row["status"] = "参与拟合"
+            row["status"] = "原标定标准" if frozen else "参与拟合"
         elif row["role"] == "qc":
             controls.append(row)
     standards.sort()
     low, high = standards[0][0], standards[-1][0]
-    cal = speclib.linear_calibration(standards)
+    cal = frozen["cal"] if frozen else speclib.linear_calibration(standards)
+    if not math.isfinite(cal["sxx"]) or cal["sxx"] <= 0 or not math.isfinite(cal["mean_y"]):
+        raise ValueError("反算统计量超出有效范围。")
     metrics = {k: cal[k] for k in ("slope", "intercept", "slope_err", "intercept_err", "r2", "s", "n")}
     if not all(math.isfinite(v) for v in metrics.values()) or abs(cal["slope"]) < 1e-12:
         raise ValueError("标定曲线斜率过小或数值不稳定，请检查响应与浓度单位。")
@@ -307,7 +314,13 @@ def _fit(rows, tolerance, warnings):
         row.update(predicted=answer["x"], uncertainty=answer["x_err"] if resolved else None,
                    status="区间内预测（实验性）")
     return metrics, dict(blank_mean=offset, blank_count=len(blanks), range=[low, high],
-                         qc_status=qc_status, qc_count=len(controls), levels=len(set(x for x, _ in standards)))
+                         qc_status=qc_status, qc_count=len(controls), levels=len(set(x for x, _ in standards)),
+                         inverse_stats={k: cal[k] for k in ("mean_y", "sxx")})
+
+
+def review_digest(anchor, params, data, inputs):
+    payload = [OP, anchor["project"], anchor["id"], params, data, inputs]
+    return sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
 def calculate(db, anchor, options):
@@ -315,7 +328,14 @@ def calculate(db, anchor, options):
     warnings = ["实验性外标法。回收率仅用于本批质控，不代表独立方法验证。"]
     rows, inputs, readings = _extract(db, anchor, params, warnings)
     try:
-        metrics, details = _fit(rows, params["tolerance_pct"], warnings)
+        frozen = None
+        if "source_result" in params:
+            from .linear_model import load
+            frozen = load(db, anchor, params, inputs, readings)
+            warnings.append("沿用已存模型，原空白和标准仅用于核对来源，不作为本批质控。")
+        metrics, details = _fit(rows, params["tolerance_pct"], warnings, frozen)
+        if frozen:
+            details["source"] = frozen["source"]
     except (OverflowError, ZeroDivisionError) as exc:
         raise ValueError("标定计算超出有效数值范围，请检查浓度及信号量级。") from exc
     response_unit = _SIGNALS[params["signal"]]
@@ -326,7 +346,8 @@ def calculate(db, anchor, options):
                   readings=readings, algorithm="spectral-ols-1")
     quality = {"missing": "缺少质控", "fail": "质控未通过", "pass": "质控通过"}[details["qc_status"]]
     predicted = sum(row["role"] == "unknown" and row["predicted"] is not None for row in rows)
-    summary = (f"{params['analyte']} · 线性外标（实验性） · {details['levels']} 个标准浓度 · "
+    source_text = f"沿用 v{details['source']['version']}（未重拟合） · " if frozen else ""
+    summary = (f"{params['analyte']} · 线性外标（实验性） · {source_text}{details['levels']} 个标准浓度 · "
                f"R² {metrics['r2']:.6g} · {quality} · {predicted} 份未知样给出预测")
     data = dict(axis=analysis.AXIS[anchor["kind"]], summary=summary, warnings=warnings,
                 rows=rows, metrics=metrics, quantitation=method)

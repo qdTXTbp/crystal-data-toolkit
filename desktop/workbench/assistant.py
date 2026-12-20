@@ -4,7 +4,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from . import analysis, assistant_models, assistant_queries, preprocessing, workflows
-from .app import LABELS
+from .app import LABELS, verify_calibration
 from .store import input_record, now, pack
 from .workflow_reports import effective_method
 
@@ -85,6 +85,7 @@ def verified(store,body):
                 or cfg.get("provenance",{}).get("output_sha256")!=origin["output_sha256"]
                 or any(origin.get(k)!=cfg.get(k) for k in ("lo","hi","channel","compare"))):
             raise ValueError("派生谱段与原谱区间来源不一致，请重新派生。")
+    verify_calibration(store, result)
     if result["operation"]=="joint_fit":
         references=result["params"]["sources"]
         if len(references)!=len(inputs):
@@ -115,6 +116,9 @@ def method_text(result,kind):
         if op=="peaks" and not p.get("preparation"):
             text+=f"，基线 {p['baseline']}"
         return text
+    if op == "quantitation":
+        from .quantitation_plot import method
+        return " ".join(method(result["data"], figure=False))
     if op == "series_trend":
         from .series_plot import method
         return " ".join(method(result["data"])[:-1]).rstrip("。")
@@ -248,6 +252,12 @@ def describe(result,asset,intent):
     origin=primary.get("derivation") or {}
     missing=[k for k in REQUIRED.get(kind,()) if cond.get(k) in ("",None)]
     warnings=list(data.get("warnings") or [])+list(proof.get("review") or [])
+    if op == "quantitation":
+        q = data["quantitation"]
+        if q.get("source"):
+            warnings.append("请核对初始标定与本次沿用版本，并确认本批质控与原标准独立。")
+        if q["qc_status"] != "pass":
+            warnings.append("本批独立质控缺失或未通过，不能报告未知样浓度。")
     if op == "series_trend":
         warnings.append("帧间趋势不能直接解释成反应速率或浓度变化。请复核采集间隔与测量条件。")
     if op=="spectrum_window":
@@ -300,7 +310,7 @@ def describe(result,asset,intent):
     warnings=list(dict.fromkeys(str(w) for w in warnings))
     title=f"{analysis.KINDS[kind]} · {LABELS[op]}"
     method=method_text(result,kind)
-    if "channel" in p and type(p["channel"]) is int:
+    if op != "quantitation" and "channel" in p and type(p["channel"]) is int:
         method=f"第 {p['channel']+1} 通道，"+method
     if origin.get("method") == "beam_correction":
         method = (f"输入为校正派生谱，来源 v{origin['version']}，{origin['unit']}，"
@@ -337,6 +347,10 @@ def describe(result,asset,intent):
                parent=proof.get("parent"),output_sha256=proof["output_sha256"],
                inputs=[dict(id=i["id"],sha256=i["sha256"]) for i in inputs],
                parameters=selected,params_sha256=digest(p))
+    if op == "quantitation":
+        from .quantitation_plot import lineage
+        trace["quantitation"] = lineage(data)
+        trace["method_details"] = method
     if result.get("source_fits"):
         trace["source_fits"]=result["source_fits"]
     if origin.get("method")=="spectrum_window":

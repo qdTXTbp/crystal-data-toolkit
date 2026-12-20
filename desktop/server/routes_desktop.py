@@ -10,7 +10,7 @@ from threading import Lock
 from core.output import save_version
 from core import settings, curve_import
 from workbench import analysis, outputs, updates, first_run
-from workbench.app import LABELS, csv_result, result_report
+from workbench.app import LABELS, csv_result, result_report, verify_calibration
 from workbench.store import Projects, pack
 from .core import STATE, _load_session, list_files, save_session
 from .routes_files import post_add
@@ -121,11 +121,11 @@ def calibration_drift(body):
 
 
 def quantitation_preview(body):
-    from workbench.quantitation import calculate
+    from workbench import quantitation
     db = store()
     anchor = db.asset(body["project"], body["asset"])
-    _, data, _ = calculate(db, anchor, body.get("options"))
-    return data
+    params, data, inputs = quantitation.calculate(db, anchor, body.get("options"))
+    return dict(data, review_sha256=quantitation.review_digest(anchor, params, data, inputs))
 
 
 def spectrum_preview(body):
@@ -731,8 +731,8 @@ def project_analyze(body):
                 not (previous["operation"]=="preprocess" and body.get("operation") in ("peaks","fit"))):
             options = {**previous["params"], **options}
         options.pop("provenance", None)
-    if body.get("operation") == "pls":
-        return db.calculate(body["project"], body["asset"], "pls", options, parent,
+    if body.get("operation") in ("pls", "quantitation"):
+        return db.calculate(body["project"], body["asset"], body["operation"], options, parent,
                             review_sha256=body.get("review_sha256"))
     return db.calculate(body.get("project"), body.get("asset"), body.get("operation"), options, parent)
 
@@ -814,11 +814,17 @@ def desktop_figures(body):
     return {"path":str(output), "bytes":len(payload), "output":key}
 
 
+def _export_record(db, project, key):
+    record = db.result(project, key)
+    verify_calibration(db, record)
+    return record
+
+
 def project_publication(q):
     from workbench.publication import build
     project = q["id"][0]
     db = store()
-    record = db.result(project, q["result"][0])
+    record = _export_record(db, project, q["result"][0])
     preview = q.get("preview", ["0"])[0] == "1"
     options = {k:values[0] for k,values in q.items() if k in ("width","font","line","dpi","decimals","footnote","family")}
     options.update({k:q[k][0] == "1" for k in ("legend","mono","reverse","tiff","eps","docx","transparent") if k in q})
@@ -849,7 +855,7 @@ def project_report(q):
 
 def project_csv(q):
     db = store()
-    record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
+    record = _export_record(db, q.get("id", [""])[0], q.get("result", [""])[0])
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.csv"
@@ -865,7 +871,7 @@ def project_csv(q):
 
 def project_json(q):
     db = store()
-    record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
+    record = _export_record(db, q.get("id", [""])[0], q.get("result", [""])[0])
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.json"

@@ -255,6 +255,9 @@ def build(db, body, preview, ranges=None):
     cfg = layout(body)
     project = body["project"]
     records = [db.result(project, p["result"]) for p in cfg["panels"]]
+    from .app import verify_calibration
+    for record in records:
+        verify_calibration(db, record)
     title = db.overview(project)["name"] if not preview else ""
     return package(cfg, records, project, [title]*len(records), preview, ranges)
 

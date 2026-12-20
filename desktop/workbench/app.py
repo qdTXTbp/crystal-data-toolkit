@@ -119,6 +119,14 @@ def _instrument_summary(asset):
     return escape(" · ".join(parts)) + "<br>"
 
 
+def verify_calibration(store, result):
+    """Only a previously fitted external standard needs an archived parent chain."""
+    if result["operation"] == "quantitation" and (result["data"]["quantitation"].get("source")
+                                                   or result["params"].get("source_result")):
+        from .linear_model import verify_source
+        verify_source(store, result)
+
+
 def result_report(store, project, overview=None):
     overview = overview or store.overview(project)
     title = escape(overview["name"])
@@ -130,6 +138,7 @@ def result_report(store, project, overview=None):
     sections = []
     for item in reversed(overview["results"]):
         result = store.result(project, item["id"])
+        verify_calibration(store, result)
         params = result["params"]
         if "measured" in params:
             params["measured"] = sources.get(params["measured"], params["measured"])
@@ -264,6 +273,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(view(store.result(project, body.get("result"))))
         if url.path == "/api/result-csv":
             result = store.result(project, body.get("result"))
+            verify_calibration(store, result)
             return self.send_payload(csv_result(result["data"]), "text/csv; charset=utf-8")
         if url.path == "/api/original":
             return self.send_payload(store.asset(project, asset)["content"], "application/octet-stream")

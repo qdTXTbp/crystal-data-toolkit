@@ -918,7 +918,7 @@ project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包�
 - 选取 3–100 份原件，至少三个不同的非负标准浓度。仅 standard 与 qc 填 concentration。qc 参考浓度为正。重复原谱、已知仪器条件冲突、窗口超界、窗口内或端点涉及修补值均拒绝。confirmed 表示已人工核对单位和条件一致。
 - signal 可为 absorbance、percent、fraction、counts、intensity。percent 和 fraction 在计算前转换成吸光度。channel 从零计。baseline 为 linear 或 none。feature 为 height 或 area。tolerance_pct 为回收率相对 100% 的允许偏差，取值大于 0 且不超过 100。
 - 响应含 rows、metrics、quantitation、summary、warnings。quantitation.readings 按输入顺序记录原始窗口响应，rows.response 已减空白均值。qc_status 取 pass、missing 或 fail。质控缺失或失败时所有未知样 predicted 为空，超范围仅拦截相应未知样。空值不能解释为零。quantitation.model_sha256 为训练配置与训练原件摘要。
-- 保存时向 `POST /api/desktop/project/analyze` 发送相同请求并加 `operation="quantitation"`，服务器从归档重新计算。重算可传 parent 引用同一主原件的定量结果，省略 options 原样复算，改动时传完整 options。使用现有 CSV、JSON、项目分析报告与出版包入口。
+- 保存时向 `POST /api/desktop/project/analyze` 发送相同请求并加 `operation="quantitation"`，服务器从归档重新计算。新建或重拟合时可传 parent 引用同一主原件的定量结果。沿用已存模型须按下文提供完整 options 与本次 review_sha256。使用现有 CSV、JSON、项目分析报告与出版包入口。
 
 ## PLS1 多变量定量（实验性）
 
@@ -1021,3 +1021,11 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 - step 首次到达此节点返回 state.trend_review。自动执行等待复核。原件范围、坐标或有效点不足时返回明确原因。多样品使用 `POST /api/desktop/workflows/groups`，成员状态为 review，读取 item.trend_review。
 - 取该任务最新 revision，以 action=trend_preview、project、run、revision 请求完整趋势预览，组任务另带 group。响应为趋势数据与顶层 token。复核后以相同 revision 发 step，附 trend_confirmation 为该字符串。暂停恢复、切换模板或进度变化均须重新取预览。保存时重算并核对摘要，结果与进度同时写入。
 - 报告可直接选择 series_trend，可用独立子图，禁止共用图例、坐标和跨原件汇总统计。学习接口 lesson=series_flow 返回本地生成的 OPUS 教学原件标识及预置工作流 spec。
+
+## 沿用本项目线性外标（实验性）
+
+继续使用 `POST /api/desktop/spectroscopy/quantitation` 预览。新建和沿用均返回顶层 review_sha256。沿用时在 options 增加 source_result，指向同项目已保存的 quantitation 结果。其余方法字段与原记录一致，confirmed 须重新确认。samples 须保留全部原 standard、blank 和参考浓度，另选至少一份 qc 或 unknown。同模型不得再次使用旧质控，历史未知样不能改为质控。缺少质控时只保存诊断。
+
+将相同 project、asset 和 options 发往 `POST /api/desktop/project/analyze`，另传 operation 为 quantitation 和预览返回的 review_sha256。沿用时必须传预览摘要，普通旧客户端未传摘要的新建仍兼容。asset 仍须包含在本次 samples 内。原主原件未选时客户端使用原标定首个标准样并省略 parent。主原件未变时可传 parent，沿用模式下须等于 source_result。保存事务内再次检查同模型历史质控使用情况。
+
+quantitation.inverse_stats 包含 mean_y、sxx。沿用结果的 quantitation.source 包含 result、version、output_sha256、origin，分别指直接来源、该结果版本、输出摘要及首次标定结果。model_sha256 保持不变。来源追溯跨主原件时依靠 source。现有同一主原件、同一方法的版本比较规则不变。详见[操作与样例](线性外标复用.md)。

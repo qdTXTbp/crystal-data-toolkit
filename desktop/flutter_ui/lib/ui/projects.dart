@@ -1227,7 +1227,8 @@ class ProjectsState extends State<ProjectsDialog> {
               ? PlsDialog(api: api, project: projectId, asset: asset,
                   assets: files, english: widget.english, parent: parent, locked: locked)
               : QuantitationDialog(api: api, project: projectId, asset: asset,
-                  assets: files, english: widget.english, parent: parent));
+                  assets: files, english: widget.english, parent: parent,
+                  locked: locked, history: _project!['results'] ?? const []));
       if (!mounted || saved == null || id != projectId) return;
       await _pick(projectId);
       if (mounted && id == projectId) setState(() => _showResult(saved));
@@ -1411,6 +1412,14 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _repeat(Map<String, dynamic> record) async {
+    if (record['operation'] == quantitationOp) {
+      // Non-button callers (e.g. guided actions) must also review a fresh preview.
+      final asset = (_project!['assets'] as List).cast<Map<String, dynamic>>()
+          .firstWhere((a) => a['id'] == record['asset']);
+      await _analyze(asset, quantitationOp, parent: record,
+          locked: record['params']?['source_result'] != null);
+      return;
+    }
     final current = id!;
     final next = await api.postJson('$base/project/analyze', {
       'project': current,
@@ -1768,7 +1777,7 @@ class ProjectsState extends State<ProjectsDialog> {
       else if (record['operation'] == plsOp)
         PlsResults(key: ValueKey(record['id']), data: data, english: widget.english)
       else if (record['operation'] == quantitationOp)
-        QuantitationTable(key: ValueKey(record['id']), data: data,
+        QuantitationTable(key: ValueKey((quantitationOp, record['id'])), data: data,
             unit: record['params']['unit'], english: widget.english)
       else if (data['rows'] is List)
         RecordTable(key: ValueKey(record['id']), rows: data['rows']),
@@ -1783,6 +1792,23 @@ class ProjectsState extends State<ProjectsDialog> {
               onPressed: _busy ? null : () => _work(() => _deriveSeriesOutput(record)),
               icon: const Icon(Icons.add_chart_outlined),
               label: Text(widget.english ? 'Create derived spectrum' : '生成派生谱')),
+        if (asset != null && record['operation'] == quantitationOp && !_inLesson)
+          FilledButton.tonalIcon(
+              onPressed: _busy ? null : () => _work(() =>
+                  _analyze(asset, quantitationOp, parent: record, locked: true)),
+              icon: const Icon(Icons.lock_outline),
+              label: Text(widget.english ? 'Predict with saved calibration' : '沿用线性外标预测')),
+        if (data[quantitationOp]?['source']?['result'] case final String source)
+          TextButton.icon(
+              onPressed: _busy ? null : () => _work(() => _readResult(source)),
+              icon: const Icon(Icons.history),
+              label: Text(widget.english ? 'Open calibration source' : '返回外标来源结果')),
+        if (data[quantitationOp]?['source']?['origin'] case final String origin
+            when origin != data[quantitationOp]['source']['result'])
+          TextButton.icon(
+              onPressed: _busy ? null : () => _work(() => _readResult(origin)),
+              icon: const Icon(Icons.account_tree_outlined),
+              label: Text(widget.english ? 'Open original calibration' : '查看首次标定')),
         if (asset != null && record['operation'] == plsOp)
           FilledButton.tonalIcon(
               onPressed: _busy ? null : () => _work(() =>
@@ -1910,9 +1936,11 @@ class ProjectsState extends State<ProjectsDialog> {
                   : () => _work(() =>
                       _analyze(asset, record['operation'], parent: record)),
               icon: const Icon(Icons.tune),
-              label: Text(record['operation'] == seriesTrendOp && widget.english
-                  ? 'Recalculate as a new version' : '调整参数生成新版本')),
-        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp}.contains(record['operation']))
+              label: Text(record['operation'] == quantitationOp
+                  ? (widget.english ? 'Edit and refit' : '调整参数并重新拟合')
+                  : record['operation'] == seriesTrendOp && widget.english
+                      ? 'Recalculate as a new version' : '调整参数生成新版本')),
+        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp, quantitationOp}.contains(record['operation']))
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),

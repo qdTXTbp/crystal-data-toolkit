@@ -560,12 +560,9 @@ def describe(record, title, cfg, outputs):
         caption += "\n" + "\n".join(method(data))
         outputs["pls-model.json"] = pack(attachment(record)).encode()
     if data.get("quantitation"):
-        from .quantitation_plot import method
+        from .quantitation_plot import method, attachment
         caption += "\n" + "\n".join(method(data))
-        outputs["quantitation-model.json"] = pack(dict(
-            experimental=True, result=record["id"], version=trace.get("version"),
-            quantitation=data["quantitation"], metrics=data["metrics"], axis=data["axis"],
-            warnings=data.get("warnings", []), inputs=source, samples=params["samples"])).encode()
+        outputs["quantitation-model.json"] = pack(attachment(record)).encode()
     if data.get("display_offsets"):
         caption += "\n" + plot_marks.offset_note(data)
     if data.get("plot_limits") and data.get("sheet_plot"):
@@ -798,6 +795,9 @@ def build(record, project_name, options, preview=False):
         manifest["plot_limits"] = data["plot_limits"]
     if data.get("display_offsets"):
         manifest["display_offsets"] = data["display_offsets"]
+    if data.get("quantitation"):
+        from .quantitation_plot import lineage
+        manifest["quantitation"] = lineage(data)
     if data.get("vendor_comparison"):
         comparison = data["vendor_comparison"]
         manifest["comparison"] = {k: comparison[k] for k in (

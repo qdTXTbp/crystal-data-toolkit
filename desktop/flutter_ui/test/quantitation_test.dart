@@ -13,8 +13,12 @@ class _Api extends Api {
       return <String, dynamic>{'id': 'saved'};
     return <String, dynamic>{
       'summary': 'Synthetic calibration',
+      'review_sha256': 'd' * 64,
       'warnings': ['Check calibration'],
       'quantitation': {
+        if (payload['options']['source_result'] != null)
+          'source': {'result': 'previous', 'version': 2, 'output_sha256': 'e' * 64, 'origin': 'previous'},
+        'model_sha256': 'a' * 64,
         'range': [1, 3],
         'blank_count': 0,
         'response_unit': 'A'
@@ -37,7 +41,8 @@ Map<String, dynamic> _file(String id) => {
       }
     };
 
-Future<_Api> _start(WidgetTester t, {bool repeat = true}) async {
+Future<_Api> _start(WidgetTester t, {bool repeat = true, bool locked = false,
+    bool qcAnchor = false}) async {
   await t.binding.setSurfaceSize(const Size(1200, 900));
   addTearDown(() => t.binding.setSurfaceSize(null));
   final api = _Api();
@@ -52,10 +57,12 @@ Future<_Api> _start(WidgetTester t, {bool repeat = true}) async {
                           api: api,
                           project: 'p',
                           asset: _file('u'),
+                          locked: locked,
                           english: true,
                           assets: [
                             for (final id in [
                               'u',
+                              if (locked) ...['new', 'b', 'oldQc'],
                               'other',
                               's1',
                               's2',
@@ -67,6 +74,8 @@ Future<_Api> _start(WidgetTester t, {bool repeat = true}) async {
                           parent: repeat
                               ? {
                                   'id': 'previous',
+                                  'asset': 'u',
+                                  'data': {'quantitation': {'model_sha256': 'a' * 64}},
                                   'params': {
                                     'analyte': 'Fe',
                                     'unit': 'mg/L',
@@ -79,7 +88,14 @@ Future<_Api> _start(WidgetTester t, {bool repeat = true}) async {
                                     'tolerance_pct': 5,
                                     'confirmed': true,
                                     'samples': [
-                                      {'asset': 'u', 'role': 'unknown'},
+                                      if (qcAnchor)
+                                        {'asset': 'u', 'role': 'qc', 'concentration': 2}
+                                      else
+                                        {'asset': 'u', 'role': 'unknown'},
+                                      if (locked) ...[
+                                        {'asset': 'b', 'role': 'blank'},
+                                        {'asset': 'oldQc', 'role': 'qc', 'concentration': 2},
+                                      ],
                                       for (int i = 1; i <= 3; i++)
                                         {
                                           'asset': 's$i',
@@ -102,6 +118,47 @@ Future<void> _advance(WidgetTester t) async {
 }
 
 void main() {
+  for (final qcAnchor in [true, false]) {
+    testWidgets('Reuse fixed calibration, QC anchor = $qcAnchor', (t) async {
+      final api = await _start(t, locked: true, qcAnchor: qcAnchor);
+      expect(find.byKey(const ValueKey('quant-analyte')), findsNothing);
+      await _advance(t);
+      await _advance(t);
+      expect(find.textContaining('Select at least one QC or unknown'), findsOneWidget);
+      expect(api.requests, isEmpty);
+      expect(find.byKey(const ValueKey('quant-role-b')), findsNothing);
+      expect(find.byKey(const ValueKey('quant-role-oldQc')), findsNothing);
+      expect(find.byKey(const ValueKey('quant-role-u')), qcAnchor ? findsNothing : findsOneWidget);
+      final id = qcAnchor ? 'new' : 'u';
+      final role = t.widget<DropdownButton<String>>(find.byKey(ValueKey('quant-role-$id')));
+      expect(role.value, 'exclude');
+      expect(role.items!.map((e) => e.value).toSet(),
+          {'exclude', 'unknown', if (qcAnchor) 'qc'});
+      role.onChanged!('unknown');
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('quant-confirm')));
+      await t.pumpAndSettle();
+      await _advance(t);
+      final preview = api.requests.single.$2;
+      expect(preview['asset'], qcAnchor ? 's1' : 'u');
+      expect(preview['options']['source_result'], 'previous');
+      expect(preview['options']['tolerance_pct'], 5);
+      expect(preview['options']['samples'], [
+        {'asset': 'b', 'role': 'blank'},
+        for (int i = 1; i <= 3; i++)
+          {'asset': 's$i', 'role': 'standard', 'concentration': i},
+        {'asset': id, 'role': 'unknown'},
+      ]);
+      expect(find.textContaining('No new QC selected'), findsOneWidget);
+      await _advance(t);
+      expect(api.requests.last.$2, {
+        ...preview,
+        'operation': 'quantitation',
+        'review_sha256': 'd' * 64,
+        if (!qcAnchor) 'parent': 'previous',
+      });
+    });
+  }
   testWidgets('Blank method does not invent units or signal', (t) async {
     final api = await _start(t, repeat: false);
     await _advance(t);
@@ -130,6 +187,7 @@ void main() {
     expect(api.requests.last.$1, '/api/desktop/project/analyze');
     expect(api.requests.last.$2, {
       'operation': 'quantitation',
+      'review_sha256': 'd' * 64,
       'project': 'p',
       'asset': 'u',
       'parent': 'previous',

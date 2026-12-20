@@ -27,13 +27,17 @@ class QuantitationDialog extends StatefulWidget {
       required this.asset,
       required this.assets,
       required this.english,
-      this.parent});
+      this.parent,
+      this.history = const [],
+      this.locked = false}) : assert(!locked || parent != null);
   final Api api;
   final String project;
   final Map asset;
   final List assets;
   final bool english;
   final Map? parent;
+  final List history;
+  final bool locked;
   @override
   State<QuantitationDialog> createState() => _QuantitationDialogState();
 }
@@ -43,6 +47,10 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   final Map<String, String> _role = {};
   final Map<String, String> _concentration = {};
   late final List<Map> _files;
+  final _fixed = <String, Map>{};
+  final _oldQc = <String>{};
+  final _oldUnknown = <String>{};
+  String? _reviewedAsset;
   late int _channel;
   String _filter = '';
   String? _signal;
@@ -77,11 +85,48 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     _signal = previous['signal'];
     _feature = previous['feature'] ?? 'height';
     _baseline = previous['baseline'] ?? 'linear';
-    _role[_anchor] = 'unknown';
+    if (widget.locked) {
+      _priorAssignments();
+    } else {
+      _role[_anchor] = 'unknown';
+    }
     for (final item in previous['samples'] ?? const []) {
+      if (widget.locked) {
+        if (!const {'blank', 'standard'}.contains(item['role'])) continue;
+        _fixed[item['asset']] = item;
+      }
       _role[item['asset']] = item['role'];
       if (item['concentration'] != null) {
         _concentration[item['asset']] = item['concentration'].toString();
+      }
+    }
+  }
+
+  // Walk the known reuse family in both directions. The server checks all
+  // branches by model and raw-spectrum identity, including newer results.
+  void _priorAssignments() {
+    final records = <String, Map>{
+      for (final r in widget.history.whereType<Map>())
+        if (r['operation'] == quantitationOp) r['id'] as String: r,
+      widget.parent!['id'] as String: widget.parent!,
+    };
+    final edges = <String, List<String>>{};
+    for (final e in records.entries) {
+      final source = e.value['params']?['source_result'];
+      if (source is String) {
+        (edges[source] ??= []).add(e.key);
+        (edges[e.key] ??= []).add(source);
+      }
+    }
+    final pending = <String>[widget.parent!['id']];
+    final visited = <String>{};
+    while (pending.isNotEmpty) {
+      final key = pending.removeLast();
+      if (!visited.add(key)) continue;
+      pending.addAll(edges[key] ?? const []);
+      for (final row in records[key]?['params']?['samples'] ?? const []) {
+        if (row['role'] == 'qc') _oldQc.add(row['asset']);
+        if (row['role'] == 'unknown') _oldUnknown.add(row['asset']);
       }
     }
   }
@@ -93,6 +138,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       _confirmed = false;
       _preview = null;
       _reviewed = null;
+      _reviewedAsset = null;
     });
   }
 
@@ -106,6 +152,22 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   }
 
   Map<String, dynamic> _method() {
+    if (widget.locked) {
+      final source = widget.parent!;
+      final params = source['params'];
+      final ids = _files.map((f) => f['id']).toSet();
+      if (source['asset'] != _anchor || !_fixed.keys.every(ids.contains) ||
+          !_fixed.values.any((r) => r['role'] == 'standard')) {
+        throw FormatException(tr('来源原件或标定样品不完整，请重新打开标定结果。',
+            'Source or calibration files missing. Reopen the saved calibration.'));
+      }
+      return {
+        'source_result': source['id'],
+        for (final key in const ['analyte', 'unit', 'signal', 'channel', 'lo', 'hi',
+          'feature', 'baseline', 'tolerance_pct'])
+          key: params[key],
+      };
+    }
     final analyte = _fields['analyte']!.trim(), unit = _fields['unit']!.trim();
     if (analyte.isEmpty || unit.isEmpty || _signal == null) {
       throw FormatException(tr('请填写待测物、浓度单位并选择输入信号。',
@@ -135,11 +197,21 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   }
 
   Map<String, dynamic> _options() {
-    final samples = <Map<String, dynamic>>[];
-    final levels = <double>{};
+    final samples = <Map<String, dynamic>>[
+      for (final item in _fixed.values) Map<String, dynamic>.from(item)
+    ];
+    final levels = <double>{
+      for (final item in _fixed.values)
+        if (item['role'] == 'standard') (item['concentration'] as num).toDouble()
+    };
     for (final a in _files) {
       final id = a['id'], role = _role[id] ?? 'exclude';
-      if (role == 'exclude') continue;
+      if (role == 'exclude' || _fixed.containsKey(id)) continue;
+      if (widget.locked && (_oldQc.contains(id) ||
+          role != 'unknown' && (role != 'qc' || _oldUnknown.contains(id)))) {
+        throw FormatException(tr('请选择本批质控或未知样，历史未知样不能改作质控。',
+            'Choose current QC or unknowns. Prior unknowns cannot become QC.'));
+      }
       final channels = a['metadata']?['channels'] as List? ?? const [];
       if (_channel >= channels.length)
         throw FormatException(
@@ -159,6 +231,10 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         if (reference != null) 'concentration': reference
       });
     }
+    if (widget.locked && samples.length == _fixed.length) {
+      throw FormatException(tr('请至少选择一份本批质控样或未知样。',
+          'Select at least one QC or unknown for this batch.'));
+    }
     if (levels.length < 3)
       throw FormatException(tr('至少需要 3 个不同的标准浓度。',
           'Use at least three distinct standard concentrations.'));
@@ -168,6 +244,13 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       throw FormatException(tr('请先核对信号、光程和测量条件。',
           'Confirm signal, path length and acquisition settings.'));
     return {..._method(), 'samples': samples, 'confirmed': true};
+  }
+
+  String _requestAsset(Map options) {
+    if (!widget.locked || (options['samples'] as List).any((s) => s['asset'] == _anchor)) {
+      return _anchor;
+    }
+    return _fixed.values.firstWhere((s) => s['role'] == 'standard')['asset'];
   }
 
   Future<void> _next() async {
@@ -184,6 +267,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       }
       final save = _step == 2;
       final options = save ? _reviewed! : _options();
+      final asset = save ? _reviewedAsset! : _requestAsset(options);
       setState(() {
         _busy = true;
         _error = null;
@@ -194,16 +278,27 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
               : '/api/desktop/spectroscopy/quantitation',
           {
             'project': widget.project,
-            'asset': _anchor,
+            'asset': asset,
             'options': options,
             if (save) 'operation': quantitationOp,
-            if (save && widget.parent != null) 'parent': widget.parent!['id']
+            if (save) 'review_sha256': _preview!['review_sha256'],
+            if (save && widget.parent != null && asset == _anchor) 'parent': widget.parent!['id']
           }) as Map<String, dynamic>;
       if (!mounted) return;
       if (save) {
         Navigator.pop(context, reply);
       } else {
+        final digest = reply['review_sha256'];
+        final model = reply[quantitationOp];
+        final expected = widget.parent?['data']?[quantitationOp]?['model_sha256'];
+        if (digest is! String || digest.isEmpty || model is! Map ||
+            widget.locked && (model['source']?['result'] != options['source_result'] ||
+                expected != null && model['model_sha256'] != expected)) {
+          throw FormatException(tr('标定预览缺少核对信息或来源不符，请重新预览。',
+              'Unverified preview or wrong calibration source. Preview again.'));
+        }
         setState(() {
+          _reviewedAsset = asset;
           _preview = reply;
           _reviewed = options;
           _step = 2;
@@ -264,7 +359,40 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         .join(' · ');
   }
 
+  Widget _lockedMethod() {
+    final record = widget.parent!;
+    final model = record['data']?[quantitationOp] ?? const {};
+    final version = record['params']?['provenance']?['version'] ?? '?';
+    final signal = _signals[_signal];
+    final metrics = record['data']?['metrics'];
+    final standards = _fixed.values.where((s) => s['role'] == 'standard').length;
+    return ListView(children: [
+      ListTile(contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.lock_outline),
+          title: Text('${_fields["analyte"]} · ${_fields["unit"]} · v$version'),
+          subtitle: Text(tr('沿用已保存的线性外标。方法、回收率容差、空白和标准样均已锁定，不重新拟合。',
+              'Saved linear calibration. Method, QC tolerance, blanks and standards are locked. No refit.'))),
+      SelectableText([
+        '${tr("标准样", "Standards")} $standards · ${tr("空白", "Blanks")} ${_fixed.length - standards}',
+        if (metrics != null)
+          '${tr("斜率", "Slope")} ${metrics["slope"]} · ${tr("截距", "Intercept")} ${metrics["intercept"]} · R² ${metrics["r2"]}',
+        if (model['range'] case final List range)
+          '${tr("标定范围", "Calibration range")} ${range.join(" – ")} ${_fields["unit"]}',
+        '${tr("通道", "Channel")} ${_channel + 1} · ${signal == null ? _signal : tr(signal.$1, signal.$2)}',
+        '${_fields["lo"]} – ${_fields["hi"]} $_axis · '
+            '${_feature == "height" ? tr("峰高", "Peak height") : tr("积分面积", "Integrated area")} · '
+            '${_baseline == "linear" ? tr("两端连线", "Endpoint line") : tr("不扣基线", "No baseline")}',
+        '${tr("质控回收率容差", "QC recovery tolerance")} ±${_fields["tolerance_pct"]}%',
+        if (model['model_sha256'] != null) 'Model SHA-256  ${model["model_sha256"]}',
+      ].join('\n')),
+      const Divider(),
+      Text(tr('下一步选择本批质控和未知样。旧质控不得复用，旧未知样可重新选为未知样。无合格新质控只保存诊断，不报告未知浓度。',
+          'Select current QC and unknowns next. Prior QC cannot be reused. Prior unknowns may be selected only as unknowns. Without passing new QC, only diagnostics are saved.')),
+    ]);
+  }
+
   Widget _settings() {
+    if (widget.locked) return _lockedMethod();
     final range = widget.asset['metadata']?['range'];
     return ListView(key: const PageStorageKey('quant-settings'), children: [
       Text(tr('以同类原谱建立线性标定。核实每份样品的单位、通道和区间。',
@@ -357,9 +485,21 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                 style: Theme.of(context).textTheme.titleSmall),
             Text(info, style: Theme.of(context).textTheme.bodySmall),
           ]);
+          if (_fixed.containsKey(id) || _oldQc.contains(id)) {
+            final label = _roles[role]!;
+            final assignment = _fixed.containsKey(id)
+                ? [tr(label.$1, label.$2), if (role == 'standard') '${_concentration[id]} ${_fields["unit"]}'].join(' · ')
+                : tr('历史质控 · 不可复用', 'Prior QC · unavailable');
+            return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              name,
+              Wrap(spacing: 6, children: [const Icon(Icons.lock_outline, size: 18), Text(assignment)]),
+            ]);
+          }
           final rolePicker = _select('role-$id', tr('用途', 'Role'), role, {
             for (final e in _roles.entries)
-              if (id != _anchor || e.key != 'exclude')
+              if (widget.locked
+                  ? e.key == 'exclude' || e.key == 'unknown' || e.key == 'qc' && !_oldUnknown.contains(id)
+                  : id != _anchor || e.key != 'exclude')
                 e.key: tr(e.value.$1, e.value.$2)
           }, (v) {
             _role[id] = v;
@@ -412,7 +552,10 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                          Text(tr('至少 3 个标准浓度。空白取平均响应后扣除，质控浓度须在标定范围内。',
+                          if (widget.locked)
+                            Text(tr('已固定空白和标准样。请选择本批质控或未知样。旧未知样仅可继续作为未知样。',
+                                'Blanks and standards are fixed. Add QC or unknowns. Prior unknowns may only stay unknown.'))
+                          else Text(tr('至少 3 个标准浓度。空白取平均响应后扣除，质控浓度须在标定范围内。',
                               'Use at least 3 standard levels. The mean blank is subtracted. QC must fall within the calibration range.')),
                           Text(tr('缺少合格质控样或超出范围时，未知样不报告定量值。',
                               'Unknowns require passing QC and must be in range.')),
@@ -450,6 +593,13 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   Widget _review() {
     final data = _preview!;
     return ListView(children: [
+      if (_reviewedAsset != _anchor)
+        Text(tr('原归档样品未入选，结果将保存在首个标准样下 · ', 'Original anchor excluded. Saving under the first standard · ') +
+            _files.firstWhere((f) => f['id'] == _reviewedAsset)['name'].toString()),
+      if (widget.locked && !_role.containsValue('qc'))
+        Text(tr('本批未选择新质控。仅保存诊断，未知浓度留空。',
+            'No new QC selected. Diagnostics only. Unknown concentrations remain blank.'),
+            style: TextStyle(color: Theme.of(context).colorScheme.error)),
       SelectableText(data['summary'].toString(),
           style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 8),
@@ -492,8 +642,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                             const SizedBox(width: 10),
                             Expanded(
                                 child: Text(
-                                    tr('光谱定量 · 实验性',
-                                        'Spectral quantitation · Experimental'),
+                                    widget.locked ? tr('沿用线性外标预测 · 实验性', 'Predict with saved calibration · Experimental')
+                                        : tr('光谱定量 · 实验性', 'Spectral quantitation · Experimental'),
                                     style: theme.textTheme.titleLarge)),
                             IconButton(
                                 onPressed:
@@ -617,6 +767,13 @@ class QuantitationTable extends StatelessWidget {
       'intercept_err': tr('截距标准误', 'Intercept SE')
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (method['source'] case final Map source) ...[
+        Text(tr('已锁定线性外标 · 来源 v${source["version"]} · 未重新拟合',
+            'Locked calibration · Source v${source["version"]} · No refit'),
+            style: Theme.of(context).textTheme.titleSmall),
+        SelectableText('${tr("来源结果", "Source result")} SHA-256  ${source["output_sha256"]}',
+            style: Theme.of(context).textTheme.bodySmall),
+      ],
       if (range is List && range.length == 2)
         SelectableText(tr('标定范围', 'Calibration range') +
             '  ${range[0]} – ${range[1]} $unit'

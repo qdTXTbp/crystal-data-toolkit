@@ -407,8 +407,12 @@ class Projects:
             if review_sha256 is not None and pls.review_digest(asset, params, data, inputs) != review_sha256:
                 raise ValueError("PLS 原件、方法或预测与预览不符，请重新预览。")
         elif operation=="quantitation":
-            from .quantitation import calculate
-            params, data, inputs = calculate(self, asset, options)
+            from . import quantitation
+            params, data, inputs = quantitation.calculate(self, asset, options)
+            if "source_result" in params and (not review_sha256 or (parent and parent != params["source_result"])):
+                raise ValueError("沿用模型须从对应来源预览，核对新一批质控与预测后再保存。")
+            if review_sha256 is not None and quantitation.review_digest(asset, params, data, inputs) != review_sha256:
+                raise ValueError("标定原件、来源模型、条件或结果与预览不符，请重新预览。")
         elif operation=="gem_report":
             from .gem_report import calculate
             params,data,inputs=calculate(self,asset,options,previous)
@@ -584,6 +588,9 @@ class Projects:
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if operation == "quantitation" and "source_result" in params:
+                from .linear_model import check_history
+                check_history(db, project, data[operation]["model_sha256"], params, inputs)
             params["provenance"]["version"] = 1 + db.execute(
                 "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
                 (project, asset_id, operation)).fetchone()[0]

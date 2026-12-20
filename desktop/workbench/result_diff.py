@@ -54,6 +54,23 @@ def sections(store,project,key):
         metrics["峰表（按行序，未匹配峰位）"]=data["rows"]
     if data.get("fit_diagnostics",{}).get("parameters"):
         metrics["拟合参数"]=data["fit_diagnostics"]["parameters"]
+    if record["operation"] == "quantitation":
+        q = data["quantitation"]
+        summary["外标模式"] = "沿用已存模型" if q.get("source") else "本次标定"
+        summary["模型 SHA-256"] = q["model_sha256"]
+        if q.get("source"):
+            # A large batch may collapse its input list to a digest. Keep model links visible.
+            summary["沿用外标"] = q["source"]
+        metrics["标定与质控"] = {k: q[k] for k in (
+            "unit", "response_unit", "range", "levels", "blank_count", "blank_mean",
+            "inverse_stats", "tolerance_pct", "qc_count", "qc_status") if k in q}
+        # The input trace is anchor-first. Only params.samples follows the recorded row order.
+        labels = {"standard": "标准样", "blank": "空白", "qc": "本批质控", "unknown": "未知样"}
+        for sample, row in zip(params["samples"], data["rows"], strict=True):
+            role = labels[row["role"]]
+            metrics.setdefault(role, {})[sample["asset"]] = {
+                k: row[k] for k in ("name", "reference", "response", "predicted", "uncertainty",
+                                    "recovery_pct", "residual", "status") if k in row}
     if "series_trend" in data:
         trend = data["series_trend"]
         source["序列"] = {k: trend[k] for k in ("format", "block", "axis", "signal")}
