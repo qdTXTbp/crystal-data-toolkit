@@ -25,7 +25,8 @@ def _digest(value):
 
 
 class Resume:
-    def __init__(self, store, folder, group, token):
+    def __init__(self, store, folder, group, token, *, extra_packages=0):
+        limit = len(group["items"]) + extra_packages
         self.folder = folder
         self.scope = _digest([str(store.path.resolve()), group["project"], group["id"]])
         self.key = _digest([_VERSION, self.scope, token])
@@ -54,12 +55,12 @@ class Resume:
                     if header.get("key") != self.key or not partial.is_file():
                         continue
                     size = partial.stat().st_size
-                    for _ in range(len(group["items"])):
+                    for _ in range(limit):
                         line = stream.readline(512)
                         if not line.endswith(b"\n"):
                             break
                         i, offset, length, identity, digest = json.loads(line)
-                        if (type(i) is not int or not 1 <= i <= len(group["items"])
+                        if (type(i) is not int or not 1 <= i <= limit
                                 or type(offset) is not int or type(length) is not int
                                 or offset < 0 or not 0 < length <= min(1 << 30, size - offset)
                                 or not isinstance(identity, str) or not isinstance(digest, str)):
@@ -94,6 +95,15 @@ class Resume:
                         or archive.read("record.json") != record
                         or "figure.png" not in archive.namelist()):
                     return None
+                if result.get("operation") in ("quantitation", "pls"):
+                    if result["operation"] == "pls":
+                        from .pls_plot import attachment
+                    else:
+                        from .quantitation_plot import attachment
+                    model = pack(attachment(result)).encode()
+                    key = result["operation"] + "-model.json"
+                    if archive.getinfo(key).file_size != len(model) or archive.read(key) != model:
+                        return None
         except (OSError, BadZipFile, KeyError, ValueError, RuntimeError, EOFError, zlib.error):
             return None
         self.used += 1

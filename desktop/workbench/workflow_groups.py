@@ -413,6 +413,9 @@ def snapshot(store,body):
 def handle(store,body,folder=None):
     action=body.get("action")
     project=body["project"]
+    if action in ("quant_catalog", "quant_preview", "quant_save"):
+        from .workflow_quantitation import handle as quantify
+        return quantify(store, body)
     if action in ("export_start","export_status","export_cancel"):
         from .report_jobs import handle as jobs
         return jobs(store,body,folder)
@@ -608,9 +611,18 @@ def report(store,group,body,folder,progress=None):
             summary["plate_ranges"]=cfg.get("ranges",{})
             summary["plate_caption"]=workflow_reports.plate_caption(sources,summary["plate_ranges"])
             return payload
+    # Quantitation belongs to the entire group. Leave ordinary and single-report
+    # tokens unchanged, and keep the upstream descriptive-statistics step independent.
+    from . import workflow_quant_report as quant_report
+    quant_records = quant_report.records(store, group)
+    quant_entries = [quant_report.describe(group, record, i)
+                     for i, record in enumerate(quant_records, len(group["items"])+1)]
+    if quant_entries:
+        summary["quantitations"] = quant_entries
+        summary["token"] = sha256(pack([summary["token"], quant_entries]).encode()).hexdigest()
     resume=None
     if folder and not group.get("single") and (progress or body["action"]=="summary"):
-        resume=report_recovery.Resume(store,folder,group,summary["token"])
+        resume=report_recovery.Resume(store,folder,group,summary["token"],extra_packages=len(quant_entries))
     if body["action"]=="summary":
         if resume and resume.entries:
             summary["resume_candidates"]=len(resume.entries)
@@ -622,7 +634,7 @@ def report(store,group,body,folder,progress=None):
         return dict(summary,report_title=model["title"],sections=model["sections"],formats=config["formats"])
     if not summary["completed"] or body.get("token")!=summary["token"]:
         raise ValueError("请先按当前进度和版式重新预览，至少需一份完成记录。")
-    total=summary["completed"]+len(config["formats"])+int(bool(config["plate"]))
+    total=summary["completed"]+len(config["formats"])+int(bool(config["plate"]))+len(quant_entries)
     if progress:
         progress("准备图表",0,total)
     folder.mkdir(parents=True,exist_ok=True)
@@ -645,6 +657,30 @@ def report(store,group,body,folder,progress=None):
                 from .workflow_statistics import write_csv
                 write_csv(archive,group,summary)
             done=0
+
+            def add_package(i,result,title,style,info):
+                payload=None
+                if resume:
+                    identity=report_recovery.identity(result,title,style)
+                    payload=resume.load(i,result,identity)
+                if payload is None:
+                    payload=publication.build(result,title,style)
+                elif progress:
+                    progress(f"已校验并复用第 {i} 份图表",done)
+                if progress:
+                    progress(f"写入第 {i} 份图表",done)
+                entry=f"{i:04d}.zip"
+                archive.writestr(entry,payload,compress_type=ZIP_STORED)
+                digest=sha256(payload).hexdigest()
+                if resume:
+                    resume.record(archive.fp,i,len(payload),identity,digest)
+                info.update(package=entry,package_sha256=digest)
+                if config["kind"]!="supplement":
+                    with ZipFile(BytesIO(payload)) as source:
+                        images[i]=workflow_reports.image(source.read("figure.png"))
+                if result["project"]==group["project"]:
+                    links.append((result["id"],entry))
+
             for i,item in enumerate(group["items"],1):
                 if item["status"]!="done":
                     continue
@@ -662,28 +698,21 @@ def report(store,group,body,folder,progress=None):
                     if config["operation"]=="sheet_plot":
                         item["plot_limits"]=result["data"]["plot_limits"]
                     item["xReverse"]=style["reverse"]
-                payload=None
-                if resume:
-                    identity=report_recovery.identity(result,item["sample"],style)
-                    payload=resume.load(i,result,identity)
-                if payload is None:
-                    payload=publication.build(result,item["sample"],style)
-                elif progress:
-                    progress(f"已校验并复用第 {i} 份图表",done)
-                if progress:
-                    progress(f"写入第 {i} 份图表",done)
-                entry=f"{i:04d}.zip"
-                archive.writestr(entry,payload,compress_type=ZIP_STORED)
-                digest=sha256(payload).hexdigest()
-                if resume:
-                    resume.record(archive.fp,i,len(payload),identity,digest)
-                item.update(package=entry,package_sha256=digest)
-                if config["kind"]!="supplement":
-                    with ZipFile(BytesIO(payload)) as source:
-                        images[i]=workflow_reports.image(source.read("figure.png"))
-                if item["project"]==group["project"]:
-                    links.append((result["id"],entry))
+                add_package(i,result,item["sample"],style,item)
                 done+=1
+            if quant_entries:
+                group["quantitations"] = []
+                csv_bytes = quant_report.csv_bytes(quant_entries)
+                archive.writestr("workflow-quantitation.csv", csv_bytes)
+                group["quantitation_csv_sha256"] = sha256(csv_bytes).hexdigest()
+                for info, record in zip(quant_entries, quant_records, strict=True):
+                    if progress:
+                        progress(f'生成{info["label"]}定量报告 v{info["version"]}',done)
+                    title = f'{info["analyte"]} · 整批定量 v{info["version"]}'
+                    entry = dict(info)
+                    add_package(info["index"],record,title,config["style"],entry)
+                    group["quantitations"].append(entry)
+                    done+=1
             if config["plate"]:
                 if progress:
                     progress("生成多子图出版包",done)
@@ -720,6 +749,9 @@ def report(store,group,body,folder,progress=None):
             raise ValueError("导出期间任务已变化，请重新执行统计节点。")
         if fresh["ids"]!=group["ids"] or any(a["revision"]!=b["revision"] for a,b in zip(fresh["items"],group["items"])):
             raise ValueError("导出期间任务已变化，请重新预览。")
+        if ([quant_report.fingerprint(record) for record in quant_report.records(store, fresh)]
+                != [entry["record_sha256"] for entry in quant_entries]):
+            raise ValueError("导出期间整批定量记录发生变化，请重新预览。")
         if progress:
             progress("登记输出记录",total,commit=True)
         if not fs_path.samestat(owner,pending.lstat()) or path.exists() or path.is_symlink():

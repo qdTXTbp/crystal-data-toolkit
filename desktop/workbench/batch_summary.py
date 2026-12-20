@@ -85,5 +85,5 @@ def write_summary(archive, info, summary):
                      for k,v in row.items()})
     payload = csv_result({"rows":rows})
     archive.writestr("batch-summary.csv", payload)
-    info["statistics"] = {k:v for k,v in summary.items() if k!="rows"}
+    info["statistics"] = {k:v for k,v in summary.items() if k not in ("rows", "quantitations")}
     info["summary_sha256"] = sha256(payload).hexdigest()

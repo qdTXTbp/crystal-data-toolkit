@@ -137,7 +137,11 @@ def _instrument_summary(asset):
 
 
 def verify_calibration(store, result):
-    """Only a previously fitted external standard needs an archived parent chain."""
+    """Check the source model and any attached workflow before reusing a result."""
+    if result["operation"] in ("quantitation", "pls") and (
+            "quant_group" in result["data"] or "quant_group" in result["params"]["provenance"]):
+        from .workflow_quantitation import verify_record
+        verify_record(store, result)
     if result["operation"] == "quantitation" and (result["data"]["quantitation"].get("source")
                                                    or result["params"].get("source_result")):
         from .linear_model import verify_source

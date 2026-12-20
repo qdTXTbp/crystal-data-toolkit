@@ -326,7 +326,7 @@ class Projects:
         return item
 
     def calculate(self, project, asset_id, operation, options, parent=None, batch=None, *, workflow=None,
-                  review_sha256=None, instrument_record=None):
+                  review_sha256=None, instrument_record=None, quant_group=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
         if (inputs[0].get("derivation") or {}).get("method") == "beam_correction":
@@ -410,16 +410,26 @@ class Projects:
             params,data=calculate(self,asset,options,previous)
         elif operation=="pls":
             from . import pls
-            params, data, inputs = pls.calculate(self, asset, options)
-            if review_sha256 is not None and pls.review_digest(asset, params, data, inputs) != review_sha256:
-                raise ValueError("PLS 原件、方法或预测与预览不符，请重新预览。")
+            params, data, inputs = pls.calculate(self, asset, options, group_prediction=quant_group is not None)
+            if review_sha256 is not None:
+                token = pls.review_digest(asset, params, data, inputs)
+                if quant_group is not None:
+                    from .workflow_quantitation import review_key
+                    token = review_key(quant_group, token)
+                if token != review_sha256:
+                    raise ValueError("PLS 原件、方法或预测与预览不符，请重新预览。")
         elif operation=="quantitation":
             from . import quantitation
             params, data, inputs = quantitation.calculate(self, asset, options)
             if "source_result" in params and (not review_sha256 or (parent and parent != params["source_result"])):
                 raise ValueError("沿用模型须从对应来源预览，核对新一批质控与预测后再保存。")
-            if review_sha256 is not None and quantitation.review_digest(asset, params, data, inputs) != review_sha256:
-                raise ValueError("标定原件、来源模型、条件或结果与预览不符，请重新预览。")
+            if review_sha256 is not None:
+                token = quantitation.review_digest(asset, params, data, inputs)
+                if quant_group is not None:
+                    from .workflow_quantitation import review_key
+                    token = review_key(quant_group, token)
+                if token != review_sha256:
+                    raise ValueError("标定原件、来源模型、条件或结果与预览不符，请重新预览。")
         elif operation=="gem_report":
             from .gem_report import calculate
             params,data,inputs=calculate(self,asset,options,previous)
@@ -549,11 +559,18 @@ class Projects:
             params, data = analysis.diffraction_difference(asset, options, measured, source)
         else:
             raise ValueError("该操作不适用于所选数据。")
+        if quant_group is not None:
+            if (operation not in ("quantitation", "pls") or workflow or batch or not review_sha256
+                    or not params.get("source_result")):
+                raise ValueError("整批定量须从工作流复核已存模型后归档。")
+            data["quant_group"] = quant_group
         params["provenance"] = {
             "inputs": inputs, "parent": parent, "method": operation,
             "revision": "desktop-2", "reference_library": None,
             "output_sha256": hashlib.sha256(pack(data).encode("utf-8")).hexdigest(),
         }
+        if quant_group is not None:
+            params["provenance"]["quant_group"] = quant_group
         if sheet_reference is not None:
             params["provenance"]["sheet_reference"] = sheet_reference
         if operation=="extension" and params["kind"]=="reference":
@@ -595,6 +612,9 @@ class Projects:
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if quant_group is not None:
+                from .workflow_quantitation import check_write
+                check_write(db, project, quant_group, operation, params, data, inputs)
             if operation == "quantitation" and "source_result" in params:
                 from .linear_model import check_history
                 check_history(db, project, data[operation]["model_sha256"], params, inputs)

@@ -1044,3 +1044,19 @@ quantitation.inverse_stats 包含 mean_y、sxx。沿用结果的 quantitation.so
 - `POST /api/desktop/project/check` 沿用 path、kind 和 mapping。对带 XYDATA 标记的测量文本，成功时除原有 quality、rows、sha256、mapping 外还返回 `instrument_text`。按原始行号返回数据。仪器横轴固定为第 1 列。DPT 使用现有文本选列，首个数字行属于数据。
 - 项目归档 `metadata.instrument_text` 与预览同形。format 为 XYDATA，separator 为 comma、tab 或 semicolon。origin、data_type、axis、signals 记录原始声明，未声明单位为空字符串。signals 从第 2 列顺排，不随选列重排。marker_line、start_line、end_line 和 fields[].line 均从 1 开始。points、first、last 为缺失处理前的点数和原始端点。fields 按出现顺序保存 label、value、line 及 section（header 或 extended）。warnings 为字符串数组。用户选择通道与原列的对应关系以 quality.channels[].column 为准。
 - `POST /api/desktop/project/text/export` 接收 project 和 asset，限 XYDATA 与 DPT 的常规规模曲线。返回 path、output、points、channels 和 warnings。历史类型为 text_signals。包内逐列 `column_N.jdx` 与 `points.csv` 的摘要写入 `signals.json`，schema 为 `crystal.text-signals/1`。仅输出已选信号列。掩蔽行不出现在点表，插值列号列在 interpolated_columns。
+
+### 多样品工作流的整批定量
+
+沿用 `POST /api/desktop/workflows/groups`，传入 project 与 group。限同一项目、同一测量技术、全部成员已完成的拉曼、红外或 UV–Vis–NIR 任务。以下动作不改动逐件工作流结果。
+
+| action | 额外请求参数 | 响应及约束 |
+|---|---|---|
+| quant_catalog | 无 | models 列出匹配的版本、通道、窗口、组分、单位、回收率容差、模型摘要、范围和 retained 保留项数。saved 按新到旧列出该组已经保存的定量版本。 |
+| quant_preview | source_result、confirmed=true、samples | 只读。按任务成员顺序返回 rows、summary、operation、source_result、unit、analyte、model_sha256、qc_status、test_status、gates、warnings 和 review_sha256。 |
+| quant_save | 同上，另传 review_sha256 | 复算并核对预览，事务内核对全组和质控历史。返回保存后的 id、version 和本批结果摘要。 |
+
+samples 每项含 asset 和 role，角色限 qc、unknown，必须恰好覆盖本组且两种角色均有。仅 qc 填正数 concentration。PLS1 每项另传 group 实物组名。客户端不能更换模型参数、标准、空白或独立测试集。保留原件与本批合计不超过 100 份。模型参数、角色、输入或任务修订改变后须重新预览。
+
+保存结果沿用 quantitation 或 pls。params.provenance.quant_group 与 data.quant_group 记录 group、template、template_version、spec_sha256、kind、channel、input_stage=original 及 members（asset、run、revision、sha256、results）。params.source_result 指向直接来源。原生通道索引从 0 开始。返回给工作流的 rows 仅列本批成员，未通过条件的未知样 predicted 为 null。
+
+summary 动作在存在整批定量记录时增加 quantitations，与报告 token 绑定。包内 `workflow.json` 增加对应明细、子包摘要及 quantitation_csv_sha256，`workflow-quantitation.csv` 按存档顺序列示。报告导出和中断恢复使用同一版预览。未保存整批定量时沿用既有报告结构。

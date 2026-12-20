@@ -368,6 +368,10 @@ def compose(group,cfg,summary,detail_tables=()):
     else:
         results()
         method()
+    entries = summary.get("quantitations", [])
+    if entries:
+        from . import workflow_quant_report
+        workflow_quant_report.chapter(entries, section, para, table, fmt)
     panels=summary.get("plate",[])
     if kind!="supplement" or panels:
         section("结果图与图注")
@@ -383,6 +387,11 @@ def compose(group,cfg,summary,detail_tables=()):
         for figure,r in enumerate((r for r in rows if r.get("结果")),2 if panels else 1):
             caption=f'图 {figure}　{r["样品"]} · {r["原件"]} · {r["摘要"]}（第 {r["序号"]} 项，结果 v{r["版本"]}）'
             blocks.append(("figure",caption,r["序号"]))
+        for figure, entry in enumerate(entries, summary["completed"]+1+int(bool(panels))):
+            subject = "校准与独立测试" if entry["operation"] == "pls" else "标定与残差"
+            caption = (f'图 {figure}　{entry["label"]} · {entry["analyte"]} · {subject}'
+                       f'（{entry["package"]}，结果 v{entry["version"]}，实验性）')
+            blocks.append(("figure", caption, entry["index"]))
     section("版本与原件追踪")
     para(f'工作流 {flow["id"]}　任务 {group["id"]}')
     if panels:
@@ -396,7 +405,11 @@ def compose(group,cfg,summary,detail_tables=()):
     if op=="colorimetry" or any(s["op"]=="colorimetry" for s in panels):
         para("CIE 数据与光谱轨迹采用 CC BY-SA 4.0 许可。色度子包内 cie-conditions.json 记录条件与参考表摘要，"
              "cie-integration.csv 收录逐波长贡献，cie-references.md 列出来源与许可。")
-    para("从 0001.zip 开始，子包编号对应表中序号。每份子包收录未缩小的出版图、数据表和分析参数。")
+    if entries:
+        para("样品子包的编号对应任务序号。其后的定量子包按归档顺序编号，含独立模型记录、诊断图、数据表及分析参数。")
+        workflow_quant_report.lineage(entries, para)
+    else:
+        para("从 0001.zip 开始，子包编号对应表中序号。每份子包收录未缩小的出版图、数据表和分析参数。")
     for r in rows:
         if r.get("结果"):
             para(f'{r["序号"]:04d}.zip　结果 {r["结果"]}\n原件 SHA-256　{r["原件 SHA-256"]}\n结果 SHA-256　{r["结果 SHA-256"]}')

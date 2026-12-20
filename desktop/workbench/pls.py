@@ -136,11 +136,14 @@ def _digest(params, proofs, readings):
     return sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True, allow_nan=False).encode()).hexdigest()
 
 
-def _reuse(db, anchor, params, inputs, readings, standard, grid):
+def _reuse(db, anchor, params, inputs, readings, standard, grid, *, group_prediction=False):
     """Recover a saved model from this project. No deserialization of executable objects."""
     from .calibration_drift import _verified
     source = db.result(anchor["project"], params["source_result"])
-    if source["asset"] != anchor["id"] or source["operation"] != "pls":
+    # An original calibration can be attached to a former unknown. Group predictions
+    # keep the original standards/tests only. Verify the retained anchor below.
+    changed = group_prediction and any(params["samples"][i]["asset"] == anchor["id"] for i in standard)
+    if source["operation"] != "pls" or (source["asset"] != anchor["id"] and not changed):
         raise ValueError("请使用当前原件下的 PLS1 结果。")
     data, trace = _verified(source)
     saved = data["pls"]
@@ -187,7 +190,7 @@ def _reuse(db, anchor, params, inputs, readings, standard, grid):
              [row["fold"] for row in training], saved["validation"]), archived)
 
 
-def _process(db, anchor, params, inputs, readings, grid, warnings):
+def _process(db, anchor, params, inputs, readings, grid, warnings, *, group_prediction=False):
     samples = params["samples"]
     x = np.stack([s.pop("features") for s in readings])
     # Also catch copies re-encoded under another name or in another container.
@@ -202,7 +205,8 @@ def _process(db, anchor, params, inputs, readings, grid, warnings):
     labels = [_key(samples[i]["group"]) for i in standard]
     source = None
     if params.get("source_result"):
-        calibration, source = _reuse(db, anchor, params, inputs, readings, standard, grid)
+        calibration, source = _reuse(db, anchor, params, inputs, readings, standard, grid,
+                                     group_prediction=group_prediction)
     else:
         calibration = pls_model.train(x[standard], levels, labels, params, grid)
     fit, model, metrics, cv, folds, diagnostics = calibration
@@ -295,7 +299,7 @@ def review_digest(anchor, params, data, inputs):
     return sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False).encode()).hexdigest()
 
 
-def calculate(db, anchor, options):
+def calculate(db, anchor, options, *, group_prediction=False):
     params = _settings(options, anchor["id"])
     grid = np.linspace(params["lo"], params["hi"], params["points"])
     if np.any(np.diff(grid) <= 0):
@@ -305,7 +309,8 @@ def calculate(db, anchor, options):
         with np.errstate(invalid="raise", divide="raise", over="raise"):
             inputs, readings = linear.collect(db, anchor, params, warnings,
                 lambda store, asset, config, meta: _features(store, asset, config, meta, grid))
-            data = _process(db, anchor, params, inputs, readings, grid, warnings)
+            data = _process(db, anchor, params, inputs, readings, grid, warnings,
+                            group_prediction=group_prediction)
             json.dumps(data, allow_nan=False)
     except (FloatingPointError, OverflowError, ZeroDivisionError, np.linalg.LinAlgError) as exc:
         raise ValueError("PLS 数值不稳定，请核对浓度和光谱量级、成分数及组内重复记录。") from exc

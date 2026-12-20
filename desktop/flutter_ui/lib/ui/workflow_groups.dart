@@ -4,6 +4,7 @@ import 'report_dialog.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
 import 'workflow_series.dart';
+import 'workflow_quantitation.dart';
 import 'series_trend.dart';
 
 const groupPath = '/api/desktop/workflows/groups';
@@ -152,6 +153,28 @@ class _GroupState extends State<WorkflowGroupsDialog> {
     }
     final row = await call(action, args);
     if (mounted) setState(() => items[i] = row);
+  }
+
+  bool get canQuantify =>
+      !cancelled &&
+      const {'raman', 'ir', 'uvvis'}.contains(group?['flow']['spec']['kind']) &&
+      items.length >= 2 &&
+      items.every((row) =>
+          row['status'] == 'done' && row['project'] == widget.project);
+
+  Future<void> quantify() async {
+    final key = group!['id'] as String;
+    final catalog = await call('quant_catalog');
+    if (!mounted || group?['id'] != key || !canQuantify) return;
+    setState(() => reviewingSample = true);
+    await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => WorkflowQuantitationDialog(
+            catalog: catalog,
+            items: items.cast<Map>(),
+            submit: (action, body) => call(action, {...body, 'group': key})));
+    if (mounted && group?['id'] == key) await restore(key);
   }
 
   Future<void> setCancelled(bool cancel) async {
@@ -456,6 +479,11 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                             items.first['results']
                                 [group!['flow']['spec']['nodes'].last['op']]),
                     child: const Text('打开基准末步结果')),
+              if (canQuantify)
+                OutlinedButton.icon(
+                    icon: const Icon(Icons.science_outlined),
+                    onPressed: busy ? null : () => work(quantify),
+                    label: const Text('整批定量与质控')),
               if (count('done') > 0)
                 OutlinedButton.icon(
                     icon: const Icon(Icons.summarize_outlined),

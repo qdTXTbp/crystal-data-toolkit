@@ -845,3 +845,14 @@ GitHub 和 CNB 的 dev/v5.0 已同步至 fee1f93050c64023d40d6f3f6c4c0719883cfe3
 - 入口见[操作与限制](仪器文本与数据点表.md)及 [API](API.md)。core/instrument_text.py 负责谱头、原始行、扩展参数，core/curve_import.py 保留通用选列和缺失处理。workbench/text_exchange.py 按归档列写 ZIP。DPT 使用普通数值表解析。仪器文本不自动接收，不假设单位，不推断厂商方法等效。
 - Cospan Job dsh-261220021921-c528b6，标签 xt50-ascii48，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅提供合成公式，逐行核对返回的 17 行及两个通道共 34 个数值后用于示例。并行完成 Flutter 导入与档案展示、测试草稿。另修复旧 CSV 同名覆盖及多谱错位截断。
 - 按用户要求未运行程序测试、分析器、性能测量与构建。tests/test_instrument_text.py、原格式兼容、双语 UI、归档重开及独立实测复核留待统一阶段。PDF 暂不重排。
+
+### XYDATA 与 DPT 数据点表同步回执
+
+GitHub 和 CNB 的 dev/v5.0 已同步至 12028b1e7f374d7db151bc5aee71895f9ec184df，树 4dc5746b80a1b0fe09284b4511bbfbb62c32481a，README a29240ea3f33fe02c8d1c7e01a0c29fca53ecd2f。本批 41 份文件。main、v4.1、实际暂存区和四张本地图片未改。下一步优先梳理工作流能否复用已归档定量方法，将本批独立质控、未知样品、逐版结果和批量报告接入既有流程，避免把逐件分析当成整批质控。继续四层整合和原计划剩余工作。
+
+### 2026-12-20 · 第 49 批工作流整批定量
+
+- 入口为同项目多样品任务完成后的「整批定量与质控」。见[操作与练习](工作流整批定量.md)及 [API](API.md)。workbench/workflow_quantitation.py 复用 quantitation / pls，归档在原生结果中，新增 quant_group 来源而不修改旧库表。组内所有成员必须分配用途。按已存方法读取归档原谱，不将上游处理谱重复送入模型。
+- workbench/workflow_quant_report.py 与报告主流程保留全部已存版本、逐件状态、CSV、编号子包、断点续写和输出历史。Flutter 入口为 workflow_groups、workflow_quantitation 和 report_dialog。并行完成界面、报告与测试草稿。
+- Cospan Job dsh-261220023308-7a3592，短标签 xt50-qflow49，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅发送虚构数值公式。核对全部 9 行、45 个强度后拆分为[五份合成练习谱](示例工程/整批定量)。
+- 按先完成功能的安排，tests/test_workflow_quantitation.py 与 tests/test_workflow_quant_report.py 只起草，未运行。还需在统一阶段核对并发归档、旧项目恢复、模型复用、失效报告、打印与打包。手册文字和离线 HTML 已更新，PDF 后续统一生成。

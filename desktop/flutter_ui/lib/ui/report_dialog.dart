@@ -504,6 +504,31 @@ class _ReportState extends State<ReportDialog> {
                                         .titleMedium),
                               if (preview!['sections'] != null)
                                 Text(preview!['sections'].join('　')),
+                              for (final q in preview!['quantitations'] as List? ?? const [])
+                                ExpansionTile(
+                                  key: ValueKey(q['result']),
+                                  title: Text('${q["package"]} · ${q["analyte"]} · ${q["label"]} v${q["version"]}'),
+                                  subtitle: Text(q['gates'].isEmpty
+                                      ? '本批质控通过 · 逐件核对标定范围与状态'
+                                      : '未知样浓度留空 · ${q["gates"].join("、")}'),
+                                  children: [
+                                    SelectableText('来源 v${q["source"]["version"]}　${q["source"]["result"]}\n模型 SHA-256　${q["model_sha256"]}'),
+                                    RecordTable(rows: [
+                                      for (final r in q['rows'])
+                                        {
+                                          '序号': r['item'],
+                                          '原件': r['name'],
+                                          '用途': r['role'] == 'qc' ? '质控' : '未知样',
+                                          if (q['operation'] == 'pls') '实物组': r['group'],
+                                          '参考 (${q["unit"]})': r['reference'],
+                                          '预测 (${q["unit"]})': r['predicted'],
+                                          '回收率 (%)': r['recovery_pct'],
+                                          '状态': r['status'],
+                                        }
+                                    ]),
+                                    for (final warning in q['warnings']) Text('• $warning'),
+                                  ],
+                                ),
                               Text(
                                   '完成 ${preview!['completed']}/${preview!['rows'].length} 份'),
                               if (grouped) ...[

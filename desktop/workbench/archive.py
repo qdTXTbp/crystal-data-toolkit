@@ -184,6 +184,8 @@ def restore_data(archive,target):
             if meta["schema"]>=8:
                 from .workflow_groups import verify_groups
                 verify_groups(db)
+                from .workflow_quantitation import verify_archive
+                verify_archive(db)
             if db.execute("PRAGMA foreign_key_check").fetchone() or db.execute("PRAGMA integrity_check").fetchone()[0]!="ok":
                 raise ValueError("样品库关联校验失败。")
         pending.rename(final)
