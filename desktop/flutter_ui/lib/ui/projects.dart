@@ -44,6 +44,7 @@ import 'colorimetry.dart';
 import 'gem_library.dart';
 import 'gem_report.dart';
 import 'comparison.dart';
+import 'site_differences.dart';
 import 'batch_dialog.dart';
 import 'workflows.dart';
 import 'research_assistant.dart';
@@ -1430,7 +1431,13 @@ class ProjectsState extends State<ProjectsDialog> {
     final operation = parent?['operation'] ?? 'crystal_view';
     Map<String, dynamic> request(Map options) => {
       'project':project, 'asset':asset['id'],
-      'options':{...options,if(items!=null)'items':items}
+      'options':{
+        ...options,
+        if (items != null) 'items': items,
+        if (operation == 'contrast' && items is List && items.length >= 2 &&
+            parent?['params']?['compare_sites'] == true)
+          'compare_sites': true,
+      }
     };
     Future<Map<String,dynamic>> preview(Map options) async =>
         await api.postJson('$base/crystallography/view',request(options)) as Map<String,dynamic>;
@@ -1816,6 +1823,9 @@ class ProjectsState extends State<ProjectsDialog> {
             project: record['project'],
             result: record['id'],
             description: data['summary']),
+      if (data['site_differences'] case final List differences)
+        SiteDifferences(key: ValueKey(('sites', record['id'])),
+            rows: differences, english: widget.english),
       if (data['grid_plot'] != null) GridReadout(grid: data['grid_plot']),
       if (data['metrics'] is Map && !const {quantitationOp, plsOp, vendorComparisonOp}.contains(record['operation']))
         SelectableText((data['metrics'] as Map)
@@ -2721,6 +2731,14 @@ class ProjectsState extends State<ProjectsDialog> {
                             english: widget.english, tableOnly: true)
                       else if (_tab == '结果表' && _result?['operation'] == beamCorrectionOp)
                         BeamSummary(key: ValueKey(_result!['id']), data: _result!['data'], english: widget.english)
+                      else if (_tab == '结果表' && _result?['data']?['site_differences'] is List)
+                        Column(key: ValueKey(('sites-table', _result!['id'])),
+                            crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          for (final warning in _result!['data']['warnings'] as List? ?? const [])
+                            Text('需复核 · $warning', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                          SiteDifferences(rows: _result!['data']['site_differences'], english: widget.english),
+                          RecordTable(rows: _result!['data']['rows'] ?? []),
+                        ])
                       else if (_tab == '结果表' && _result != null)
                         RecordTable(
                             key: ValueKey(_result!['id']),

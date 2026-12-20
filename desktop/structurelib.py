@@ -488,6 +488,9 @@ def parse_cif(text):
                 "fx": fx, "fy": fy, "fz": fz,
                 "occ": 1.0 if occ is None else float(occ),
                 "source_values": [row[cx], row[cy], row[cz], occ_raw],
+                **({"generated_label": True} if not label else {}),
+                **({"unconfirmed_element": True} if not element or not re.fullmatch(
+                    re.escape(element) + r"(?:\d+[+-]?|[+-]\d*)?", type_symbol, re.I) else {}),
                 "u": uiso,
                 "moment": moment,
             })

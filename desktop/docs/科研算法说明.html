@@ -92,12 +92,13 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p class="check"><strong>手算核对　</strong>两谱 (1,2,3) 与 (3,4,5) 的 Pearson 为 1，但余弦小于 1。两者相差恒定背景。</p>
 <footer>实现文件　workbench/spectral_statistics.py、workbench/spectral_noise.py<br>核对入口　tests/test_spectral_statistics.py、tests/test_spectral_noise.py</footer></section>
 <section id="m7"><h2><span>07</span>晶胞、晶面与配位几何</h2>
+<p>独立位点按显式标签和元素匹配，需人工确认设置、晶轴和原点。以首图晶胞度量对照图减首图的分数坐标差。先用逐分量取整得到距离上界 R，再按 (100)、(010)、(001) 面间距 d 枚举满足 |Δi+nᵢ| ≤ R/d 的整数平移并取最短距离。等距时仅报长度。RMS 为匹配位点距离平方均值的平方根，无占位加权。占位差仅取两份均明确给出的合法值。不展开对称等价点，不拟合结构或传播精修误差。</p>
 <p>以基矢为行组成矩阵 A。晶胞体积取 |det A|，晶向向量为 [u v w] A，晶面法向解 A n = (h,k,l)ᵀ，晶面间距为 1/‖n‖。长度用 Å，体积用 Å³，角度用度。晶面夹角报告 0–90° 的较小夹角。</p>
 <p>按指定中心、半径和元素筛选周期邻位。距离截断仅用来计数。部分占位、未知占位、无序和重合位点可能导致配位数及多面体指标停报。检查 CIF 对称操作、原点、轴设置和占位警告后再跨样品比较。</p>
 <p>同位点混占只画代表原子时，计量仍须累加各物种的占位率。经典 (001) 截段重算混占和分数坐标，保留截段内的笛卡尔位置。衍射使用独立物种位置，同一位置占位率之和超过 1 + 10⁻⁶ 时拒绝计算，不自动归一化。</p>
 <p>键长畸变用平均绝对偏差除以平均长度。体积按邻位凸包计算，只处理 4–16 个非共面邻位。图上旋转、投影与裁切不改变结构参数。</p>
 <p class="check"><strong>手算核对　</strong>边长 5 Å 的立方晶胞体积为 125 Å³，(200) 面间距为 2.5 Å，[010] 位于该面内。</p>
-<footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py</footer></section>
+<footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py、workbench/crystal_views.py、workbench/site_differences.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py、tests/test_site_differences.py</footer></section>
 <section id="m8"><h2><span>08</span>粉末 XRD 物相对照与晶胞精修</h2>
 <p>GSAS-II 交换 CIF 逐块解析相与位点。质量分数和标准不确定度按所选量纲同时换算为百分数，如 0.625(4) 对应 62.5% 与 0.4 个百分点。总量偏差超过 0.1 个百分点即拒绝，不作归一化。单波长核对容差 0.00005 Å，仅作文件一致性检查。相名匹配反射表，分数坐标保留原值，缺失标准不确定度留空。未独立复算物相定量或精修协方差。</p>
 <p>单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。</p>

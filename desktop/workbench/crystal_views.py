@@ -52,6 +52,10 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
         raise ValueError("请选择有效的晶向与配色。")
     if len({v["id"] for v in items}) != len(items):
         raise ValueError("结构不能重复。")
+    compare_sites = options.get("compare_sites", False)
+    if type(compare_sites) is not bool or (single and compare_sites):
+        raise ValueError("请在多份 CIF 对照中确认晶轴、原点、设置和位点对应关系。")
+    structures = []
     panels, rows, warnings, sources = [], [], [], []
     radius = 0
     base = None
@@ -67,6 +71,8 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
         inputs[-1].update(project=source["project"], sample=sample)
         sources.append(source)
         st = read_structure(asset)
+        if compare_sites:
+            structures.append(st)
         project = projector(st["cell"], direction)
         corners = [project(v) for v in product((-.5, .5), repeat=3)]
         radius = max(radius, *(abs(k) for p in corners for k in p[:2]))
@@ -131,7 +137,14 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
                        f"X {pose['pitch']:.6g}°、Z {pose['roll']:.6g}°")
     summary = (f"{orientation} · 共同视野 {span:.3f} Å · "
                "标记仅示元素，重叠位点可能遮挡，不代表占位率。")
-    return params, dict(projection=view, rows=rows, summary=summary, warnings=warnings)
+    data = dict(projection=view, rows=rows, summary=summary, warnings=warnings)
+    if compare_sites:
+        from . import site_differences
+        params["compare_sites"] = True
+        data["site_differences"] = site_differences.compare(structures, rows, warnings)
+        rows[0].update({"匹配位点数":None, "未匹配数":None, "位移 RMS (Å)":None, "最大位移 (Å)":None})
+        data["summary"] += " 位点差异以图 1 为基准。"
+    return params, data
 
 
 def projected_sites(view):

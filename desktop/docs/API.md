@@ -1104,3 +1104,9 @@ structure 工作流允许节点 {"op":"sites","from":"quality","options":{}}，�
 - POST /api/desktop/setup 的 catalog 新增 study_path。离线项有新版可用时为 state=missing、upgrade=true，已就绪时提供 path。samples.examples_count 表示附带的示例文件数。仅发送 {"action":"open_study"} 可打开本机已有的学习资料目录，不接受外部路径。安装使用原 install 与 confirm 机制，不覆盖同名目标。
 - POST /api/desktop/project/opus 有可读日志块时返回 history。新导入保存在 metadata.opus.history。POST /api/desktop/project/opus/history 用 project 和 asset 从本机已归档原件重读，返回 sha256 及 history，未发现匹配块时为 null。scope 固定 file。block_count 为匹配块数，blocks 记录 id、bytes、sha256、encoding 和 skipped，steps 仅有 block、entry、operation 和 parameters。limited 表示达到上限或无法解码。顺序为文件目录顺序，不能据此推断当前谱块的处理顺序。
 - 原谱质检保留仪器警告，按原件顺序去重。新工作流的 quality 警告按既有机制等待复核，文件夹批处理写入 provenance.review。至少七点的拉曼、红外和 UV–Vis–NIR 同步筛查孤立尖峰，显示总数与前五处坐标，不修复。旧任务的已存检查点不重写。
+
+### CIF 独立位点对照
+
+POST `/api/desktop/project/analyze` 使用 project、asset、operation=contrast，options.items 为 2–6 个 {project,id}，首项对应当前原件。可在人工核对轴、原点、设置与标签后传布尔 compare_sites=true。默认关闭。POST `/api/desktop/crystallography/view` 的多结构预览接受相同 options，旋转和保存时保留确认。
+
+data.rows 增加相对图 1 的匹配数、未匹配数、位移 RMS 与最大值。data.site_differences 含图号、标签、两边的元素与显式占位、状态、整数平移、Δx/y/z、位移 (Å)、Δ占位。Δ 为对照图加平移后减首图。标签需唯一，元素须显式给出，等距方向与未知量返回 null。按空间群声明和操作集合筛查冲突，不自动转换设置或搜索对称等价点。最多 50,000 条明细，单点最多 4,096 个候选，全组最多 300,000 个。出版包附 site-differences.csv。

@@ -40,6 +40,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
   String? error;
   String direction = '001', palette = 'accessible';
   bool grayscale = false;
+  bool compareSites = false;
   double? stackStep;
   List<String> stackOrder = const [];
 
@@ -148,6 +149,16 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
   bool get structure => kind == 'structure';
   int get limit => structure ? 6 : 32;
   bool get gem => kind == 'gem';
+
+  String? get siteBasis {
+    if (!structure || selected.length < 2 || selected.length > limit) return null;
+    // submit() moves the first checked item in the current project to index 0.
+    final key = selected.values.where((v) => v['project'] == widget.project).firstOrNull?['id'];
+    if (key == null) return null;
+    final item = widget.items.where((v) => v['id'] == key && v['kind'] == 'structure').firstOrNull;
+    return item == null ? null : '${item["sample"]} · ${item["name"]}';
+  }
+
   Iterable<String> get kinds => widget.items
       .where((v) => v['project'] == widget.project)
       .map((e) => e['kind'] as String)
@@ -193,6 +204,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                 'items': items,
                 'direction': direction,
                 'palette': palette,
+                if (compareSites && siteBasis != null) 'compare_sites': true,
               }
             : {
                 'items': items,
@@ -257,6 +269,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                       selected.remove(id);
                       stackOrder = stackOrder.where((key) => key != id).toList();
                     }
+                    compareSites = false;
                     if (selected.length < 2) stackStep = null;
                     error = null;
                   })),
@@ -312,6 +325,7 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                         : (v) => setState(() {
                               kind = v!;
                               selected.clear();
+                              compareSites = false;
                               stackStep = null;
                               stackOrder = const [];
                               error = null;
@@ -401,6 +415,22 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                   : gem
                       ? '空读数自动记入排除清单。'
                       : '默认色觉友好配色，最多 8 个分面。归一化仅用于绘图，原始单位未知或不一致时不汇总峰顶强度。'),
+              if (siteBasis case final String basis)
+                CheckboxListTile(
+                    key: const ValueKey('contrast-compare-sites'),
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    title: Tooltip(
+                        message: basis,
+                        child: Text('比较独立位点 · 基准 $basis',
+                            maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    subtitle: const Text('我已核对晶轴、原点与晶体学设置一致，同一标签指同一位点。'),
+                    value: compareSites,
+                    onChanged: busy ? null : (value) => setState(() {
+                      compareSites = value == true;
+                      error = null;
+                    })),
               TextField(
                   decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search), hintText: '筛选样品或文件名'),

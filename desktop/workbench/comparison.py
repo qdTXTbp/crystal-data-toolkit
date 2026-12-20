@@ -37,6 +37,8 @@ def compare(db, primary, options, inputs, record_input):
     if "stack" in options and (kind not in analysis.AXIS or type(options.get("normalize", False)) is not bool
                                or type(options.get("facets", False)) is not bool):
         raise ValueError("堆叠仅适用于光谱或衍射曲线，请核对独立归一化和分面设置。")
+    if kind != "structure" and "compare_sites" in options:
+        raise ValueError("逐位点比较只适用于 CIF 结构。")
     if kind == "structure":
         from .crystal_views import compare as project_cells
         return project_cells(db, primary, options, inputs, record_input)

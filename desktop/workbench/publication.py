@@ -585,6 +585,12 @@ def describe(record, title, cfg, outputs):
     if data.get("projection"):
         from .crystal_views import projected_sites
         outputs["projected-sites.csv"] = csv_result({"rows":list(projected_sites(data["projection"]))})
+        if data.get("site_differences"):
+            from .site_differences import csv_bytes
+            outputs["site-differences.csv"] = csv_bytes(data["site_differences"])
+            caption += ("\n逐位点差异见 site-differences.csv。以图 1 晶胞为度量，"
+                        "对照图加整数平移后减首图。仅匹配同标签、同元素的独立位点。"
+                        "等距像不报告方向。占位缺失或无效不补值。")
         caption += "\n投影坐标以晶胞中心为原点，X 向右、Y 向上、正深度指向观察者。原投影序号对应记录中各图的原子数组，从 1 开始。"
     if data.get("multiphase"):
         from .xrd_phases import attachments

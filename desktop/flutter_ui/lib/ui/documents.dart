@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
 import 'sample_browser.dart';
+import 'site_differences.dart';
 import 'peak_review.dart';
 import 'comparison.dart';
 import 'beam_correction.dart' show beamCorrectionOp, BeamSummary;
@@ -455,6 +456,8 @@ class _ReferencePaneState extends State<ReferencePane> {
             description: data['summary']?.toString(),
             spectra: data['spectral_view'] != null,
             result: doc.result!),
+      if (data['site_differences'] case final List differences)
+        SiteDifferences(rows: differences, english: english),
       if (trend)
         SeriesTrendView(data: data, english: english, tableOnly: !plot)
       else if (data[beamCorrectionOp] is Map)
