@@ -286,6 +286,11 @@ def project_check(body):
     return result
 
 
+def series_trend(body):
+    from workbench.series_trend import handle
+    return handle(store(), body)
+
+
 def beam_correction(body):
     from workbench.beam_records import handle
     return handle(store(), body)
@@ -761,6 +766,9 @@ def project_source(body):
             channels = "、".join(str(k+1) for k in [origin["channel"], *origin.get("compare", [])])
             source=(f"原谱派生区间 {origin['lo']}–{origin['hi']} · 第 {channels} 通道 · "
                     f"全部实测点按横轴升序排列 · 来源结果 {origin['result']}。")
+        elif origin and origin.get("method") == "series_trend":
+            source = (f"逐帧派生表 · {origin['metric']} · 结果版本 {origin['version']} · "
+                      f"来源结果 {origin['result']}。")
         elif origin and origin.get("method") == "beam_correction":
             source = (f"样品与参考校正派生谱 · {origin['unit']} · {origin['lo']}–{origin['hi']} · "
                       f"来源结果 {origin['result']} · 原始输入及逐点记录请查看来源结果。")
@@ -937,6 +945,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/analyze"): project_analyze,
     ("POST", "/api/desktop/tables"): desktop_tables,
     ("POST", "/api/desktop/tables/paper"): paper_preview,
+    ("POST", "/api/desktop/spectroscopy/trend"): series_trend,
     ("POST", "/api/desktop/spectroscopy/beam"): beam_correction,
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,

@@ -45,3 +45,7 @@
 - 以逐帧 NPT、FXV、LXV、CSF 为准。每帧只乘一次自己的 CSF，非单位系数还须与记录的最小值和最大值对应。缺少有效坐标、区间矛盾或比例不可确认时，请在原厂软件导出。不同版本的非单位比例和跳采编码仍需真实数据复核。
 - 布局参考 [brukeropus 序列读取说明](https://joshduran.github.io/brukeropus/brukeropus/file/parse.html)和[帧字段表](https://joshduran.github.io/brukeropus/brukeropus/file/constants.html)。秒和强度比例的含义见 [Bruker OPUS 参数手册](https://shaker.umh.es/Investigacion/OPUS_script/BRUKER_OPUS4_programming.pdf#page=227)。
 - [公开原件 OPUS_assembled_file.0](https://github.com/spectrochempy/spectrochempy_data/blob/b30340ca574109c250b960e1b3dd7f7b8a108e8d/testdata/irdata/OPUS/OPUS_assembled_file.0) 的 SHA-256 为 `9e1a1be39f017185b76336c5be6fa893d2b6b6dd4b84759f3628ac71ae59571e`。直接查看字节布局，吸光度与样品单通道各有 95 帧，每帧 1607 点，帧信息 152 字节，块尾多一个全零字。统一测试时对照 [SpectroChemPy 公开示例](https://www.spectrochempy.fr/stable/userguide/importexport/importOPUS.html)核对波数、时间和吸光度。原件没有随项目分发，本轮未运行程序验证。
+
+## 测量时间序列
+
+按[双窗练习](序列特征窗趋势.md)对比两个吸收带的变化。可以用起始、结束或中点时间，也可按帧号排列。选择全部实存帧只读当前块。跳过的测次不会生成虚拟谱。

@@ -115,6 +115,9 @@ def method_text(result,kind):
         if op=="peaks" and not p.get("preparation"):
             text+=f"，基线 {p['baseline']}"
         return text
+    if op == "series_trend":
+        from .series_plot import method
+        return " ".join(method(result["data"])[:-1]).rstrip("。")
     if op == "beam_correction":
         detail = result["data"]["beam_correction"]
         formula = {"fraction": "透过率比例 T = (S − D)/(R − D)",
@@ -245,6 +248,8 @@ def describe(result,asset,intent):
     origin=primary.get("derivation") or {}
     missing=[k for k in REQUIRED.get(kind,()) if cond.get(k) in ("",None)]
     warnings=list(data.get("warnings") or [])+list(proof.get("review") or [])
+    if op == "series_trend":
+        warnings.append("帧间趋势不能直接解释成反应速率或浓度变化。请复核采集间隔与测量条件。")
     if op=="spectrum_window":
         warnings.extend(window_warnings(asset,p))
         warnings.append("区间最大值位置未经分峰，积分包含背景，请复核窗口与强度单位。")
@@ -340,7 +345,7 @@ def describe(result,asset,intent):
     if origin.get("method") == "beam_correction":
         trace["spectrum_origin"] = {k: origin[k] for k in ("method", "result", "version", "output_sha256",
                                                           "mode", "align", "lo", "hi", "sources")}
-    if op in ("beam_correction","colorimetry","crystallite","cell_refine","absorption_bands","compare","multiphase","extension",
+    if op in ("series_trend","beam_correction","colorimetry","crystallite","cell_refine","absorption_bands","compare","multiphase","extension",
               "fit","joint_fit","spectrum_window","spectral_map","spectral_stats","peak_match","gsas_profile","difference","gem_report"):
         trace["method_details"]=method
     return dict(title=INTENTS[intent]+"草稿",text=text,warnings=warnings,trace=trace,

@@ -205,6 +205,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         height=max(130,width*.94)
     if data.get("beam_correction"):
         height=max(128,width*.96)
+    if data.get("series_trend"):
+        height=max(72,width*.68)
     if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
         height=max(115,width*.85)
     if data.get("section"):
@@ -282,6 +284,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             draw(fig,data,cfg)
         elif data.get("gsas_profile"):
             from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("series_trend"):
+            from .series_plot import draw
             draw(fig,data,cfg)
         elif data.get("beam_correction"):
             from .beam_plot import draw
@@ -537,6 +542,10 @@ def describe(record, title, cfg, outputs):
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
           any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
         *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("series_trend"):
+        from .series_plot import method, attachment
+        caption += "\n" + "\n".join(method(data))
+        outputs["series-method.json"] = pack(attachment(record)).encode()
     if data.get("beam_correction"):
         from .beam_plot import method, attachment, csv_bytes
         caption += "\n" + "\n".join(method(data))
@@ -737,7 +746,13 @@ def build(record, project_name, options, preview=False):
     from html import escape
     quant_note = ""
     quant_report = ""
-    if data.get("beam_correction"):
+    full_head, full_rows = head, rows
+    if data.get("series_trend"):
+        from .series_plot import excerpt, excerpt_note, report
+        head, rows = excerpt(data)
+        quant_note = excerpt_note(data)
+        quant_report = report(data)
+    elif data.get("beam_correction"):
         from .beam_plot import report
         quant_note = data["summary"]
         quant_report = report(data)
@@ -765,7 +780,7 @@ def build(record, project_name, options, preview=False):
     outputs.update({"caption.txt":caption.encode(),"record.json":pack(record).encode(),
                     "table.csv":csv_result({"rows":data["rows"]}) if data.get("beam_correction") else csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],note),
                     "tables.tex":standalone(title,head,rows,stats_head,stats_rows,cfg["decimals"],note),
-                    "table.xlsx":workbook(head,rows,title,cfg["decimals"],caption,stats,paper)})
+                    "table.xlsx":workbook(full_head,full_rows,title,cfg["decimals"],caption,stats,paper)})
     if stats:
         outputs["statistics.csv"]=csv_result({"rows":stats})
         outputs["statistics.tex"]=latex(stats_head,stats_rows,title,cfg["decimals"])

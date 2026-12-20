@@ -18,6 +18,16 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("series_trend"):
+        trend = data["series_trend"]
+        names.update(frame="帧号", channel="通道号", run="运行编号", plane="平面号",
+                     z="Z 坐标", z_unit="Z 单位", w="W 坐标", w_unit="W 单位",
+                     srt="帧起始 (s)", ert="帧结束 (s)", coordinate="横轴 · " + trend["coordinate_label"],
+                     position="主峰位置", height="主峰高度", width="主峰 FWHM", area="主窗面积",
+                     ref_position="参比峰位置", ref_height="参比峰高度", ref_width="参比峰 FWHM",
+                     ref_area="参比窗面积", height_ratio="峰高比", area_ratio="面积比",
+                     count="主窗点数", ref_count="参比窗点数", segment="连续段", status="帧状态")
+        names[trend["metric"]] = trend["metric_label"]
     if data.get("beam_correction"):
         names.update(points="样品点数", invalid="无效点数", interpolated="插值点数",
                      min="校正最小值", max="校正最大值")
@@ -132,6 +142,9 @@ def html_table(head, rows, digits):
 
 
 def report_tables(data, digits):
+    if data.get("series_trend"):
+        from .series_plot import excerpt, excerpt_note
+        return "<p>" + escape(excerpt_note(data)) + "</p>" + html_table(*excerpt(data), digits)
     main = html_table(*matrix(data), digits)
     if data.get("gem_report"):
         from .gem_report import SECTIONS

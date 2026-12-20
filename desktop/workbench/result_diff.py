@@ -54,6 +54,11 @@ def sections(store,project,key):
         metrics["峰表（按行序，未匹配峰位）"]=data["rows"]
     if data.get("fit_diagnostics",{}).get("parameters"):
         metrics["拟合参数"]=data["fit_diagnostics"]["parameters"]
+    if "series_trend" in data:
+        trend = data["series_trend"]
+        source["序列"] = {k: trend[k] for k in ("format", "block", "axis", "signal")}
+        metrics["逐帧趋势"] = [{k: row[k] for k in ("frame", "coordinate", trend["metric"], "segment")}
+                              for row in data["rows"]]
     if "beam_correction" in data:
         metrics["逐点校正"] = data["rows"][0]
         source["校正通道"] = data["beam_correction"]["sources"]

@@ -263,6 +263,8 @@ def package(cfg, records, project, titles, preview, ranges=None):
     """Use resolved, verified records so a workflow may span more than one project."""
     if any(r.get("operation") in ("instrument_method", "vendor_comparison", "beam_correction") for r in records):
         raise ValueError("仪器记录请使用单独导出或项目报告。")
+    if (cfg.get("shared") or cfg.get("linked")) and any(r["data"].get("series_trend") for r in records):
+        raise ValueError("序列趋势保留各自的坐标、平面和图例，请关闭共享图例和坐标。")
     files = draw(cfg, records, preview)
     if preview:
         if ranges is not None:

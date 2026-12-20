@@ -214,6 +214,10 @@ def handle(db,body):
             _read_quantities(meta["sheet"].get("columns"))
         current,revision=draft(db,asset,"open",versioned=True)
         reply=dict(rows=rows,sha256=asset["sha256"],sheet=meta.get("sheet"),draft=current)
+        origin = meta.get("derivation") or {}
+        if origin.get("method") == "series_trend":
+            from .series_trend import table_columns
+            reply["sheet"] = table_columns(db, asset, origin, rows[0])
         if body.get("paged") is True:
             source=dict(body,sha256=asset["sha256"])
             reply.update(pageSize=sheet_pages.PAGE,revision=revision)

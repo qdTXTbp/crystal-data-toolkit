@@ -988,3 +988,24 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 - `POST /api/desktop/project/opus` 的可用序列块新增 series，含 count、declared、store_table、warnings、traces。count 为实际帧数，declared 为头部声明数，store_table 为闭区间列表。每帧含 index、run、srt、ert、points、first、last、grid、csf、encoding、nss、nsr、nsn。SRT 和 ERT 使用秒，run 没有区间表时为 null。grid 按点数和有序端点生成，仅在 OPUS 等距网格内比较。
 - 项目导入的 opus_selections 按文件传 `{"block":"b1","sha256":"预览摘要","indices":[3,0]}`。收件箱接收平铺同名字段。序列即使仅有一帧也须显式传 indices，限 1–32 个不重复同网格帧。一维块不得传该字段。保存 mapping.opus_indices 和 metadata.opus.series.selected，保留选择顺序。
 - `POST /api/desktop/project/opus/export` 使用 project 和 asset，返回 path、output、traces、points、selected、warnings。ZIP 的 series.json 使用 crystal.opus-series/1，traces.csv 在 SPC 的 11 列后追加 run、srt、ert、csf。trace_index、point_index、selected_channel 从 0 开始，未选的通道留空。run 保持文件原值。所选块所有实存帧均参与导出，其他块不导出。
+
+## SPC 与 OPUS 序列趋势（实验性）
+
+`POST /api/desktop/spectroscopy/trend` 接受项目内已归档的 ir、raman 或 uvvis 原件。
+
+```json
+{
+  "action": "preview", "project": "<项目 ID>", "asset": "<原件 ID>",
+  "options": {
+    "scope": "all", "coordinate": "z", "metric": "area_ratio",
+    "lo": 1060, "hi": 1140, "baseline": "linear", "polarity": "positive",
+    "reference": {"lo": 960, "hi": 1040}
+  }
+}
+```
+
+- scope 为 selected 或 all，前者按归档选帧，后者按全部 SPC 子谱或单个 OPUS 块的实存帧。至少两帧。输出按原件帧序。coordinate 为 frame、z、srt、mid。OPUS 的 z 为结束时间，srt、mid 仅 OPUS 可用，时间单位秒。SPC 的 z 按原件单位。
+- metric 为 height、position、width、area、height_ratio 或 area_ratio。后两者必须提供 reference。baseline 可选 linear（默认）或 none，polarity 可选 positive（默认）或 negative。端点均为原件轴单位。
+- preview 可附同一原件同类结果 parent。返回 series_trend、summary、metrics、warnings、rows 和 review_sha256。行中 frame、channel、plane 从 1 起，区别于交换包从 0 起的序号。run 为原测次，segment 为绘图连续段，status 为逐帧说明。无结果时保留 null。
+- 以相同项目、原件、parent 和参数改 action 为 save，并传回 review_sha256。重算核对输入、参数和输出，至少两个有效点才保存。返回 operation 为 series_trend 的完整记录。
+- `{"action":"derive","project":"<项目 ID>","result":"<趋势结果 ID>"}` 复核原件及结果并生成逐帧表，返回 asset 和 result。打开表格再次校验来源与表内容。详见[趋势说明](序列特征窗趋势.md)。

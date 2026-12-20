@@ -370,6 +370,17 @@ class Projects:
             params, data, checked = instrument_record
             if inputs[0] != checked:
                 raise ValueError("原谱信息已变化，请重新预览。")
+        elif operation == "series_trend":
+            from . import series_trend
+            if batch or workflow or not review_sha256:
+                raise ValueError("请预览并核对序列趋势后保存。")
+            if parent:
+                series_trend.verified(self, project, parent)
+            params, data = series_trend.calculate(asset, options, inputs[0])
+            if data[operation]["valid"] < 2:
+                raise ValueError("至少需要两个有效坐标和指标对才能保存趋势。")
+            if series_trend.review(asset, parent, params, data, inputs[0]) != review_sha256:
+                raise ValueError("原件、帧选择或窗口参数已改变，请重新预览。")
         elif operation == "beam_correction":
             from .beam_correction import calculate
             from .beam_records import review_digest

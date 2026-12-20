@@ -795,3 +795,13 @@ GitHub 与 CNB 的 dev/v5.0 都已同步到 337b5ac39574f0d0ab53be5f808f60597b81
 - 续接 337b5ac3。新增 opus_series.py，复用既有 OPUS 选块和 SPC 通道排序、全帧 ZIP。SRT/ERT 为秒，支持存谱区间、跳采和单个末尾填充字。公开实谱的原始布局和待核对数值来源见 [OPUS](OPUS光谱.md)，未分发外部原件。保留一维路径。
 - Cospan 任务 dsh-261220012634-89864a，标签 xt50-opus43，状态 done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。只传虚构规则，6 帧共 90 个强度与测次核对后用于教学文件。并行完成 Flutter、交换和公开资料核对，主线程完成解析、接线和复核。
 - 尚未运行应用、测试、分析器、构建或发布。后续集中核对 95 帧实谱、非单位 CSF、跳采、最后一帧、缺失帧、批量与工作台重开。下一步接入 SPC 与 OPUS 采集序列的特征窗趋势分析，复用现有区间统计、报告和出版体系，保留原计划所有遗留方向与正式交付。
+
+### OPUS 时间序列同步回执
+
+GitHub 与 CNB 的 dev/v5.0 都已同步到 16e0d44a2cfd147872940530f737d740355ade85，树 390c7b38d258ac769ba3705aceee25e2147fe213，README 9950b98082fbe695e365b7f84176a71400acbaed。本批 28 份文件，保留 main、v4.1、实际暂存区和四张本地图片。回执随下批同步。
+
+### 2026-12-20　序列特征窗趋势与逐帧派生表
+
+- 新增 workbench/series_trend.py、series_plot.py 与 Flutter series_trend.dart。项目入口、API、来源、版本、出版、逐帧派生和结果比较已接入。SPC 归档的选帧映射须与总帧数及原件一致。详见[操作与边界](序列特征窗趋势.md)。
+- Cospan Job dsh-261220013616-6890ef，短标签 xt50-trend44，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅提供虚构公式，核对 6 行设计值后保存教学 CSV。并行完成前端和出版接入，主线程完成算法、来源核对与整合。
+- 未运行应用、测试、分析器、构建或发布。统一验证时覆盖倒序选择、跳采、重置、跨平面、空值、近零参考、完整导出与派生表回溯。下一步将趋势方法接入工作流与实操课程。保留总计划的 15 项和交付要求。

@@ -39,7 +39,7 @@ def envelope(body,facts):
         options.append("crystal")
     if facts["method"] in ("fit","joint_fit"):
         options.append("residual")
-    if facts["method"] in ("fit","joint_fit","preprocess","peaks","spectrum_window","peak_match","spectral_map"):
+    if facts["method"] in ("fit","joint_fit","preprocess","peaks","spectrum_window","peak_match","spectral_map","series_trend"):
         options.append("peaks")
     # External input contains only controlled vocabulary and selected numbers.
     messages=[dict(role="system",content="为科研草稿挑选最相关的 1 至 3 条复核建议，按重要性排序。"

@@ -96,6 +96,15 @@ def export_series(store, project_id, asset_id, output_dir):
     source = input_record(asset)  # Verifies the complete archived byte stream against SHA-256.
     reader = Reader(asset["content"])
     preview = reader.preview()
+    channels, selection = spc_channels(asset, source, preview)
+    warnings = list(preview["warnings"])
+    if selection == "unknown":
+        warnings.append("旧版多谱记录缺少已选通道信息。已导出所有子谱，不推断选中关系。")
+    return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
+                   prefix="SPC", selection=selection, columns=_COLUMNS, history=preview["history"])
+
+
+def spc_channels(asset, source, preview):
     traces = preview["traces"]
     if not traces or any(t["index"] != i or t["points"] <= 0 for i, t in enumerate(traces)):
         raise ValueError("SPC 子谱序号或点数不完整。")
@@ -104,14 +113,10 @@ def export_series(store, project_id, asset_id, output_dir):
     if selection == "archived":
         expected = [traces[i] for i in channels]
         if (not channels or meta["spc"]["selected"] != expected or
-                meta["spc"]["sha256"] != source["sha256"] or
-                list(channels) != (meta.get("mapping") or {}).get("spc_indices", [0])):
+                meta["spc"].get("count") != len(traces) or meta["spc"].get("sha256") != source["sha256"] or
+                list(channels) != (meta.get("mapping") or {}).get("spc_indices", [0] if len(traces) == 1 else None)):
             raise ValueError("SPC 子谱映射与归档原件不一致。")
-    warnings = list(preview["warnings"])
-    if selection == "unknown":
-        warnings.append("旧版多谱记录缺少已选通道信息。已导出所有子谱，不推断选中关系。")
-    return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
-                   prefix="SPC", selection=selection, columns=_COLUMNS, history=preview["history"])
+    return channels, selection
 
 
 def _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
@@ -130,7 +135,7 @@ def _export(store, project_id, output_dir, reader, source, preview, channels, wa
                 selected=len(channels) if selection != "unknown" else None, warnings=warnings)
 
 
-def _opus_channels(saved, mapping, block, preview):
+def opus_channels(saved, mapping, block, preview):
     """Verify both physical block identity and ordered frame-to-channel membership."""
     traces = preview["traces"]
     if (not traces or preview["count"] != len(traces)
@@ -166,7 +171,7 @@ def export_opus(store, project_id, asset_id, output_dir):
     source = input_record(asset)
     reader = opus.series_reader(asset)
     preview = reader.preview()
-    channels = _opus_channels(source.get("opus"), asset.get("mapping"), reader.block, preview)
+    channels = opus_channels(source.get("opus"), asset.get("mapping"), reader.block, preview)
     warnings = list(preview["warnings"])
     warnings.append("SRT、ERT 分别为帧的起始和结束时间，单位为秒。保留原始读数，不推断绝对时刻。")
     return _export(store, project_id, output_dir, reader, source, preview, channels, warnings,
