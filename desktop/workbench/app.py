@@ -60,6 +60,12 @@ def _profile_summary(asset):
         return ""
     parts = [f"本机仪器档案 {profile['label']} v{profile['revision']}",
              profile["vendor"], profile["model"], profile["software"], profile["firmware"]]
+    receipt = asset["metadata"]["instrument_source"].get("acquisition")
+    if receipt:
+        parts += ["外部完成回执", "测次 " + receipt["run"], receipt["started"] + " 至 " + receipt["observed"],
+                  "回执 SHA-256 " + receipt["sha256"]]
+        if receipt.get("method_sha256"):
+            parts += ["方法 SHA-256 " + receipt["method_sha256"], receipt.get("method_title", "未唯一匹配方法")]
     latest = profile.get("latest")
     if latest:
         parts += ["接收前的历史查询，不代表采集时状态", latest["checked"], latest["message"]]

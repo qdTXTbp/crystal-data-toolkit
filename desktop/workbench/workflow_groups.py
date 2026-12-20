@@ -498,6 +498,8 @@ def summarize(store,group,config,progress=None):
         count+=1
         data=result["data"]
         proof=result["params"]["provenance"]
+        from .acquisition_receipts import summary as receipt_summary
+        row.update(receipt_summary(proof["inputs"][0]))
         row.update({"实际参数":effective_method(result),"版本":proof["version"],"摘要":data["summary"],"结果":result["id"],
                     "结果 SHA-256":proof["output_sha256"]})
         if op in ("peaks","fit"):

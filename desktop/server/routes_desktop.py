@@ -77,6 +77,9 @@ def vendor_comparison(body):
 
 
 def instrument_profiles(body):
+    if body.get("action") == "capabilities":
+        from workbench.instrument_capabilities import handle
+        return handle(store(), body)
     from workbench.instrument_profiles import handle
     return handle(body)
 

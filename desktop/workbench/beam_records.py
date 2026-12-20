@@ -48,6 +48,9 @@ def _derivative(record):
     origin = dict(method=OP, result=record["id"], source=record["asset"], source_sha256=source["sha256"],
                   output_sha256=proof["output_sha256"], version=proof["version"], channel=params["channel"],
                   **{k: detail[k] for k in ("sources", "lo", "hi", "mode", "unit", "align")})
+    receipt = source.get("instrument_source", {}).get("acquisition")
+    if receipt:
+        origin["acquisition"] = receipt
     profile = source.get("instrument_source", {}).get("profile")
     if profile:
         origin["profile"] = profile

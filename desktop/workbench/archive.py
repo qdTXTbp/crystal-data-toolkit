@@ -181,6 +181,8 @@ def restore_data(archive,target):
                         count+=1
                 if meta["tables"][table]!={"count":count,"sha256":digest.hexdigest()}:
                     raise ValueError(f"备份校验不一致：{table}")
+            from .acquisition_receipts import verify_archive as verify_receipts
+            verify_receipts(db)
             if meta["schema"]>=8:
                 from .workflow_groups import verify_groups
                 verify_groups(db)

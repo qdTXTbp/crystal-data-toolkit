@@ -2130,6 +2130,16 @@ class ProjectsState extends State<ProjectsDialog> {
           if (source['template'] != null) '${widget.english ? "Template" : "模板"} ${source["template"]}',
           'SHA-256 ${source["source_sha256"]}',
         ].join('\n')),
+        if (source['acquisition'] case final Map receipt) ...[
+          const SizedBox(height: 6),
+          AcquisitionSummary(receipt: receipt, english: widget.english, archived: true),
+          if (receipt['method_result'] case final String methodId)
+            TextButton.icon(
+                onPressed: _busy || !records.any((r) => r['id'] == methodId &&
+                    r['operation'] == 'instrument_method') ? null : () => _work(() => _readResult(methodId)),
+                icon: const Icon(Icons.description_outlined),
+                label: Text(widget.english ? 'Open acquisition method' : '查看采集方法档案')),
+        ],
         if (source['profile'] case final Map profile) ...[
           const SizedBox(height: 6),
           Text(widget.english ? 'Archived instrument profile' : '随原谱保存的仪器档案',

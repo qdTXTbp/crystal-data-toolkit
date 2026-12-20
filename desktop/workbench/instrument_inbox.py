@@ -8,7 +8,7 @@ import stat
 from threading import Lock
 import time
 
-from . import analysis, workflows
+from . import analysis, workflows, acquisition_receipts
 from .store import name, now
 from .method_fields import OPAQUE as _METHODS
 
@@ -99,7 +99,8 @@ def _jcamp_intake(raw, kind):
     return len(blocks), len(blocks) == 1 and _explicit_axis(kind, blocks[0]["axis"])
 
 
-def _scan(db, project, folder, kind):
+def _scan(db, project, folder, kind, profile=None, required=False):
+    methods = {}
     items = []
     warnings = []
     with db.connect() as conn:
@@ -116,31 +117,58 @@ def _scan(db, project, folder, kind):
             if entry.name.startswith((".", "~")) or not entry.is_file(follow_symlinks=False):
                 continue
             path = Path(entry.path)
+            # A timeout may leave only the receipt. Keep that observation visible
+            # without treating its declared filename as a path to open.
+            orphan = False
+            if entry.name.lower().endswith(acquisition_receipts._SUFFIX):
+                leaf = entry.name[:-len(acquisition_receipts._SUFFIX)]
+                if (not leaf or leaf.endswith((".", " ")) or leaf.startswith((".", "~"))
+                        or os.path.lexists(folder / leaf)):
+                    continue
+                path = folder / leaf
+                orphan = True
             suffix = path.suffix.lower()
             opus = analysis.opus.is_opus(suffix)
             if not opus and suffix not in analysis.TEXT | analysis.SPECTRUM | _METHODS:
                 continue
             auto = suffix in _AUTO
-            item = dict(name=entry.name, path=str(path), size=0, stamp="", status="writing", reason="",
+            item = dict(name=path.name, path=str(path), size=0, stamp="", status="writing", reason="",
                         sha256="", text=suffix in analysis.TEXT, opus=opus, spc=suffix == ".spc",
                         jcamp=suffix in _JCAMP, auto=auto and suffix not in _JCAMP)
             items.append(item)
             key = (project, kind, path)
             try:
                 info = entry.stat(follow_symlinks=False)
+                if orphan or not info.st_size:
+                    with _lock:
+                        _seen.pop(key, None)
+                    receipt, _, _, reason = acquisition_receipts.inspect(
+                        db, project, kind, path, None, profile, required)
+                    if receipt:
+                        item["acquisition"] = receipt
+                        if receipt["status"] not in ("running", "completed"):
+                            item["status"] = "error"
+                    item.update(reason=reason or "等待仪器写入。", auto=False)
+                    continue
                 item.update(size=info.st_size, stamp=str(info.st_mtime_ns))
                 if suffix in _METHODS:
                     item.update(status="unsupported", reason="方法文件请在谱图的仪器方法记录中关联。")
-                    continue
-                if info.st_size == 0:
-                    item["reason"] = "等待仪器写入。"
-                    with _lock:
-                        _seen.pop(key, None)
                     continue
                 total += min(info.st_size, _LIMIT)
                 if total > 256 * 1024 * 1024:
                     raise ValueError("单轮扫描量超过 256 MiB，请分目录接收。")
                 raw, digest, stamp = _read(path)
+                receipt, _, receipt_stamp, reason = acquisition_receipts.inspect(
+                    db, project, kind, path, digest, profile, required, methods)
+                if receipt:
+                    item["acquisition"] = receipt
+                if reason:
+                    with _lock:
+                        _seen.pop(key, None)
+                    if receipt and receipt["status"] != "running":
+                        item["status"] = "error"
+                    item.update(reason=reason, auto=False)
+                    continue
                 if suffix == ".spc":
                     count = _check_spc(raw, kind)
                     item["auto"] = auto = count == 1 and not raw[0] & 32 and not any(raw[252:257])
@@ -148,7 +176,7 @@ def _scan(db, project, folder, kind):
                     count, auto = _jcamp_intake(raw, kind)
                     item.update(jcamp_count=count, auto=auto)
                 item["sha256"] = digest
-                if not _stable(key, (digest, stamp)):
+                if not _stable(key, (digest, stamp, receipt_stamp)):
                     item["reason"] = "等待连续两次扫描内容相同。"
                 elif digest in known:
                     item.update(status="archived", reason="本项目已有相同原件。")
@@ -209,7 +237,7 @@ def _run(db, project, added, template):
     return "等待继续。"
 
 
-def _ingest(db, project, folder, kind, body):
+def _ingest(db, project, folder, kind, body, profile=None, required=False):
     leaf = name(body.get("name"), "文件名")
     if leaf in (".", "..") or any(c in leaf for c in "/\\:") or leaf != body.get("name"):
         raise ValueError("请从目录清单选择文件。")
@@ -228,7 +256,13 @@ def _ingest(db, project, folder, kind, body):
             raise ValueError("多子谱、自定义轴或已有处理标记的 SPC 需手动确认。")
     if body.get("sha256") != digest:
         raise ValueError("扫描后文件已变化，请重新核对。")
-    _stable((project, kind, path), (digest, stamp), consume=True)
+    receipt, receipt_text, receipt_stamp, reason = acquisition_receipts.inspect(
+        db, project, kind, path, digest, profile, required)
+    if reason:
+        raise ValueError(reason)
+    if (receipt or {}).get("sha256") != body.get("receipt_sha256"):
+        raise ValueError("采集回执已变化或未复核，请重新扫描。")
+    _stable((project, kind, path), (digest, stamp, receipt_stamp), consume=True)
     mapping = None
     if suffix in analysis.TEXT:
         mapping = body.get("mapping")
@@ -262,16 +296,16 @@ def _ingest(db, project, folder, kind, body):
                 raise ValueError("工作流与光谱类型不同。")
     source = dict(mode="automatic" if automatic else "reviewed", filename=leaf,
                   source_sha256=digest, received=now(), template=template)
-    if "profile" in body:
-        from .instrument_profiles import reference
-        profile = reference(kind, body["profile"])
+    if receipt:
+        source["acquisition"] = receipt
+    if profile:
         if (conditions.get("instrument") not in (None, "", profile["label"])
                 or body.get("instrument") not in (None, "", profile["label"])):
             raise ValueError("仪器名称与所选档案冲突，请核对。")
         conditions = dict(conditions, instrument=profile["label"])
         source["profile"] = profile
     added = db.import_file(project, leaf, kind, raw, mapping, conditions or None,
-                           instrument_source=source)
+                           instrument_source=source, receipt_text=receipt_text)
     if template and not added["reused"]:
         try:
             added["workflow_status"] = _run(db, project, added, template)
@@ -287,8 +321,17 @@ def handle(db, body):
     with db.connect() as conn:
         db.require(conn.execute("SELECT id FROM projects WHERE id=?", (project,)).fetchone(), "项目")
     folder = _folder(body.get("folder"))
+    required = body.get("require_receipt", False)
+    if type(required) is not bool:
+        raise ValueError("请明确是否只接收带完成回执的光谱。")
+    profile = None
+    if "profile" in body:
+        from .instrument_profiles import reference
+        profile = reference(kind, body["profile"])
+    if required and not profile:
+        raise ValueError("只接收完成回执时须选择已启用的仪器档案。")
     if body.get("action") == "scan":
-        return _scan(db, project, folder, kind)
+        return _scan(db, project, folder, kind, profile, required)
     if body.get("action") == "import":
-        return _ingest(db, project, folder, kind, body)
+        return _ingest(db, project, folder, kind, body, profile, required)
     raise ValueError("请选择扫描或接收。")

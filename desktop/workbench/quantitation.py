@@ -152,6 +152,9 @@ def _instrument(proof):
     if p:
         context["profile"] = {k: p[k] for k in ("id", "revision", "vendor", "manufacturer",
                                                "model", "firmware", "software")}
+    receipt = proof.get("instrument_source", {}).get("acquisition") or origin.get("acquisition")
+    if receipt and receipt.get("method_sha256"):
+        context["acquisition_method_sha256"] = receipt["method_sha256"]
     if origin.get("method") == "beam_correction":
         context["beam_sha256"] = origin["output_sha256"]
     return context
@@ -214,7 +217,13 @@ def collect(db, anchor, params, warnings, measure):
     if "beam_recipe" in conditions and any(
             (p.get("derivation") or {}).get("method") != "beam_correction" for p in inputs):
         raise ValueError("请勿混用参考校正派生谱和未经同一流程校正的原件。")
-    profiles = [_instrument(proof).get("profile") for proof in inputs]
+    identities = [_instrument(proof) for proof in inputs]
+    methods = {identity.get("acquisition_method_sha256") for identity in identities}
+    if len(methods - {None}) > 1:
+        raise ValueError("采集回执中的方法摘要不一致，请核对原厂采集参数后分别标定。")
+    if len(methods) > 1:
+        missing.add("采集方法摘要")
+    profiles = [identity.get("profile") for identity in identities]
     known = [p for p in profiles if p]
     if known:
         if any(any(p[k] != known[0][k] for k in ("id", "vendor", "manufacturer", "model", "firmware", "software"))

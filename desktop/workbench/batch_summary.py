@@ -59,6 +59,8 @@ def summarize(store, info, spec, window=None, consume=None):
             trace["output_sha256"] != sha256(pack(result["data"]).encode()).hexdigest()):
             raise ValueError(f"第 {index} 项批次来源或结果校验失败。")
         data = result["data"]
+        from .acquisition_receipts import summary as receipt_summary
+        row.update(receipt_summary(trace["inputs"][0]))
         row.update({"原件 SHA-256": trace["inputs"][0]["sha256"], "版本": trace["version"],
                     "结果 SHA-256": trace["output_sha256"], "摘要": data["summary"]})
         if is_peak:

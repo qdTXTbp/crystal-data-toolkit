@@ -1067,3 +1067,11 @@ summary 动作在存在整批定量记录时增加 quantitations，与报告 tok
 - POST `/api/desktop/spectroscopy/quantitation` 预览时 options 在原有字段基础上加 method_result，使用方法原件作锚点。与 source_result 互斥。沿用现有保存接口并传 review_sha256，调整样品可用同一重建方法的上版定量结果为 parent。方法设置、端点范围与空白策略不符时拒绝，必须有独立 QC。
 - data.quantitation.reconstruction 在方法快照上增加 delta_low、delta_high、worst_delta、status（pass 或 fail）。status 只判曲线，qc_status 判质控。任一失败均抑制未知预测并禁止沿用。后续只传 source_result，保留原核对结果与来源链，不更改普通模型摘要算法。
 - POST `/api/desktop/workflows/report-template` 只接收 `{action:"export",spec}` 或 `{action:"preview",spec,text}`。支持 [crystal.report/1](报告模板交换.md) JSON 与公开 CSV、TSV、XML 表，最多 64 KiB UTF-8。返回 text（规范 JSON）、sha256（text 的 UTF-8 摘要）、kind、channel、summary、removed_footnote、output。服务仅返回规范输出节点，调用方显式应用并另存工作流版本。无文件写入、样品传输或执行授权。
+
+### 采集回执与本机能力清单
+
+POST `/api/desktop/instruments/inbox` 的 scan 与 import 支持相同的 profile（id、revision）和 require_receipt 布尔开关，默认 false。若目录内存在同名光谱文件加 .acq.json 回执，开关关闭仍须核对。详见 [crystal.acquisition/1](采集回执与仪器能力.md)。回执关联使用桌面会话，不允许提供任意附件路径。
+
+- scan 的 items 可带 acquisition，含 run、started、observed、status、sha256（原始回执字节）、可选 method_sha256 和唯一匹配时的 method_result、method_title、method_output_sha256。光谱尚未出现时可展示同名回执，不能导入。状态 running 等待，timeout、failed、cancelled 报错。
+- import 带回执时须提交 receipt_sha256 和既有 sha256。要求原件与回执共同稳定。保存 metadata.instrument_source.acquisition 和校验用回执文本。项目概览与结果输入不返回回执原文。恢复时核对原件、回执字节及方法链接，不依赖本机档案或采集目录。
+- POST `/api/desktop/instruments/profiles` 使用 `{action:"capabilities",kind:"uvvis"}`，kind 亦可为 ir 或 raman。返回本机当前版本 items，每条包括档案身份、permissions、enabled、blocked、can_receive、can_query、can_control 和 counts（files、receipts、methods、comparisons、rebuild_pass、rebuild_fail、reports、batches、queries）。无许可证明编号、设备地址、路径及样品清单。can_control 固定为 false。

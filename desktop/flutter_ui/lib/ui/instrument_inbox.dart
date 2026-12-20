@@ -17,6 +17,43 @@ const _statuses = {
   'unsupported': ('暂不支持', 'Unsupported'),
 };
 
+/// The local intake receipt is separate from a polling event in the device profile.
+class AcquisitionSummary extends StatelessWidget {
+  const AcquisitionSummary({super.key, required this.receipt, required this.english,
+    this.archived = false});
+
+  final Map receipt;
+  final bool english, archived;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String zh, String en) => english ? en : zh;
+    final state = switch (receipt['status']) {
+      'completed' => tr('已完成', 'Completed'),
+      'running' => tr('采集中', 'Running'),
+      'timeout' => tr('超时，需到厂商端核实', 'Timeout. Verify in vendor software'),
+      'cancelled' => tr('已取消', 'Cancelled'),
+      'failed' => tr('采集失败', 'Failed'),
+      _ => tr('状态未知', 'Unknown status'),
+    };
+    final lines = [
+      '${tr("采集回执", "Acquisition receipt")} · ${receipt["run"]} · $state',
+      '${tr("开始", "Started")} ${receipt["started"]} · ${tr("观测", "Observed")} ${receipt["observed"]}',
+      if (receipt['method_sha256'] case final String digest) ...[
+        if (receipt['method_result'] != null)
+          '${tr("仪器方法", "Instrument method")} · ${receipt["method_title"] ?? receipt["method_result"]}'
+        else
+          tr('未唯一匹配到归档方法，请核对方法摘要。', 'No unique archived method match. Check the method digest.'),
+        '${tr("方法", "Method")} SHA-256 $digest',
+      ],
+      if (archived) '${tr("回执", "Receipt")} SHA-256 ${receipt["sha256"]}',
+    ].join('\n');
+    final theme = Theme.of(context);
+    return SelectableText(lines, style: theme.textTheme.bodySmall?.copyWith(
+        color: receipt['status'] == 'completed' ? theme.colorScheme.primary : null));
+  }
+}
+
 class InstrumentInbox extends StatefulWidget {
   const InstrumentInbox({super.key, required this.api, required this.project,
     required this.projectName, required this.kind, required this.english,
@@ -39,6 +76,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
   String _folder = '', _template = '';
   bool _busy = false, _paused = false, _auto = false, _locked = false;
   bool _closed = false, _importing = false, _arming = false;
+  bool _requireReceipt = false;
   String? _error;
   List<Map> _items = [], _templates = [];
   List<String> _warnings = [];
@@ -46,7 +84,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
   final _failures = <String, String>{};
   final _observed = <String>{};
   final _pending = <String>{};
-  final _ready = <String, (String, int, String)>{};
+  final _pendingRuns = <String, String>{};
+  final _ready = <String, (String, int, String, String?)>{};
   final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
   final _binary = RegExp(r'\.(jws|spc|jdx|dx)$', caseSensitive: false);
   int _tab = 0;
@@ -84,6 +123,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
   void _disarm() {
     _auto = false;
     _pending.clear();
+    _pendingRuns.clear();
     _ready.clear();
     _session++;
   }
@@ -108,6 +148,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     } catch (e) {
       if (_alive) setState(() {
         _error = e.toString();
+        _items = [];
         _paused = true;
         _disarm();
       });
@@ -136,6 +177,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         _locked = false;
         _template = '';
         _profile = null;
+        _requireReceipt = false;
         _profileNote = null;
         _manualName = '';
         _instrument.clear();
@@ -159,6 +201,9 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
   Map<String, dynamic> _request(String action) => {
     'project': widget.project, 'kind': widget.kind, 'folder': _folder, 'action': action,
+    'require_receipt': _requireReceipt,
+    if (_profile case final Map profile)
+      'profile': {'id': profile['id'], 'revision': profile['revision']},
   };
 
   Future<void> _scan({bool arm = false}) async {
@@ -174,6 +219,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
     // A name that disappears and later reappears is never considered new.
     _pending.retainAll(visible);
+    _pendingRuns.removeWhere((name, _) => !_pending.contains(name));
     _ready.removeWhere((name, _) => !_pending.contains(name));
     // The server also emits a help message for a valid, empty directory.
     // Hard failures throw. A freshly created empty folder is safe to arm.
@@ -186,14 +232,28 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       if (canAuto && firstSeen && _binary.hasMatch(name) &&
           !_failures.containsKey(name)) _pending.add(name);
       if (!_pending.contains(name)) continue;
-      if (status == 'writing' && !_ready.containsKey(name)) continue;
+      final receipt = item['acquisition'];
+      // A pending run may finish but cannot change its ID or silently lose
+      // the receipt and then be picked up as an ordinary spectrum.
+      if (receipt is Map && receipt['run'] is String) {
+        _pendingRuns.putIfAbsent(name, () => receipt['run'] as String);
+      }
+      if (_pendingRuns.containsKey(name) && _pendingRuns[name] != receipt?['run']) {
+        _pending.remove(name);
+        continue;
+      }
+      if (status == 'writing' && !_ready.containsKey(name) &&
+          (receipt == null || receipt['status'] == 'running' || receipt['status'] == 'completed')) {
+        continue;
+      }
       if (status != 'ready' || !_eligible(item)) {
         _pending.remove(name);
         continue;
       }
       // Ready is established by the service on stable snapshots. A ready
       // item waiting behind another import may not change under its name.
-      final stamp = (item['stamp'] as String, item['size'] as int, item['sha256'] as String);
+      final stamp = (item['stamp'] as String, item['size'] as int, item['sha256'] as String,
+          receipt?['sha256'] as String?);
       if (_ready.putIfAbsent(name, () => stamp) != stamp) {
         _pending.remove(name);
         continue;
@@ -217,7 +277,15 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     }
   }
 
+  bool _receiptReady(Map item) {
+    final receipt = item['acquisition'];
+    if (receipt == null) return !_requireReceipt;
+    return _profile != null && receipt is Map && receipt['status'] == 'completed' &&
+        receipt['sha256'] is String && _digest.hasMatch(receipt['sha256']);
+  }
+
   bool _eligible(Map item) =>
+      _receiptReady(item) &&
       item['auto'] == true && item['text'] != true && item['opus'] != true &&
       (item['jcamp'] != true || item['jcamp_count'] == null || item['jcamp_count'] == 1) &&
       _binary.hasMatch(_key(item)) && _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
@@ -234,6 +302,9 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       if (!_safeItem(item) || !_digest.hasMatch(item['sha256'] ?? '')) {
         throw FormatException(tr('请重新扫描核对文件位置与摘要。', 'Rescan to verify the file path and digest.'));
       }
+      if (!_receiptReady(item)) {
+        throw FormatException(tr('请核对仪器档案和采集完成回执。', 'Check the profile and completion receipt.'));
+      }
       if (_templateMissing) throw FormatException(tr('模板已不可用。', 'Template unavailable.'));
       final profile = _profile;
       final instrument = profile == null ? _instrument.text.trim() : profile['label'] as String;
@@ -242,7 +313,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (automatic) 'automatic': true,
         if (_template.isNotEmpty) 'template': _template,
         if (instrument.isNotEmpty) 'instrument': instrument,
-        if (profile != null) 'profile': {'id': profile['id'], 'revision': profile['revision']},
+        if (item['acquisition'] case final Map receipt) 'receipt_sha256': receipt['sha256'],
       });
       if (item['jcamp'] == true || isJcampPath(item['name'])) {
         // The scanner only marks an available single spectrum as automatic.
@@ -295,6 +366,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       final log = [
         _time(), reply['name'], if (automatic) tr('自动', 'Auto'),
         reply['reused'] == true ? tr('已复用', 'Reused') : tr('已归档', 'Archived'),
+        if (item['acquisition'] case final Map receipt)
+          '${tr("测次", "Acquisition")} ${receipt["run"]}',
         if (reply['run'] != null) tr('流程 ${reply["run"]}', 'Run ${reply["run"]}'),
         if (reply['workflow_status'] != null) reply['workflow_status'],
         if (workflow.isNotEmpty) workflow,
@@ -333,7 +406,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     final jcamp = item['jcamp'] == true || isJcampPath(item['name']);
     final more = (item['opus'] == true || spc || jcamp && item['jcamp_count'] != 1) &&
         status == 'archived';
-    final canImport = (status == 'ready' || more) && !_templateMissing &&
+    final canImport = (status == 'ready' || more) && !_templateMissing && _receiptReady(item) &&
         _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
     final colors = Theme.of(context).colorScheme;
     final text = [
@@ -355,6 +428,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(item['name'], style: Theme.of(context).textTheme.titleSmall),
           Text(text, style: Theme.of(context).textTheme.bodySmall),
+          if (item['acquisition'] case final Map receipt)
+            AcquisitionSummary(receipt: receipt, english: widget.english),
           if (retry != null) SelectableText(retry, style: TextStyle(color: colors.error)),
         ]);
         if (box.maxWidth < 400) {
@@ -373,12 +448,24 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
       }));
   }
 
+  Future<void> _changePolicy(VoidCallback update) async {
+    if (!_editable) return;
+    setState(() {
+      _disarm();
+      _items = [];
+      _warnings = [];
+      update();
+    });
+    await _scan();
+  }
+
   // Read only local, enabled profiles on explicit request. Directory polling
   // never refreshes this selection or contacts the instrument.
   Future<void> _chooseProfile() async {
     if (!_editable) return;
     final session = _session;
     setState(() => _profileNote = null);
+    final Map? selected;
     try {
       final reply = await widget.api.postJson('/api/desktop/instruments/profiles',
           {'action': 'list', 'kind': widget.kind});
@@ -392,7 +479,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
             'No enabled profile for this technique. Enter a name manually or enable an instrument profile.'));
         return;
       }
-      final selected = await showDialog<Map>(context: context, builder: (ctx) => AlertDialog(
+      selected = await showDialog<Map>(context: context, builder: (ctx) => AlertDialog(
         title: Text(tr('选择本机仪器档案', 'Choose a local instrument profile')),
         content: SizedBox(width: 530, height: 380, child: ListView.separated(
           itemCount: options.length, separatorBuilder: (_, i) => const Divider(height: 1),
@@ -411,27 +498,26 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
           })),
         actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('取消', 'Cancel')))],
       ));
-      if (!_alive || selected == null || session != _session || !_editable) return;
-      setState(() {
-        if (_profile == null) _manualName = _instrument.text;
-        _profile = Map<String, dynamic>.unmodifiable(selected);
-        _instrument.text = selected['label'];
-      });
     } catch (e) {
       if (!_alive) return;
       setState(() => _profileNote = tr('档案加载失败。仍可手填接收。$e',
           'Unable to load profiles. Manual entry remains available. $e'));
+      return;
     }
-  }
-
-  void _useManualName() {
-    if (!_editable) return;
-    setState(() {
-      _profile = null;
-      _profileNote = null;
-      _instrument.text = _manualName;
+    if (!_alive || selected == null || session != _session || !_editable) return;
+    await _changePolicy(() {
+      if (_profile == null) _manualName = _instrument.text;
+      _profile = Map<String, dynamic>.unmodifiable(selected);
+      _instrument.text = selected['label'];
     });
   }
+
+  Future<void> _useManualName() => _changePolicy(() {
+    _profile = null;
+    _requireReceipt = false;
+    _profileNote = null;
+    _instrument.text = _manualName;
+  });
 
   Widget _settings() {
     return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
@@ -446,8 +532,16 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         icon: const Icon(Icons.sensors_outlined),
         label: Text(_profile == null ? tr('选择档案', 'Use profile') : tr('更换档案', 'Change profile'))),
       if (_profile != null)
-        TextButton(onPressed: _busy || !_editable ? null : _useManualName,
+        TextButton(onPressed: _busy || !_editable || _requireReceipt ? null : () => _work(_useManualName),
             child: Text(tr('切换手填', 'Manual entry'))),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Checkbox(
+            key: const ValueKey('require-acquisition-receipt'),
+            value: _requireReceipt,
+            onChanged: _busy || !_editable || _profile == null ? null
+                : (v) => _work(() => _changePolicy(() => _requireReceipt = v == true))),
+        Flexible(child: Text(tr('只接收带完成回执的光谱', 'Require a completed acquisition receipt'))),
+      ]),
       SizedBox(width: 294, child: InputDecorator(
         decoration: InputDecoration(labelText: tr('后续科研工作流', 'Workflow after import')),
         child: DropdownButtonHideUnderline(child: DropdownButton<String>(
@@ -504,6 +598,9 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         SelectableText(_folder),
         const SizedBox(height: 10),
         _settings(),
+        Text(tr('若有「光谱文件名.acq.json」，必须选用匹配的档案并核对回执。需等待回执时，请先选择档案并勾选上方选项。',
+            'A matching profile is required for any <filename>.acq.json. To wait for receipts, select a profile and check the option above.'),
+            style: Theme.of(context).textTheme.bodySmall),
         if (_profile case final Map pinned)
           SelectableText(tr(
               '已固定 ${pinned["label"]} · v${pinned["revision"]}。文本导入时请将仪器栏留空。',
@@ -514,8 +611,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、单谱 SPC 和单谱 JCAMP-DX 文件。多子谱 SPC、多块 JCAMP-DX、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
             'Auto-import only picks up new, stable JWS, single-spectrum SPC and single-spectrum JCAMP-DX files after activation. Check multi-spectrum SPC, multi-block JCAMP-DX, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
             style: Theme.of(context).textTheme.bodySmall),
-        Text(tr('首次导入后仪器和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
-            'Instrument and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),
+        Text(tr('首次导入后仪器、回执要求和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
+            'Instrument, receipt policy and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),
             style: Theme.of(context).textTheme.bodySmall),
         if (_templateMissing) Text(tr('模板不可用，请核对该模板版本。', 'Check the unavailable template version.'),
             style: TextStyle(color: colors.error)),

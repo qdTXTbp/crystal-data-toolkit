@@ -76,6 +76,9 @@ def input_record(asset):
     if hashlib.sha256(asset["content"]).hexdigest() != asset["sha256"]:
         raise ValueError("原始文件校验失败，请从备份恢复样品。")
     metadata = json.loads(asset["metadata"])
+    if "_receipt_text" in metadata or "acquisition" in metadata.get("instrument_source", {}):
+        from .acquisition_receipts import verify
+        verify(asset["kind"], asset["sha256"], metadata)
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
             **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "instrument_text", "instrument_source") if k in metadata},
@@ -219,12 +222,16 @@ class Projects:
                 "SELECT id, asset, operation, created, params FROM results WHERE project = ? ORDER BY rowid DESC", (project,))]
         for row in item["assets"]:
             row["metadata"] = json.loads(row["metadata"])
+            if "_receipt_text" in row["metadata"] or "acquisition" in row["metadata"].get("instrument_source", {}):
+                from .acquisition_receipts import verify
+                verify(row["kind"], row["sha256"], row["metadata"])
+                row["metadata"].pop("_receipt_text", None)
         for row in item["results"]:
             row["params"] = json.loads(row["params"])
         return item
 
     def import_file(self, project, filename, kind, content, mapping=None, conditions=None, *, sheet=None, derivation=None,
-                    instrument_source=None):
+                    instrument_source=None, receipt_text=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -260,6 +267,10 @@ class Projects:
             alias = PureWindowsPath(filename).stem[:200-len(tail)] + tail
             asset["name"] = filename = name(alias, "含 OPUS 谱块的文件名")
             conditions["intensity_unit"] = block["unit"]
+        if receipt_text is not None:
+            if not instrument_source or "acquisition" not in instrument_source:
+                raise ValueError("回执必须与本次仪器接收记录同时保存。")
+            metadata["_receipt_text"] = receipt_text
         if instrument_source:
             from .instrument_inbox import validate_intake
             validate_intake(asset, metadata, instrument_source)
@@ -273,10 +284,20 @@ class Projects:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
             if instrument_source:
                 db.execute("BEGIN IMMEDIATE")
+                if "acquisition" in instrument_source:
+                    from .acquisition_receipts import check_write
+                    check_write(db, project, kind, metadata, asset["sha256"])
                 for existing in db.execute(
                         "SELECT id,name,kind,metadata FROM assets WHERE project=? AND kind=? AND sha256=?",
                         (project, kind, asset["sha256"])):
                     old = json.loads(existing["metadata"])
+                    prior_source = old.get("instrument_source", {})
+                    if "acquisition" in instrument_source or "acquisition" in prior_source:
+                        if (prior_source.get("acquisition", {}).get("sha256") !=
+                                instrument_source.get("acquisition", {}).get("sha256")
+                                or prior_source.get("profile", {}).get("id") !=
+                                instrument_source.get("profile", {}).get("id")):
+                            raise ValueError("该原谱已归档，不能改绑、移除或补写采集回执。")
                     if (("spc" in metadata or "jcamp" in metadata or "series" in metadata.get("opus", {}))
                             and old.get("mapping") != metadata.get("mapping")):
                         continue

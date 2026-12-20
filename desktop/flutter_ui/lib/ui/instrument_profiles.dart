@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../api.dart';
 
@@ -517,6 +518,124 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
     ]);
   }
 
+  Future<void> _matrix() async {
+    final reply = await _call('capabilities');
+    if (!mounted) return;
+    final rows = (reply['items'] as List).cast<Map>();
+    final labels = {
+      for (final profile in _items)
+        (profile['id'], profile['revision']): profile['label'] as String,
+    };
+    final metrics = {
+      'files': tr('原件', 'Files'),
+      'receipts': tr('完成回执', 'Receipts'),
+      'methods': tr('方法归档', 'Methods'),
+      'comparisons': tr('厂商结果对照', 'Comparisons'),
+      'rebuild_pass': tr('重建通过', 'Rebuilt · pass'),
+      'rebuild_fail': tr('重建未通过', 'Rebuilt · fail'),
+      'reports': tr('项目报告', 'Reports'),
+      'batches': tr('批量包', 'Batch packages'),
+      'queries': tr('状态读数', 'Observations'),
+    };
+    String available(bool ok) => ok ? tr('可用', 'Available') : tr('停用', 'Unavailable');
+    String permissions(Map p) => (p['permissions'] as List)
+        .map((k) => _capability(k as String)).join(' / ');
+    String status(Map p) {
+      if (p['blocked'] == true || _uncertain.contains(p['id'])) {
+        return tr('待核实', 'Check required');
+      }
+      if (p['can_query'] != true) return available(false);
+      return p['adapter'] == 'snapshot' ? tr('读取快照', 'Read snapshot') : tr('单次查询', 'One-time check');
+    }
+
+    // Copy only generated row numbers, enumerated values, flags and counts.
+    // Instrument labels and all other manually entered fields stay on screen.
+    String summary() => [
+      [tr('序号', 'Row'), tr('技术', 'Technique'), tr('版本', 'Revision'),
+        tr('厂商', 'Vendor'), tr('接口', 'Interface'), tr('登记权限', 'Permissions'),
+        tr('目录接收', 'Intake'), tr('状态检查', 'Status'), tr('设备控制', 'Control'),
+        ...metrics.values].join('\t'),
+      for (final (i, p) in rows.indexed)
+        [i + 1, _technique, p['revision'], _vendors[p['vendor']], _adapters[p['adapter']],
+          permissions(p), available(p['can_receive'] == true), status(p), available(false),
+          for (final k in metrics.keys) p['counts'][k]].join('\t'),
+    ].join('\r\n');
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialog) {
+        final theme = Theme.of(dialog);
+        var copied = false;
+        String? error;
+        return StatefulBuilder(builder: (ctx, update) => AlertDialog(
+          title: Text('${tr("本机仪器能力清单", "Instrument capabilities")} · $_technique'),
+          content: SizedBox(
+            width: 820,
+            child: ListView(shrinkWrap: true, children: [
+              Text(tr('仅统计本机当前档案版本。登记权限和历史记录不能证明兼容性、授权有效性或实机验收。清单不会连接设备。',
+                  'Current local revisions only. Records do not establish compatibility, authorization or hardware validation. No device connection.')),
+              const SizedBox(height: 8),
+              if (rows.isEmpty)
+                Text(tr('请先为该技术创建档案。', 'Create a profile for this technique first.')),
+              for (final (i, p) in rows.indexed)
+                Card(child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('#${i+1}  ${labels[(p["id"], p["revision"])] ?? tr("档案已更新，请刷新", "Refresh profiles")} · v${p["revision"]}',
+                        style: theme.textTheme.titleMedium),
+                    SelectableText([_vendors[p['vendor']], p['model'], p['software'],
+                      '${tr("固件", "Firmware")} ${p["firmware"] == "" ? "—" : p["firmware"]}',
+                      _adapters[p['adapter']]].join(' · ')),
+                    Text('${tr("登记权限", "Permissions")} · ${permissions(p).isEmpty ? "—" : permissions(p)}'),
+                    const SizedBox(height: 6),
+                    Text([
+                      '${tr("目录接收", "Intake")} · ${available(p["can_receive"] == true)}',
+                      '${tr("状态检查", "Status")} · ${status(p)}',
+                      tr('设备控制和厂商方法执行未开放', 'Control and vendor execution disabled'),
+                    ].join('    '), style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary)),
+                    const Divider(),
+                    Wrap(spacing: 12, runSpacing: 8, children: [
+                      for (final metric in metrics.entries)
+                        SizedBox(width: 162, child: Row(children: [
+                          Expanded(child: Text(metric.value)),
+                          Text('${p["counts"][metric.key]}', style: theme.textTheme.titleSmall),
+                        ])),
+                    ]),
+                  ]),
+                )),
+              Text(tr('原件和完成回执各按摘要去重。方法、对照和重建按主原件的结果版本计数，沿用模型不计为重建。曲线与质控均合格才计入重建通过。项目报告、批量包按关联导出记录去重。状态读数包含过期快照。',
+                  'Files and completed receipts are deduplicated by digest. Method, comparison and rebuild counts follow the primary spectrum and exclude reused fits from rebuilds. A pass requires both curve and QC acceptance. Exports are counted once per profile. Observations include stale snapshots.'),
+                  style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              Text(tr('复制表只包含序号、技术、版本、厂商类别、接口、权限类别、可用状态和计数，不含手填内容。',
+                  'The copied table contains row numbers, technique, revision, categories, availability and counts. Free text is omitted.'),
+                  style: theme.textTheme.bodySmall),
+              if (error != null) Text(error!, style: TextStyle(color: theme.colorScheme.error)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('关闭', 'Close'))),
+            FilledButton.tonalIcon(
+              icon: Icon(copied ? Icons.check : Icons.copy_outlined),
+              onPressed: rows.isEmpty ? null : () async {
+                try {
+                  await Clipboard.setData(ClipboardData(text: summary()));
+                  if (ctx.mounted) update(() { copied = true; error = null; });
+                } on PlatformException {
+                  if (ctx.mounted) update(() {
+                    copied = false;
+                    error = tr('无法写入剪贴板，请重试。', 'Clipboard unavailable. Please retry.');
+                  });
+                }
+              },
+              label: Text(copied ? tr('已复制', 'Copied') : tr('复制脱敏表', 'Copy redacted table')),
+            ),
+          ],
+        ));
+      },
+    );
+  }
+
   Widget _catalog() {
     return ListView(key: const PageStorageKey('instrument-catalog'), children: [
       Wrap(spacing: 10, runSpacing: 6, children: [
@@ -525,6 +644,12 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
           icon: const Icon(Icons.add),
           onPressed: _busy || !_loaded ? null : () => _edit(),
           label: Text(tr('新建档案', 'New profile')),
+        ),
+        OutlinedButton.icon(
+          key: const ValueKey('instrument-capabilities'),
+          icon: const Icon(Icons.table_chart_outlined),
+          onPressed: _busy || !_loaded ? null : () => _work(_matrix),
+          label: Text(tr('仪器能力清单', 'Capabilities')),
         ),
         TextButton.icon(
           icon: const Icon(Icons.refresh),

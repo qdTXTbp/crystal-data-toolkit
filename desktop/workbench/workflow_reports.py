@@ -307,6 +307,9 @@ def compose(group,cfg,summary,detail_tables=()):
         if op=="gem":
             fields.append("测法或条件")
         table("原件及实验条件",fields)
+        if any(r.get("采集测次") for r in rows):
+            para("外部回执按测次关联原件。时间采用回执中的时区，空项表示未留存完成回执。")
+            table("外部采集回执", ["序号", "采集测次", "采集开始", "回执观测"])
         if op == "series_trend":
             table("逐件来源与范围", ["序号","格式","谱块","通道","原谱横轴","强度单位"])
     def results():
@@ -413,6 +416,11 @@ def compose(group,cfg,summary,detail_tables=()):
     for r in rows:
         if r.get("结果"):
             para(f'{r["序号"]:04d}.zip　结果 {r["结果"]}\n原件 SHA-256　{r["原件 SHA-256"]}\n结果 SHA-256　{r["结果 SHA-256"]}')
+            if r.get("采集测次"):
+                para(f'采集测次 {r["采集测次"]}　回执 SHA-256　{r["回执 SHA-256"]}')
+                if r.get("采集方法 SHA-256"):
+                    para(f'采集方法 SHA-256　{r["采集方法 SHA-256"]}　'
+                         f'关联方法记录 {r.get("关联方法结果") or "未唯一匹配"}')
     return dict(title=title,subtitle=subtitle,sections=sections,blocks=blocks,mono=cfg["style"]["mono"])
 
 

@@ -1,0 +1,14 @@
+{
+  "schema": "crystal.acquisition/1",
+  "run": "LAB-UV-001",
+  "label": "教学光谱仪 U",
+  "vendor": "other",
+  "model": "LAB-UV-01",
+  "software": "教学软件 1",
+  "firmware": "demo-1",
+  "kind": "uvvis",
+  "filename": "SPC-吸收变化.spc",
+  "status": "running",
+  "started": "2025-01-02T01:01:00Z",
+  "observed": "2025-01-02T01:01:30Z"
+}
