@@ -5462,9 +5462,9 @@ def load_xlsx_series(path, sheet=None, max_rows=200000):
     return _rows_to_series(rows, default_x=_DEFAULT_X_HEADER)
 
 
-_SPC_XNAMES = {0: "X", 1: "Raman shift (cm-1)", 2: "Wavelength (um)",
-               3: "Wavelength (nm)", 4: "Wavenumber (cm-1)", 5: "Mass (m/z)",
-               6: "Time (s)", 7: "Temperature", 8: "Pressure"}
+_SPC_XNAMES = {0: "X", 1: "Wavenumber (cm-1)", 2: "Wavelength (um)",
+               3: "Wavelength (nm)", 4: "Time (s)", 5: "Time (min)",
+               6: "Frequency (Hz)", 9: "Mass (m/z)", 13: "Raman shift (cm-1)"}
 
 
 def load_spc_series(path):
@@ -5486,7 +5486,9 @@ def load_spc_series(path):
     fnpts = struct.unpack_from("<I", blob, 4)[0]
     ffirst, flast = struct.unpack_from("<dd", blob, 8)
     fnsub = struct.unpack_from("<I", blob, 24)[0]
-    fxtype = struct.unpack_from("<I", blob, 28)[0]
+    fxtype = blob[28]  # SPC.H: FXTYPE is one byte, followed by FYTYPE and FZTYPE.
+    if ftflgs & 0x40:
+        raise JwsError(T("SPC 独立子谱横轴暂不支持，请分别导出单谱"))
     if fnpts <= 0:
         raise JwsError(T("SPC 未声明数据点数，无法解析"))
 
@@ -5506,7 +5508,7 @@ def load_spc_series(path):
     subnpts = struct.unpack_from("<i", blob, pos + 16)[0]
     pos += 32
     npts = subnpts if 0 < subnpts <= fnpts else fnpts
-    multi = bool(subflgs & 0x01)
+    multi = bool(ftflgs & 0x04)
     nsub = fnsub if (fnsub > 0 and multi) else 1
     if (subflgs & 0x10) and xarr is None:
         if len(blob) < pos + npts * 4:
@@ -5534,9 +5536,6 @@ def load_spc_series(path):
         scale = (2.0 ** _signed(fexp)) / 4294967296.0
         ys = [v * scale for v in raw]
         enc = "32 位定点"
-    if ftflgs & 0x40:
-        ys = [10.0 ** v if -300 < v < 300 else v for v in ys]
-        enc += "+log"
 
     if xarr and len(xarr) >= npts:
         xs = [float(v) for v in xarr[:npts]]
@@ -5550,7 +5549,9 @@ def load_spc_series(path):
     note = ""
     if nsub > 1:
         note = "（含 %d 个子谱，取第 1 个）" % nsub
-    xlabel = _SPC_XNAMES.get(int(fxtype), "X")
+    xlabel = _SPC_XNAMES.get(fxtype, "X")
+    if ftflgs & 0x20:
+        xlabel = blob[218:248].split(b"\0", 1)[0].decode("utf-8", "replace").strip() or xlabel
     return xlabel, [("SPC[%s]%s" % (enc, note), xs, ys)]
 
 

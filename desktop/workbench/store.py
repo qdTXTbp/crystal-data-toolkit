@@ -71,7 +71,7 @@ def input_record(asset):
     metadata = json.loads(asset["metadata"])
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            **{k: metadata[k] for k in ("opus", "jws") if k in metadata},
+            **{k: metadata[k] for k in ("opus", "jws", "instrument_source") if k in metadata},
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 
@@ -216,7 +216,8 @@ class Projects:
             row["params"] = json.loads(row["params"])
         return item
 
-    def import_file(self, project, filename, kind, content, mapping=None, conditions=None, *, sheet=None, derivation=None):
+    def import_file(self, project, filename, kind, content, mapping=None, conditions=None, *, sheet=None, derivation=None,
+                    instrument_source=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -236,6 +237,10 @@ class Projects:
             alias = f"{PureWindowsPath(filename).stem} [OPUS {block['id']} {block['label']}]{suffix}"
             asset["name"] = filename = name(alias, "含 OPUS 谱块的文件名")
             conditions["intensity_unit"] = block["unit"]
+        if instrument_source:
+            from .instrument_inbox import validate_intake
+            validate_intake(asset, metadata, instrument_source)
+            metadata["instrument_source"] = instrument_source
         if sheet is not None:
             metadata["sheet"] = sheet
         if derivation is not None:
@@ -243,6 +248,17 @@ class Projects:
         asset["metadata"] = pack(metadata)
         with self.connect() as db:
             self.require(db.execute("SELECT id FROM projects WHERE id = ?", (project,)).fetchone(), "项目")
+            if instrument_source:
+                db.execute("BEGIN IMMEDIATE")
+                for existing in db.execute(
+                        "SELECT id,name,kind,metadata FROM assets WHERE project=? AND kind=? AND sha256=?",
+                        (project, kind, asset["sha256"])):
+                    old = json.loads(existing["metadata"])
+                    if old.get("opus", {}).get("id") == metadata.get("opus", {}).get("id"):
+                        if (analysis.effective_mapping(old) != analysis.effective_mapping(metadata)
+                                or conditions and old.get("conditions") != conditions):
+                            raise ValueError("此原件已归档，条件或映射不同，请在样品中核对。")
+                        return dict(id=existing["id"], name=existing["name"], kind=kind, reused=True)
             db.execute("""INSERT INTO assets VALUES (:id, :project, :name, :kind, :suffix, :sha256,
                           :size, :created, :metadata, :content)
                           ON CONFLICT(project, name, kind, sha256) DO NOTHING""", asset)
@@ -257,6 +273,8 @@ class Projects:
             raise ValueError("同名原件已有不同的测量条件，请使用独立测次文件名。")
         if analysis.effective_mapping(previous) != analysis.effective_mapping(metadata):
             raise ValueError("同名原件已按其他列映射存档，请另存为新文件或使用新样品。")
+        if instrument_source:
+            stored["reused"] = stored["id"] != asset["id"]
         return stored
 
     def mapping_for(self, project, asset, content):
@@ -278,7 +296,7 @@ class Projects:
         return item
 
     def calculate(self, project, asset_id, operation, options, parent=None, batch=None, *, workflow=None,
-                  review_sha256=None):
+                  review_sha256=None, instrument_record=None):
         asset = self.asset(project, asset_id)
         inputs = [input_record(asset)]
         sheet_reference = None
@@ -309,7 +327,13 @@ class Projects:
                         previous["operation"] in {"compare", "difference"}))
             if previous["asset"] != asset_id or (previous["operation"] != operation and not derived):
                 raise ValueError("父结果与当前文件或方法不匹配。")
-        if operation=="spectrum_window":
+        if operation == "instrument_method":
+            if instrument_record is None or parent or workflow or batch:
+                raise ValueError("请从仪器方法对话框预览后归档。")
+            params, data, checked = instrument_record
+            if inputs[0] != checked:
+                raise ValueError("原谱信息已变化，请重新预览。")
+        elif operation=="spectrum_window":
             from .large_spectrum import calculate
             params,data=calculate(asset,options)
         elif operation=="extension":

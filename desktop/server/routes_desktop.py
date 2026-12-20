@@ -71,6 +71,26 @@ def fit_catalog(body):
     return catalog(store(),body["project"],body["asset"])
 
 
+def instrument_inbox(body):
+    from workbench.instrument_inbox import handle
+    return handle(store(), body)
+
+
+def instrument_method(body):
+    from workbench.instrument_methods import handle
+    return handle(store(), body)
+
+
+def instrument_history(body):
+    from workbench.instrument_methods import history
+    return history(store(), body)
+
+
+def instrument_export(body):
+    from workbench.instrument_methods import export
+    return export(store(), body)
+
+
 def pls_preview(body):
     from workbench import pls
     db = store()
@@ -139,7 +159,8 @@ def project_log(q):
         from workbench.result_diff import compare
         return compare(db,q.get("id",[""])[0],q.get("result",[""])[0],q["compare"][0])
     record = db.result(q.get("id", [""])[0], q.get("result", [""])[0])
-    return {**record, "label": LABELS.get(record["operation"], record["operation"])}
+    from workbench.instrument_methods import view
+    return {**view(record), "label": LABELS.get(record["operation"], record["operation"])}
 
 
 def _read_asset(path):
@@ -796,7 +817,8 @@ def project_json(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     output = folder / f"样品_{record['operation']}_{record['id']}.json"
-    payload = pack(record).encode("utf-8")
+    from workbench.instrument_methods import view
+    payload = pack(view(record)).encode("utf-8")
     output, key = outputs.save_registered(db, record["project"], "json", output,
                                           [(record["id"], None)], payload)
     return {"path": str(output), "output": key}
@@ -871,6 +893,10 @@ ROUTES = {
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
     ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,
+    ("POST", "/api/desktop/instruments/inbox"): instrument_inbox,
+    ("POST", "/api/desktop/instruments/method"): instrument_method,
+    ("POST", "/api/desktop/instruments/methods"): instrument_history,
+    ("POST", "/api/desktop/instruments/method/export"): instrument_export,
     ("POST", "/api/desktop/spectroscopy/pls"): pls_preview,
     ("POST", "/api/desktop/spectroscopy/drift"): calibration_drift,
     ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,

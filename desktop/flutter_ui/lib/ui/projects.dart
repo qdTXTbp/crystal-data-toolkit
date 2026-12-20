@@ -5,6 +5,8 @@ import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
+import 'instrument_inbox.dart';
+import 'instrument_method.dart';
 import 'large_spectrum.dart';
 import 'peak_review.dart';
 import 'fit_dialog.dart';
@@ -98,6 +100,7 @@ const _methods = {
   'preprocess': '光谱预处理',
   'fit': '分峰拟合',
   'joint_fit': '联合拟合',
+  'instrument_method': '仪器方法记录',
   quantitationOp: '光谱定量',
   plsOp: 'PLS1 多变量定量',
   'spectral_map':'光谱面扫描',
@@ -1088,6 +1091,32 @@ class ProjectsState extends State<ProjectsDialog> {
       setState(() => _showResult(reply));
   }
 
+  Future<void> _instrumentInbox() async {
+    final project = id!, kind = _kind;
+    String? latest;
+    await _toolDialog<void>(context: context, barrierDismissible: false,
+        builder: (_) => InstrumentInbox(api: api, project: project, kind: kind,
+            projectName: _project!['name'], english: widget.english,
+            onImported: (asset) => latest = asset));
+    if (!mounted || id != project || latest == null) return;
+    await _pick(project);
+    if (mounted && id == project &&
+        (_project!['assets'] as List).any((a) => a['id'] == latest)) {
+      setState(() => _selectSource(latest!));
+    }
+  }
+
+  Future<void> _instrumentMethod(Map<String, dynamic> asset) async {
+    final project = id!;
+    final saved = await _toolDialog<Map<String, dynamic>>(
+        context: context, barrierDismissible: false,
+        builder: (_) => InstrumentMethodDialog(api: api, project: project,
+            asset: asset, english: widget.english));
+    if (!mounted || id != project || saved == null) return;
+    await _pick(project);
+    if (mounted && id == project) setState(() => _showResult(saved));
+  }
+
   Future<void> _analyze(Map<String, dynamic> asset, String method,
       {Map<String, dynamic>? parent, bool locked = false}) async {
     final projectId = id!;
@@ -1563,6 +1592,9 @@ class ProjectsState extends State<ProjectsDialog> {
         PhaseReadout(key:ValueKey(record['id']),view:view),
       if(data['line_width']!=null) WidthSummary(data:data),
       if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
+      if (record['operation'] == 'instrument_method')
+        InstrumentMethodSummary(key: ValueKey(record['id']), api: api, record: record,
+            english: widget.english),
       if (data[quantitationOp] != null || data[plsOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
@@ -1721,6 +1753,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   _busy ? null : () => _work(() => _saveTemplate(record)),
               icon: const Icon(Icons.bookmark_add_outlined),
               label: const Text('保存模板')),
+        if (record['operation'] != 'instrument_method')
         FilledButton.tonalIcon(
             onPressed: _busy ? null : () => _work(() => _publish(record)),
             icon: const Icon(Icons.print_outlined),
@@ -1735,6 +1768,7 @@ class ProjectsState extends State<ProjectsDialog> {
               icon: const Icon(Icons.table_rows_outlined),
               label: Text(
                   record['operation'] == 'paper_table' ? '编辑三线表' : '论文三线表')),
+        if (record['operation'] != 'instrument_method')
         FilledButton.tonalIcon(
             onPressed: _busy
                 ? null
@@ -1765,6 +1799,7 @@ class ProjectsState extends State<ProjectsDialog> {
                       _analyze(asset, record['operation'], parent: record)),
               icon: const Icon(Icons.tune),
               label: const Text('调整参数生成新版本')),
+        if (record['operation'] != 'instrument_method')
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),
@@ -1817,6 +1852,19 @@ class ProjectsState extends State<ProjectsDialog> {
         open: (v) => _work(() => _readResult(v)));
     final info =
         Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (meta?['instrument_source'] case final Map source) ...[
+        Text(widget.english ? 'Instrument folder' : '仪器目录接收',
+            style: Theme.of(context).textTheme.titleSmall),
+        SelectableText([
+          source['mode'] == 'automatic'
+              ? (widget.english ? 'Automatic' : '自动接收')
+              : (widget.english ? 'Reviewed' : '手动核对'),
+          source['received'], source['filename'],
+          if (source['template'] != null) '${widget.english ? "Template" : "模板"} ${source["template"]}',
+          'SHA-256 ${source["source_sha256"]}',
+        ].join('\n')),
+        const SizedBox(height: 8),
+      ],
       if (meta?['jws'] case final Map jws) ...[
         SelectableText('JWS · ${jws["start"]} → ${jws["end"]} · ${jws["points"]} 点\n'
             '步长 ${jws["step"]}${jws["derived_step"] == true ? "（由端点计算）" : ""}'),
@@ -1984,6 +2032,11 @@ class ProjectsState extends State<ProjectsDialog> {
                                       if (value != null)
                                         setState(() => _kind = value);
                                     }),
+                          if (opusKinds.contains(_kind))
+                            OutlinedButton.icon(
+                                onPressed: _busy ? null : () => _work(_instrumentInbox),
+                                icon: const Icon(Icons.folder_open_outlined),
+                                label: Text(widget.english ? 'Watch instrument folder' : '监看仪器目录')),
                           OutlinedButton.icon(
                               onPressed: _busy ? null : () => _work(_workflow),
                               icon: const Icon(Icons.account_tree_outlined),
@@ -2041,6 +2094,10 @@ class ProjectsState extends State<ProjectsDialog> {
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
                           if (active != null && const {'ir', 'raman', 'uvvis'}.contains(active['kind'])) ...[
+                            OutlinedButton.icon(
+                                onPressed: _busy ? null : () => _work(() => _instrumentMethod(active)),
+                                icon: const Icon(Icons.description_outlined),
+                                label: Text(widget.english ? 'Instrument method record' : '仪器方法记录')),
                             OutlinedButton.icon(
                                 onPressed: _busy ? null : () => _work(() => _analyze(active, quantitationOp)),
                                 icon: const Icon(Icons.science_outlined),

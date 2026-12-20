@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"pls":"PLS1 光谱定量（实验性）","quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
+LABELS = {"instrument_method":"仪器方法记录","pls":"PLS1 光谱定量（实验性）","quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
 
 
 def csv_result(data):
@@ -37,6 +37,10 @@ def csv_result(data):
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=columns)
     writer.writeheader()
+    if data.get("method"):
+        # This table contains untrusted instrument text, including formula-like fields.
+        rows = [{k: "'" + value if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@"))
+                 else value for k, value in row.items()} for row in rows]
     writer.writerows(rows)
     return output.getvalue().encode("utf-8-sig")
 
@@ -195,7 +199,8 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/analyze":
             return self.send_json(store.calculate(project, asset, body.get("operation"), options))
         if url.path == "/api/result":
-            return self.send_json(store.result(project, body.get("result")))
+            from workbench.instrument_methods import view
+            return self.send_json(view(store.result(project, body.get("result"))))
         if url.path == "/api/result-csv":
             result = store.result(project, body.get("result"))
             return self.send_payload(csv_result(result["data"]), "text/csv; charset=utf-8")

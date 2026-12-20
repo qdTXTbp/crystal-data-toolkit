@@ -1,0 +1,9 @@
+section,parameter,value,unit
+optics,spectral_range,4000-650,cm-1
+optics,resolution,4,cm-1
+optics,reference_laser,"HeNe, 632.8",nm
+optics,aperture,16,mm
+optics,mirror_velocity,5,mm/s
+acquisition,detector_gain,8,x
+acquisition,purge_mode,dry_air,state
+acquisition,scan_direction,forward,flag

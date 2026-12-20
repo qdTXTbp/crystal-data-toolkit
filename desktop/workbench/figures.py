@@ -261,6 +261,8 @@ def build(db, body, preview, ranges=None):
 
 def package(cfg, records, project, titles, preview, ranges=None):
     """Use resolved, verified records so a workflow may span more than one project."""
+    if any(r.get("operation") == "instrument_method" for r in records):
+        raise ValueError("仪器方法记录请使用项目报告或参数表导出。")
     files = draw(cfg, records, preview)
     if preview:
         if ranges is not None:

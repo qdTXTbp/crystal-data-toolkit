@@ -18,6 +18,9 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("method"):
+        names.update(section="分区", parameter="参数", value="当前值", unit="单位",
+                     previous="历史值", change="变化")
     if data.get("quantitation"):
         q = data["quantitation"]
         unit, response = q["unit"], q["response_unit"]

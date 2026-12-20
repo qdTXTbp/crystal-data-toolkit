@@ -683,6 +683,8 @@ def describe(record, title, cfg, outputs):
 
 
 def build(record, project_name, options, preview=False):
+    if record.get("operation") == "instrument_method":
+        raise ValueError("请从仪器方法导出参数记录或选择项目报告。")
     batch = record["params"].get("provenance", {}).get("batch", {})
     cfg = style({**batch.get("publication", {}), **options})
     data=record["data"]

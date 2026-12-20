@@ -930,3 +930,13 @@ project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包�
 - data.pls 保存模型配置、model_sha256、model、validation、readings、range、qc_status、test_status、gates 及可选 source。metrics 提供分组等权误差和独立测试偏差。rows 按原始请求顺序返回每条谱的预测与状态，标准样附 fold 和 cv_predicted。未报告数值为 null。
 
 `POST /api/desktop/spectroscopy/drift` 传 project、result。按同项目、同方法、同模型摘要查询 quantitation 或 pls 的质控历史，按保存顺序去除重复质控原件。返回 summary、warnings、model_sha256、history_sha256、rows。delta_pct 是相对同一参考浓度首次可计算回收率的变化，单位为百分点。导出另传 export=true 和预览的 history_sha256，历史变化时需重新打开。返回 path 和 output，登记所有来源结果。
+
+## 仪器目录接收与方法记录（开发版）
+
+以下四个本机接口均使用 POST JSON，前缀为 `/api/desktop/instruments/`。沿用桌面会话授权。工作台关闭监看后不创建后台服务。参见[格式、边界和示例](仪器目录与方法记录.md)。
+
+- `inbox` 发送 project、kind（ir、raman、uvvis）、folder 本地绝对路径与 action。scan 返回 items、warnings、templates。每项含 name、path、size、stamp、sha256、status、reason、auto、text、opus。状态为 writing、ready、archived、unsupported 或 error。服务端独立记录文件身份、大小、时间与内容摘要。至少间隔 2 秒重复扫描，连续 120 秒未扫描需重新建立记录。auto 表示候选，最终仍校验原始轴类型。
+- `inbox` 的 import 再传 name、sha256，可选 automatic、instrument、conditions 和 template 版本 ID。文本传 mapping，OPUS 传 block，二者均须手动。成功返回 id、name、kind、reused。首次接收才会启动选择的模板，可返回 run、workflow_status、workflow_error。复核或错误后使用已有工作流继续，模板失败不撤销原件。目录不会写入原件的来源元数据。
+- `methods` 发送 project、asset，返回同项目同技术的 items，含 id、title、name、vendor、created、version。
+- `method` 发送 project、asset、title、vendor（jasco、bruker、other），可选 model、software、firmware、path 和 reference 历史记录 ID。无 path 时从已有原谱提取字段。预览返回 method、rows、summary、warnings、review_sha256。method.mode 为 embedded、exchange 或 opaque。再次提交相同请求并附 save 为 true 和 review_sha256，服务端重新核对后保存为 instrument_method 结果。通用 analyze 不接受客户端构造的方法记录。
+- `method/export` 发送 project、result、format（json 或 original），返回 path 和 output。original 限已附加的原件。记录 JSON 和项目结果查询排除原件附件，provenance.output_sha256 针对数据库完整记录。method.sha256 对应原始附件或所选原谱。不要将公开视图的摘要与整条存储记录混用。

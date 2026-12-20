@@ -733,3 +733,14 @@ GitHub 和 CNB 的 dev/v5.0 均为 8a1498b6070f1f48c028d26c6e2c698c8b4d6794，�
 - 参数与分组核对、成分秩不足、折外统计、独立测试泄漏、质控历史去重、母模型锁定、原件变动和超范围拒绝列入统一测试清单。本批未执行分析器、数值测试、组件测试、构建或发布，未更新合订 PDF。后续文档收口时将本批专题并入印刷版。
 - Cospan xt50-pls37，dsh-261220002817-f29870，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅提供虚构分组规则。8 条分组草稿收录在 tests/pls_groups.json，3 条有效和 5 条无效，待统一测试。
 - 接续原方法和仪器联动。优先从可审计的仪器导出目录、可读取的厂商记录和本地统一交换入口入手。按机型与有效授权区分结果查看、原方法执行、本地模型重建及实机采集。不要把本工具的模型 JSON 当作厂商可执行方法。
+
+### PLS1 同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 c12b53f9e6ccae77a9a53a6322807bc9a144449d，树 3403dea2a70970efef4217473dcf001c4a5d8b5f，README 920ed517b54b9cdc7d6df83f00ac106b967185b2。已同步 19 份开发文件，main、v4.1 和实际暂存区未改。该回执随下批同步。
+
+## 2026-12-20 · 仪器导出目录与方法记录
+
+- 继续在 F:\new tool\desktop 开发，按最新要求先完成功能，再统一测试和微调。本轮未运行应用、测试、分析器或构建，未替换发布包或合订 PDF。
+- 入口见 [仪器目录与方法记录](仪器目录与方法记录.md) 与 API.md。Flutter 的 projects、instrument_inbox、instrument_method 对应 server/routes_desktop.py 的四个接口。workbench/instrument_inbox.py 负责稳定接收与工作流衔接，method_fields.py 和 instrument_methods.py 负责字段、附件及版本比较。原件存于本机项目记录，普通导出隐藏附件内容。desktop/jws2csv.py 修正 SPC 标头解释。请在统一验证阶段覆盖升级实施记录的待测项。
+- DeepSeek xt50-method38，Cospan dsh-261220003755-1832c8，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。只提供合成字段规则。采用两份各 8 项的 CSV 草稿，保存到 docs/示例工程，预期差异见练习文档。
+- 后续保留原计划 15 项。接续厂商结果与自建模型的复现实证、原厂授权适配和仪器状态查询。目录监看仅属于文件层联动，不能据此宣称已控制实机、已执行专有方法或完成等效性验证。按机型和授权证据分别开放。

@@ -1,0 +1,458 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+import 'curve_import.dart';
+import 'opus_import.dart';
+
+const _endpoint = '/api/desktop/instruments/inbox';
+const _statuses = {
+  'writing': ('等待写入完成', 'Writing'),
+  'ready': ('可导入', 'Ready'),
+  'archived': ('已归档', 'Archived'),
+  'error': ('需检查', 'Check file'),
+  'unsupported': ('暂不支持', 'Unsupported'),
+};
+
+class InstrumentInbox extends StatefulWidget {
+  const InstrumentInbox({super.key, required this.api, required this.project,
+    required this.projectName, required this.kind, required this.english,
+    required this.onImported});
+  final Api api;
+  final String project, projectName, kind;
+  final bool english;
+  final ValueChanged<String> onImported;
+
+  @override
+  State<InstrumentInbox> createState() => _InstrumentInboxState();
+}
+
+class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingObserver {
+  final _instrument = TextEditingController();
+  Timer? _timer;
+  String _folder = '', _template = '';
+  bool _busy = false, _paused = false, _auto = false, _locked = false;
+  bool _closed = false, _importing = false, _arming = false;
+  String? _error;
+  List<Map> _items = [], _templates = [];
+  List<String> _warnings = [];
+  final _history = <String>[];
+  final _failures = <String, String>{};
+  final _observed = <String>{};
+  final _pending = <String>{};
+  final _ready = <String, (String, int, String)>{};
+  final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
+  final _binary = RegExp(r'\.(jws|spc|jdx|dx)$', caseSensitive: false);
+  int _tab = 0;
+  int _session = 0;
+
+  String tr(String zh, String en) => widget.english ? en : zh;
+  bool get _alive => mounted && !_closed;
+  bool get _editable => !_importing && !_arming && !_auto && !_locked && _folder.isNotEmpty;
+  bool get _templateMissing => _template.isNotEmpty && !_templates.any((t) => t['id'] == _template);
+  String _key(Map item) => (item['name'] as String).toLowerCase();
+  String _time() => TimeOfDay.now().format(context);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _instrument.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (_alive && _folder.isNotEmpty && !_paused &&
+        (state == AppLifecycleState.hidden || state == AppLifecycleState.paused)) {
+      _pause();
+    }
+  }
+
+  void _disarm() {
+    _auto = false;
+    _pending.clear();
+    _ready.clear();
+    _session++;
+  }
+
+  void _pause() {
+    _timer?.cancel();
+    setState(() { _paused = true; _disarm(); });
+  }
+
+  void _schedule() {
+    _timer?.cancel();
+    if (!_alive || _paused || _folder.isEmpty || _busy) return;
+    _timer = Timer(const Duration(seconds: 4), () => _work(_scan));
+  }
+
+  Future<void> _work(Future<void> Function() action) async {
+    if (!_alive || _busy) return;
+    _timer?.cancel();
+    setState(() { _busy = true; _error = null; });
+    try {
+      await action();
+    } catch (e) {
+      if (_alive) setState(() {
+        _error = e.toString();
+        _paused = true;
+        _disarm();
+      });
+    } finally {
+      if (_alive) {
+        setState(() { _busy = false; _arming = false; });
+        _schedule();
+      }
+    }
+  }
+
+  Future<void> _pick() async {
+    final paths = (await widget.api.getJson('/api/pick?kind=dir'))['paths'] as List;
+    if (!_alive || paths.isEmpty) return;
+    final path = paths.single as String;
+    if (path.trim().isEmpty) return;
+    if (_normalize(path) != _normalize(_folder)) {
+      setState(() {
+        _disarm();
+        _folder = path;
+        _items = [];
+        _templates = [];
+        _observed.clear();
+        _failures.clear();
+        _warnings = [];
+        _locked = false;
+        _template = '';
+        _instrument.clear();
+        _tab = 0;
+        _history.insert(0, '${_time()}   $path');
+      });
+    }
+    setState(() => _paused = false);
+    await _scan();
+  }
+
+  String _normalize(String path) =>
+      path.replaceAll('\\', '/').replaceFirst(RegExp(r'/+$'), '').toLowerCase();
+
+  bool _safeItem(Map item) {
+    final name = item['name'], path = item['path'];
+    return name is String && name.isNotEmpty && name != '.' && name != '..' &&
+        !name.contains(RegExp(r'[\\/:]')) && path is String &&
+        _normalize(path) == _normalize('$_folder/$name');
+  }
+
+  Map<String, dynamic> _request(String action) => {
+    'project': widget.project, 'kind': widget.kind, 'folder': _folder, 'action': action,
+  };
+
+  Future<void> _scan({bool arm = false}) async {
+    if (_folder.isEmpty || !_alive) return;
+    final session = _session;
+    if (arm) setState(() => _arming = true);
+    final reply = await widget.api.postJson(_endpoint, _request('scan'));
+    if (!_alive || session != _session) return;
+    final items = (reply['items'] as List).cast<Map>();
+    final warnings = List<String>.from(reply['warnings'] ?? const []);
+    final templates = (reply['templates'] as List).cast<Map>();
+    final visible = items.map(_key).toSet();
+
+    // A name that disappears and later reappears is never considered new.
+    _pending.retainAll(visible);
+    _ready.removeWhere((name, _) => !_pending.contains(name));
+    // The server also emits a help message for a valid, empty directory.
+    // Hard failures throw. A freshly created empty folder is safe to arm.
+    final canAuto = _auto && !arm && !_paused;
+    Map? next;
+    for (final item in items) {
+      final name = _key(item);
+      final firstSeen = _observed.add(name);
+      final status = item['status'];
+      if (canAuto && firstSeen && _binary.hasMatch(name) &&
+          !_failures.containsKey(name)) _pending.add(name);
+      if (!_pending.contains(name)) continue;
+      if (status == 'writing' && !_ready.containsKey(name)) continue;
+      if (status != 'ready' || !_eligible(item)) {
+        _pending.remove(name);
+        continue;
+      }
+      // Ready is established by the service on stable snapshots. A ready
+      // item waiting behind another import may not change under its name.
+      final stamp = (item['stamp'] as String, item['size'] as int, item['sha256'] as String);
+      if (_ready.putIfAbsent(name, () => stamp) != stamp) {
+        _pending.remove(name);
+        continue;
+      }
+      next ??= item;
+    }
+    setState(() {
+      _items = items;
+      _warnings = warnings;
+      _templates = templates;
+      if ((_auto || arm) && (_templateMissing || _paused)) {
+        _disarm();
+        _error = tr('扫描不完整或模板不可用，自动导入已关闭。', 'Incomplete scan or unavailable template. Auto-import is off.');
+      } else if (arm) {
+        // This fresh scan establishes the baseline, including writing files.
+        _auto = true;
+      }
+    });
+    if (_auto && next != null && _alive && !_paused) {
+      await _ingest(next, automatic: true);
+    }
+  }
+
+  bool _eligible(Map item) =>
+      item['auto'] == true && item['text'] != true && item['opus'] != true &&
+      _binary.hasMatch(_key(item)) && _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
+
+  Future<void> _ingest(Map item, {bool automatic = false}) async {
+    final name = _key(item);
+    if (automatic && (!_auto || _paused || !_eligible(item) || !_pending.contains(name))) return;
+    _pending.remove(name);
+    _ready.remove(name);
+    setState(() => _importing = true);
+    final request = _request('import');
+    final session = _session;
+    try {
+      if (!_safeItem(item) || !_digest.hasMatch(item['sha256'] ?? '')) {
+        throw FormatException(tr('请重新扫描核对文件位置与摘要。', 'Rescan to verify the file path and digest.'));
+      }
+      if (_templateMissing) throw FormatException(tr('模板已不可用。', 'Template unavailable.'));
+      final instrument = _instrument.text.trim();
+      request.addAll({
+        'name': item['name'], 'sha256': item['sha256'],
+        if (automatic) 'automatic': true,
+        if (_template.isNotEmpty) 'template': _template,
+        if (instrument.isNotEmpty) 'instrument': instrument,
+      });
+      if (item['text'] == true || item['opus'] == true) {
+        final opus = item['opus'] == true;
+        final choice = await showDialog<Map>(context: context, barrierDismissible: false,
+          builder: (_) => opus
+            ? OpusImportDialog(api: widget.api, path: item['path'], kind: widget.kind,
+                english: widget.english, index: 1, count: 1)
+            : CurveImportDialog(api: widget.api, path: item['path'], kind: widget.kind,
+                count: 1, projectName: widget.projectName));
+        if (!_alive || choice == null || session != _session) return;
+        if (choice['sha256'] != item['sha256']) {
+          throw FormatException(tr('预览与扫描的原件摘要不符，请刷新再试。', 'Digest changed. Refresh and retry.'));
+        }
+        if (opus) {
+          request['block'] = choice['block'];
+        } else {
+          request['mapping'] = choice['mapping'];
+          if (choice['conditions'] is Map) request['conditions'] = choice['conditions'];
+        }
+      }
+      if (!_alive || session != _session) return;
+      final reply = await widget.api.postJson(_endpoint, request);
+      if (!_alive) return;
+      widget.onImported(reply['id']);
+      final workflow = reply['workflow_error']?.toString() ?? '';
+      final log = [
+        _time(), reply['name'], if (automatic) tr('自动', 'Auto'),
+        reply['reused'] == true ? tr('已复用', 'Reused') : tr('已归档', 'Archived'),
+        if (reply['run'] != null) tr('流程 ${reply["run"]}', 'Run ${reply["run"]}'),
+        if (reply['workflow_status'] != null) reply['workflow_status'],
+        if (workflow.isNotEmpty) workflow,
+      ].join(' · ');
+      setState(() {
+        _locked = true;
+        _history.insert(0, log);
+        _failures.remove(name);
+        _items = [for (final value in _items)
+          if (_key(value) == name)
+            {...value, 'status': 'archived', 'reason': reply['workflow_status'] ?? ''}
+          else value];
+        if (workflow.isNotEmpty) {
+          _tab = 1;
+          _error = tr('原件已归档，流程需复核。$workflow', 'Archived. Review the workflow. $workflow');
+          _disarm();
+        }
+      });
+    } catch (e) {
+      if (!_alive) return;
+      setState(() {
+        _failures[name] = e.toString();
+        _history.insert(0, '${_time()} · ${item["name"]} · $e');
+      });
+    } finally {
+      if (_alive) setState(() => _importing = false);
+    }
+  }
+
+  Widget _row(Map item) {
+    final status = item['status'];
+    final entry = _statuses[status];
+    final label = entry == null ? status.toString() : tr(entry.$1, entry.$2);
+    final retry = _failures[_key(item)];
+    final more = item['opus'] == true && status == 'archived';
+    final canImport = (status == 'ready' || more) && !_templateMissing &&
+        _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
+    final colors = Theme.of(context).colorScheme;
+    final text = [
+      label,
+      if (item['size'] is int) '${item["size"]} B',
+      if (item['reason'] case final String reason when reason.isNotEmpty) reason,
+    ].join(' · ');
+    final button = OutlinedButton(
+        onPressed: !_busy && canImport ? () => _work(() => _ingest(item)) : null,
+        child: Text(retry != null ? tr('手动重试', 'Retry')
+            : more ? tr('另选谱块', 'Another block')
+            : item['opus'] == true ? tr('选择谱块', 'Pick block')
+            : item['text'] == true ? tr('核对列', 'Check columns') : tr('导入', 'Import')));
+    return Padding(padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LayoutBuilder(builder: (context, box) {
+        final info = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(item['name'], style: Theme.of(context).textTheme.titleSmall),
+          Text(text, style: Theme.of(context).textTheme.bodySmall),
+          if (retry != null) SelectableText(retry, style: TextStyle(color: colors.error)),
+        ]);
+        if (box.maxWidth < 400) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            info, if (canImport) button,
+          ]);
+        }
+        return Row(children: [
+          Icon(status == 'archived' ? Icons.check_circle_outline :
+               status == 'writing' ? Icons.hourglass_empty :
+               status == 'error' || retry != null ? Icons.error_outline : Icons.insert_drive_file_outlined,
+              color: status == 'error' || retry != null ? colors.error : colors.primary),
+          const SizedBox(width: 12), Expanded(child: info),
+          if (canImport) ...[const SizedBox(width: 10), button],
+        ]);
+      }));
+  }
+
+  Widget _settings() {
+    return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+      SizedBox(width: 200, child: TextField(controller: _instrument,
+        enabled: _editable, maxLength: 120,
+        decoration: InputDecoration(labelText: tr('仪器名称（可选）', 'Instrument (optional)'), counterText: ''))),
+      SizedBox(width: 294, child: InputDecorator(
+        decoration: InputDecoration(labelText: tr('后续科研工作流', 'Workflow after import')),
+        child: DropdownButtonHideUnderline(child: DropdownButton<String>(
+          isExpanded: true, isDense: true, value: _template,
+          items: [
+            DropdownMenuItem(value: '', child: Text(tr('仅归档', 'Archive only'))),
+            if (_templateMissing)
+              DropdownMenuItem(value: _template, child: Text(tr('模板不可用', 'Unavailable template'))),
+            for (final template in _templates)
+              DropdownMenuItem(value: template['id'] as String,
+                child: Text('${template["title"]} · v${template["version"]}', overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: !_editable ? null : (v) => setState(() => _template = v ?? ''),
+        )))),
+      Row(mainAxisSize: MainAxisSize.min, children: [
+        Switch(value: _auto, onChanged: _auto
+            ? (_) => setState(_disarm)
+            : _busy || _paused || _templateMissing
+                ? null : (_) => _work(() => _scan(arm: true))),
+        const SizedBox(width: 6),
+        Text(tr('自动导入新文件', 'Auto-import new files')),
+      ]),
+    ]);
+  }
+
+  Widget _scope() {
+    final colors = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('仅监看所选目录的直接文件，每 4 秒检查一次。关闭窗口即停止。采集与设备控制仍由厂商软件负责。',
+          'Only files directly in this folder are checked every 4 seconds. Closing stops monitoring. Acquisition and instrument control remain in vendor software.')),
+      Text(tr('每轮最多 500 个候选文件、256 MiB，单件不超过 32 MiB。自动接收前需两次扫描一致。',
+          'Up to 500 files and 256 MiB per scan, 32 MiB per file. Two stable scans are required.'),
+          style: Theme.of(context).textTheme.bodySmall),
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        FilledButton.tonalIcon(onPressed: _busy ? null : () => _work(_pick),
+          icon: const Icon(Icons.folder_open_outlined),
+          label: Text(_folder.isEmpty ? tr('选择目录', 'Choose folder') : tr('更换目录', 'Change folder'))),
+        if (_folder.isNotEmpty) ...[
+          OutlinedButton.icon(
+            onPressed: _paused ? (_busy ? null : () {
+              setState(() => _paused = false);
+              _work(_scan);
+            }) : _pause,
+            icon: Icon(_paused ? Icons.play_arrow : Icons.pause),
+            label: Text(_paused ? tr('继续监看', 'Resume') : tr('暂停监看', 'Pause'))),
+          IconButton(onPressed: _busy ? null : () => _work(_scan), icon: const Icon(Icons.refresh),
+              tooltip: tr('刷新一次', 'Refresh once')),
+          Text(_paused ? tr('已暂停', 'Paused') : tr('监看中', 'Monitoring'),
+              style: TextStyle(color: colors.primary, fontWeight: FontWeight.bold)),
+        ],
+      ]),
+      if (_folder.isNotEmpty) ...[
+        SelectableText(_folder),
+        const SizedBox(height: 10),
+        _settings(),
+        const SizedBox(height: 8),
+        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、SPC 和 JCAMP 文件。已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
+            'Auto-import only picks up new, stable JWS, SPC and JCAMP files after activation. Check existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
+            style: Theme.of(context).textTheme.bodySmall),
+        Text(tr('首次导入后仪器和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
+            'Instrument and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),
+            style: Theme.of(context).textTheme.bodySmall),
+        if (_templateMissing) Text(tr('模板不可用，请核对该模板版本。', 'Check the unavailable template version.'),
+            style: TextStyle(color: colors.error)),
+      ],
+      if (_error != null) SelectableText(_error!, style: TextStyle(color: colors.error)),
+      for (final warning in _warnings) Text(warning, style: TextStyle(color: colors.error)),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final kind = const {'raman': 'Raman', 'uvvis': 'UV–Vis–NIR', 'ir': 'IR'}[widget.kind]!;
+    final theme = Theme.of(context);
+    return PopScope(canPop: !_busy, onPopInvokedWithResult: (didPop, result) {
+      if (didPop) {
+        _closed = true;
+        _timer?.cancel();
+      }
+    }, child: Dialog(insetPadding: const EdgeInsets.all(14),
+      child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 920, maxHeight: 760),
+        child: Padding(padding: const EdgeInsets.all(16), child: LayoutBuilder(builder: (context, box) {
+          return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Row(children: [
+              Icon(Icons.folder_open, color: theme.colorScheme.primary),
+              const SizedBox(width: 10),
+              Expanded(child: Text(tr('监看仪器目录', 'Watch instrument folder'), style: theme.textTheme.titleLarge)),
+              IconButton(icon: const Icon(Icons.close), tooltip: tr('关闭并停止', 'Close and stop'),
+                onPressed: _busy ? null : () => Navigator.pop(context)),
+            ]),
+            Text('${widget.projectName} · $kind', maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall),
+            const SizedBox(height: 8),
+            ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * .48),
+              child: SingleChildScrollView(primary: false, child: _scope())),
+            const SizedBox(height: 8),
+            if (_busy) const LinearProgressIndicator() else const Divider(height: 4),
+            Wrap(spacing: 10, children: [
+              ChoiceChip(selected: _tab == 0, label: Text('${tr("文件", "Files")} · ${_items.length}'),
+                onSelected: (_) => setState(() => _tab = 0)),
+              ChoiceChip(selected: _tab == 1, label: Text(tr('本次记录', 'Session history')),
+                onSelected: (_) => setState(() => _tab = 1)),
+            ]),
+            Expanded(child: _tab == 1
+                ? ListView.builder(key: const ValueKey('history'), itemCount: _history.length,
+                    itemBuilder: (_, i) => Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: SelectableText(_history[i])))
+                : _items.isEmpty
+                    ? Center(child: Text(_folder.isEmpty ? tr('选择目录后开始监看。', 'Choose a folder to begin.')
+                        : tr('目录中还没有文件。', 'No files in this folder.')))
+                    : ListView.separated(key: ValueKey(_folder), itemCount: _items.length,
+                        itemBuilder: (_, i) => _row(_items[i]),
+                        separatorBuilder: (_, i) => const Divider(height: 1))),
+          ]);
+        })),
+      )));
+  }
+}

@@ -138,6 +138,11 @@ def pick(_q):
     kind = str(_q.get("kind", ["spectrum"])[0]).lower()
     if kind == "rruff":
         title, ftypes = "RRUFF ZIP", [("RRUFF","*.zip")]
+    elif kind == "instrument_method":
+        from workbench.method_fields import EXCHANGE, OPAQUE
+        title, ftypes = "选择仪器方法", [
+            ("参数交换表", " ".join("*" + s for s in sorted(EXCHANGE))),
+            ("原始方法附件（仅归档）", " ".join("*" + s for s in sorted(OPAQUE)))]
     elif kind == "extension":
         title, ftypes = "选择扩展清单", [("JSON 清单","*.json")]
     elif kind == "project":
