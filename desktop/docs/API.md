@@ -976,3 +976,9 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 - 回复 review_sha256、summary、warnings、rows 和 beam_correction。rows[0] 记录 points、invalid、interpolated、min、max。beam_correction 含 sources、examples、实际范围、单位、can_derive 和 parameters_sha256。同一原件多列的来源在 sources 中按角色分别列出，在 provenance.inputs 只保存一份。
 - save 原样提交上述输入并附 review_sha256。服务端重读归档原件和条件，核对预览再创建 beam_correction 历史。返回记录及项目结果详情省略完整数组。完整数据在记录 JSON 的 data.beam_points 与逐点 CSV，出版包附带 beam-correction.json 和 beam-points.csv。
 - derive 提交 result，返回 asset 和 result。要求全部校正值有效。自动生成单通道 CSV，以 metadata.derivation 记录来源、版本、模式、通道、摘要、对齐和区间。重复请求同一版本复用资产。校正处方调整生成新结果，不重写既有资产。
+
+## SPC 序列和全分辨率交换
+
+- POST `/api/desktop/project/spc` 接受 `path`、`kind`（uvvis、ir 或 raman）。返回 name、sha256、axis、signal、count、history、warnings 和 traces。每条谱记录 index、points、first、last、grid、scans、encoding、exponent、subflags、z、z_unit、plane、w、w_unit。grid 是升序 X 数组的小端双精度字节 SHA-256。
+- POST `/api/desktop/project/import` 保留原有 project、kind、paths，增加按 paths 原字符串索引的 spc_selections。每个值为 `{"indices":[4,0],"sha256":"预览返回的原件摘要"}`。索引从 0 起，顺序决定通道。收件箱扫描增加布尔字段 spc，单文件接收传 spc_selection 对象。仅单谱可省略选择。多谱要求同网格 1–32 条无重复子谱。归档 metadata.spc.selected 为选中子谱描述列表，多谱 mapping.spc_indices 保存选谱顺序。
+- POST `/api/desktop/project/spc/export` 使用 project、asset，返回 path、output、traces、points、selected 和 warnings。ZIP 进入分析结果目录和导出记录，含全部子谱，见[交换字段说明](SPC序列与子谱.md)。旧多谱无选择记录时 selected 为 null。

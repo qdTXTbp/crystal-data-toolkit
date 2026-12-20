@@ -78,14 +78,7 @@ def _stable(key, fingerprint, *, consume=False):
 
 
 def _check_spc(raw, kind):
-    if len(raw) < 544 or raw[1] != 0x4B:
-        raise ValueError("只接收 0x4B 小端 SPC。")
-    if raw[0] & 0x44 or int.from_bytes(raw[24:28], "little") > 1:
-        raise ValueError("请将 SPC 各子谱分别导出后再接收。")
-    if raw[28] != {"ir": 1, "uvvis": 3, "raman": 13}[kind]:
-        raise ValueError("SPC 横轴与技术不符或单位未知，请分别导出 nm、波数或拉曼位移谱。")
-    if raw[0] & 0x20:
-        raise ValueError("SPC 含自定义轴标签，请核对单位后通过样品导入。")
+    return analysis.spc.check_kind(raw, kind)
 
 
 def _scan(db, project, folder, kind):
@@ -111,7 +104,7 @@ def _scan(db, project, folder, kind):
                 continue
             auto = suffix in _AUTO
             item = dict(name=entry.name, path=str(path), size=0, stamp="", status="writing", reason="",
-                        sha256="", text=suffix in analysis.TEXT, opus=opus, auto=auto)
+                        sha256="", text=suffix in analysis.TEXT, opus=opus, spc=suffix == ".spc", auto=auto)
             items.append(item)
             key = (project, kind, path)
             try:
@@ -130,7 +123,8 @@ def _scan(db, project, folder, kind):
                     raise ValueError("单轮扫描量超过 256 MiB，请分目录接收。")
                 raw, digest, stamp = _read(path)
                 if suffix == ".spc":
-                    _check_spc(raw, kind)
+                    count = _check_spc(raw, kind)
+                    item["auto"] = auto = count == 1 and not raw[0] & 32 and not any(raw[252:257])
                 item["sha256"] = digest
                 if not _stable(key, (digest, stamp)):
                     item["reason"] = "等待连续两次扫描内容相同。"
@@ -204,7 +198,9 @@ def _ingest(db, project, folder, kind, body):
         raise ValueError("不是支持的光谱文件。")
     raw, digest, stamp = _read(path)
     if suffix == ".spc":
-        _check_spc(raw, kind)
+        count = _check_spc(raw, kind)
+        if automatic and (count != 1 or raw[0] & 32 or any(raw[252:257])):
+            raise ValueError("多子谱、自定义轴或已有处理标记的 SPC 需手动确认。")
     if body.get("sha256") != digest:
         raise ValueError("扫描后文件已变化，请重新核对。")
     _stable((project, kind, path), (digest, stamp), consume=True)
@@ -217,6 +213,8 @@ def _ingest(db, project, folder, kind, body):
         if not read(raw, kind, mapping):
             curve = analysis.parse_curve(raw, mapping)
             analysis.validate_axis(kind, curve.header[curve.x], curve.x + 1)
+    elif suffix == ".spc":
+        mapping = analysis.spc.selection(raw, body.get("spc_selection"))
     elif is_opus:
         mapping = dict(opus_block=body.get("block"))
     conditions = body.get("conditions") or {}

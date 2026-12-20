@@ -332,6 +332,21 @@ def project_identity(body):
                 structure=suffix in analysis.STRUCTURE, text=suffix in analysis.TEXT)
 
 
+def project_spc(body):
+    path = Path(body.get("path") or "")
+    if path.suffix.lower() != ".spc":
+        raise ValueError("请选择 SPC 光谱文件。")
+    raw = _read_asset(path)
+    analysis.spc.check_kind(raw, body.get("kind"))
+    return dict(name=path.name, **analysis.spc.Reader(raw).preview())
+
+
+def project_spc_export(body):
+    from workbench.spc_export import export_series
+    folder = Path(settings.data_root()) / "分析结果"
+    return export_series(store(), body["project"], body["asset"], folder)
+
+
 def project_opus(body):
     path = Path(body.get("path") or "")
     if not analysis.opus.is_opus(path.suffix):
@@ -365,6 +380,10 @@ def project_add(body):
                 if read(content, body["kind"], mapping) is None:
                     curve = analysis.parse_curve(content, mapping)
                     _validate_axis(body["kind"], curve)
+            elif path.suffix.lower() == ".spc":
+                choices = body.get("spc_selections")
+                choice = choices.get(raw) if isinstance(choices, dict) else None
+                mapping = analysis.spc.selection(content, choice)
             elif analysis.opus.is_opus(path.suffix):
                 choices = body.get("opus_selections")
                 choice = choices.get(raw) if isinstance(choices, dict) else None
@@ -900,6 +919,8 @@ ROUTES = {
     ("GET", "/api/desktop/project/catalog"): project_catalog,
     ("POST", "/api/desktop/project/observe"): project_observe,
     ("POST", "/api/desktop/project/check"): project_check,
+    ("POST", "/api/desktop/project/spc"): project_spc,
+    ("POST", "/api/desktop/project/spc/export"): project_spc_export,
     ("POST", "/api/desktop/project/opus"): project_opus,
     ("POST", "/api/desktop/project/issues"): project_issues,
     ("POST", "/api/desktop/project/import"): project_add,

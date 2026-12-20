@@ -10,6 +10,9 @@ def text(asset,curve):
 
 
 def spectrum(asset,curve):
+    if asset["suffix"] == ".spc":
+        from . import spc
+        return spc.read(asset, curve)
     from .analysis import with_file, legacy
     label,series=with_file(asset,legacy.read_any_series)
     xs=list(series[0][1]) if series else []

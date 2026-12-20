@@ -41,6 +41,8 @@ def save(store,body):
               unit=meta.get("conditions",{}).get("intensity_unit"),
               mapping=analysis.effective_mapping(meta),mapping_version=1,
               publication=template_style(body.get("publication", {})))
+    if meta.get("spc"):
+        spec["spc_series"] = analysis.spc.signature(meta)
     if meta.get("jws"):
         spec["jws_types"] = analysis.jws_metadata.channel_types(meta)
     key=uuid4().hex
@@ -73,6 +75,8 @@ def mismatch(spec, kind, meta):
         return "类型或横轴单位不同"
     if spec["unit"] != meta.get("conditions", {}).get("intensity_unit"):
         return "强度单位不一致"
+    if spec.get("spc_series") != analysis.spc.signature(meta):
+        return "SPC 子谱、坐标、处理标记或信号不同，或旧记录缺少子谱信息"
     codes = analysis.jws_metadata.channel_types(meta)
     if spec.get("jws_types") != codes:
         return "JWS 横轴或信号代码不同，或旧记录缺少通道信息"
@@ -117,7 +121,9 @@ def describe(store, project, template):
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
     if spec.get("jws_types"):
         extensions = {".jws"}
-    if "opus_block" in (spec["mapping"] or {}):
+    if spec.get("spc_series"):
+        extensions = {".spc"}
+    if {"spc_indices", "opus_block"}.intersection(spec["mapping"] or {}):
         extensions = set()  # Require per-file preview before applying an archived method.
     if spec["kind"] == "xrd" and not spec["mapping"]:
         extensions = extensions | analysis.gsas_std.SUFFIXES

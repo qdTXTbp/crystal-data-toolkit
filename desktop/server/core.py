@@ -124,6 +124,19 @@ def series(path, palette=None, strict=False, *, calibration=False):
             return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
                             for i, (lab, ys) in enumerate(channels)]
     elif ext in SPECTRUM_EXT:
+        file = Path(path)
+        if ext == ".spc" and file.parent.parent.parent == Path(J.data_root()) / "项目":
+            # A materialized original still contains the unselected traces.
+            from .routes_desktop import store, _read_asset
+            from workbench import analysis
+            db = store()
+            project, key = file.parent.parent.name, file.parent.name
+            asset = db.asset(project, key)
+            if asset["suffix"] != ext or _read_asset(file) != asset["content"]:
+                raise ValueError("SPC 快照已更改，请从样品库重新打开。")
+            xlabel, xs, channels = analysis.read_series(asset)
+            return xlabel, [(lab, xs, ys, J.overlay_color(i, palette))
+                            for i, (lab, ys) in enumerate(channels)]
         xlabel, rows = _series_from_spectrum(path, palette)
         if strict and not _looks_like_spectrum(rows[0][1], min_pts=3):
             raise NotASpectrum("曲线横坐标必须严格单调。")

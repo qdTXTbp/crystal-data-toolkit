@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments, gsas_std, opus, jws_metadata
+from . import instruments, gsas_std, opus, jws_metadata, spc
 import math
 import re
 import struct
@@ -99,11 +99,6 @@ def read_series(asset, curve=None):
 # Read the original declarations separately so that archived channel names,
 # hashes and user-entered conditions remain untouched.
 _JCAMP_UNIT = re.compile(rb"(?:^|[\r\n])[ \t]*##[ \t]*([XY])[ \t_-]*UNITS[ \t]*=([^\r\n]*)", re.I)
-_SPC_SIGNAL = {
-    1: "INTERFEROGRAM", 2: "ABSORBANCE", 3: "KUBELKA-MUNK", 4: "COUNTS",
-    5: "VOLTS", 10: "LOG(1/R)", 11: "PERCENT", 12: "INTENSITY",
-    13: "RELATIVE INTENSITY", 128: "TRANSMISSION", 129: "REFLECTANCE", 130: "SINGLE BEAM", 131: "EMISSION",
-}
 
 
 def _jcamp_unit(content, axis):
@@ -154,18 +149,13 @@ def instrument_signal(asset, channel):
             return legacy._DATA_TYPES.get(code, "")
         except (legacy.JwsError, struct.error, IndexError, OverflowError):
             return ""
-    if channel != 0:
-        return ""
-    if suffix in (".jdx", ".dx"):
-        return _jcamp_unit(content, b"Y")
     if suffix == ".spc" and len(content) >= 544 and content[1] == 0x4B:
-        # Galactic SPC new little-endian header. TALABS overrides FYTYPE
-        # with the second NUL-separated label in FCATXT, when supplied.
-        if content[0] & 0x20:
-            labels = content[218:248].split(b"\0")
-            if len(labels) > 1 and labels[1].strip():
-                return labels[1].decode("utf-8", "replace").strip()
-        return _SPC_SIGNAL.get(content[29], "")
+        mapping = asset["mapping"] if "mapping" in asset.keys() else None
+        indices = mapping.get("spc_indices") if isinstance(mapping, dict) else [0]
+        if isinstance(indices, list) and channel < len(indices):
+            return spc.signal(content)
+    if channel == 0 and suffix in (".dx", ".jdx"):
+        return _jcamp_unit(content, b"Y")
     return ""
 
 
@@ -223,6 +213,17 @@ def inspect(asset):
                 "warnings": st["warnings"]}
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
+    if suffix == ".spc":
+        spc.check_kind(asset["content"], kind)
+        reader = spc.Reader(asset["content"])
+        series, selected = reader.series(asset.get("mapping"))
+        label, xs, channels = normalize_series(kind, *series)
+        details = reader.preview()
+        del details["traces"]
+        mapping = {"spc_indices": [t["index"] for t in selected]} if reader.count > 1 else None
+        return dict(quality=None, mapping=mapping, source_axis=label, axis=AXIS[kind],
+                    range=[xs[0], xs[-1]], points=len(xs), channels=[s[0] for s in channels],
+                    spc=dict(details, selected=selected))
     if opus.is_opus(suffix):
         label, xs, series = read_series(asset)
         return dict(quality=None, mapping=asset["mapping"], source_axis=label, axis=AXIS[kind],

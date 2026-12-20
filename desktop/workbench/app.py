@@ -80,6 +80,17 @@ def _instrument_summary(asset):
             signal = entry["signal"] or "未知"
             parts.append(f"通道 {entry['channel'] + 1} {signal}")
         return escape(" · ".join(parts)) + "<br>"
+    if meta.get("spc"):
+        series = meta["spc"]
+        parts = [f"SPC · {series['original_name']} · {series['count']} 条",
+                 series["axis"], series["signal"] or "信号未声明"]
+        for channel, trace in enumerate(series["selected"], 1):
+            coords = " ".join(f"{k.upper()}={trace[k]:.8g}{trace[k+'_unit']}"
+                              for k in ("z", "w") if trace[k] is not None)
+            parts.append(f"通道 {channel} ← #{trace['index']+1} {coords}".strip())
+        history = series["history"]
+        parts.append(f"FMods {history['fmods']} / FProcs {history['fprocs']}")
+        return escape(" · ".join(parts + series["warnings"])) + "<br>"
     block = meta.get("opus")
     if not block:
         return ""

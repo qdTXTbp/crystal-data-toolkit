@@ -224,6 +224,20 @@ def embedded(asset):
     for key, value in meta.get("conditions", {}).items():
         if value is not None:
             fields.append(("归档条件", key, value, ""))
+    series = meta.get("spc")
+    if series:
+        fields.append(("SPC 原件", "信号", series["signal"], ""))
+        fields.append(("SPC 原件", "子谱总数", series["count"], ""))
+        for key, value in series["history"].items():
+            if value is not None:
+                fields.append(("SPC 文件头", key, value, ""))
+        for channel, trace in enumerate(series["selected"], 1):
+            section = f"SPC 通道 {channel}"
+            fields.append((section, "原始子谱编号", trace["index"] + 1, ""))
+            for key in ("first", "last", "scans", "exponent", "encoding", "subflags", "grid", "z", "w"):
+                if trace[key] is not None:
+                    unit = series["axis"] if key in ("first", "last") else trace.get(key + "_unit", "")
+                    fields.append((section, key, trace[key], unit))
     opus = meta.get("opus")
     if opus:
         for key in ("id", "tag", "label", "unit"):

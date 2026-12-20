@@ -131,6 +131,8 @@ def _inputs(db, anchor, params, warnings):
         x, y, label = _channel(asset, meta, channel, cache)
         quality = meta.get("quality")
         column = quality["channels"][channel]["column"] if quality else channel + 1
+        if "spc" in meta:
+            column = meta["spc"]["selected"][channel]["index"] + 1
         opus = meta.get("opus", {})
         block = opus.get("id", "")
         settings = opus.get("settings", {}).get(role, {}) if kind != "raman" else {}

@@ -71,7 +71,7 @@ def input_record(asset):
     metadata = json.loads(asset["metadata"])
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            **{k: metadata[k] for k in ("opus", "jws", "instrument_source") if k in metadata},
+            **{k: metadata[k] for k in ("opus", "jws", "spc", "instrument_source") if k in metadata},
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 
@@ -230,6 +230,15 @@ class Projects:
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
         metadata = dict(analysis.inspect(asset), conditions=conditions)
+        if "spc" in metadata:
+            series = metadata["spc"]
+            series["original_name"] = filename
+            if series["count"] > 1:
+                numbers = ",".join(str(t["index"] + 1) for t in series["selected"])
+                if len(numbers) > 48:
+                    numbers = numbers[:32] + "…" + hashlib.sha256(numbers.encode()).hexdigest()[:12]
+                alias = f"{PureWindowsPath(filename).stem[:135]} [SPC {numbers}]{suffix}"
+                asset["name"] = filename = name(alias, "含 SPC 子谱的文件名")
         if "opus" in metadata:
             block = metadata["opus"]
             block["original_name"] = filename
@@ -254,6 +263,8 @@ class Projects:
                         "SELECT id,name,kind,metadata FROM assets WHERE project=? AND kind=? AND sha256=?",
                         (project, kind, asset["sha256"])):
                     old = json.loads(existing["metadata"])
+                    if "spc" in metadata and old.get("mapping") != metadata.get("mapping"):
+                        continue
                     if old.get("opus", {}).get("id") == metadata.get("opus", {}).get("id"):
                         if "profile" in instrument_source:
                             prior = old.get("instrument_source", {}).get("profile", {})

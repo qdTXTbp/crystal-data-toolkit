@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+
+import '../api.dart';
+
+bool isSpcPath(String path) => path.toLowerCase().endsWith('.spc');
+
+/// Bind the selection to the inspected file. Never open UI from the automatic
+/// inbox path or silently turn a multi-spectrum file into its first trace.
+Future<Map<String, dynamic>?> selectSpc({
+  required BuildContext context,
+  required Api api,
+  required String path,
+  required String kind,
+  required bool english,
+  String? digest,
+  bool automatic = false,
+  int index = 1,
+  int count = 1,
+}) async {
+  String tr(String zh, String en) => english ? en : zh;
+  if (!const {'ir', 'raman', 'uvvis'}.contains(kind)) {
+    throw FormatException(tr('请为 SPC 选择红外、拉曼或 UV–Vis–NIR。', 'Choose IR, Raman or UV–Vis–NIR for SPC.'));
+  }
+  final data = await api.postJson('/api/desktop/project/spc', {'path': path, 'kind': kind}) as Map;
+  if (!context.mounted) return null;
+  final hash = data['sha256'];
+  if (hash is! String || !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash) ||
+      digest != null && hash.toLowerCase() != digest.toLowerCase()) {
+    throw FormatException(tr('SPC 原件摘要不符，请刷新后重试。', 'SPC digest mismatch. Refresh the file and retry.'));
+  }
+  final traces = data['traces'];
+  final seen = <int>{};
+  if (traces is! List || traces.isEmpty ||
+      !traces.every((t) => t is Map && t['index'] is int && t['index'] >= 0 &&
+          t['index'] < traces.length && seen.add(t['index']) &&
+          t['grid'] is String && t['grid'].isNotEmpty)) {
+    throw FormatException(tr('SPC 子谱编号或网格信息不完整。', 'Missing SPC trace indices or grid identifiers.'));
+  }
+  final warnings = data['warnings'] as List? ?? const [];
+  if (traces.length == 1 && (automatic || warnings.isEmpty)) {
+    return {'sha256': hash, 'indices': [traces.single['index']]};
+  }
+  if (automatic) {
+    throw FormatException(tr('多子谱 SPC 请手动选择。', 'Select SPC spectra manually for this file.'));
+  }
+  final indices = await showDialog<List<int>>(
+      context: context, barrierDismissible: false,
+      builder: (_) => SpcImportDialog(data: data, english: english, index: index, count: count));
+  if (indices == null) return null;
+  return {'sha256': hash, 'indices': indices};
+}
+
+String _description(Map trace, bool english) {
+  String quantity(String key) => '${trace[key]} ${trace["${key}_unit"] ?? ""}'.trim();
+  return [
+    if (trace['z'] != null) 'Z = ${quantity("z")}',
+    if (trace['w'] != null) 'W = ${quantity("w")}',
+    '${trace["first"]} → ${trace["last"]}',
+    '${trace["points"]} ${english ? "points" : "点"}',
+    if (trace['scans'] != null) '${english ? "Scans" : "扫描数"} ${trace["scans"]}',
+    trace['encoding'],
+  ].join(' · ');
+}
+
+class SpcDetails extends StatelessWidget {
+  const SpcDetails({super.key, required this.info, required this.english});
+  final Map info;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    final selected = (info['selected'] as List? ?? const []).whereType<Map>();
+    final history = info['history'] as Map? ?? const {};
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SelectableText('SPC · ${info["original_name"]}\n${info["axis"]} · ${info["signal"]}'),
+      Text(english
+          ? '${selected.length} of ${info["count"]} spectra selected. ZIP includes all spectra.'
+          : '已选 ${selected.length} / ${info["count"]} 条子谱。ZIP 包含全部子谱。'),
+      Text(english
+          ? 'The UI numbers spectra and channels from 1. ZIP trace_index and selected_channel start at 0.'
+          : '界面编号从 1 开始。ZIP 中的 trace_index 和 selected_channel 从 0 开始。',
+          style: Theme.of(context).textTheme.bodySmall),
+      for (final w in info['warnings'] as List? ?? const [])
+        Text('$w', style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(english ? 'Channels and SPC indices' : '通道与原始子谱编号'),
+          children: [
+            for (final (i, trace) in selected.indexed)
+              ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('${english ? "Channel" : "通道"} ${i + 1} → SPC #${trace["index"] + 1}'),
+                  subtitle: SelectableText(_description(trace, english))),
+          ]),
+      if (history.isNotEmpty)
+        ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(english ? 'SPC history' : 'SPC 历史记录'),
+            children: [
+              SelectableText([for (final e in history.entries) '${e.key} · ${e.value ?? "—"}'].join('\n')),
+            ]),
+      const SizedBox(height: 8),
+    ]);
+  }
+}
+
+class SpcImportDialog extends StatefulWidget {
+  const SpcImportDialog({super.key, required this.data, required this.english,
+      required this.index, required this.count});
+  final Map data;
+  final bool english;
+  final int index, count;
+
+  @override
+  State<SpcImportDialog> createState() => _SpcImportDialogState();
+}
+
+class _SpcImportDialogState extends State<SpcImportDialog> {
+  final _search = TextEditingController();
+  final _grids = <String, int>{};
+  final _selected = <int>[];
+  final _traces = <int, Map>{};
+  final _labels = <int, String>{};
+  bool _review = false;
+  String tr(String zh, String en) => widget.english ? en : zh;
+
+  @override
+  void initState() {
+    super.initState();
+    for (final trace in (widget.data['traces'] as List).cast<Map>()) {
+      final int i = trace['index'];
+      _traces[i] = trace;
+      final n = _grids.putIfAbsent(trace['grid'], () => _grids.length + 1);
+      _labels[i] = '#${i + 1} · ${tr("网格", "Grid")} $n · ${_description(trace, widget.english)}';
+    }
+    if (_traces.length == 1) _selected.add(_traces.keys.single);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  bool _matches(int i) => _selected.isEmpty ||
+      _traces[i]!['grid'] == _traces[_selected.first]!['grid'];
+
+  void _move(int from, int to) {
+    setState(() {
+      final item = _selected.removeAt(from);
+      _selected.insert(to, item);
+    });
+  }
+
+  Widget _row(int i) {
+    final position = _selected.indexOf(i);
+    final selected = position >= 0;
+    final enabled = selected || (_selected.length < 32 && _matches(i));
+    final colors = Theme.of(context).colorScheme;
+    final checkbox = CheckboxListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+        controlAffinity: ListTileControlAffinity.leading,
+        value: selected,
+        selected: selected,
+        selectedTileColor: colors.primaryContainer,
+        title: Text(_labels[i]!, style: selected ? TextStyle(color: colors.onPrimaryContainer) : null),
+        subtitle: selected
+            ? Text(tr('导入通道 ${position + 1}', 'Channel ${position + 1}'))
+            : !_matches(i) ? Text(tr('网格不同，需分批导入', 'Different grid. Import separately.')) : null,
+        onChanged: !enabled ? null : (value) => setState(() {
+          if (selected) {
+            _selected.remove(i);
+            if (_selected.isEmpty) _review = false;
+          } else {
+            _selected.add(i);
+          }
+        }));
+    return Row(key: ValueKey(i), children: [
+      Expanded(child: checkbox),
+      if (_review) ...[
+        IconButton(icon: const Icon(Icons.arrow_upward),
+            tooltip: tr('前移一个通道', 'Move up'),
+            onPressed: position > 0 ? () => _move(position, position - 1) : null),
+        IconButton(icon: const Icon(Icons.arrow_downward),
+            tooltip: tr('后移一个通道', 'Move down'),
+            onPressed: position >= 0 && position < _selected.length - 1
+                ? () => _move(position, position + 1) : null),
+      ],
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final theme = Theme.of(context);
+    final query = _search.text.trim().toLowerCase();
+    final visible = _review ? List<int>.of(_selected) : [
+      for (final i in _traces.keys)
+        if (query.isEmpty || _labels[i]!.toLowerCase().contains(query)) i
+    ];
+    final gridKnown = _selected.isNotEmpty || _grids.length == 1;
+    final batch = !gridKnown || _review ? const <int>[] : visible
+        .where((i) => _matches(i) && !_selected.contains(i))
+        .take(32 - _selected.length).toList();
+    return Dialog(
+        insetPadding: const EdgeInsets.all(16),
+        child: SizedBox(width: 830, height: 720,
+            child: Padding(padding: const EdgeInsets.all(16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(tr('选择 SPC 子谱', 'Select SPC spectra'), style: theme.textTheme.titleLarge),
+          Text('${widget.index} / ${widget.count} · ${data["name"]} · ${data["axis"]} · ${data["signal"]}',
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
+          const Divider(),
+          Expanded(child: CustomScrollView(slivers: [
+            SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tr('共 ${_traces.length} 条子谱、${_grids.length} 个网格。每批选 1–32 条同网格子谱，按勾选顺序导入。可重新选择同一原件分批导入。',
+                  '${_traces.length} spectra on ${_grids.length} grids. Select 1–32 spectra on one grid in channel order. Reopen the original for additional batches.')),
+              for (final w in data['warnings'] as List? ?? const [])
+                Text('$w', style: TextStyle(color: theme.colorScheme.error)),
+              if (!_review) ...[
+                const SizedBox(height: 10),
+                TextField(controller: _search, onChanged: (_) => setState(() {}),
+                    decoration: InputDecoration(
+                        labelText: tr('按子谱编号、网格、Z、W、范围或编码筛选', 'Filter by number, grid, Z, W, range or encoding'),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: IconButton(
+                            onPressed: () => setState(_search.clear),
+                            tooltip: tr('清除筛选', 'Clear filter'), icon: const Icon(Icons.close)))),
+                if (!gridKnown)
+                  Text(tr('先勾选一条确定网格，再批选筛选结果。', 'Select one spectrum to set the grid for batch selection.')),
+              ],
+              Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                if (!_review)
+                  OutlinedButton(
+                      onPressed: batch.isEmpty ? null : () => setState(() => _selected.addAll(batch)),
+                      child: Text(tr('加入筛选结果中同网格的 ${batch.length} 条', 'Add ${batch.length} matching spectra on this grid'))),
+                OutlinedButton.icon(
+                    onPressed: _selected.isEmpty ? null : () => setState(() => _review = !_review),
+                    icon: Icon(_review ? Icons.arrow_back : Icons.swap_vert),
+                    label: Text(_review ? tr('返回列表', 'Back to list') : tr('查看已选与排序', 'Review and reorder'))),
+                if (_review)
+                  TextButton(onPressed: () => setState(() => _selected.sort()),
+                      child: Text(tr('按原始编号排序', 'Sort by original index'))),
+                TextButton(onPressed: _selected.isEmpty ? null : () => setState(() {
+                  _selected.clear();
+                  _review = false;
+                }), child: Text(tr('清空已选', 'Clear selection'))),
+              ]),
+              if (visible.isEmpty) Text(tr('没有匹配的子谱。', 'No spectra match the filter.')),
+            ])),
+            SliverList(delegate: SliverChildBuilderDelegate(
+                (context, index) => _row(visible[index]), childCount: visible.length)),
+          ])),
+          const Divider(),
+          Wrap(alignment: WrapAlignment.end, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(tr('已选 ${_selected.length} / 32', '${_selected.length} / 32 selected')),
+            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('取消', 'Cancel'))),
+            FilledButton(
+                onPressed: _selected.isEmpty ? null : () => Navigator.pop(context, List<int>.of(_selected)),
+                child: Text(tr('确认选择', 'Confirm selection'))),
+          ]),
+        ])))));
+  }
+}

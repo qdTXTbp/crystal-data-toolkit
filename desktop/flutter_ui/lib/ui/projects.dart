@@ -5,6 +5,7 @@ import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
+import 'spc_import.dart';
 import 'instrument_inbox.dart';
 import 'instrument_profiles.dart';
 import 'instrument_method.dart';
@@ -65,8 +66,8 @@ const _kinds = {
   'table': '普通表格',
 };
 String _opusHint(bool english) => english
-    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block.'
-    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。';
+    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block. For SPC, choose up to 32 spectra on the same grid per batch.'
+    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。SPC 可分批选择，每批最多 32 条同网格子谱。';
 
 const _gsasImportHint =
     'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
@@ -936,6 +937,16 @@ class ProjectsState extends State<ProjectsDialog> {
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
+    final spcSelections = <String, Map<String, dynamic>>{};
+    final spcFiles = paths.whereType<String>().where(isSpcPath).toSet().toList();
+    for (final (index, path) in spcFiles.indexed) {
+      if (!mounted || id != projectId) return null;
+      final selection = await selectSpc(context: context, api: api, path: path, kind: kind,
+          english: widget.english, index: index + 1, count: spcFiles.length,
+          digest: source?['sha256']);
+      if (selection == null || !mounted || id != projectId) return null;
+      spcSelections[path] = selection;
+    }
     final opusSelections = <String, Map<String, String>>{};
     if (opusKinds.contains(kind)) {
       final files = paths.whereType<String>().where(isOpusPath).toSet().toList();
@@ -972,7 +983,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 api: api,
                 path: textPaths.first,
                 kind: kind,
-                count: opusSelections.isEmpty ? paths.length : textPaths.length,
+                count: opusSelections.isEmpty && spcSelections.isEmpty ? paths.length : textPaths.length,
                 gsasFiles: kind == 'xrd'
                     ? paths.whereType<String>().where(isGsasStdPath).length
                     : 0,
@@ -986,6 +997,7 @@ class ProjectsState extends State<ProjectsDialog> {
       'paths': paths,
       if (source != null) 'workspace_sha256': source['sha256'],
       if (opusSelections.isNotEmpty) 'opus_selections': opusSelections,
+      if (spcSelections.isNotEmpty) 'spc_selections': spcSelections,
       ...?checked
     }) as Map<String, dynamic>;
     if (!mounted || id != projectId) return null;
@@ -1023,9 +1035,10 @@ class ProjectsState extends State<ProjectsDialog> {
         .toList();
     final links = source['links'] as List;
     final opus = isOpusPath(source['path'].toString());
+    final spc = isSpcPath(source['path'].toString());
     final compatible = source['structure'] == true
         ? _kind == 'structure'
-        : opus
+        : opus || spc
             ? opusKinds.contains(_kind)
             : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
     return Card(
@@ -1057,7 +1070,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 const Text('新建或选择样品后即可归档。')
               else if (!compatible)
                 const Text('请在下方选择与文件格式相符的数据类型。')
-              else if (matches.isNotEmpty && !opus)
+              else if (matches.isNotEmpty && !opus && !spc)
                 TextButton(
                     onPressed: _busy
                         ? null
@@ -1072,6 +1085,17 @@ class ProjectsState extends State<ProjectsDialog> {
                         : () => _work(() => _import(workspace: true)),
                     label: Text('按${_kinds[_kind]}归档到「${_project!["name"]}」'))
             ])));
+  }
+
+  Future<void> _exportSpc(String asset) async {
+    final project = id!;
+    final reply = await api.postJson('$base/project/spc/export', {
+      'project': project, 'asset': asset,
+    });
+    if (!mounted || id != project) return;
+    setState(() => _notice = widget.english
+        ? 'All SPC spectra exported to ${reply["path"]}'
+        : '已导出全部 SPC 子谱 · ${reply["path"]}');
   }
 
   Future<void> _open([String? asset]) async {
@@ -1977,6 +2001,8 @@ class ProjectsState extends State<ProjectsDialog> {
               '${row["signal"] == "" ? "未知信号" : row["signal"]} · ${row["code"] ?? "—"}'),
         const SizedBox(height: 8),
       ],
+      if (meta?['spc'] case final Map spc)
+        SpcDetails(info: spc, english: widget.english),
       if (meta?['opus'] case final Map block)
         OpusDetails(block: block, english: widget.english),
       if (meta?['sheet'] case final Map sheet)
@@ -2212,6 +2238,11 @@ class ProjectsState extends State<ProjectsDialog> {
                                 onPressed: _busy ? null : () => _work(() => _instrumentMethod(active)),
                                 icon: const Icon(Icons.description_outlined),
                                 label: Text(widget.english ? 'Instrument method record' : '仪器方法记录')),
+                            if (meta?['spc'] != null || active['suffix']?.toString().toLowerCase() == '.spc')
+                              OutlinedButton.icon(
+                                  onPressed: _busy ? null : () => _work(() => _exportSpc(active['id'])),
+                                  icon: const Icon(Icons.folder_zip_outlined),
+                                  label: Text(widget.english ? 'Export all SPC spectra (ZIP)' : '导出全部 SPC 子谱（ZIP）')),
                             if (meta?['derivation'] == null)
                               OutlinedButton.icon(
                                   onPressed: _busy ? null : () => _work(() => _analyze(active, beamCorrectionOp)),

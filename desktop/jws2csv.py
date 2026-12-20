@@ -5462,97 +5462,26 @@ def load_xlsx_series(path, sheet=None, max_rows=200000):
     return _rows_to_series(rows, default_x=_DEFAULT_X_HEADER)
 
 
-_SPC_XNAMES = {0: "X", 1: "Wavenumber (cm-1)", 2: "Wavelength (um)",
-               3: "Wavelength (nm)", 4: "Time (s)", 5: "Time (min)",
-               6: "Frequency (Hz)", 9: "Mass (m/z)", 13: "Raman shift (cm-1)"}
-
-
 def load_spc_series(path):
-    """Galactic / Thermo GRAMS 的 SPC 光谱（新版 0x4B，小端）。
-
-    按 spc.h 规范解析：主头(512) → [X 数组(可选)] → 子文件头(32) → Y 数组。
-    Y 值若 fexp/subexp = 0x80 则为 IEEE float32；否则是定点小数，
-    真实值 = 2^exponent × 整数 / 2^(8×字节数)。
-    """
+    """Return each Galactic 0x4B subfile on its own ascending grid."""
+    from workbench.spc import Reader
     with open(path, "rb") as f:
-        blob = f.read()
-    if len(blob) < 544:
-        raise JwsError(T("SPC 文件过小或已损坏"))
-    ftflgs, fversn, _fexper, fexp = struct.unpack_from("<4B", blob, 0)
-    if fversn == 0x4C:
-        raise JwsError(T("SPC 大端格式（fversn=0x4C）暂不支持"))
-    if fversn != 0x4B:
-        raise JwsError(T("暂不支持该 SPC 版本（fversn=0x%02X，仅支持新版 0x4B）") % fversn)
-    fnpts = struct.unpack_from("<I", blob, 4)[0]
-    ffirst, flast = struct.unpack_from("<dd", blob, 8)
-    fnsub = struct.unpack_from("<I", blob, 24)[0]
-    fxtype = blob[28]  # SPC.H: FXTYPE is one byte, followed by FYTYPE and FZTYPE.
-    if ftflgs & 0x40:
-        raise JwsError(T("SPC 独立子谱横轴暂不支持，请分别导出单谱"))
-    if fnpts <= 0:
-        raise JwsError(T("SPC 未声明数据点数，无法解析"))
-
-    def _signed(byte):
-        return byte - 256 if byte > 127 else byte
-
-    pos = 512
-    xarr = None
-    if ftflgs & 0x80:
-        if len(blob) < pos + fnpts * 4:
-            raise JwsError(T("SPC 声明了 X 数组但数据段不足"))
-        xarr = list(struct.unpack_from("<%df" % fnpts, blob, pos))
-        pos += fnpts * 4
-    if len(blob) < pos + 32:
-        raise JwsError(T("SPC 缺少子文件头，文件可能被截断"))
-    subflgs, subexp = struct.unpack_from("<2B", blob, pos)
-    subnpts = struct.unpack_from("<i", blob, pos + 16)[0]
-    pos += 32
-    npts = subnpts if 0 < subnpts <= fnpts else fnpts
-    multi = bool(ftflgs & 0x04)
-    nsub = fnsub if (fnsub > 0 and multi) else 1
-    if (subflgs & 0x10) and xarr is None:
-        if len(blob) < pos + npts * 4:
-            raise JwsError(T("SPC 子文件 X 数组不完整"))
-        xarr = list(struct.unpack_from("<%df" % npts, blob, pos))
-        pos += npts * 4
-
-    ieee = (fexp == 0x80) or (subexp == 0x80)
-    if ieee:
-        if len(blob) < pos + npts * 4:
-            raise JwsError(T("SPC 数据段长度不足（浮点）"))
-        ys = list(struct.unpack_from("<%df" % npts, blob, pos))
-        enc = "float32"
-    elif ftflgs & 0x01:
-        if len(blob) < pos + npts * 2:
-            raise JwsError(T("SPC 数据段长度不足（16 位）"))
-        raw = struct.unpack_from("<%dh" % npts, blob, pos)
-        scale = (2.0 ** _signed(fexp)) / 65536.0
-        ys = [v * scale for v in raw]
-        enc = "16 位定点"
-    else:
-        if len(blob) < pos + npts * 4:
-            raise JwsError(T("SPC 数据段长度不足（32 位）"))
-        raw = struct.unpack_from("<%di" % npts, blob, pos)
-        scale = (2.0 ** _signed(fexp)) / 4294967296.0
-        ys = [v * scale for v in raw]
-        enc = "32 位定点"
-
-    if xarr and len(xarr) >= npts:
-        xs = [float(v) for v in xarr[:npts]]
-    else:
-        step = (flast - ffirst) / (npts - 1) if npts > 1 else 0.0
-        xs = [ffirst + i * step for i in range(npts)]
-    if len(xs) > 1 and xs[0] > xs[-1]:
-        xs.reverse()
-        ys.reverse()
-
-    note = ""
-    if nsub > 1:
-        note = "（含 %d 个子谱，取第 1 个）" % nsub
-    xlabel = _SPC_XNAMES.get(fxtype, "X")
-    if ftflgs & 0x20:
-        xlabel = blob[218:248].split(b"\0", 1)[0].decode("utf-8", "replace").strip() or xlabel
-    return xlabel, [("SPC[%s]%s" % (enc, note), xs, ys)]
+        blob = f.read(32 * 1024 * 1024 + 1)
+    if len(blob) > 32 * 1024 * 1024:
+        raise JwsError("SPC 原件超过 32 MiB，请分批导出。")
+    try:
+        reader = Reader(blob)
+        if reader.count > 32:
+            raise ValueError("请在样品库选择 SPC 子谱或导出完整序列。")
+        series = []
+        for i in range(reader.count):
+            x, y = reader.xy(i)
+            if x[0] > x[-1]:
+                x, y = x[::-1], y[::-1]
+            series.append((reader.name(i), x.tolist(), y.tolist()))
+        return reader.axis, series
+    except ValueError as exc:
+        raise JwsError(str(exc)) from exc
 
 
 def read_any_series(path):

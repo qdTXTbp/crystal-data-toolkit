@@ -775,3 +775,13 @@ GitHub 和 CNB 的 dev/v5.0 均为 2744d7ff565f8d46d8258bcf4c3e50810c5f5f28，�
 - 开发目录 F:\new tool\desktop。新增 workbench/beam_correction.py、beam_records.py、beam_plot.py 和 flutter_ui/lib/ui/beam_correction.dart。项目页、API 和版本历史已接入，详见[使用说明](样品与参考校正.md)。本工具的派生来源已贯通，原厂完整处理历史仍有缺口。
 - DeepSeek xt50-beam41，Cospan dsh-261220010743-d11003，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅使用虚构计数。两份各 17 行的样例已按合成规则核对并保存至 docs/示例工程。未运行应用、分析器、数值测试、构建或发布。
 - 续接原计划中的仪器格式和批量数据处理，优先处理目前拒绝或仅取首条的多子谱、通道与坐标记录。结合公开规范和可用样本划清支持范围，避免将时间、空间或序列坐标误作光谱横轴。其余 15 个方向、厂商授权接口、独立基准及正式交付保留。按照用户顺序先开发，再统一测试与微调。
+
+### 多通道参考校正同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均为 70c3cc9a34748241fd7c39e8c4e4566984f64abe，树 28a73a440e69473e54aed2d7a6c61626f2131fba，README 1534ae7fec4569cf8603e533bb288da020874f33。同步 25 份开发文件，main、v4.1 和真实暂存区未动，四张本地图片未上传。此回执随下批同步。
+
+### 第 42 批 · SPC 选谱与序列交换
+
+- 续接 70c3cc9a。workbench/spc.py 和 spc_export.py 负责解析和交换。项目、仪器目录、快照重开、方法记录、批量、参考校正和报告已接入。导出走统一分析结果目录，避免记录找不到所选目录内的文件。详见 [SPC](SPC序列与子谱.md) 和 [API](API.md)。
+- Cospan 任务 dsh-261220011743-a9bd53，标签 xt50-spc42，状态 done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。只发送虚构数值规则，返回 5 帧共 60 个强度，核对格式和数值后纳入示例。两个并行任务分别承担 Flutter 与流式导出，主线程负责读取、存储、接线、审阅和文档。
+- 按用户要求先开发，未运行程序、测试、分析器、构建或实机验证。统一阶段需覆盖单谱兼容、子谱顺序、独立目录边界、异常头、Z/W 单位、浮点及定点、归档重开和 ZIP 复核。后续继续厂商多谱与处理记录、定量及报告、原计划 15 个方向遗留工作。无正式版发布。

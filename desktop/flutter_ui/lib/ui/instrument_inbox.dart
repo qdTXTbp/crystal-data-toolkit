@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
+import 'spc_import.dart';
 
 const _endpoint = '/api/desktop/instruments/inbox';
 const _statuses = {
@@ -241,7 +242,13 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (instrument.isNotEmpty) 'instrument': instrument,
         if (profile != null) 'profile': {'id': profile['id'], 'revision': profile['revision']},
       });
-      if (item['text'] == true || item['opus'] == true) {
+      if (item['spc'] == true || isSpcPath(item['name'])) {
+        final selection = await selectSpc(context: context, api: widget.api, path: item['path'],
+            kind: widget.kind, english: widget.english, digest: item['sha256'],
+            automatic: automatic);
+        if (!_alive || selection == null || session != _session) return;
+        request['spc_selection'] = selection;
+      } else if (item['text'] == true || item['opus'] == true) {
         final opus = item['opus'] == true;
         final choice = await showDialog<Map>(context: context, barrierDismissible: false,
           builder: (_) => opus
@@ -310,7 +317,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     final entry = _statuses[status];
     final label = entry == null ? status.toString() : tr(entry.$1, entry.$2);
     final retry = _failures[_key(item)];
-    final more = item['opus'] == true && status == 'archived';
+    final spc = item['spc'] == true || isSpcPath(item['name']);
+    final more = (item['opus'] == true || spc) && status == 'archived';
     final canImport = (status == 'ready' || more) && !_templateMissing &&
         _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
     final colors = Theme.of(context).colorScheme;
@@ -322,6 +330,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     final button = OutlinedButton(
         onPressed: !_busy && canImport ? () => _work(() => _ingest(item)) : null,
         child: Text(retry != null ? tr('手动重试', 'Retry')
+            : spc ? (more ? tr('另选子谱', 'Another batch') : tr('选择子谱', 'Select spectra'))
             : more ? tr('另选谱块', 'Another block')
             : item['opus'] == true ? tr('选择谱块', 'Pick block')
             : item['text'] == true ? tr('核对列', 'Check columns') : tr('导入', 'Import')));
@@ -486,8 +495,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (_profileNote != null)
           SelectableText(_profileNote!, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
-        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、SPC 和 JCAMP 文件。已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
-            'Auto-import only picks up new, stable JWS, SPC and JCAMP files after activation. Check existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
+        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、单谱 SPC 和 JCAMP 文件。多子谱 SPC、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
+            'Auto-import only picks up new, stable JWS, single-spectrum SPC and JCAMP files after activation. Check multi-spectrum SPC, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
             style: Theme.of(context).textTheme.bodySmall),
         Text(tr('首次导入后仪器和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
             'Instrument and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),
