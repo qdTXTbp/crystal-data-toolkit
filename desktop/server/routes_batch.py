@@ -21,7 +21,7 @@ def _export_any(path, out, formats, skip_existing=False):
     """
     base = os.path.splitext(os.path.basename(path))[0]
     dest = os.path.join(out, base + ".png" if "png" in formats else base + ".csv")
-    if path.lower().endswith((".jws",)):
+    if path.lower().endswith((".jws", ".jrs")):
         d, _spec, skipped = J.convert_file(path, out_dir=out, formats=formats,
                                            skip_existing=skip_existing)
         return d, bool(skipped)

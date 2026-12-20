@@ -71,6 +71,9 @@ def method(data):
         block = f" · 谱块 {item['block']}" if item.get("block") else ""
         lines.append(f"{_ROLES[item['role']]} · {item['name']}{block} · 通道 {item['channel'] + 1} "
                      f"{item['label']} · SHA-256 {item['sha256']}")
+        if beam := item.get("jasco_beam"):
+            lines.append(f"JASCO {beam['instrument']} · {beam['container']} {beam['version']} · "
+                         f"代码 {beam['code']} · {_ROLES[beam['role']]}光束")
         if item.get("settings"):
             lines.append("OPUS · " + " · ".join(f"{k}={v}" for k, v in item["settings"].items()))
     return lines

@@ -47,11 +47,15 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
   Timer? timer;
   bool get running => task['state'] == 'running';
   bool get blocked => busy || running;
+  bool get repairing => task['action'] == 'repair_index';
+  bool canRepair(Map p) => p['network'] == true &&
+      p['state'] == 'partial' && p['repairable'] == true;
   List get items => info['items'] ?? [];
   String tr(String zh, String english) => en ? english : zh;
   String title(Map p) => p[en ? 'en' : 'label'];
   bool online(Map p) => p['network'] == true && !local.containsKey(p['key']);
-  List get chosen => items.where((p) => selected.contains(p['key'])).toList();
+  List get chosen => items.where((p) =>
+      p['state'] == 'missing' && selected.contains(p['key'])).toList();
   Future<Map> request(String action,
           [Map<String, dynamic> extra = const {}]) async =>
       await widget.api.postJson(setupPath, {'action': action, ...extra}) as Map;
@@ -136,12 +140,15 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
           Navigator.pop(context, {...saved, 'track': skip ? '' : track});
       });
   Future<void> install() => action(() async {
+        final available = chosen.map((p) => p['key']).toSet();
+        final keys = selected.where(available.contains).toList();
+        if (keys.isEmpty) return;
         final next = await request('install', {
-          'keys': selected.toList(),
+          'keys': keys,
           'confirm': true,
           'online': chosen.any((p) => online(p)),
           'local': {
-            for (final k in selected)
+            for (final k in keys)
               if (local.containsKey(k)) k: local[k]
           }
         });
@@ -150,6 +157,37 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         page = 4;
         poll();
       });
+  Future<void> repairIndex(Map p) => action(() async {
+        if (running || !canRepair(p)) return;
+        final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (ctx) => AlertDialog(
+                scrollable: true,
+                title: Text(tr('补建 RRUFF 索引', 'Build missing RRUFF index')),
+                content: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(title(p), style: Theme.of(ctx).textTheme.titleSmall),
+                      SelectableText(info['path'] ?? ''),
+                      const SizedBox(height: 10),
+                      Text(tr('只校验本机已有 ZIP 并创建缺失索引。不联网，不覆盖已有文件，也不安装其他勾选项。',
+                          'Verify the existing ZIP and create its missing index locally. No downloads, file replacements or other installations.')),
+                    ]),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(ctx, false),
+                      child: Text(tr('取消', 'Cancel'))),
+                  FilledButton(onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(tr('确认补建', 'Build index'))),
+                ]));
+        if (!mounted || confirmed != true) return;
+        final next = await request('repair_index', {'key': p['key'], 'confirm': true});
+        if (!mounted) return;
+        task = next;
+        page = 4;
+        poll();
+      });
+
   Future<void> pick(Map p) => action(() async {
         final result = await widget.api.getJson('/api/pick?kind=rruff');
         final paths = result['paths'] as List;
@@ -260,7 +298,10 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       'missing' => local[k] ??
           (online(p) ? 'RRUFF · ${p["filename"]}' : offlineNotice(p)),
       'ready' => tr('已存在，保留原文件', 'Present · kept as is'),
-      _ => tr('文件不全，请检查数据目录', 'Incomplete · check data directory'),
+      'partial' when canRepair(p) => tr('已有 ZIP，缺少索引，可离线补建。',
+          'ZIP available. Build the missing index offline.'),
+      _ => tr('文件不全。请先备份已有文件，再核对数据目录，避免覆盖原件。',
+          'Incomplete. Back up existing files before checking the data folder. Keep the originals.'),
     };
     final count = p['examples_count'];
     return [
@@ -273,13 +314,13 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
 
   Widget package(Map p) {
     final String k = p['key'];
-    final installed = p['state'] != 'missing';
+    final missing = p['state'] == 'missing';
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       CheckboxListTile(
           title: Text(title(p)),
-          value: installed || selected.contains(k),
+          value: p['state'] == 'ready' || (missing && selected.contains(k)),
           subtitle: Text(packageNote(p)),
-          onChanged: installed
+          onChanged: !missing
               ? null
               : (v) => setState(() {
                     if (v!) {
@@ -288,7 +329,13 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                       selected.remove(k);
                     }
                   })),
-      if (!installed && p['network'] == true)
+      if (canRepair(p))
+        OutlinedButton.icon(
+            key: ValueKey('setup-repair-$k'),
+            icon: const Icon(Icons.playlist_add_check_outlined, size: 18),
+            label: Text(tr('离线补建索引', 'Build index offline')),
+            onPressed: blocked ? null : () => repairIndex(p)),
+      if (missing && p['network'] == true)
         Wrap(children: [
           TextButton.icon(
               icon: const Icon(Icons.open_in_browser, size: 17),
@@ -326,8 +373,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
           if (p['network'] != true) package(p),
         ExpansionTile(
             title: Text(tr('RRUFF 矿物参考库', 'RRUFF reference data')),
-            subtitle: Text(tr('按需联网或导入 ZIP，大小为估计值',
-                'Optional downloads or local ZIP files · estimated sizes')),
+            subtitle: Text(items.any((p) => canRepair(p))
+                ? tr('本机有待补建索引的 ZIP，可展开后离线处理。',
+                    'Expand to build missing indexes for local ZIP files offline.')
+                : tr('按需联网或导入 ZIP，大小为估计值',
+                    'Optional downloads or local ZIP files · estimated sizes')),
             children: [
               Text(tr('仅连接 RRUFF 获取所选数据，不上传样品。需要网页验证时可点「浏览器获取」，下载原名 ZIP 再导入。',
                   'Only selected packages are requested. No samples are sent. If challenged, download in a browser and select the ZIP with its original filename.')),
@@ -384,10 +434,10 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
           running
-              ? tr('正在安装', 'Installing')
+              ? (repairing ? tr('正在离线补建索引', 'Building the index offline') : tr('正在安装', 'Installing'))
               : task['state'] == 'cancelled'
-                  ? tr('已停止安装', 'Installation stopped')
-                  : tr('安装结果', 'Installation results'),
+                  ? (repairing ? tr('已取消补建', 'Indexing cancelled') : tr('已停止安装', 'Installation stopped'))
+                  : (repairing ? tr('索引补建结果', 'Index results') : tr('安装结果', 'Installation results')),
           style: Theme.of(context).textTheme.titleLarge),
       if (running) ...[
         if (task['key'] != null) Text(label(task['key'])),
@@ -400,7 +450,14 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                   'copy': '复制文件'
                 }[task['stage']] ??
                 '处理中',
-            task['stage'] ?? 'Preparing')),
+            const {
+                  'prepare': 'Preparing',
+                  'download': 'Downloading',
+                  'verify': 'Verifying ZIP',
+                  'index': 'Building index',
+                  'copy': 'Copying file',
+                }[task['stage']] ??
+                'Processing')),
         LinearProgressIndicator(
             value: task['stage'] == 'download' && total > 0
                 ? ((task['received'] as num) / total).clamp(0, 1).toDouble()
@@ -413,24 +470,29 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         ListTile(
             leading: const Icon(Icons.check_circle_outline),
             title: Text(label(k)),
-            subtitle: component(k)['path'] is String
-                ? SelectableText(component(k)['path'])
-                : null),
+            subtitle: repairing
+                ? Text(tr('本机 ZIP 已校验，索引已补建。', 'Local ZIP verified and index created.'))
+                : component(k)['path'] is String
+                    ? SelectableText(component(k)['path'])
+                    : null),
       for (final f in task['failed'])
         ListTile(
             leading: const Icon(Icons.warning_amber),
             title: Text(label(f['key'])),
-            subtitle: Text(f['stage'] == 'browser' || f['stage'] == 'download'
+            subtitle: Text(repairing
+                ? tr('补建失败，已保留原文件。请检查本机 ZIP 和可用空间，返回组件页手动重试。不会自动联网。',
+                    'Indexing failed. Original files were kept. Check the ZIP and free space, then retry manually. No automatic downloads.')
+                : f['stage'] == 'browser' || f['stage'] == 'download'
                 ? tr('下载未完成。返回组件页重试，或在浏览器下载后选择本机 ZIP。',
                     'Download failed. Retry or download in a browser and select a local ZIP.')
                 : tr('安装失败。请检查存储空间、已有文件或 ZIP 内容。',
                         'Check free space, existing files or ZIP contents.') +
                     ' (${f["stage"]})')),
       if (!running && task['remaining'].isNotEmpty)
-        Text(tr('未安装', 'Not installed') +
+        Text((repairing ? tr('未补建', 'Not indexed') : tr('未安装', 'Not installed')) +
             ' · ' +
             (task['remaining'] as List).map((k) => label(k)).join('、')),
-      if (!running && canOpenStudy) ...[
+      if (!repairing && !running && canOpenStudy) ...[
         studyFolder(),
         SelectableText(info['study_path']),
       ] else
@@ -445,15 +507,15 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       tr('新手引导', 'Quick start'),
       tr('组件与更新', 'Components and updates'),
       tr('确认', 'Review'),
-      tr('安装', 'Install')
+      repairing ? tr('本地索引', 'Local index') : tr('安装', 'Install')
     ][page];
     final colors = Theme.of(context).colorScheme;
-    final stepIcon = const [
+    final stepIcon = [
       Icons.translate,
       Icons.school_outlined,
       Icons.extension_outlined,
       Icons.fact_check_outlined,
-      Icons.download_outlined
+      repairing ? Icons.playlist_add_check_outlined : Icons.download_outlined
     ][page];
     return PopScope(
         canPop: !blocked,
@@ -535,7 +597,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                               await request('cancel');
                               poll();
                             }),
-                    child: Text(tr('取消安装', 'Cancel installation')))
+                    child: Text(repairing ? tr('取消补建', 'Cancel indexing') : tr('取消安装', 'Cancel installation')))
               ] else ...[
                 if (page == 0) ...[
                   TextButton(
@@ -586,10 +648,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                                 info = catalog;
                                 selected.removeWhere((k) => !items.any((p) =>
                                     p['key'] == k && p['state'] == 'missing'));
+                                task = {};
                                 page = 2;
                               }),
                       child: Text(tr('返回组件页', 'Review components'))),
-                if (page == 4 || page == 3 && chosen.isEmpty)
+                if ((page == 4 && !repairing) || (page == 3 && chosen.isEmpty))
                   FilledButton(
                       onPressed: busy ? null : () => finish(),
                       child: Text(track.isEmpty

@@ -12,13 +12,13 @@ from core import settings, curve_import
 from workbench import analysis, outputs, updates, first_run
 from workbench.app import LABELS, csv_result, result_report, verify_calibration
 from workbench.store import Projects, pack
-from .core import STATE, _load_session, list_files, save_session
+from .core import STATE, reload_session, list_files, save_session
 from .routes_files import post_add
 
 ROOT = Path(settings.app_dir())
 PROJECT_LOCK = Lock()
 MAX_ASSET = 32 * 1024 * 1024
-SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".dpt", ".jws", ".jdx", ".dx",
+SUFFIXES = {".csv", ".txt", ".dat", ".asc", ".xy", ".tsv", ".dpt", ".jws", ".jrs", ".jdx", ".dx",
             ".spc", ".cif", ".cif2", ".xlsx", ".xlsm", ".ins", ".res", ".vasp", ".pdb",
             ".cube", ".xsf", ".sdf", ".mol"} | analysis.gsas_std.SUFFIXES
 
@@ -28,7 +28,7 @@ def project_path():
     if path:
         return Path(path)
     if (not getattr(sys, "frozen", False) and not os.environ.get("CRYSTAL_DATA_ROOT")
-            and not settings._load_settings().get("data_dir")):
+            and not settings.configured_data_dir()):
         return ROOT / "data" / "projects.sqlite3"
     return Path(settings.data_root()) / "项目" / "projects.sqlite3"
 
@@ -56,6 +56,9 @@ def project_get(q):
     from workbench.tutorial import progress
     db = store()
     item = db.overview(q.get("id", [""])[0])
+    for asset in item["assets"]:
+        if asset["suffix"] == ".jws" and asset["kind"] in analysis.AXIS:
+            asset["review_jws"] = analysis.jws_metadata.needs_review(asset["metadata"])
     from workbench.documents import read
     item["documents"] = read(db,item)
     from workbench.sheet_revisions import pending
@@ -388,6 +391,11 @@ def project_opus_export(body):
     from workbench.spc_export import export_opus
     folder = Path(settings.data_root()) / "分析结果"
     return export_opus(store(), body["project"], body["asset"], folder)
+
+
+def project_jws_reread(body):
+    from workbench.jws_exchange import reread
+    return reread(store(), body)
 
 
 def project_jws_export(body):
@@ -989,7 +997,7 @@ def legacy(_):
 
 
 def data_root(_):
-    return {"path": settings.data_root(), "override": bool(os.environ.get("CRYSTAL_DATA_ROOT"))}
+    return settings.data_status()
 
 
 def set_data_root(body):
@@ -998,13 +1006,11 @@ def set_data_root(body):
     path = Path(str(body.get("path") or ""))
     if not path.is_absolute() or not path.is_dir():
         raise ValueError("请选择已存在的数据根目录。")
-    if not settings._can_write(path):
-        raise ValueError("此数据目录不可写。")
-    if not settings.set_data_root(str(path)):
-        raise OSError("写入工具设置失败。")
-    files, active = _load_session()
-    STATE.update(files=files, active=active, cif=None, edit_model=None, edit_undo=[], edit_redo=[])
-    return {"path": settings.data_root()}
+    with PROJECT_LOCK:
+        if not settings.set_data_root(str(path), create=False):
+            raise ValueError("无法写入此目录或保存工具设置，原目录未切换。")
+        reload_session()
+        return {"path": settings.data_root(), "available": True, "override": False, "can_change": True}
 
 
 ROUTES = {
@@ -1043,6 +1049,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/spc"): project_spc,
     ("POST", "/api/desktop/project/spc/export"): project_spc_export,
+    ("POST", "/api/desktop/project/jws/reread"): project_jws_reread,
     ("POST", "/api/desktop/project/jws/export"): project_jws_export,
     ("POST", "/api/desktop/project/text/export"): project_text_export,
     ("POST", "/api/desktop/project/jcamp"): project_jcamp,

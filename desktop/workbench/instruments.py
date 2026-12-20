@@ -19,7 +19,17 @@ def spectrum(asset,curve):
     if asset["suffix"] == ".spc":
         from . import spc
         return spc.read(asset, curve)
-    from .analysis import with_file, legacy
+    from .analysis import with_file, legacy, jasco
+    if asset["suffix"] in jasco.SUFFIXES:
+        import json
+        from .jws_metadata import needs_review
+        if "metadata" in asset.keys() and asset["metadata"] and needs_review(json.loads(asset["metadata"])):
+            raise ValueError("旧 JWS 的轴或信号标记需复核，请先按原件重读。")
+        raw = asset["content"]
+        if asset["suffix"] == ".jrs" or raw.startswith(jasco.MODERN_MAGIC):
+            header = jasco.modern_header(raw, kind=asset["kind"])
+            xs = [header["start"] + i * header["step"] for i in range(header["points"])]
+            return header["axis"], xs, [(header["signals"][0]["signal"], jasco.modern_values(raw, header))]
     label,series=with_file(asset,legacy.read_any_series)
     xs=list(series[0][1]) if series else []
     if any(list(x)!=xs for _,x,_ in series):

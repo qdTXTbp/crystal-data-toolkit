@@ -276,8 +276,14 @@ def embedded(asset):
             fields.append((section, item["label"], item["value"], ""))
     jws = meta.get("jws")
     if jws:
+        if jws.get("container"):
+            for key in ("container", "version", "instrument"):
+                fields.append(("JASCO", key, jws[key], ""))
         for key in ("start", "end", "step", "derived_step", "axis_code"):
-            fields.append(("JWS DataInfo", key, jws[key], ""))
+            if jws[key] is not None:
+                fields.append(("JWS DataInfo", key, jws[key], ""))
+        if jws.get("grid") == "X-Data":
+            fields.append(("JWS X-Data", "SHA-256", jws["x_sha256"], ""))
         for item in jws["signals"]:
             fields.append(("JWS DataInfo", f"通道 {item['channel'] + 1}",
                            item["code"], item["signal"]))

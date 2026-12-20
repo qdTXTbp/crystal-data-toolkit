@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
 """打包用的后端入口：起服务、打印端口、常驻。
 
-被 Flutter 前端以子进程方式拉起：
-    CrystalServer.exe --port 0
+Flutter 前端传入桌面会话令牌后，以子进程方式拉起：
+    CrystalServer.exe --port 0 --watch-parent
 stdout 第一行就是 "PORT <实际端口>"，前端读它来拼 API 地址。
 """
 import argparse
@@ -26,9 +26,14 @@ def main(argv=None):
     ap.add_argument("--watch-parent", action="store_true")
     args = ap.parse_args(argv)
 
+    # Importing the HTTP routes can already open session data. Check first.
+    token = os.environ.get("CRYSTAL_DESKTOP_TOKEN", "")
+    if getattr(sys, "frozen", False) and not token.strip():
+        ap.error("缺少桌面会话令牌，请从晶体数据处理工具主窗口启动服务。")
+
     import webhost
 
-    httpd, port = webhost.serve(args.port, token=os.environ.get("CRYSTAL_DESKTOP_TOKEN", ""))
+    httpd, port = webhost.serve(args.port, token=token)
     stop = threading.Event()
     if args.watch_parent:
         def wait_parent():

@@ -8,7 +8,7 @@ from .lessons import LABS
 def markdown(course=False):
     title="合成数据实操课程" if course else "专业使用说明书"
     out=[f"# 晶体数据处理工具 · {title}","",
-         "Windows 桌面工作台 · v5.0 开发候选｜教学数据仅用于演练，实验性功能须独立复核。",""]
+         "Windows 桌面工作台 · v5.0｜教学数据仅用于演练，实验性功能须独立复核。",""]
     if course:
         out.extend(["从欢迎页或 Ctrl+K 进入「学习中心」。选择课程，先读目标，再进入实操。返回后完成知识挑战。每节时长为建议安排。练习只需合成数据，无须上传文件。",""])
         for i,v in enumerate(LABS,1):
@@ -144,17 +144,17 @@ aside,.why{padding:12px 16px;background:#e5efff;border-left:3px solid #1758d1;bo
 nav,header button,.jump,.why span,.screen{display:none}.print{display:inline}.continuation{display:block;break-before:page}
 small{letter-spacing:1px}.brand{width:15mm;height:15mm;margin:3mm 1mm 0 4mm}header small{color:#1758d1}
 .contents{display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:2px solid #1758d1;margin-top:24px}
-.contents a{display:flex;justify-content:space-between;color:#132748;text-decoration:none;font-size:9.5pt;line-height:1.44;border-bottom:1px solid #d9e3f1}.contents a b{font:10pt/1.44 Arial;color:#21529d}
+.contents a{display:flex;justify-content:space-between;color:#132748;text-decoration:none;font-size:9.5pt;line-height:1.33;border-bottom:1px solid #d9e3f1}.contents a b{font:10pt/1.33 Arial;color:#21529d}
 .contents h3{color:#1758d1}
 article h2{font-size:21pt;border-bottom:2px solid #21529d;padding-bottom:12px}
 h3{font-size:13pt;margin:16px 0 4px}
-:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection) h3{margin:8px 0 3px}
-:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection) p{line-height:1.52;margin:4px 0}
+:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection,#手册extensions,#手册care) h3{margin:8px 0 3px}
+:is(#手册import,#手册mapping,#手册fitting,#手册gems,#手册reports,#手册protection,#手册extensions,#手册care) p{line-height:1.52;margin:4px 0}
 aside,.why{margin:14px 0;font-size:10.5pt}
 .notes{display:block}.notes p{font-size:10pt;color:#425878;line-height:3.4;border-bottom:1px solid #aec8ef}
 .answer.yes,.answer.no{background:white}main{margin:0;padding:0;max-width:none}article,header{border:none;padding:0;break-before:page;margin:0}header{break-before:auto;color:#132748;background:white;border-radius:0;border-top:6px solid #1758d1;padding-top:24px}header h1{font-size:26pt;margin-top:20px}header p:first-of-type{font-size:15pt;font-weight:700;color:#1758d1}article[hidden],.why{display:block!important}h2,h3{break-after:avoid}p,li{break-inside:avoid}body{background:white;font-size:10.5pt;line-height:1.72}.answer{padding:0;border:none}}
 </style><nav><input type="search" placeholder="搜索章节、参数或练习" aria-label="全文检索"><div id="count" aria-live="polite"></div>"""
-MID="""</nav><main><header id="directory"><img class="brand" width="64" height="64" alt="" src="data:image/png;base64,{{icon}}"><small>桌面工作台　/　v5.0 开发候选</small><h1>晶体数据处理工具</h1>
+MID="""</nav><main><header id="directory"><img class="brand" width="64" height="64" alt="" src="data:image/png;base64,{{icon}}"><small>桌面工作台　/　v5.0</small><h1>晶体数据处理工具</h1>
 <p>专业使用说明书与实操课程</p><p>请在应用的学习中心运行合成实验。<span class="screen">离线网页可搜索、打印并练习答题，答题不写入应用进度。</span><span class="print">从入门六课开始。每课一页，先按步骤操作，再核对目标并记录读数。点击目录或页眉的蓝色链接跳转。</span>实验性功能须独立复核。</p>
 <button onclick="window.print()">打印全部 / 保存 PDF</button>"""
 TAIL="""</main><script>

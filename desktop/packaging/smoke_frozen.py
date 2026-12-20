@@ -108,8 +108,8 @@ def run(stage):
             version=read("desktop/updates",{"action":"status"})["current"]
             check("local version metadata only",version in (health["version"],health["version"]+".0"))
             course=read("desktop/learning",{"action":"catalog"})
-            check("offline course catalog",len(course["chapters"])==30 and len(course["lessons"])==33 and
-                  {"identifier","methods","review_fit","quantitation","series_flow"}<={v["key"] for v in course["lessons"]})
+            check("offline course catalog",len(course["chapters"])==30 and len(course["lessons"])==34 and
+                  {"identifier","methods","review_fit","quantitation","series_flow","jasco_beams"}<={v["key"] for v in course["lessons"]})
             check("extension registry empty",read("desktop/extensions",{"action":"catalog"})["installed"]==[])
             copied = scratch/"教学 工程.crystalproject"
             copied.write_bytes(sample.read_bytes())

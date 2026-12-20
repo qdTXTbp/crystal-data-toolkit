@@ -6,6 +6,7 @@ import math
 import os
 from pathlib import Path
 import shutil
+import stat
 import tempfile
 import threading
 from urllib.parse import urlsplit
@@ -62,12 +63,26 @@ def targets(root):
     # A content change creates a separate edition, preserving any local annotations.
     editions = {k:sha256(_handout(k)).hexdigest()[:12] for k in ("guide","methods")}
     files={**{k:(study/f"{_TITLES[k]}-v50-{v}.html",) for k,v in editions.items()},
-           "samples":(study/"合成练习-v50-3",),
+           "samples":(study/"合成练习-v50-4",),
            "example":(example_path(root),)}
     for p in engine.all_packages():
         key=p["key"]
         files[key]=tuple(root/"RRUFF数据包"/(key+suffix) for suffix in (".zip",".index.csv"))
     return files
+
+
+def _plain(path, *, folder=False):
+    try:
+        attrs = path.lstat()
+        return (not getattr(attrs, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and (stat.S_ISDIR if folder else stat.S_ISREG)(attrs.st_mode))
+    except OSError:
+        return False
+
+
+def _repairable(archive, index):
+    return (_plain(archive.parent, folder=True) and _plain(archive)
+            and not os.path.lexists(index))
 
 
 def catalog(root):
@@ -82,6 +97,12 @@ def catalog(root):
     for key,paths in targets(root).items():
         have=[p.exists() for p in paths]
         state="missing" if not any(have) else "ready" if all(have) else "partial"
+        if len(paths) == 2:
+            archive,index = paths
+            if any(os.path.lexists(p) for p in paths):
+                if not (_plain(archive.parent, folder=True) and _plain(archive) and _plain(index)):
+                    state = "partial"
+            info[key]["repairable"] = state == "partial" and _repairable(archive,index)
         if key in _TITLES:
             current = paths[0]
             if state == "ready":
@@ -278,13 +299,38 @@ class Installer:
             if len(paths)>1:
                 publish(index,paths[1])
 
-    def run(self,keys,files,local):
+    def repair_index(self, paths):
+        archive, index = paths
+        if not _repairable(archive, index):
+            raise FileExistsError
+        def fingerprint(info):
+            return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+        before = fingerprint(archive.lstat())
+        if not 0 < before[2] <= 512*1024**2:
+            raise ValueError("数据包为空或超过 512 MiB。")
+        with tempfile.TemporaryDirectory(dir=archive.parent) as work, archive.open("rb") as stream:
+            # Both ZIP inspection and index generation use the same open file.
+            if before != fingerprint(os.fstat(stream.fileno())):
+                raise ValueError("参考库文件有变化。")
+            staged = Path(work)/index.name
+            self.verify(stream, staged)
+            self.check()
+            if (not _repairable(archive, index)
+                    or before != fingerprint(archive.lstat())
+                    or before != fingerprint(os.fstat(stream.fileno()))):
+                raise ValueError("补建期间参考库文件有变化，请重新核对。")
+            publish(staged, index)
+
+    def run(self,keys,files,local,*,repair=False):
         try:
             for key in keys:
                 self.check()
                 self.update(key=key,stage="prepare",received=0,total=0)
                 try:
-                    self.install(key,files[key],local.get(key))
+                    if repair:
+                        self.repair_index(files[key])
+                    else:
+                        self.install(key,files[key],local.get(key))
                 except Cancelled:
                     raise
                 except Exception as ex:
@@ -328,9 +374,22 @@ class Installer:
                     raise ValueError("请先安装可用的离线学习资料。")
                 os.startfile(str(path), "explore")
                 return dict(ok=True)
-            if action!="install" or self.task["state"]=="running":
+            if action not in ("install", "repair_index") or self.task["state"]=="running":
                 raise ValueError("安装操作无效或已有安装任务在运行。")
             files=targets(root)
+            if action == "repair_index":
+                key = body.get("key")
+                if (set(body) != {"action", "key", "confirm"} or body.get("confirm") is not True
+                        or not isinstance(key, str) or len(files.get(key, ())) != 2
+                        or not _repairable(*files[key])):
+                    raise ValueError("请先确认补建。只允许校验现有本地参考包并补建缺失索引。")
+                self.stop.clear()
+                self.task = dict(action=action,state="running",stage="prepare",
+                                 key=key,done=[],failed=[],remaining=[key])
+                self.worker = threading.Thread(target=self.run, args=([key], files, {}),
+                                               kwargs={"repair":True}, daemon=True)
+                self.worker.start()
+                return self.status()
             keys=body.get("keys")
             local=body.get("local",{})
             if not isinstance(local,dict) or not isinstance(keys,list):
@@ -345,7 +404,7 @@ class Installer:
                     or body.get("confirm") is not True or
                     (any(len(files[k])>1 and k not in local for k in keys) and body.get("online") is not True)):
                 raise ValueError("请确认要安装的组件和联网范围。")
-            if any(p.exists() for k in keys for p in files[k]):
+            if any(os.path.lexists(p) for k in keys for p in files[k]):
                 raise ValueError("已存在的组件不会被覆盖，请刷新列表。")
             self.stop.clear()
             self.task=dict(state="running",stage="prepare",done=[],failed=[],remaining=list(keys))

@@ -14,7 +14,7 @@ from .method_fields import OPAQUE as _METHODS
 
 _LIMIT = 32 * 1024 * 1024
 _JCAMP = {".jdx", ".dx"}
-_AUTO = {".jws", ".spc"} | _JCAMP
+_AUTO = analysis.jasco.SUFFIXES | {".spc"} | _JCAMP
 _lock = Lock()
 _seen = OrderedDict()
 _STABLE = 2.0
@@ -209,7 +209,7 @@ def validate_intake(asset, metadata, source):
     if axis:
         analysis.validate_axis(asset["kind"], axis, 1)
     if source["mode"] == "automatic":
-        if suffix == ".jws" and metadata.get("jws", {}).get("axis") != "WAVELENGTH":
+        if suffix in analysis.jasco.SUFFIXES and metadata.get("jws", {}).get("axis") not in ("WAVELENGTH", "RAMAN SHIFT", "WAVENUMBER"):
             raise ValueError("JWS 轴代码未知，请手动核对后接收。")
         if suffix in _JCAMP:
             if block and (block["count"] != 1 or not block.get("available", True)):

@@ -1,1257 +1,1273 @@
 {
   "date": "2026-12-20",
-  "baseline": "08d2ee1a9f96597ceb787816dc5866f6eb5421fc",
-  "scope": "Windows 开发工作树，含本批 PLS1 重建与回归修补。按模块合并分组运行与复测，未替代实机与独立科研复核。",
+  "baseline": "7341d97fbb0d7569692c9bf01edac12e9423b2cd",
+  "scope": "Windows 开发工作树，含 JASCO、首次设置、恢复与出版修补。按模块统计末次通过结果，旧窗口脚本使用隔离桌面。未覆盖干净系统、仪器操作、纸质打印或独立专业复核。",
   "flutter": {
-    "tests": 428,
-    "log": "checks57-940a1c/final-ui.log",
+    "tests": 451,
+    "log": "checks59-511a9d/release-ui.log",
     "analyze": {
       "errors": 0,
       "warnings": 0,
-      "info": 190
-    }
+      "info": 196
+    },
+    "initial_failures": [
+      {
+        "name": "publication_rules_test.dart",
+        "reason": "宽屏用例未设置实际测试视图像素比和物理尺寸，已修复测试环境并整套复跑"
+      }
+    ]
   },
   "python": {
     "version": "3.15.2",
-    "tests": 652,
+    "tests": 682,
     "scripts": 81,
     "skips": 0,
-    "initial_failures": [
-      {
-        "name": "test_ui_endpoints",
-        "source": "3ce0bc64c8",
-        "reason": "动态地址未能静态识别，改用两个显式地址"
-      },
-      {
-        "name": "test_first_run",
-        "source": "65f755c5b5",
-        "reason": "科研算法说明新增一节，补全内容核对"
-      },
-      {
-        "name": "test_learning",
-        "source": "db298a9fcb",
-        "reason": "补齐第33课的真实工作流与原件选帧"
-      },
-      {
-        "name": "test_packaging_candidate",
-        "source": "db298a9fcb",
-        "reason": "重排并核验印刷版及摘要"
-      },
-      {
-        "name": "test_workflow_groups",
-        "source": "2cddb3d9fc",
-        "reason": "修复指数前带不确定度的 CIF 数值读取"
-      }
-    ],
+    "initial_failures": [],
     "results": {
       "test_absorption_bands": {
-        "source": "17222d97b4",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_absorption_workflow": {
-        "source": "17222d97b4",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_acquisition_receipts": {
-        "source": "17222d97b4",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 13,
         "private_desktop": false
       },
       "test_align_normalize": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_api": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_assistant": {
-        "source": "17222d97b4",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 15,
         "private_desktop": false
       },
       "test_audit": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_axis_style": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_baseline_comparison": {
-        "source": "17222d97b4",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_batch_mapping": {
-        "source": "17222d97b4",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_batch_pair_identify": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_batch_publication": {
-        "source": "17222d97b4",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_batch_summary": {
-        "source": "17222d97b4",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_batchqueue": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_bond_angles": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_bounded_fit": {
-        "source": "17222d97b4",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_bvs": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_cell_refinement": {
-        "source": "17222d97b4",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_charts_html3d": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_charts_more": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_charts_tables": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_cheminfo": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_cheminfo_fallback": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_cie_report": {
-        "source": "17222d97b4",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_cif_in_list": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_cif_index": {
-        "source": "c855f6f9dd",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_classic_manual": {
-        "source": "17222d97b4",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_cleaning": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_cli_english": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_clipboard_validation": {
-        "source": "17222d97b4",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_colorimetry": {
-        "source": "17222d97b4",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 8,
         "private_desktop": false
       },
       "test_colorimetry_reference": {
-        "source": "17222d97b4",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_column_roles": {
-        "source": "17222d97b4",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_cordierite": {
-        "source": "17222d97b4",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_core_package": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_crystal3d": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_crystal_camera": {
-        "source": "17222d97b4",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_crystal_section": {
-        "source": "17222d97b4",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_crystal_tables": {
-        "source": "c855f6f9dd",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_crystal_views": {
-        "source": "17222d97b4",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_crystalwalk_embed": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_curve_import": {
-        "source": "17222d97b4",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
+      "test_data_recovery": {
+        "source": "44cab8d7dd",
+        "kind": "unit",
+        "passed": 8,
+        "private_desktop": false
+      },
       "test_desktop_documents": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 11,
         "private_desktop": false
       },
       "test_desktop_http_e2e": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_desktop_theme": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_desktop_updates": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 22,
         "private_desktop": false
       },
       "test_dialog_layout": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_download_engine": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_drawing_tab": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_editor_undo_measure": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_example_project": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_excel_tables": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_extensions": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 8,
         "private_desktop": false
       },
       "test_feature_entries": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_figure_axes": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 8,
         "private_desktop": false
       },
       "test_figure_panels": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_first_run": {
-        "source": "9baa16b55c",
+        "source": "6ed3c278b2",
         "kind": "unit",
         "passed": 14,
         "private_desktop": false
       },
       "test_fit_source": {
-        "source": "db298a9fcb",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_fit_window": {
-        "source": "820a999113",
+        "source": "3cdf771caf",
+        "kind": "unit",
+        "passed": 5,
+        "private_desktop": false
+      },
+      "test_frozen_start": {
+        "source": "6ed3c278b2",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_gem_reference": {
-        "source": "512db86587",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_gem_report": {
-        "source": "2cddb3d9fc",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_gem_windows": {
-        "source": "f73c6bb388",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_grid_plots": {
-        "source": "db298a9fcb",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_gsas_exchange": {
-        "source": "820a999113",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_gsas_pdcif": {
-        "source": "c855f6f9dd",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_gsas_reference": {
-        "source": "2cddb3d9fc",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_gsas_reflections": {
-        "source": "f73c6bb388",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_gsas_std": {
-        "source": "db298a9fcb",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_i18n_kernel": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_import_issues": {
-        "source": "820a999113",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_independent_crystals": {
-        "source": "512db86587",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_instrument_quality_flags": {
-        "source": "65f755c5b5",
+        "source": "e883151c33",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_instrument_signals": {
-        "source": "2cddb3d9fc",
+        "source": "e883151c33",
         "kind": "unit",
         "passed": 11,
         "private_desktop": false
       },
       "test_instrument_text": {
-        "source": "f73c6bb388",
+        "source": "e883151c33",
         "kind": "unit",
         "passed": 10,
         "private_desktop": false
       },
       "test_interaction_probe": {
-        "source": "db298a9fcb",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_irlib": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
+      "test_jasco": {
+        "source": "e883151c33",
+        "kind": "unit",
+        "passed": 7,
+        "private_desktop": false
+      },
+      "test_jasco_beam_roles": {
+        "source": "e883151c33",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
       "test_jcamp_exchange": {
-        "source": "820a999113",
+        "source": "e883151c33",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_joint_fit": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_large_spectrum": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_lattice": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_learning": {
-        "source": "5dd04f75c3",
+        "source": "6ed3c278b2",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_legend_layout": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_line_width": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_linear_model": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_listkit": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_madelung": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_magnetic": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_mature_engines": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_method_examples": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 11,
         "private_desktop": false
       },
       "test_method_reconstruction": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 9,
         "private_desktop": false
       },
       "test_microscopy": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_mol_editor_interaction": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_molecule_editor_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_molecule_figure": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_moledit": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_mollib": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_mplcharts": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_nist_gauss": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_optical_units": {
-        "source": "512db86587",
+        "source": "e883151c33",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_opus": {
-        "source": "65f755c5b5",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_output_disk_full": {
-        "source": "2cddb3d9fc",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 9,
         "private_desktop": false
       },
       "test_output_english": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_output_history": {
-        "source": "f73c6bb388",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_overlay_dash": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_overlay_preview": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_packaging_candidate": {
-        "source": "9baa16b55c",
+        "source": "6ed3c278b2",
         "kind": "unit",
         "passed": 12,
         "private_desktop": false
       },
       "test_palette_presets": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_paper_tables": {
-        "source": "820a999113",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_peak_fit_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_peak_labels": {
-        "source": "512db86587",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_peak_library": {
-        "source": "2cddb3d9fc",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_peak_quality": {
-        "source": "f73c6bb388",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_plot_marks": {
-        "source": "db298a9fcb",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_plot_text": {
-        "source": "820a999113",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_pls_transfer": {
-        "source": "65f755c5b5",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_powder_alignment_grid": {
-        "source": "512db86587",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_preprocessing": {
-        "source": "2cddb3d9fc",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 8,
         "private_desktop": false
       },
       "test_preprocessing_compare": {
-        "source": "f73c6bb388",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_print_geometry": {
-        "source": "db298a9fcb",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_project_source": {
-        "source": "820a999113",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_protection": {
-        "source": "512db86587",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 15,
         "private_desktop": false
       },
       "test_publication": {
-        "source": "2cddb3d9fc",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_quantify_cli": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_quantify_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_quantitation": {
-        "source": "f73c6bb388",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
+      "test_recent_files": {
+        "source": "3cdf771caf",
+        "kind": "unit",
+        "passed": 4,
+        "private_desktop": false
+      },
       "test_recovery_interruption": {
-        "source": "db298a9fcb",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_reference": {
-        "source": "820a999113",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_render_quality": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_repo_hygiene": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_report": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_report_exchange": {
-        "source": "512db86587",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_report_nodes": {
-        "source": "2cddb3d9fc",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 10,
         "private_desktop": false
       },
       "test_report_resume": {
-        "source": "f73c6bb388",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_research_workflow": {
-        "source": "db298a9fcb",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_result_diff": {
-        "source": "820a999113",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_result_tables": {
-        "source": "512db86587",
+        "source": "44cab8d7dd",
+        "kind": "unit",
+        "passed": 3,
+        "private_desktop": false
+      },
+      "test_rruff_repair": {
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_rsapi": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_series_offset": {
-        "source": "2cddb3d9fc",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_server_api": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_server_api2": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_server_files": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_settings_atomic": {
-        "source": "f73c6bb388",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_sheet_frame": {
-        "source": "db298a9fcb",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_sheet_pages": {
-        "source": "820a999113",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_sheet_quantities": {
-        "source": "512db86587",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_sheet_revisions": {
-        "source": "2cddb3d9fc",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_sheet_uncertainty": {
-        "source": "f73c6bb388",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_site_differences": {
-        "source": "c855f6f9dd",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_slab": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_speclib": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_spectral_noise": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_spectral_stack": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_spectral_statistics": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_spectral_views": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_spectrum_comparison": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_spike_review": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_stereo_diffraction": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_structedit": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_structure_db": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_structure_editor_interaction": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_structure_editor_open": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_structure_editor_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_structure_import": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_structure_merged_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_structure_view": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_structurelib": {
-        "source": "c855f6f9dd",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_svg_export": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_tablekit_more": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_tex_export": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_torsion_anim": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_tutorial_progress": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_ui_endpoints": {
-        "source": "9baa16b55c",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_ui_english": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_ui_entries": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_ui_layout": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_ui_localization": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_units": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_update_restart": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_verify_offline": {
-        "source": "f73c6bb388",
+        "source": "6ed3c278b2",
         "kind": "unit",
         "passed": 11,
         "private_desktop": false
       },
       "test_webui_no_deps": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_welcome_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_width_reference": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 3,
         "private_desktop": false
       },
       "test_workbench_ui": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true
       },
       "test_workflow_color": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_workflow_color_limits": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_workflow_groups": {
-        "source": "aa757ffec0",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 13,
         "private_desktop": false
       },
       "test_workflow_peak_review": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_workflow_positions": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 6,
         "private_desktop": false
       },
       "test_workflow_quant_report": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 2,
         "private_desktop": false
       },
       "test_workflow_quantitation": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_workflow_statistics": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 7,
         "private_desktop": false
       },
       "test_workflows": {
-        "source": "f73c6bb388",
+        "source": "34e4bbf4e6",
         "kind": "unit",
         "passed": 11,
         "private_desktop": false
       },
       "test_workspace_archive": {
-        "source": "db298a9fcb",
+        "source": "44cab8d7dd",
         "kind": "unit",
         "passed": 1,
         "private_desktop": false
       },
       "test_workspace_performance": {
-        "source": "820a999113",
+        "source": "9f58fa42c9",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_xrd_cli": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_xrd_difference": {
-        "source": "512db86587",
+        "source": "3cdf771caf",
         "kind": "unit",
         "passed": 5,
         "private_desktop": false
       },
       "test_xrd_peaks": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_xrd_phases": {
-        "source": "2cddb3d9fc",
+        "source": "ec1e57bcff",
         "kind": "unit",
         "passed": 4,
         "private_desktop": false
       },
       "test_xrd_qpa": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_xrd_series": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_xrdlib": {
-        "source": "3ce0bc64c8",
+        "source": "3f2244830a",
         "kind": "script",
         "passed": true,
         "private_desktop": false
       },
       "test_zero_input": {
-        "source": "ffccc7f02b",
+        "source": "274722cea5",
         "kind": "script",
         "passed": true,
         "private_desktop": true

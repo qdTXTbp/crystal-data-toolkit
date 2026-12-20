@@ -1,0 +1,16 @@
+[
+  {"id":"G01","field":"magic","value":"BAD!","reason":"signature","zh":"拒绝错误标识","en":"Reject an invalid signature."},
+  {"id":"G02","field":"container","value":"UNKNOWN","reason":"format","zh":"拒绝未知容器格式","en":"Reject an unknown container format."},
+  {"id":"G03","field":"version","value":"R3","reason":"format","zh":"拒绝不支持的版本","en":"Reject an unsupported format version."},
+  {"id":"G04","field":"model","value":"TEST","reason":"axis","zh":"拒绝错误型号","en":"Reject an invalid model."},
+  {"id":"G05","field":"axis","value":17,"reason":"axis","zh":"拒绝错误轴参数","en":"Reject an invalid axis value."},
+  {"id":"G06","field":"signal","value":7,"reason":"signal","zh":"拒绝错误信号类型","en":"Reject an invalid signal type."},
+  {"id":"G07","field":"count","value":2,"reason":"count","zh":"拒绝点数不匹配","en":"Reject a mismatched point count."},
+  {"id":"G08","field":"count","value":999999,"reason":"count","zh":"拒绝过大的点数","en":"Reject an excessive point count."},
+  {"id":"G09","field":"length","value":8,"reason":"length","zh":"拒绝长度不足的数据","en":"Reject a short payload length."},
+  {"id":"G10","field":"append","value":4,"reason":"length","zh":"拒绝尾随数据","en":"Reject trailing data."},
+  {"id":"G11","field":"step","value":0,"reason":"grid","zh":"拒绝零步长","en":"Reject a zero grid step."},
+  {"id":"G12","field":"step","value":1,"reason":"grid","zh":"拒绝错误步长方向","en":"Reject an invalid grid step."},
+  {"id":"G13","field":"last","value":111,"reason":"grid","zh":"拒绝错误末点坐标","en":"Reject an invalid last coordinate."},
+  {"id":"G14","field":"y","value":"nan","reason":"finite","zh":"拒绝非有限数值","en":"Reject a non-finite value."}
+]

@@ -86,6 +86,56 @@ class WizardApi extends Api {
   }
 }
 
+class RepairApi extends WizardApi {
+  RepairApi({this.failure = false, this.waitForCancel = false});
+  final bool failure, waitForCancel;
+  bool cancelled = false, complete = false, repairing = false;
+  final repairs = <Map<String, dynamic>>[];
+  final actions = <String>[];
+
+  Map status(String state) => {
+    'action': 'repair_index', 'key': 'local', 'state': state, 'stage': 'verify',
+    'remaining': state == 'finished' ? [] : ['local'],
+    'done': complete ? ['local'] : [],
+    'failed': state == 'finished' && failure
+        ? [{'key': 'local', 'stage': 'verify', 'reason': 'failed'}] : [],
+  };
+
+  @override
+  Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
+    if (path != setupPath) return super.postJson(path, body);
+    actions.add(body['action']);
+    if (body['action'] == 'repair_index') {
+      repairs.add(body);
+      repairing = true;
+      return status('running');
+    }
+    if (body['action'] == 'cancel') {
+      cancelled = true;
+      return status('running');
+    }
+    if (body['action'] == 'status' && repairing) {
+      if (waitForCancel && !cancelled) return status('running');
+      repairing = false;
+      complete = !cancelled && !failure;
+      return status(cancelled ? 'cancelled' : 'finished');
+    }
+    final result = await super.postJson(path, body);
+    if (body['action'] == 'catalog') {
+      final items = result['items'] as List;
+      for (final key in ['local', 'blocked', 'study', 'ready']) {
+        items.add(<String, Object>{
+          'key': key, 'label': '参考库 $key', 'en': 'Reference $key',
+          'size': '2 MB', 'filename': '$key.zip',
+          'network': key != 'study', 'repairable': key != 'blocked',
+          'state': (key == 'ready' || (key == 'local' && complete)) ? 'ready' : 'partial',
+        });
+      }
+    }
+    return result;
+  }
+}
+
 class StudyApi extends WizardApi {
   StudyApi({this.guideReady = false});
   final bool guideReady;
@@ -326,6 +376,80 @@ void main() {
     await click(t, '完成设置');
     expect(api.auto, true);
   });
+  testWidgets('只有缺索引的本机参考库可补建，取消确认和补建保留其他选择', (t) async {
+    final api = RepairApi();
+    await open(t, size: const Size(690, 520), source: api);
+    for (final label in ['下一步', '下一步', '科研算法说明', 'RRUFF 矿物参考库', '选择本机 ZIP']) {
+      await click(t, label);
+    }
+    expect(find.text('离线补建索引'), findsOneWidget);
+    expect(find.textContaining('请先备份已有文件'), findsNWidgets(2));
+    await click(t, '离线补建索引');
+    expect(find.textContaining('不联网，不覆盖已有文件'), findsOneWidget);
+    await click(t, '取消');
+    expect(api.repairs, isEmpty);
+    await click(t, '离线补建索引');
+    await click(t, '确认补建');
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(api.repairs.single, {'action': 'repair_index', 'key': 'local', 'confirm': true});
+    expect(api.installed, isNull);
+    expect(find.textContaining('索引已补建'), findsOneWidget);
+    await click(t, '返回组件页');
+    await click(t, 'RRUFF 矿物参考库');
+    expect(find.text('离线补建索引'), findsNothing);
+    await click(t, '下一步');
+    await click(t, '确认离线安装');
+    expect(api.installed?['keys'], ['methods', 'demo']);
+    expect(api.installed?['local'], {'demo': 'fixtures/demo.zip'});
+    expect(api.installed?['online'], false);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Failed indexing preserves English and does not retry online', (t) async {
+    final api = RepairApi(failure: true);
+    await open(t, size: const Size(690, 520), source: api);
+    for (final label in ['English', 'Next', 'Next', 'RRUFF reference data',
+                         'Build index offline', 'Build index']) {
+      await click(t, label);
+    }
+    await t.pump(const Duration(seconds: 2));
+    await t.pumpAndSettle();
+    expect(find.textContaining('No automatic downloads'), findsOneWidget);
+    await click(t, 'Review components');
+    await click(t, 'Next');
+    expect(find.text('No optional components.'), findsOneWidget);
+    await click(t, 'Finish setup');
+    expect(api.result?['language'], 'en');
+    expect(api.repairs, hasLength(1));
+    expect(api.actions, isNot(contains('website')));
+    expect(api.actions, isNot(contains('install')));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('取消本地索引任务后复查仍可手动补建', (t) async {
+    final api = RepairApi(waitForCancel: true);
+    await open(t, source: api);
+    for (final label in ['下一步', '下一步', 'RRUFF 矿物参考库', '离线补建索引']) {
+      await click(t, label);
+    }
+    await t.tap(find.text('确认补建'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 300));
+    expect(find.text('正在离线补建索引'), findsOneWidget);
+    await t.tap(find.text('取消补建'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 500));
+    await t.pumpAndSettle();
+    expect(api.cancelled, isTrue);
+    expect(find.text('已取消补建'), findsOneWidget);
+    await click(t, '返回组件页');
+    await click(t, 'RRUFF 矿物参考库');
+    expect(find.text('离线补建索引'), findsOneWidget);
+    expect(api.repairs, hasLength(1));
+    expect(api.installed, isNull);
+  });
+
   testWidgets('English reaches desktop landing and menu', (t) async {
     final cmd = DesktopAction('导入数据', Icons.add, () {});
     await t.pumpWidget(MaterialApp(

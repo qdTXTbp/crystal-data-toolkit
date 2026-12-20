@@ -2,6 +2,7 @@ import 'package:crystal_ui/ui/learning_center.dart';
 import 'package:crystal_ui/ui/lesson_models.dart';
 import 'package:crystal_ui/ui/learning_experiments.dart';
 import 'package:crystal_ui/ui/projects.dart';
+import 'package:crystal_ui/ui/beam_correction.dart';
 import 'package:crystal_ui/ui/quantitation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,6 +71,36 @@ class StudyApi extends DemoApi {
   }
 }
 
+class _BeamLessonApi extends StudyApi {
+  @override
+  Future<dynamic> getJson(String path) async {
+    if (!path.contains('/project?id=')) return super.getJson(path);
+    return <String, dynamic>{
+      'id': 'p',
+      'name': 'demo',
+      'assets': [
+        for (final name in ['sample', 'reference', 'unrelated'])
+          <String, dynamic>{
+            'id': name,
+            'name': 'JASCO-$name.jws',
+            'kind': 'uvvis',
+            'suffix': '.jws',
+            'metadata': {
+              'axis': 'nm', 'points': 41,
+              'channels': ['INTENSITY'], 'range': [500, 700],
+              'jws': {
+                'instrument': 'V-730', 'container': 'SPECMAN', 'version': 'R2.0.0',
+                'start': 700, 'end': 500, 'step': -5, 'points': 41, 'axis': 'WAVELENGTH',
+                'signals': [{'channel': 0, 'code': name == 'sample' ? 10 : 9, 'signal': 'INTENSITY'}],
+              },
+            },
+          }
+      ],
+      'results': [],
+    };
+  }
+}
+
 class _QuantLessonApi extends StudyApi {
   @override
   Future<dynamic> getJson(String path) async {
@@ -96,6 +127,18 @@ class _QuantLessonApi extends StudyApi {
 }
 
 void main() {
+  testWidgets('JASCO sample and reference scale together at 600 nm', (t) async {
+    await t.pumpWidget(const MaterialApp(
+        home: Scaffold(body: LessonModel(lesson: 'jasco_beams'))));
+    expect(find.textContaining('700 ÷ 1400 = 0.50'), findsOneWidget);
+    await t.drag(find.byType(Slider), const Offset(750, 0));
+    await t.pumpAndSettle();
+    expect(find.textContaining('1400 ÷ 2800 = 0.50'), findsOneWidget);
+    await t.tap(find.byTooltip('重新尝试'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('700 ÷ 1400 = 0.50'), findsOneWidget);
+  });
+
   testWidgets('quantitation warm-up responds to QC failure and reset',
       (t) async {
     await t.pumpWidget(const MaterialApp(
@@ -107,6 +150,31 @@ void main() {
     await t.tap(find.byTooltip('重新尝试'));
     await t.pumpAndSettle();
     expect(find.textContaining('回收率 100%'), findsOneWidget);
+  });
+
+  testWidgets('JASCO lab only opens its assigned sample and reference', (t) async {
+    await t.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = _BeamLessonApi();
+    addTearDown(api.close);
+    const ids = ['sample', 'reference'];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: ProjectsDialog(
+        api: api, practice: {
+          ...lab, 'key': 'jasco_beams', 'kind': 'gem',
+          'method': beamCorrectionOp, 'chapter': 'extensions',
+          'title': '从两束原始光计算透过率',
+          'state': {'project': 'p', 'asset': 'sample', 'jasco_assets': ids},
+        }))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('打开样品与参考校正'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final dialog = t.widget<BeamCorrectionDialog>(find.byType(BeamCorrectionDialog));
+    expect(dialog.asset['id'], 'sample');
+    expect(dialog.assets.map((v) => v['id']), ids);
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(api.verified, 0);
   });
 
   testWidgets('practice dialog receives only the issued spectra', (t) async {

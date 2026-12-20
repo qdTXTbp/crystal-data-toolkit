@@ -13,6 +13,28 @@ String _role(dynamic key, bool english) => switch (key) {
   _ => key.toString(),
 };
 
+// Only the single-channel V-730 R2 headers have a verified input role here.
+String? _v730Role(Map file) {
+  final header = file['metadata']?['jws'];
+  if (file['kind'] != 'uvvis' || header is! Map ||
+      header['instrument'] != 'V-730' || header['version'] != 'R2.0.0' ||
+      !const {'SPECMAN', 'SPECIRM'}.contains(header['container'])) {
+    return null;
+  }
+  final signals = header['signals'];
+  if (signals is! List || signals.length != 1 || signals.first is! Map) return null;
+  return switch (signals.first['code']) {
+    9 => 'reference',
+    10 => 'sample',
+    _ => null,
+  };
+}
+
+bool _canUse(Map file, String role) {
+  final recorded = _v730Role(file);
+  return recorded == null || recorded == role;
+}
+
 String _diagnostic(dynamic raw, bool english) {
   if (raw == null || raw == '') return '—';
   if (!english) return raw.toString();
@@ -45,6 +67,9 @@ class BeamSources extends StatelessWidget {
               _role(s['role'], english), s['name'],
               if ((s['block'] ?? '') != '') '${s["block_format"] ?? "OPUS"} ${s["block"]}',
               if (s['channel'] is int) '#${s["channel"] + 1} ${s["label"] ?? ""}',
+              if (s['jasco_beam'] case final Map beam)
+                '${beam["instrument"]} ${beam["container"]} ${beam["version"]} · '
+                '${english ? "Code" : "代码"} ${beam["code"]}',
               if ((s['signal_unit'] ?? '') != '') s['signal_unit'],
               if ((s['axis'] ?? '') != '') s['axis'],
             ].join(' · ')),
@@ -157,12 +182,12 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
     _channels['sample'] = prev['channel'] ?? 0;
     for (final key in ['reference', if (!_raman) 'dark']) {
       final entry = prev[key];
-      if (entry != null && _files.containsKey(entry['asset'])) {
+      if (entry != null && _files.containsKey(entry['asset']) && _canUse(_files[entry['asset']]!, key)) {
         _selected[key] = entry['asset'];
         _channels[key] = entry['channel'];
       } else if (entry != null) {
-        _error = tr('旧版本中的来源已不可用，请重新核对所有文件。',
-            'A previous source is unavailable. Review all files.');
+        _error = tr('旧来源缺失或与光束角色不符，请重新选择并核对。',
+            'A previous source is unavailable or has the wrong beam role. Reselect and review it.');
       }
     }
     _mode = _raman ? 'subtract' : prev['mode'] ?? 'fraction';
@@ -192,6 +217,9 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
       final channel = _channels[key];
       if (file == null || channel == null || channel < 0 || channel >= _names(file).length) {
         throw FormatException(tr('请为每个文件选择通道。', 'Choose a channel for each file.'));
+      }
+      if (!_canUse(file, key)) {
+        throw FormatException(tr('请核对 V-730 文件中的光束角色。', 'Check the V-730 beam roles.'));
       }
       if (!used.add((_selected[key]!, channel))) {
         throw FormatException(tr('同一文件或谱块需选择不同通道。',
@@ -275,7 +303,10 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
 
   String _name(Map f) {
     final block = f['metadata']['opus'];
+    final beam = _v730Role(f);
     return [
+      if (beam != null)
+        'V-730 · ${_role(beam, widget.english)} · ${tr("代码", "Code")} ${f["metadata"]["jws"]["signals"][0]["code"]}',
       f['name'],
       if (block != null) 'OPUS ${block["id"]} · ${block["label"]}',
       if (f['metadata']['jcamp'] case final Map jc) 'JCAMP-DX ${jc["id"]} · ${jc["signal"]}',
@@ -303,7 +334,8 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
           else
             _choice<String>(title, id ?? (role == 'dark' ? '' : null), {
               if (role == 'dark') '': tr('不扣暗信号（D = 0）', 'No dark signal (D = 0)'),
-              for (final e in _files.entries) e.key: _name(e.value),
+              for (final e in _files.entries)
+                if (_canUse(e.value, role)) e.key: _name(e.value),
             }, (key) {
               _channels.remove(role);
               if (key.isEmpty) {
@@ -360,7 +392,15 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
   }
 
   Widget _settings() {
+    if (!_canUse(widget.asset, 'sample')) {
+      return SelectableText(tr(
+          '当前 V-730 原件是参考光束（代码 9）。请取消，选中样品光束（代码 10）后打开校正，再选这份参考。',
+          'This V-730 file is a reference beam (code 9). Cancel and reopen correction from the sample beam (code 10), then select this reference.'));
+    }
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (_files.values.any((file) => _v730Role(file) != null))
+        Text(tr('V-730 样品光束（代码 10）和参考光束（代码 9）仅用于对应位置，不能用作暗信号。',
+            'V-730 sample (code 10) and reference (code 9) beams can only be used in their recorded roles, never as dark signals.')),
       Text(tr('只用同项目、同类型原始信号。同一文件请选不同列，OPUS 和 JCAMP-DX 可选分别归档的原始强度块。',
           'Use raw signals from this project and technique. Choose different columns or separately archived raw OPUS or JCAMP-DX blocks within one file.')),
       const SizedBox(height: 10),

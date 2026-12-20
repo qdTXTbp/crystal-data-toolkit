@@ -1,27 +1,103 @@
 # -*- coding: utf-8 -*-
 """/api/recent | /api/openfolder —— 最近打开与"打开数据文件夹"（原版设置/数据库菜单）。"""
+import hashlib
+import json
 import os
+from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 import jws2csv as J
 
 from .core import STATE
 
 
-def recent(_q):
+_RECENT_LIMIT = 15
+
+
+def _recent_path():
+    # Never import the old cross-library INI history. A copied library must
+    # not expose paths recorded under a different data directory either.
+    root = Path(J.data_root())
+    scope = hashlib.sha256(os.fsencode(os.path.normcase(os.path.abspath(root)))).hexdigest()
+    return root / (".recent-v5-" + scope + ".json")
+
+
+def _eligible(value, root):
+    if (not isinstance(value, str) or not os.path.isabs(value) or "\x00" in value
+            or value.lower().endswith(".zip")):
+        return False
+    # Direct selection of a managed project copy or an extracted member is
+    # not a durable reference to the original file.
+    source = Path(os.path.abspath(value))
+    return (not source.is_relative_to(root / "项目") and not source.is_relative_to(root / "导入包")
+            and not (source.parent == root and
+                     (source.name.startswith(".recent-") or source.name == "会话.json")))
+
+
+def _read_recent(path):
+    # Do not stat old paths, including disconnected drives, during a menu read.
+    if path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+        return []
     try:
-        items = J._load_settings().get("recent_files") or []
-    except Exception:      # noqa: BLE001
+        with path.open("rb") as src:
+            raw = src.read(2 * 1024 * 1024 + 1)
+        if len(raw) > 2 * 1024 * 1024:
+            return []
+        items = json.loads(raw)
+        if not isinstance(items, list) or len(items) > _RECENT_LIMIT:
+            return []
+        return [p for p in items if _eligible(p, path.parent)]
+    except (OSError, ValueError, RecursionError):
+        return []
+
+
+def recent_snapshot():
+    path = _recent_path()
+    items = _read_recent(path)
+    revision = hashlib.sha256(json.dumps([path.name, items]).encode()).hexdigest()
+    return {"items": items, "revision": revision}
+
+
+def recent(_q):
+    from .routes_desktop import PROJECT_LOCK
+    with PROJECT_LOCK:
+        return recent_snapshot()
+
+
+def remember_selected(paths):
+    """Called under PROJECT_LOCK, for explicit individual user selections only."""
+    pending = None
+    try:
+        path = _recent_path()
+        paths = [p for p in paths if _eligible(p, path.parent)]
+        if not paths or path.is_symlink() or getattr(path, "is_junction", lambda: False)():
+            return
         items = []
-    if isinstance(items, str):
-        try:
-            import json
-            items = json.loads(items)
-        except Exception:      # noqa: BLE001
-            items = []
-    items = [p for p in items if isinstance(p, str)]
-    return {"items": items[:20]}
+        seen = set()
+        for value in [*paths, *_read_recent(path)]:
+            key = os.path.normcase(value)
+            if key not in seen:
+                seen.add(key)
+                items.append(value)
+            if len(items) == _RECENT_LIMIT:
+                break
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf8", dir=path.parent,
+                                         prefix=".recent-", suffix=".tmp", delete=False) as out:
+            pending = Path(out.name)
+            json.dump(items, out, ensure_ascii=False)
+        os.replace(pending, path)
+        pending = None
+    except (OSError, ValueError):
+        # An optional menu history must not invalidate a successful import.
+        pass
+    finally:
+        if pending is not None:
+            try:
+                pending.unlink(missing_ok=True)
+            except OSError:
+                pass
 
 
 def openfolder(q):

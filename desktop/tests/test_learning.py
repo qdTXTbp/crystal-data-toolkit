@@ -28,7 +28,7 @@ class Learning(TestCase):
 
     def test_library(self):
         data=self.act("catalog")
-        self.assertEqual(len(data["lessons"]),33)
+        self.assertEqual(len(data["lessons"]),34)
         self.assertEqual(len(data["chapters"]),30)
         self.assertEqual(self.db.list(),[])
         self.assertEqual(len({v["key"] for v in LABS}),len(LABS))
@@ -39,7 +39,7 @@ class Learning(TestCase):
             path=Path(self.act("export")["path"])
             self.assertEqual(path.read_bytes(),learning_docs.html())
             self.assertNotEqual(path,Path(self.act("export")["path"]))
-            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),33)
+            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),34)
         docs=Path(__file__).resolve().parents[1]/"docs"
         self.assertEqual((docs/"专业使用说明书.md").read_text(encoding="utf8"),learning_docs.markdown())
         self.assertEqual((docs/"工具实操课程.md").read_text(encoding="utf8"),learning_docs.markdown(True))
@@ -137,6 +137,21 @@ class Learning(TestCase):
                   for v in self.db.overview(p)["results"] if v["asset"]==a and v["operation"]=="preprocess"]
             self.assertEqual(len(refs),2)
             return self.db.calculate(p,a,method,dict(mode="methods",channel=0,display="shape",versions=refs))
+        if key=="jasco_beams":
+            from workbench import beam_records, jasco_lab, practice_files
+            for (name, raw), key_id in zip(jasco_lab.spectra(), c["jasco_assets"], strict=True):
+                self.assertEqual(self.db.asset(p,key_id)["content"],raw)
+                self.assertEqual((practice_files.source_root()/name).read_bytes(),raw)
+            options=dict(mode="fraction",channel=0,reference=dict(asset=c["jasco_assets"][1],channel=0),
+                         confirmed=True,align="exact")
+            body=dict(project=p,asset=a,options=options)
+            for mode in ("absorbance", "fraction"):
+                options["mode"]=mode
+                stamp=beam_records.handle(self.db,dict(body,action="preview"))["review_sha256"]
+                record=beam_records.handle(self.db,dict(body,action="save",review_sha256=stamp))
+                if mode=="absorbance":
+                    self.assertFalse(self.act("verify",key,result=record["id"])["ok"])
+            return record
         if key=="series_flow":
             self.assertEqual(c["spec"]["kind"],"ir")
             asset=self.db.asset(p,a)

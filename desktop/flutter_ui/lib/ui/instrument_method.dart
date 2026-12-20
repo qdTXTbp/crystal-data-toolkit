@@ -47,7 +47,7 @@ class _InstrumentMethodDialogState extends State<InstrumentMethodDialog> {
     final metadata = widget.asset['metadata'] as Map? ?? const {};
     _vendor = metadata['opus'] != null
         ? 'bruker'
-        : metadata['jws'] != null || widget.asset['suffix'] == '.jws'
+        : metadata['jws'] != null || const {'.jws', '.jrs'}.contains(widget.asset['suffix'])
             ? 'jasco'
             : 'other';
     if (metadata['instrument_source']?['profile'] case final Map profile) {
@@ -220,8 +220,8 @@ class _InstrumentMethodDialogState extends State<InstrumentMethodDialog> {
               child: Text(tr('改用原谱设置', 'Use spectrum settings'))),
       ]),
       Text(tr(
-          '可读取 JWS、OPUS 或 JCAMP 原谱中的部分设置，也可选择 JSON、CSV、TSV、TXT、XML 或 XLSX 键值表。XPM、Q1、Q2、JWM、JWP 仅归档原件。',
-          'Read selected JWS, OPUS or JCAMP settings, or attach a JSON, CSV, TSV, TXT, XML or XLSX key/value table. XPM, Q1, Q2, JWM and JWP are archived as files only.'),
+          '可读取 JWS/JRS、OPUS 或 JCAMP 原谱中的部分设置，也可选择 JSON、CSV、TSV、TXT、XML 或 XLSX 键值表。XPM、Q1、Q2、JWM、JWP 仅归档原件。',
+          'Read selected JWS/JRS, OPUS or JCAMP settings, or attach a JSON, CSV, TSV, TXT, XML or XLSX key/value table. XPM, Q1, Q2, JWM and JWP are archived as files only.'),
           style: theme.textTheme.bodySmall),
       const SizedBox(height: 18),
       _text('title', tr('方法名称（必填）', 'Method title (required)')),

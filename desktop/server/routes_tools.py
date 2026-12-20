@@ -183,7 +183,7 @@ def tool(q):
     if name == "pair":
         active = active_spectrum()
         refs = [os.path.join(J.ref_dir(), f) for f in sorted(os.listdir(J.ref_dir()))
-                if f.lower().endswith((".csv", ".txt", ".dat", ".jws"))]             if os.path.isdir(J.ref_dir()) else []
+                if f.lower().endswith((".csv", ".txt", ".dat", ".jws", ".jrs"))]             if os.path.isdir(J.ref_dir()) else []
         if not refs:
             raise ValueError("参考谱库里还没有谱（工具数据/参考谱库）")
         _x, ser = series(active)
@@ -285,7 +285,7 @@ def tool(q):
         rd = J.ref_dir()
         if os.path.isdir(rd):
             refs = [os.path.join(rd, f) for f in sorted(os.listdir(rd))
-                    if f.lower().endswith((".csv", ".txt", ".dat", ".jws"))]
+                    if f.lower().endswith((".csv", ".txt", ".dat", ".jws", ".jrs"))]
         if not refs:
             raise ValueError("参考谱库是空的（工具数据/参考谱库）")
         try:

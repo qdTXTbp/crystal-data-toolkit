@@ -2,7 +2,7 @@
 """进程内状态 + 几个公共辅助（被 routes_* 共用）。"""
 import base64
 from pathlib import Path
-from core import curve_import
+from core import curve_import, settings
 import os
 import tempfile
 
@@ -25,7 +25,11 @@ def _session_path():
     return os.path.join(J.data_root(), "会话.json")
 
 
+_waiting_for_root = False
+
+
 def _load_session():
+    global _waiting_for_root
     try:
         import json
         with open(_session_path(), "r", encoding="utf-8") as fh:
@@ -33,6 +37,9 @@ def _load_session():
         files = [p for p in (d.get("files") or []) if os.path.isfile(p)]
         active = d.get("active") if d.get("active") in files else (files[0] if files else None)
         return files, active
+    except settings.DataRootUnavailable:
+        _waiting_for_root = True
+        return [], None
     except Exception:      # noqa: BLE001
         return [], None
 
@@ -51,6 +58,15 @@ def save_session():
 
 _FILES0, _ACTIVE0 = _load_session()
 STATE = {"files": _FILES0, "active": _ACTIVE0, "theme": _initial_theme()}
+
+
+def reload_session(*, pending_only=False):
+    global _waiting_for_root
+    if pending_only and not _waiting_for_root:
+        return
+    _waiting_for_root = False
+    files, active = _load_session()
+    STATE.update(files=files, active=active, cif=None, edit_model=None, edit_undo=[], edit_redo=[])
 
 
 def list_files():
@@ -277,7 +293,7 @@ def cif_path():
     return None
 
 
-SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat",
+SPECTRUM_EXT = (".csv", ".jws", ".jrs", ".spc", ".jdx", ".dx", ".txt", ".dat",
                 ".asc", ".xy", ".tsv", ".dpt", ".xlsx", ".xlsm")
 
 

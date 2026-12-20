@@ -1,4 +1,4 @@
-# Bruker OPUS 一维光谱与时间序列 · 开发版
+# Bruker OPUS 一维光谱与时间序列 · v5.0
 
 ## 从一个原件保存多个谱块
 
@@ -29,13 +29,13 @@
 
 ## 成对单通道的后续处理
 
-开发版新增[样品与参考校正](样品与参考校正.md)。将样品与参考单通道分别归档后，可按谱块身份选择对应输入。已换算的吸光度、透过率或反射率不能再当作单通道强度相除。需核对双方分辨率、切趾、补零和采集条件。这里保存的是本工具的处理历史，尚未读取厂商完整方法执行日志。
+v5.0 支持[样品与参考校正](样品与参考校正.md)。将样品与参考单通道分别归档后，可按谱块身份选择对应输入。已换算的吸光度、透过率或反射率不能再当作单通道强度相除。需核对双方分辨率、切趾、补零和采集条件。这里保存的是本工具的处理历史，尚未读取厂商完整方法执行日志。
 
 ## 按采集时间选取 OPUS 序列帧
 
 1. 在红外样品中添加 [OPUS-间隔采集.0](示例工程/OPUS-间隔采集.0)，选择吸光度块，再点「选择序列帧」。此示例是合成数据，声明 8 次，实际存储 6 帧。存谱表为 1–3、6–8。第 4 帧对应测次 6，不能误作测次 4。
 2. 依次选择第 4、1 帧。「查看已选与排序」中通道 1 应对应测次 6，SRT 为 20 s、ERT 为 23 s。通道 2 对应测次 1，采集区间为 0–3 s。SRT 和 ERT 以秒表示，不推断日期或时区。没有存谱表时只显示实存帧序号。
-3. 在样品中按通道查看谱图。示例原始波数从 1200 降到 920 cm⁻¹，1100 cm⁻¹ 处两帧设计吸光度依次为 0.38 和 0.08，1000 cm⁻¹ 处依次为 0.08 和 0.18。此处数值为教学设定，尚待统一测试。
+3. 在样品中按通道查看谱图。示例原始波数从 1200 降到 920 cm⁻¹，1100 cm⁻¹ 处两帧设计吸光度依次为 0.38 和 0.08，1000 cm⁻¹ 处依次为 0.08 和 0.18。此处数值为教学设定。
 4. 每次可选同一网格上 1–32 帧。可从监看仪器目录「另选谱块」或再次添加同一原件，保存第二组帧。分析按升序 X 排列，Y 同步反转。批量方法核对选帧顺序、测次、时间和横轴。不要用同一块的不同帧冒充独立标定与质控样品。
 5. 选择「导出所选 OPUS 块全部帧（ZIP）」，到分析结果目录查看。示例长表包含 6×15 个实存点，按采集文件的帧序和点序排列。选中关系、起止时间、CSF、采集状态和摘要可在 series.json 查阅。未选帧也在包中，其他谱块不随包导出。分享前检查样品标识与采集条件。
 
@@ -44,7 +44,7 @@
 - 当前为实验性实现。识别版本 0 序列、实幅值谱和唯一配对的状态块。每块最多实存 4096 帧，每帧 3–150000 点，沿用 32 MiB 原件上限。按帧区间记录和完整帧长度计算，声明值与实存不同时要求有可核对的保留区间。保留空缺，不补算跳过的谱。允许末尾单个全零填充字。
 - 以逐帧 NPT、FXV、LXV、CSF 为准。每帧只乘一次自己的 CSF，非单位系数还须与记录的最小值和最大值对应。缺少有效坐标、区间矛盾或比例不可确认时，请在原厂软件导出。不同版本的非单位比例和跳采编码仍需真实数据复核。
 - 布局参考 [brukeropus 序列读取说明](https://joshduran.github.io/brukeropus/brukeropus/file/parse.html)和[帧字段表](https://joshduran.github.io/brukeropus/brukeropus/file/constants.html)。秒和强度比例的含义见 [Bruker OPUS 参数手册](https://shaker.umh.es/Investigacion/OPUS_script/BRUKER_OPUS4_programming.pdf#page=227)。
-- [公开原件 OPUS_assembled_file.0](https://github.com/spectrochempy/spectrochempy_data/blob/b30340ca574109c250b960e1b3dd7f7b8a108e8d/testdata/irdata/OPUS/OPUS_assembled_file.0) 的 SHA-256 为 `9e1a1be39f017185b76336c5be6fa893d2b6b6dd4b84759f3628ac71ae59571e`。直接查看字节布局，吸光度与样品单通道各有 95 帧，每帧 1607 点，帧信息 152 字节，块尾多一个全零字。统一测试时对照 [SpectroChemPy 公开示例](https://www.spectrochempy.fr/stable/userguide/importexport/importOPUS.html)核对波数、时间和吸光度。原件没有随项目分发，本轮未运行程序验证。
+- [公开原件 OPUS_assembled_file.0](https://github.com/spectrochempy/spectrochempy_data/blob/b30340ca574109c250b960e1b3dd7f7b8a108e8d/testdata/irdata/OPUS/OPUS_assembled_file.0) 的 SHA-256 为 `9e1a1be39f017185b76336c5be6fa893d2b6b6dd4b84759f3628ac71ae59571e`。直接查看字节布局，吸光度与样品单通道各有 95 帧，每帧 1607 点，帧信息 152 字节，块尾多一个全零字。[序列复测](OPUS序列实测验证.md)已对照 [SpectroChemPy 公开示例](https://www.spectrochempy.fr/stable/userguide/importexport/importOPUS.html)核对波数、时间和吸光度读数，并逐点核对两个块共 305,330 点的导出。原件未随项目分发。
 
 ## 测量时间序列
 
@@ -56,4 +56,4 @@
 
 - 参照 [brukeropus 的日志块识别](https://github.com/joshduran/brukeropus/blob/master/brukeropus/file/block.py#L144-L150)和[文本分段方式](https://github.com/joshduran/brukeropus/blob/master/brukeropus/file/parse.py#L276-L302)，仅处理明确的文件历史块。按目录和块内顺序保留位置、块摘要与有限操作摘要。测试报告、备注和路径不作为方法解析。
 - 支持 UTF-8 或带 BOM 的 UTF-16，至多展示前 8 个日志块、每块 512 KiB 和 4096 个非空分段、总计 32 条识别记录。仅识别完整操作名或符合限定格式的单行命令。依据 [OPUS OEM 接口手册第 7 章](https://shaker.umh.es/Investigacion/OPUS_script/Manual_oem_dll.pdf)，保留受限的 Baseline 参数 BME、BCO、BPO 及 Smooth 的 QSP。不执行命令，不显示原始日志和文件参数。未知记录仅计数，超限或解码失败另提示。
-- 新归档可将摘要纳入仪器方法表、样品报告和原件来源。旧归档按需读取仅供复核，不改写历史记录。原始文件仍可能包含人员或设备信息，分享项目包前检查。此功能待统一测试及真实原厂文件逐项复核。
+- 新归档可将摘要纳入仪器方法表、样品报告和原件来源。旧归档按需读取仅供复核，不改写历史记录。原始文件仍可能包含人员或设备信息，分享项目包前检查。仅列出识别到的步骤，无法据此确认处理方法等效。

@@ -48,6 +48,31 @@ def _options(kind, raw):
     return params
 
 
+def checked_jasco_beam(asset, metadata, channel, role):
+    """Only the V-730 R2 sample/reference codes have verified roles here."""
+    if (asset["kind"] != "uvvis" or asset["suffix"] not in analysis.jasco.SUFFIXES
+            or not asset["content"].startswith(analysis.jasco.MODERN_MAGIC)):
+        return None
+    header = metadata.get("jws")
+    current = analysis.jasco.modern_header(asset["content"], kind="uvvis")
+    if not header or any(header.get(k) != current[k] for k in ("instrument", "version", "container", "signals")):
+        raise ValueError("JASCO 光束来源与归档文件头不一致，请重新核对原件。")
+    if (header["instrument"] != "V-730" or header["version"] != "R2.0.0"
+            or header["container"] not in ("SPECMAN", "SPECIRM")):
+        return None
+    if channel != 0:
+        raise ValueError("请核对 V-730 原始单光束通道。")
+    code = header["signals"][channel]["code"]
+    expected = {9: "reference", 10: "sample"}.get(code)
+    if not expected:
+        return None
+    if expected != role:
+        raise ValueError(f"V-730 代码 {code} 为{_NAMES[expected]}光束，不能用作{_NAMES[role]}。"
+                         "请从代码 10 的样品光束开始，选择代码 9 的参考光束。")
+    return dict(instrument=header["instrument"], container=header["container"],
+                version=header["version"], code=code, role=expected)
+
+
 def _signal(asset, meta, role, channel, label):
     block = meta.get("opus")
     if block:
@@ -151,6 +176,7 @@ def _inputs(db, anchor, params, warnings):
         if identity in identities:
             raise ValueError("同一原件的同一实测通道不能兼作样品、参考或暗信号。")
         identities.add(identity)
+        beam = checked_jasco_beam(asset, meta, channel, role)
         unit = _signal(asset, meta, role, channel, label)
         if unit:
             known_units.add(unit)
@@ -167,6 +193,7 @@ def _inputs(db, anchor, params, warnings):
         sources.append(dict(asset=key, role=role, name=asset["name"], channel=channel, label=label,
                             sha256=asset["sha256"], block=block, column=column, signal_unit=unit,
                             axis=meta.get("source_axis", ""), settings=settings,
+                            **({"jasco_beam": beam} if beam else {}),
                             **({"block_format": "JCAMP-DX"} if jcamp else {})))
     if kind != "raman" and any(s["block"] and not s.get("block_format") for s in sources):
         if any(not {"RES", "APF", "ZFF"}.issubset(s["settings"]) for s in sources[:2]):

@@ -114,6 +114,7 @@ from core.settings import (_DATA_ROOT_NAME, _SETTINGS_NAME, _DATA_ROOT_CACHE,
                            _settings_path, _load_settings, _save_settings,
                            _can_write, data_root, set_data_root, app_dir)
 from core.errors import JwsError
+from core import jasco
 from core.io import (_DEFAULT_X_HEADER, _table_to_series, load_csv_series,
                      _rows_to_series, load_txt_series)
 from core.peaks import _moving_average, _peak_fwhm, find_peaks
@@ -268,14 +269,6 @@ except Exception:
 
 END_OF_CHAIN = 0xFFFFFFFE
 FREE_SECT = 0xFFFFFFFF
-
-_DATA_TYPES = {
-    268435715: "WAVELENGTH",
-    4097: "CD",
-    8193: "HT VOLTAGE",
-    3: "ABSORBANCE",
-    14: "FLUORESCENCE",
-}
 
 _DEFAULT_Y_HEADER = "Intensity"
 
@@ -912,6 +905,17 @@ class Spectrum:
         self.path = path
         with open(path, "rb") as f:
             blob = f.read()
+        if blob.startswith(jasco.MODERN_MAGIC) or str(path).lower().endswith(".jrs"):
+            header = jasco.modern_header(blob)
+            self.sample = None
+            self.x_type = header["axis_code"]
+            self.y_types = [header["signals"][0]["code"]]
+            self.npoints, self.channel_number = header["points"], 1
+            self.start, self.end, self.step = header["start"], header["end"], header["step"]
+            self._xs = None
+            self.y = jasco.modern_values(blob, header)
+            self.y_data = [self.y]
+            return
         self.cf = CompoundFile(blob)
         self.streams = {}
         for e in self.cf.children(self.cf.root):
@@ -935,7 +939,7 @@ class Spectrum:
 
     def _load_data(self):
         di = self._read("DataInfo")
-        if di is None or len(di) < 48:
+        if di is None or len(di) < 52:
             raise JwsError(T("缺少 DataInfo 流，无法确定横坐标轴"))
         channel_number = struct.unpack_from("<I", di, 12)[0]
         npoints = struct.unpack_from("<I", di, 20)[0]
@@ -952,22 +956,27 @@ class Spectrum:
         yd = self._read("Y-Data")
         if yd is None:
             raise JwsError(T("缺少 Y-Data 流，文件里没有光谱数据"))
+        if not channel_number or not npoints or len(yd) != 4 * channel_number * npoints:
+            raise JwsError("JWS 的 Y-Data 长度与通道及点数不一致。")
         count = len(yd) // 4
         raw = list(struct.unpack_from("<%df" % count, yd, 0))
 
-        channels = max(1, channel_number)
-        if npoints > 0 and count % npoints == 0:
-            channels = count // npoints
-        else:
-            npoints = count
-            channels = 1
-
+        channels = channel_number
         self.npoints = npoints
         self.channel_number = channels
         self.start = start
         self.end = end
         self.step = self._resolve_step(start, end, step, npoints)
-        if npoints > 0:
+        xd = self._read("X-Data")
+        self._xs = None
+        if xd is not None:
+            if self.streams["X-Data"].size != len(xd):
+                raise JwsError("JWS 的 X-Data 被截断。")
+            self._xs = jasco.explicit_axis(xd, npoints, start, end)
+            self.start, self.end, self.step = self._xs[0], self._xs[-1], None
+        elif self.x_type == jasco.RAMAN and (step == 0 or not math.isfinite(step)):
+            raise JwsError("拉曼 JWS 缺少 X-Data 和有效步长，不能推测峰位。")
+        elif npoints > 0:
             self.end = start + (npoints - 1) * self.step
         self.y_data = [
             raw[i * npoints:(i + 1) * npoints] for i in range(channels)
@@ -983,24 +992,28 @@ class Spectrum:
         return 1.0
 
     def x_values(self):
+        if self._xs is not None:
+            return list(self._xs)
         s = self.start
         d = self.step
         return [s + i * d for i in range(self.npoints)]
 
     def x_value(self, i):
+        if self._xs is not None:
+            return self._xs[i]
         return self.start + i * self.step
 
     def axis_name(self, default=_DEFAULT_X_HEADER):
-        return _DATA_TYPES.get(self.x_type, default)
+        return jasco.AXES.get(self.x_type, default)
 
     def auto_names_supported(self):
-        return self.x_type in _DATA_TYPES
+        return self.x_type in jasco.AXES
 
     def y_names(self, default=_DEFAULT_Y_HEADER):
         if self.channel_number == 1:
-            base = [_DATA_TYPES.get(self.y_types[0]) if self.y_types else None]
+            base = [jasco.signal(self.x_type, self.y_types[0]) if self.y_types else None]
         else:
-            base = [_DATA_TYPES.get(c) if c is not None else None for c in self.y_types]
+            base = [jasco.signal(self.x_type, c) if c is not None else None for c in self.y_types]
             if len(base) < self.channel_number:
                 base += [None] * (self.channel_number - len(base))
         names = []
@@ -1033,10 +1046,10 @@ def find_input_files(paths):
     衍生表（峰列表、拟合表、汇总表、配对报告），
     避免它们被当成光谱再次参与分析。
     """
-    exts = (".jws", ".csv", ".spc", ".jdx", ".dx", ".dpt")
+    exts = (".jws", ".jrs", ".csv", ".spc", ".jdx", ".dx", ".dpt")
     # 显式选中的 .cif/.amc 也收进来（结构文件和光谱放在同一个列表里管，
     # 用户不用为"看结构"再走另一套入口）；但文件夹递归时不收，免得污染批处理。
-    direct_exts = (".jws", ".csv", ".spc", ".jdx", ".dx", ".dpt", ".txt", ".tsv", ".dat", ".asc", ".xy",
+    direct_exts = (".jws", ".jrs", ".csv", ".spc", ".jdx", ".dx", ".dpt", ".txt", ".tsv", ".dat", ".asc", ".xy",
                    ".xlsx", ".xlsm", ".cif", ".amc")
     result = []
     for p in paths:
@@ -2971,7 +2984,7 @@ def batch_convert(folder, out_dir=None, formats=("xlsx", "png", "peaks"), plot=N
         if progress:
             progress(i, len(files), src)
         try:
-            if src.lower().endswith(".jws"):
+            if src.lower().endswith((".jws", ".jrs")):
                 dst, spec, skipped = convert_file(src, out_dir=out_dir,
                                                   skip_existing=skip_existing,
                                                   formats=tuple(formats), plot=plot)
@@ -5451,15 +5464,16 @@ def load_spc_series(path):
 def read_any_series(path):
     """按扩展名分派读取任意受支持的光谱文件，返回 (xlabel, [(label, xs, ys)])。"""
     low = path.lower()
-    if low.endswith(".jws"):
+    if low.endswith((".jws", ".jrs")):
         spec = Spectrum(path)
         xs = spec.x_values()
         series = []
         for c in range(spec.channel_number):
-            label = spec.y_names(_DEFAULT_Y_HEADER)[c] if spec.channel_number <= 1 \
+            label = spec.y_names("通道1")[c] if spec.channel_number <= 1 \
                 else "通道%d" % (c + 1)
             series.append((label, xs, list(spec.y_data[c])))
-        return spec.axis_name(_DEFAULT_X_HEADER), series
+        # A source label is evidence. The editable CSV defaults are not.
+        return spec.axis_name(""), series
     if low.endswith((".dpt", ".csv", ".tsv", ".asc", ".xy", ".dat", ".txt")):
         from core import curve_import, instrument_text
         with open(path, "rb") as stream:
@@ -6401,7 +6415,7 @@ def _cli_core(args):
             print(T("本地数据库为空，请先用 --db-get 下载参考谱。"))
             return 1
         try:
-            if db_target.lower().endswith(".jws"):
+            if db_target.lower().endswith((".jws", ".jrs")):
                 spec = Spectrum(db_target)
                 txs = _calibrate(spec.x_values(), plot)
                 tys = list(spec.y_data[0])
@@ -6426,7 +6440,7 @@ def _cli_core(args):
             print(T("本地数据库为空，请先用 --db-get 下载参考谱。"))
             return 1
         try:
-            if pair_target.lower().endswith(".jws"):
+            if pair_target.lower().endswith((".jws", ".jrs")):
                 spec = Spectrum(pair_target)
                 txs = _calibrate(spec.x_values(), plot)
                 tys = list(spec.y_data[0])
@@ -7791,7 +7805,7 @@ def _cli_core(args):
     ok, skip, fail = 0, 0, 0
     for src in files:
         try:
-            if src.lower().endswith(".jws"):
+            if src.lower().endswith((".jws", ".jrs")):
                 jws_formats = tuple(f for f in formats
                                     if f in ("csv", "xlsx", "png", "peaks", "fit"))
                 if not jws_formats:
@@ -7809,8 +7823,9 @@ def _cli_core(args):
                                         os.path.splitext(os.path.basename(src))[0] + ".jdx")
                     write_jcamp(jdst, _calibrate(spec.x_values(), plot),
                                 list(spec.y_data[0]), {"SAMPLE": spec.sample or ""},
-                                title=os.path.basename(src), dtype="SPECTRUM", xunits="?",
-                                yunits=_DATA_TYPES.get(spec.y_types[0], "?") if spec.y_types else "?")
+                                title=os.path.basename(src), dtype=jasco.exchange_axis(spec.x_type)[0],
+                                xunits=jasco.exchange_axis(spec.x_type)[1],
+                                yunits=jasco.signal(spec.x_type, spec.y_types[0]) or "?")
                     print("JCA %s  ->  %s" % (os.path.basename(src),
                                               os.path.basename(jdst)))
                 print(T("OK  %s  ->  %s  (%d 通道, %d 点, %.3f ~ %.3f)") % (
@@ -10842,7 +10857,7 @@ def _run_gui():
             note = ""
             try:
                 for k, p in enumerate(show):
-                    if p.lower().endswith(".jws"):
+                    if p.lower().endswith((".jws", ".jrs")):
                         spec = self._get_spectrum(p)
                         xs = spec.x_values()
                         for c in range(spec.channel_number):

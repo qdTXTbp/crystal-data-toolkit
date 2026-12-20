@@ -8,6 +8,7 @@ FILES = (
     "仪器方法-原始.csv", "仪器方法-调整.csv", "厂商对照-教学.csv", "厂商对照-异常.xml",
     "重建外标-教学.csv", "重建外标-超限.xml", "报告模板-峰位.csv", "报告模板-宝石.xml",
     "参考校正-教学.csv", "参考校正-异常.csv", "SPC-吸收变化.spc", "OPUS-间隔采集.0",
+    "JASCO-合成样品.jws", "JASCO-合成参考.jrs",
     "OPUS-趋势理想值.csv", "JCAMP-三谱块.jdx", "JCAMP-差分重复.dx", "XYDATA-双通道.csv",
     "红外-数据点表.dpt", "仪器状态/01-空闲.json", "仪器状态/02-忙碌.json", "仪器状态/03-故障.json",
     "仪器状态/04-离线.json", "仪器状态/05-未知.json", "仪器状态/06-型号不符.json",
@@ -26,6 +27,8 @@ TASKS = (
      "To practice acquisition-interval checks, use sequence trends in six infrared practice frames to verify the acquisition interval."),
     ("jcamp", "从 JCAMP-DX 多谱块选一块，核对横轴方向后单独导出。",
      "To practice block selection, axis direction check, and single export, choose one JCAMP-DX block, verify the horizontal axis direction, then export it alone."),
+    ("jasco", "核对样品束 10 和参考束 9，使用逐点校正计算 600 nm 处的透过率。",
+     "Match sample beam 10 with reference beam 9 and verify transmittance at 600 nm on the original grid."),
     ("qc", "在整批定量中使用已存线性外标，核对质控失败时未知样是否停止报告浓度。",
      "For whole-batch quantification QC practice, use the saved linear external standard to verify that unknown samples report no concentration when QC fails."),
 )
@@ -48,7 +51,7 @@ def install(folder, check):
     lines = ["合成练习 · Synthetic examples", "仅供学习。请在副本中练习。Use a copy for practice.", ""]
     for index, (key, cn, en) in enumerate(TASKS, 1):
         prefix = {"xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
-                  "opus":"OPUS-", "jcamp":"JCAMP-"}[key]
+                  "opus":"OPUS-", "jcamp":"JCAMP-", "jasco":"JASCO-"}[key]
         lines.extend([f"{index}. {cn}", en, *["    "+n for n in FILES if n.startswith(prefix)], ""])
     lines.append("文件摘要 · SHA-256")
     for name in FILES:

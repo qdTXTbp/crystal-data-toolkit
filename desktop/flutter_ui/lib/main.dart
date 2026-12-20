@@ -22,6 +22,7 @@ import 'ui/molecule3d_view.dart';
 import 'ui/workbench.dart';
 import 'ui/desktop_shell.dart';
 import 'ui/first_run.dart';
+import 'ui/data_recovery.dart';
 import 'ui/desktop_language.dart';
 import 'ui/updates.dart';
 import 'ui/projects.dart';
@@ -222,6 +223,7 @@ class _HomePageState extends State<HomePage> {
   }
   late final AppLifecycleListener _exitListener;
   bool _booting = false;
+  Map? _startupIssue;
   bool _english=false;
   bool _setupOpen=false;
   bool _research = true;
@@ -545,6 +547,7 @@ class _HomePageState extends State<HomePage> {
   Future<void> _boot() async {
     if (_booting) return;
     _booting = true;
+    late final Map<String, dynamic> st;
     if (mounted) setState(() => serverDown = false);
     try {
       if (widget.service == null) await _prepareApi();
@@ -554,11 +557,13 @@ class _HomePageState extends State<HomePage> {
       }
       if (_apiReady) api.close();
       api = widget.service ?? Api(apiBase, token: _desktopToken);
-      final st = await api.getJson('/api/state').timeout(const Duration(seconds: 12)) as Map<String, dynamic>;
+      st = await api.getJson('/api/state').timeout(const Duration(seconds: 12)) as Map<String, dynamic>;
       if (!mounted) return;
-      setState(() => _apiReady = true);
-      final dark = _themePreference.restore(st['theme']);
-      if (dark != (widget.tok == Tok.dark)) widget.onSetTheme(dark);
+      if (st['data_issue'] != null) {
+        _restoreTheme(st);
+        setState(() => _startupIssue = st['data_issue'] as Map);
+        return;
+      }
     } catch (e) {
       _serverProc?.kill();
       _log('启动失败：$e');
@@ -567,7 +572,22 @@ class _HomePageState extends State<HomePage> {
     } finally {
       _booting = false;
     }
-    await loadState();
+    await _startWorkspace(st);
+  }
+
+  void _restoreTheme(Map state) {
+    final dark = _themePreference.restore(state['theme']);
+    if (dark != (widget.tok == Tok.dark)) widget.onSetTheme(dark);
+  }
+
+  Future<void> _startWorkspace(Map<String, dynamic> state) async {
+    if (!mounted || _apiReady) return;
+    _restoreTheme(state);
+    setState(() {
+      _startupIssue = null;
+      _apiReady = true;
+    });
+    await loadState(snapshot: state);
     if (!mounted) return;
     await _setup(startup:true);
     if(!mounted)return;
@@ -577,7 +597,7 @@ class _HomePageState extends State<HomePage> {
     // 测试钩子：设了 CRYSTAL_TEST_DIR 就在启动后直接导入该目录（自动化验收用）
     final probe = Platform.environment['CRYSTAL_TEST_DIR'];
     if (probe != null && probe.isNotEmpty) {
-      await _addAndRefresh([probe]);
+      await _addAndRefresh([probe], remember: false);
     }
     final testMol = Platform.environment['CRYSTAL_TEST_MOL3D'];
     if (testMol != null && testMol.isNotEmpty && mounted) {
@@ -642,7 +662,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _viewTimer?.cancel();
-    if (_apiReady) api.close();
+    if (_apiReady || _startupIssue != null) api.close();
     _serverProc?.kill();
     _sessionChannel.setMethodCallHandler(null);
     _exitListener.dispose();
@@ -651,11 +671,16 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
-  Future<void> loadState() async {
+  Future<void> loadState({Map<String, dynamic>? snapshot}) async {
     try {
       final selection=++_selectionId;
-      final j = await api.getJson('/api/state') as Map<String, dynamic>;
+      final j = snapshot ?? await api.getJson('/api/state') as Map<String, dynamic>;
       if(!mounted || selection!=_selectionId)return;
+      if (j['data_issue'] != null) {
+        throw ApiError(_english
+            ? 'Data folder unavailable. Open Tools and settings → Data directory to reconnect.'
+            : '数据目录不可用，请在“工具与设置 → 数据目录”中重新连接。');
+      }
       final list = (j['files'] as List? ?? <dynamic>[])
           .map((e) => FileItem.fromJson(e as Map<String, dynamic>))
           .toList();
@@ -911,6 +936,7 @@ class _HomePageState extends State<HomePage> {
     if (p.length >= 2) return p.take(2).toList();
     final sp = files
         .where((f) => f.path.toLowerCase().endsWith('.jws') ||
+            f.path.toLowerCase().endsWith('.jrs') ||
             f.path.toLowerCase().endsWith('.csv') ||
             f.path.toLowerCase().endsWith('.txt'))
         .map((f) => f.path)
@@ -1127,6 +1153,7 @@ class _HomePageState extends State<HomePage> {
         ? pickedPaths.toList()
         : files
             .where((f) => f.path.toLowerCase().endsWith('.jws') ||
+                f.path.toLowerCase().endsWith('.jrs') ||
                 f.path.toLowerCase().endsWith('.csv') ||
                 f.path.toLowerCase().endsWith('.txt'))
             .map((f) => f.path)
@@ -1209,6 +1236,7 @@ class _HomePageState extends State<HomePage> {
         : files
             .where((f) =>
                 f.path.toLowerCase().endsWith('.jws') ||
+                f.path.toLowerCase().endsWith('.jrs') ||
                 f.path.toLowerCase().endsWith('.csv') ||
                 f.path.toLowerCase().endsWith('.txt'))
             .map((f) => f.path)
@@ -1531,11 +1559,31 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _addAndRefresh(List<String> paths) async {
-    final r = await api.postJson('/api/add', {'paths': paths}) as Map<String, dynamic>;
+  Future<void> _addAndRefresh(List<String> paths,
+      {String? recentRevision, bool remember = true}) async {
+    final owner = _library;
+    final r = await api.postJson('/api/add', {
+      'paths': paths,
+      if (!remember) 'remember': false,
+      if (recentRevision != null) 'recent_revision': recentRevision,
+    }) as Map<String, dynamic>;
+    if (!mounted || owner != _library) return;
     final list = (r['files'] as List? ?? <dynamic>[])
         .map((e) => FileItem.fromJson(e as Map<String, dynamic>))
         .toList();
+    if (recentRevision != null) {
+      final target = list.where((file) => file.path == paths.single).firstOrNull;
+      if (target == null || r['active'] != paths.single) {
+        throw const FormatException('最近文件不可用，请重新选择。');
+      }
+      setState(() {
+        files = list;
+        _fileFilter = '';
+        _research = false;
+      });
+      await selectFile(target);
+      return;
+    }
     final notes = ((r['notes'] as List?) ?? <dynamic>[]).cast<String>();
     setState(() {
       if (list.isNotEmpty && (_research || tab == 1)) {
@@ -1658,6 +1706,20 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_startupIssue != null) {
+      return Scaffold(
+        backgroundColor: tok.bg,
+        body: SafeArea(child: Center(child: Card(
+          margin: const EdgeInsets.all(12),
+          child: DataRecovery(
+            api: api,
+            directory: _startupIssue!,
+            english: _english,
+            onReady: (result) => _startWorkspace(result.state),
+          ),
+        ))),
+      );
+    }
     _trackStatus();
     return LayoutBuilder(builder: (context, bounds) {
       final compact = bounds.maxWidth < 900;
@@ -1894,31 +1956,49 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _chooseDataRoot() async {
     try {
+      await _library.currentState?.flushLayout();
+      if (!mounted) return;
       final current = await api.getJson('/api/desktop/data') as Map<String, dynamic>;
       if (!mounted) return;
-      final proceed = await showDialog<bool>(
-        context: context, builder: (c) => AlertDialog(
-          title: const Text('数据目录'),
-          content: SelectableText('当前目录\n' + current['path'].toString()),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('关闭')),
-            if (current['override'] != true)
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('选择已有数据目录')),
-          ],
+      final result = await showDialog<ReconnectedData>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => Dialog(
+          insetPadding: const EdgeInsets.all(12),
+          child: DataRecovery(
+            api: api,
+            directory: current,
+            english: _english,
+            onClose: () => Navigator.pop(c),
+            onReady: (result) => Navigator.pop(c, result),
+          ),
         ),
       );
-      if (proceed != true || !mounted) return;
-      final picked = await api.getJson('/api/pick?kind=dir') as Map<String, dynamic>;
-      final paths = (picked['paths'] as List<dynamic>? ?? []);
-      if (paths.isEmpty || !mounted) return;
-      final response = await api.postJson('/api/desktop/data', {'path': paths.first}) as Map<String, dynamic>;
-      if (!mounted) return;
-      setState(() { _library = GlobalKey<ProjectsState>(); _research = true; _archiveLabels.clear(); _archiveRequests.clear(); _structurePath=null; _invalidateStructure(); cifName = null; });
-      await loadState();
-      _notify('当前数据目录 ' + response['path'].toString());
+      if (!mounted || result == null) return;
+      final path = result.switchedTo;
+      if (path == null) {
+        _notify(_english ? 'Data folder reconnected.' : '数据目录已重新连接。');
+        return;
+      }
       _recovery.close();
+      setState(() {
+        _library = GlobalKey<ProjectsState>();
+        _research = true;
+        _archiveLabels.clear();
+        _archiveRequests.clear();
+        _fileFilter = '';
+        pickedPaths.clear();
+        _structurePath = null;
+        _invalidateStructure();
+        cifName = null;
+      });
+      await loadState(snapshot: result.state);
+      if (!mounted) return;
+      _notify(_english ? 'Current data folder · $path' : '当前数据目录 · $path');
       await _beginProtection();
-    } catch (e) { _fail('无法切换数据目录：$e'); }
+    } catch (e) {
+      if (mounted) _fail(_english ? 'Could not switch folders · $e' : '无法切换数据目录 · $e');
+    }
   }
 
   Widget _tabs(bool compact) {
@@ -2750,8 +2830,10 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  /// 文件页的动作：GET 直接请求，POST 用 postJson。
+  /// Interactive entries share the same dialogs as the main menu.
   Future<void> _runFileAction(FileAction a) async {
+    if (a.url == '/api/manual') return showManual();
+    if (a.url == '/api/recent') return showRecent();
     try {
       if (a.method == 'POST') {
         await api.postJson(a.url, {});
@@ -2760,10 +2842,6 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       final r = await api.getJson(a.url);
-      if (a.url.endsWith('/api/manual')) {
-        setState(() => status = '说明书已打开');
-        return;
-      }
       if (a.url.contains('/api/openfolder')) {
         final m2 = r is Map ? r : const <String, dynamic>{};
         setState(() => status =
@@ -4037,33 +4115,39 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> showRecent() async {
+    final owner = _library;
     try {
       final j = await api.getJson('/api/recent') as Map<String, dynamic>;
+      if (!mounted || owner != _library) return;
       final items = (j['items'] as List? ?? <dynamic>[]).cast<String>();
       if (items.isEmpty) {
-        setState(() => status = '没有最近打开的记录');
+        _notify(_english ? 'No recently opened files in this data folder.'
+            : '当前数据目录还没有最近打开的文件。');
         return;
       }
-      if (!mounted) return;
+      final revision = j['revision'] as String;
+      String basename(String p) => p.split(RegExp(r'[\\/]')).last;
       final picked = await showDialog<String>(
         context: context,
         builder: (c) => SimpleDialog(
-          title: Text('最近打开', style: TextStyle(fontSize: 12, color: tok.text)),
+          title: Text(_tr('最近打开'), style: TextStyle(fontSize: 12, color: tok.text)),
           children: [
             for (final p in items.take(15))
               SimpleDialogOption(
                 onPressed: () => Navigator.pop(c, p),
-                child: Text(p.split(RegExp(r'[\\/]')).last,
-                    style: TextStyle(fontSize: 11, color: tok.text)),
+                child: Text(items.where((other) => basename(other) == basename(p)).length > 1
+                    ? p : basename(p), style: TextStyle(fontSize: 12, color: tok.text)),
               ),
           ],
         ),
       );
-      if (picked != null) {
-        await _addAndRefresh([picked]);
+      if (picked != null && mounted && owner == _library) {
+        await _addAndRefresh([picked], recentRevision: revision);
       }
     } catch (e) {
-      setState(() => status = '最近打开失败：' + e.toString());
+      if (mounted && owner == _library) {
+        _fail((_english ? 'Could not reopen file · ' : '最近打开失败 · ') + e.toString());
+      }
     }
   }
 

@@ -147,8 +147,8 @@ class VerifyOffline(unittest.TestCase):
         for source in candidate.build_windows.VERIFICATION_FILES:
             (self.root/source.name).write_bytes(source.read_bytes())
         candidate.verify_sidecars(self.root)
-        for name in ("verify_offline.ps1", "干净机核验.md"):
-            target = self.root/name
+        for sidecar in candidate.build_windows.VERIFICATION_FILES:
+            target = self.root/sidecar.name
             data = target.read_bytes()
             target.write_bytes(data[:-1]+bytes([data[-1]^1]))
             with self.assertRaisesRegex(ValueError, "包外核验材料"):

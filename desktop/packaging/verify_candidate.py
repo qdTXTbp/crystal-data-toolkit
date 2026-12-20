@@ -75,7 +75,7 @@ def verify_manifest(folder, *, with_digest=False):
 
 
 def verify_sidecars(folder):
-    """Authenticate the two files handed off separately from the release ZIP."""
+    """Authenticate the external verifier scripts and their instructions."""
     for source in build_windows.VERIFICATION_FILES:
         target = folder / source.name
         size = plain(source)

@@ -50,7 +50,9 @@ class Packaging(unittest.TestCase):
         manifest.write_bytes(original)
         checks = candidate.stage_verification(self.out)
         self.assertEqual(manifest.read_bytes(), original)
-        self.assertEqual(len(checks), 3)
+        self.assertEqual({p.name for p in candidate.VERIFICATION_FILES},
+                         {"verify_offline.ps1", "干净机核验.md", "verify_install.ps1", "安装卸载核验.md"})
+        self.assertEqual(len(checks), 5)
         for check, source in zip(checks, (manifest, *candidate.VERIFICATION_FILES), strict=True):
             digest, name = check.split("  ")
             self.assertEqual(name, source.name)

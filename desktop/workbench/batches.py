@@ -136,12 +136,15 @@ def mismatch(spec, kind, meta):
     if spec["channels"] != meta.get("channels"):
         return "通道名变化"
     if spec["operation"] == "absorption":
-        from .optical_units import check_signal
+        from .optical_units import check_jasco, check_signal
         channel = spec["options"].get("channel", 0)
         if type(channel) is not int or not 0 <= channel < len(meta["channels"]):
             return "所选通道无效"
         try:
+            check_jasco(meta, channel)
             check_signal(meta["channels"][channel], spec["unit"], spec["options"].get("unit"))
+            if meta.get("jws"):
+                check_signal(None, meta["jws"]["signals"][channel]["signal"], spec["options"].get("unit"))
             if selected:
                 check_signal(None, selected["signal"], spec["options"].get("unit"))
         except ValueError as exc:
@@ -162,7 +165,7 @@ def describe(store, project, template):
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
     if spec.get("jws_types"):
-        extensions = {".jws"}
+        extensions = analysis.jasco.SUFFIXES
     if spec.get("spc_series"):
         extensions = {".spc"}
     if spec.get("jcamp"):

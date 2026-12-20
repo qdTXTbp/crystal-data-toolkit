@@ -927,6 +927,18 @@ class _SheetEditorState extends State<SheetEditor> {
     sc.jumpTo(pixels.clamp(0.0, sc.position.maxScrollExtent).toDouble());
   }
 
+  Size? windowSize;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final size = MediaQuery.sizeOf(context);
+    if (windowSize != null && size != windowSize && rows.isNotEmpty) {
+      revealAfterLayout(endR, endC);
+    }
+    windowSize = size;
+  }
+
   void restoreView() {
     final state = SheetLocation.read(widget.initialView, hash,
         transfer.revision ?? '', rows.length, columns.length);
@@ -1083,175 +1095,259 @@ class _SheetEditorState extends State<SheetEditor> {
             run('编辑 / 填充');
           }));
   @override
-  Widget build(BuildContext context) => PopScope(
-      canPop: !busy && !dirty,
-      child: AlertDialog(
-          title: Text('数据表 · ${widget.asset["name"]}'),
-          content: SizedBox(
-              width: 1200,
-              height: 680,
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (busy) LinearProgressIndicator(value: progress),
-                    if (rows.isNotEmpty) ...[
-                      Wrap(
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: [
-                            for (final a in [
-                              '撤销',
-                              '重做',
-                              '定位',
-                              '复制',
-                              '粘贴',
-                              '编辑 / 填充',
-                              '公式列'
-                            ])
-                              TextButton(
-                                  onPressed: busy ||
-                                          a == '撤销' && undo.isEmpty ||
-                                          a == '重做' && redo.isEmpty
+  Widget build(BuildContext context) {
+    final size = windowSize!;
+    final compact = size.height < 600;
+    final compactButton = compact
+        ? TextButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            minimumSize: const Size(40, 34),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap)
+        : null;
+    final sideBySide = size.height < 700 && size.width >= 620;
+    final name = '数据表 · ${widget.asset["name"]}';
+    final title = Tooltip(
+        message: name,
+        child: Text(name,
+            maxLines: compact ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: compact ? Theme.of(context).textTheme.titleMedium : null));
+    final range = 'R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1}';
+    return PopScope(
+        canPop: !busy && !dirty,
+        child: AlertDialog(
+            insetPadding: compact ? const EdgeInsets.all(8) : null,
+            titlePadding:
+                compact ? const EdgeInsets.fromLTRB(16, 8, 16, 0) : null,
+            contentPadding:
+                compact ? const EdgeInsets.fromLTRB(12, 4, 12, 0) : null,
+            actionsPadding:
+                compact ? const EdgeInsets.fromLTRB(12, 0, 12, 4) : null,
+            title: !compact || rows.isEmpty
+                ? title
+                : Row(children: [
+                    Expanded(child: title),
+                    if (quantityRoles.contains(columns[c]['role']))
+                      Tooltip(
+                          message: '列物理量 · $_quantitySource',
+                          child: TextButton.icon(
+                              key: const Key('edit-sheet-quantity'),
+                              style: compactButton,
+                              onPressed: busy ? null : () => run('列物理量'),
+                              icon: const Icon(Icons.edit_outlined, size: 16),
+                              label: Text('C${c + 1} · 物理量'))),
+                    const SizedBox(width: 8),
+                    Tooltip(
+                        message:
+                            '${rows.length} 行 × ${columns.length} 列 · Ctrl+G 定位 · F2 编辑',
+                        child: Text(range,
+                            style: Theme.of(context).textTheme.bodySmall)),
+                  ]),
+            content: SizedBox(
+                width: 1200,
+                height: 680,
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (busy) LinearProgressIndicator(value: progress),
+                      if (rows.isNotEmpty) ...[
+                        Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final a in compact
+                                  ? ['定位', '编辑 / 填充']
+                                  : [
+                                      '撤销',
+                                      '重做',
+                                      '定位',
+                                      '复制',
+                                      '粘贴',
+                                      '编辑 / 填充',
+                                      '公式列'
+                                    ])
+                                TextButton(
+                                    style: compactButton,
+                                    onPressed: busy ||
+                                            a == '撤销' && undo.isEmpty ||
+                                            a == '重做' && redo.isEmpty
+                                        ? null
+                                        : () => run(a),
+                                    child: Text(a)),
+                              for (final menu in {
+                                '行列操作': [
+                                  '插入行',
+                                  '删除行',
+                                  '插入列',
+                                  '删除列',
+                                  '升序',
+                                  '降序',
+                                  '筛选保留',
+                                  '查找替换',
+                                  '类型转换',
+                                  '列单位',
+                                  '列物理量',
+                                  '坐标轴',
+                                  '出图范围',
+                                  '标注与局部放大',
+                                  '曲线属性',
+                                  '不确定度显示',
+                                  '有效数字',
+                                  '修改公式',
+                                  '固定为数值',
+                                  '重算'
+                                ],
+                                '列角色': roles,
+                                if (compact)
+                                  '更多': ['撤销', '重做', '复制', '粘贴', '公式列', '首行为表头']
+                              }.entries)
+                                PopupMenuButton<String>(
+                                    enabled: !busy,
+                                    onSelected: run,
+                                    itemBuilder: (_) => [
+                                          for (final a in menu.value)
+                                            if (a == '首行为表头')
+                                              CheckedPopupMenuItem(
+                                                  value: a,
+                                                  checked: header,
+                                                  child: Text(a))
+                                            else
+                                              PopupMenuItem(
+                                                  enabled: !(a == '撤销' &&
+                                                          undo.isEmpty ||
+                                                      a == '重做' &&
+                                                          redo.isEmpty),
+                                                  value: a,
+                                                  child: Text(a))
+                                        ],
+                                    child: Padding(
+                                        padding: const EdgeInsets.all(8),
+                                        child: Text('${menu.key} ▾'))),
+                              FilterChip(
+                                  label: const Text('联动图'),
+                                  selected: chart,
+                                  showCheckmark: !compact,
+                                  onSelected: busy
                                       ? null
-                                      : () => run(a),
-                                  child: Text(a)),
-                            for (final menu in {
-                              '行列操作': [
-                                '插入行',
-                                '删除行',
-                                '插入列',
-                                '删除列',
-                                '升序',
-                                '降序',
-                                '筛选保留',
-                                '查找替换',
-                                '类型转换',
-                                '列单位',
-                                '列物理量',
-                                '坐标轴',
-                                '出图范围',
-                                '标注与局部放大',
-                                '曲线属性',
-                                '不确定度显示',
-                                '有效数字',
-                                '修改公式',
-                                '固定为数值',
-                                '重算'
-                              ],
-                              '列角色': roles
-                            }.entries)
-                              PopupMenuButton<String>(
-                                  enabled: !busy,
-                                  onSelected: run,
-                                  itemBuilder: (_) => [
-                                        for (final a in menu.value)
-                                          PopupMenuItem(
-                                              value: a, child: Text(a))
-                                      ],
-                                  child: Padding(
-                                      padding: const EdgeInsets.all(8),
-                                      child: Text('${menu.key} ▾'))),
-                            FilterChip(
-                                label: const Text('联动图'),
-                                selected: chart,
-                                onSelected: busy
-                                    ? null
-                                    : (v) {
-                                        setState(() => chart = v);
-                                        queueView();
-                                        gridFocus.requestFocus();
-                                      }),
-                            if (widget.references.isNotEmpty)
-                              TextButton.icon(
-                                  onPressed: busy || plotPending
-                                      ? null
-                                      : compareSheets,
-                                  icon: const Icon(Icons.compare_arrows),
-                                  label: const Text('跨表对照')),
-                            FilterChip(
-                                selected: header,
-                                label: const Text('首行为表头'),
-                                onSelected: busy ? null : (_) => run('首行为表头')),
+                                      : (v) {
+                                          setState(() => chart = v);
+                                          revealAfterLayout(endR, endC);
+                                          queueView();
+                                          gridFocus.requestFocus();
+                                        }),
+                              if (widget.references.isNotEmpty)
+                                TextButton.icon(
+                                    style: compactButton,
+                                    onPressed: busy || plotPending
+                                        ? null
+                                        : compareSheets,
+                                    icon: const Icon(Icons.compare_arrows),
+                                    label: const Text('跨表对照')),
+                              if (!compact)
+                                FilterChip(
+                                    selected: header,
+                                    label: const Text('首行为表头'),
+                                    onSelected:
+                                        busy ? null : (_) => run('首行为表头')),
+                            ]),
+                        if (!compact)
+                          Row(children: [
+                            if (quantityRoles.contains(columns[c]['role']))
+                              Flexible(
+                                  child: TextButton.icon(
+                                      key: const Key('edit-sheet-quantity'),
+                                      onPressed:
+                                          busy ? null : () => run('列物理量'),
+                                      icon: const Icon(Icons.edit_outlined,
+                                          size: 16),
+                                      label: Text(
+                                          'C${c + 1} ${columns[c]["role"]} · 物理量 · $_quantitySource',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis))),
+                            Expanded(
+                                flex: 2,
+                                child: Text(
+                                  '${rows.length} 行 × ${columns.length} 列 · $range · 拖选或 Shift 点选 · Ctrl+G 定位 · F2 编辑',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                )),
                           ]),
-                      Row(children: [
-                        if (quantityRoles.contains(columns[c]['role']))
-                          Flexible(
-                              child: TextButton.icon(
-                                  key: const Key('edit-sheet-quantity'),
-                                  onPressed: busy ? null : () => run('列物理量'),
-                                  icon: const Icon(Icons.edit_outlined, size: 16),
-                                  label: Text(
-                                      'C${c + 1} ${columns[c]["role"]} · 物理量 · $_quantitySource',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis))),
+                        if (issues.isNotEmpty)
+                          Text(
+                              '待重算 · C${int.parse(issues.keys.first) + 1} · ${issues.values.first}',
+                              style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error)),
+                        if ((columns[c]['formula'] ?? '') != '')
+                          Text(
+                              '${live(c) ? "联动公式" : "历史公式快照"} · ${columns[c]["formula"]}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis),
+                        if (chart && plotPending)
+                          const Text('坐标或误差列待重算，联动图暂不可用。'),
+                        // On short desktop windows, share width instead of starving
+                        // both the plot canvas and the virtual grid of height.
                         Expanded(
-                            flex: 2,
-                            child: Text(
-                              '${rows.length} 行 × ${columns.length} 列 · R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1} · 拖选或 Shift 点选 · Ctrl+G 定位 · F2 编辑',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            )),
-                      ]),
-                      if (issues.isNotEmpty)
-                        Text(
-                            '待重算 · C${int.parse(issues.keys.first) + 1} · ${issues.values.first}',
+                            key: const ValueKey('sheet-layout'),
+                            child: Flex(
+                                direction: sideBySide
+                                    ? Axis.horizontal
+                                    : Axis.vertical,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                              if (chart && !plotPending)
+                                Expanded(
+                                    child: AbsorbPointer(
+                                        absorbing: busy,
+                                        child: SheetPlot(
+                                            rows: rows,
+                                            columns: columns,
+                                            header: header,
+                                            selected: endR,
+                                            selectedColumn: endC,
+                                            editAxes: () => run('坐标轴'),
+                                            capture: (frame) =>
+                                                run('出图范围', capture: frame),
+                                            moveMarks: (marks) =>
+                                                run('移动标注', movedMarks: marks),
+                                            editMark: (i, defaults, validate) =>
+                                                run('标注与局部放大',
+                                                    editing: i,
+                                                    markDefaults: defaults,
+                                                    validateText: validate),
+                                            edit: (j) {
+                                              selectRange((endR, j, endR, j),
+                                                  reveal: true);
+                                              run('曲线属性');
+                                            },
+                                            pickColumn: (j) => c = endC = j,
+                                            pick: (i) => selectRange(
+                                                (i, c, i, c),
+                                                reveal: true)))),
+                              if (chart && !plotPending && sideBySide)
+                                const VerticalDivider(width: 12),
+                              Expanded(
+                                  key: const ValueKey('sheet-viewport'),
+                                  child: AbsorbPointer(
+                                      absorbing: busy, child: grid())),
+                            ])),
+                      ],
+                      if (status.isNotEmpty)
+                        Text(status,
                             style: TextStyle(
                                 color: Theme.of(context).colorScheme.error)),
-                      if ((columns[c]['formula'] ?? '') != '')
-                        Text(
-                            '${live(c) ? "联动公式" : "历史公式快照"} · ${columns[c]["formula"]}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis),
-                      if (chart && plotPending)
-                        const Text('坐标或误差列待重算，联动图暂不可用。')
-                      else if (chart)
-                        Flexible(
-                            child: AbsorbPointer(
-                                absorbing: busy,
-                                child: SheetPlot(
-                                    rows: rows,
-                                    columns: columns,
-                                    header: header,
-                                    selected: endR,
-                                    selectedColumn: endC,
-                                    editAxes: () => run('坐标轴'),
-                                    capture: (frame) =>
-                                        run('出图范围', capture: frame),
-                                    moveMarks: (marks) =>
-                                        run('移动标注', movedMarks: marks),
-                                    editMark: (i, defaults, validate) => run(
-                                        '标注与局部放大',
-                                        editing: i,
-                                        markDefaults: defaults,
-                                        validateText: validate),
-                                    edit: (j) {
-                                      selectRange((endR, j, endR, j),
-                                          reveal: true);
-                                      run('曲线属性');
-                                    },
-                                    pickColumn: (j) => c = endC = j,
-                                    pick: (i) => selectRange((i, c, i, c),
-                                        reveal: true)))),
-                      Expanded(
-                          key: const ValueKey('sheet-viewport'),
-                          child: AbsorbPointer(absorbing: busy, child: grid())),
-                    ],
-                    if (status.isNotEmpty)
-                      Text(status,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
-                  ])),
-          actions: [
-            if (dirty)
+                    ])),
+            actions: [
+              if (dirty)
+                TextButton(
+                    onPressed: busy ? null : () => run('保留草稿关闭'),
+                    child: Text(draftSaved ? '已暂存 · 保留草稿关闭' : '保留草稿关闭')),
               TextButton(
-                  onPressed: busy ? null : () => run('保留草稿关闭'),
-                  child: Text(draftSaved ? '已暂存 · 保留草稿关闭' : '保留草稿关闭')),
-            TextButton(
-                onPressed: busy ? null : () => run('关闭'),
-                child: const Text('关闭')),
-            FilledButton(
-                onPressed: busy || !dirty || issues.isNotEmpty
-                    ? null
-                    : () => run('保存派生版本'),
-                child: const Text('保存派生版本'))
-          ]));
+                  onPressed: busy ? null : () => run('关闭'),
+                  child: const Text('关闭')),
+              FilledButton(
+                  onPressed: busy || !dirty || issues.isNotEmpty
+                      ? null
+                      : () => run('保存派生版本'),
+                  child: const Text('保存派生版本'))
+            ]));
+  }
 }

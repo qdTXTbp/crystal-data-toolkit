@@ -29,6 +29,9 @@ def state(store,key):
     if not row or row["kind"]!=BY_KEY[key]["kind"]:
         raise ValueError("请从学习中心开始本课。")
     result=dict(row)
+    if key=="jasco_beams":
+        from .jasco_lab import sources
+        result["jasco_assets"] = sources(store, result["project"])
     if key=="quantitation":
         from .quantitation_lab import sources
         result["quantitation_assets"] = sources(store, result["project"])
@@ -74,6 +77,9 @@ def start(store,lab):
         guide=tutorial.progress(store,group["project"]) if group else tutorial.create(store,kind)
         project=guide["project"]
         asset=guide["asset"]
+        if key=="jasco_beams":
+            from .jasco_lab import create
+            asset = create(store, project)
         if key=="series_flow":
             from .series_lab import create
             asset = create(store, project)
@@ -222,6 +228,9 @@ def valid(store,lab,context,record,folder=None,copy=None):
         spec=workflow_groups.settings(group,dict(operation="peaks",confirmed=True,window=[460,470]))
         result=workflow_groups.summarize(store,group,spec)
         return result["n"]==2 and abs(result["mean"]-465)<.1
+    if key=="jasco_beams":
+        from .jasco_lab import verify
+        return verify(store,context,record)
     if key=="series_flow":
         from .series_lab import verify
         return verify(store,context,record)

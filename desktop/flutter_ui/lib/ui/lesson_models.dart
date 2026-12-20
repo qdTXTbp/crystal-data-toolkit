@@ -148,6 +148,16 @@ class _LessonModelState extends State<LessonModel> {
   Widget build(BuildContext context) {
     final k = math.max(0, selection);
     switch (widget.lesson) {
+      case 'jasco_beams':
+        final factor = setting ?? 1.0;
+        final sample = (700 * factor).round();
+        final reference = (1400 * factor).round();
+        return card(
+            '合成光谱的暗信号为零。拖动光源强度，观察 600 nm 处的两束读数。',
+            slider(.5, 2, 6, factor, '光源 ${factor.toStringAsFixed(2)} 倍'),
+            '样品束 $sample　参考束 $reference　'
+            'T = $sample ÷ $reference = ${(sample / reference).toStringAsFixed(2)}。'
+            '在这个线性例子中，两束读数同比例变化。');
       case 'series_flow':
         final frame = (setting ?? 4.0).round().clamp(1, 6).toInt();
         final run = const [1, 2, 3, 6, 7, 8][frame - 1];

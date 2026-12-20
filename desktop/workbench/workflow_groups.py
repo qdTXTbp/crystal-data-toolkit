@@ -69,11 +69,13 @@ def describe(asset, flow, reference=None, *, archived=False):
         lo,hi=meta["range"]
         for node in spec["nodes"]:
             opts=node["options"]
-            if (not archived and (meta.get("jcamp") or meta.get("instrument_text"))
+            if (not archived and (meta.get("jcamp") or meta.get("instrument_text") or meta.get("jws"))
                     and node["op"] in ("colorimetry", "absorption")):
-                from .optical_units import check_signal
+                from .optical_units import check_jasco, check_signal
                 try:
-                    signal = meta.get("jcamp", {}).get("signal") or analysis.text_signal(meta, channel)
+                    check_jasco(meta, channel)
+                    signal = (meta["jws"]["signals"][channel]["signal"] if meta.get("jws") else
+                              meta.get("jcamp", {}).get("signal") or analysis.text_signal(meta, channel))
                     check_signal(None, signal, opts["unit"])
                 except ValueError as exc:
                     reason = str(exc)

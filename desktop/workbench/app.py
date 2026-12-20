@@ -97,7 +97,10 @@ def _instrument_summary(asset):
     if meta.get("jws"):
         jws = meta["jws"]
         parts = [f"JWS {jws['axis'] or jws['axis_code']} · {jws['start']:.8g} → {jws['end']:.8g}",
-                 f"{jws['points']} 点", f"步长 {jws['step']:.8g}" + ("（由端点计算）" if jws["derived_step"] else "")]
+                 f"{jws['points']} 点", ("原始逐点坐标 X-Data" if jws.get("grid") == "X-Data"
+                                     else f"步长 {jws['step']:.8g}" + ("（由端点计算）" if jws["derived_step"] else ""))]
+        if jws.get("container"):
+            parts.insert(0, f"{jws['container']} · {jws['version']} · {jws['instrument']}")
         for entry in jws["signals"]:
             signal = entry["signal"] or "未知"
             parts.append(f"通道 {entry['channel'] + 1} {signal}")

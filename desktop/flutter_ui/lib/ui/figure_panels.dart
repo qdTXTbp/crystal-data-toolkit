@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'preset_buttons.dart';
+import 'publication_rules.dart';
 
 class FigurePanels extends StatefulWidget {
   const FigurePanels(
@@ -31,13 +32,14 @@ class FigurePanels extends StatefulWidget {
 class _FigurePanelsState extends State<FigurePanels> {
   bool get workflow => widget.workflowLayout != null;
   late final ids = <String>[widget.initial];
-  late final trendIds = <String>{
-    for (final r in widget.records)
-      if (r['operation'] == 'series_trend') r['id'] as String,
+  late final records = publicationRecords(widget.records, panels: true);
+  late final independentIds = <String>{
+    for (final r in records)
+      if (independentPlots.contains(r['operation'])) r['id'] as String,
   };
-  bool get hasTrend => ids.any(trendIds.contains);
+  bool get independent => ids.any(independentIds.contains);
   late final labels = <String, String>{
-    for (final r in widget.records) r['id']: describe(r),
+    for (final r in records) r['id']: describe(r),
   };
   List<Rect> boxes = [];
   int selected = 0, columns = 2, dpi = 300, font = 8;
@@ -334,9 +336,9 @@ class _FigurePanelsState extends State<FigurePanels> {
     edit(() {
       width = w;
       height = h;
-      shared = share && !hasTrend;
+      shared = share && !independent;
       linked.clear();
-      if (!hasTrend && value['linked'] is Map) {
+      if (!independent && value['linked'] is Map) {
         for (final k in ['x', 'y']) {
           if ((value['linked'] as Map).containsKey(k)) linked[k] = null;
         }
@@ -549,8 +551,8 @@ class _FigurePanelsState extends State<FigurePanels> {
                       columns = i;
                       grid();
                     })),
-        if (hasTrend)
-          const Text('序列趋势按各自的帧序和分段绘制。已关闭共享坐标和图例。')
+        if (independent)
+          const Text('定量、PLS1 和序列趋势按各自的坐标和图例绘制。已关闭共享坐标和图例。')
         else ...[
           for (final k in ['x', 'y'])
             toggle(k == 'x' ? '共享 X' : '共享左 Y', linked.containsKey(k), (v) {
@@ -642,9 +644,9 @@ class _FigurePanelsState extends State<FigurePanels> {
         const Divider(),
         Expanded(
             child: ListView.builder(
-                itemCount: widget.records.length,
+                itemCount: records.length,
                 itemBuilder: (_, i) {
-                  final id = widget.records[i]['id'] as String;
+                  final id = records[i]['id'] as String;
                   final checked = ids.contains(id);
                   return CheckboxListTile(
                       key: ValueKey('result-$id'),
@@ -661,7 +663,7 @@ class _FigurePanelsState extends State<FigurePanels> {
                                   ids.add(id);
                                 }
                                 selected = ids.length - 1;
-                                if (hasTrend) {
+                                if (independent) {
                                   linked.clear();
                                   shared = false;
                                 }

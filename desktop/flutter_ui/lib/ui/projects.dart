@@ -25,6 +25,7 @@ import 'pls.dart';
 import 'spectral_stats.dart';
 import 'spectral_options.dart';
 import 'publication.dart';
+import 'publication_rules.dart';
 import 'paper_table.dart';
 import 'preprocessing.dart';
 import 'preprocessing_compare.dart';
@@ -639,7 +640,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final feedback=_feedback;
     final success=feedback?['ok']==true;
     final action=const {'peaks':'打开找峰','cell':'生成晶胞参数表','baselines':'打开基线比较',
-      quantitationOp:'打开光谱定量','sheet_table':'编辑练习表','spectral_stats':'对照处理方案','publication':'预览与导出','repeat':'按原参数复算',
+      beamCorrectionOp:'打开样品与参考校正',quantitationOp:'打开光谱定量','sheet_table':'编辑练习表','spectral_stats':'对照处理方案','publication':'预览与导出','repeat':'按原参数复算',
       'protect':'打开项目保护','extension':'打开扩展管理','assistant':'打开科研助手','workflow':'打开科研工作流','contrast':'打开样品对照'}[lab['method']]??_methods[lab['method']]??'开始实操';
     return Card(color:cs.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:
       Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -1140,6 +1141,40 @@ class ProjectsState extends State<ProjectsDialog> {
             ])));
   }
 
+  Future<void> _rereadJws(Map<String, dynamic> asset) async {
+    final project = id!;
+    String tr(String zh, String en) => widget.english ? en : zh;
+    final ok = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+              title: Text(tr('按原件重读 JWS', 'Read JWS from the original')),
+              scrollable: true,
+              content: SelectableText([
+                asset['name'], 'SHA-256 ${asset["sha256"]}', '',
+                tr('重新解析原始坐标和通道，创建独立版本。旧版结果保留，峰位、积分和拟合需在新版本重新计算。',
+                   'Read native coordinates and channels into a separate version. The old results are kept. Recalculate peaks, integrals and fits on the new version.'),
+              ].join('\n')),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(context, false),
+                    child: Text(tr('取消', 'Cancel'))),
+                FilledButton(onPressed: () => Navigator.pop(context, true),
+                    child: Text(tr('创建重读版', 'Create version'))),
+              ],
+            ));
+    if (!mounted || ok != true || id != project) return;
+    final reply = await api.postJson('$base/project/jws/reread', {
+      'project': project, 'asset': asset['id'], 'sha256': asset['sha256'], 'confirm': true,
+    });
+    if (!mounted || id != project) return;
+    await _pick(project);
+    if (!mounted || id != project) return;
+    setState(() {
+      _selectSource(reply['asset']);
+      _notice = tr('已切换到重读版，请复核通道和坐标后重新分析。',
+          'Opened the new reading. Check the channels and axis before reanalysis.');
+    });
+  }
+
   Future<void> _exportSignals(String asset, {bool jws = false}) async {
     final project = id!;
     final endpoint = jws ? '$base/project/jws/export' : '$base/project/text/export';
@@ -1287,8 +1322,12 @@ class ProjectsState extends State<ProjectsDialog> {
               ? SeriesTrendDialog(api: api, project: projectId,
                   asset: asset, english: widget.english, parent: parent)
               : BeamCorrectionDialog(api: api, project: projectId,
-                  asset: asset, assets: _project!['assets'], english: widget.english,
-                  parent: parent));
+                  asset: asset, assets: _inLesson && widget.practice?['key'] == 'jasco_beams'
+                      ? (_project!['assets'] as List)
+                          .where((row) => (widget.practice!['state']['jasco_assets'] as List).contains(row['id']))
+                          .toList()
+                      : _project!['assets'],
+                  english: widget.english, parent: parent));
       if (!mounted || saved == null || id != projectId) return;
       await _pick(projectId);
       if (mounted && id == projectId) setState(() => _showResult(saved));
@@ -2020,7 +2059,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   _busy ? null : () => _work(() => _saveTemplate(record)),
               icon: const Icon(Icons.bookmark_add_outlined),
               label: const Text('保存模板')),
-        if (record['operation'] != 'instrument_method')
+        if (canPublish(record))
         FilledButton.tonalIcon(
             onPressed: _busy ? null : () => _work(() => _publish(record)),
             icon: const Icon(Icons.print_outlined),
@@ -2036,7 +2075,7 @@ class ProjectsState extends State<ProjectsDialog> {
               icon: const Icon(Icons.table_rows_outlined),
               label: Text(
                   record['operation'] == 'paper_table' ? '编辑三线表' : '论文三线表')),
-        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp}.contains(record['operation']))
+        if (canPublish(record, panels: true))
         FilledButton.tonalIcon(
             onPressed: _busy
                 ? null
@@ -2224,12 +2263,34 @@ class ProjectsState extends State<ProjectsDialog> {
               if (row['column'] case final int column) column,
           ],
         ),
+      if (active?['review_jws'] == true) ...[
+        Text(widget.english
+            ? 'This archived JWS may have outdated axis or signal labels. Read the original again before analysis.'
+            : '旧 JWS 的坐标或信号标记需要复核，请按原件重读后再分析。'),
+        FilledButton.tonalIcon(
+          onPressed: _busy ? null : () => _work(() => _rereadJws(active!)),
+          icon: const Icon(Icons.history),
+          label: Text(widget.english ? 'Read JWS again' : '按原件重读 JWS'),
+        ),
+      ],
+      if (meta?['jws_reading'] case final Map reading)
+        TextButton.icon(
+          onPressed: _busy || !assets.any((a) => a['id'] == reading['source'])
+              ? null : () => setState(() => _selectSource(reading['source'])),
+          icon: const Icon(Icons.history),
+          label: Text(widget.english ? 'View the previous JWS reading' : '查看重读前的 JWS 记录'),
+        ),
       if (meta?['jws'] case final Map jws) ...[
-        SelectableText('JWS · ${jws["start"]} → ${jws["end"]} · ${jws["points"]} 点\n'
-            '步长 ${jws["step"]}${jws["derived_step"] == true ? "（由端点计算）" : ""}'),
+        if (jws['container'] != null)
+          SelectableText('${jws["container"]} · ${jws["version"]} · ${jws["instrument"]}'),
+        SelectableText('${jws["container"] == "SPECIRM" ? "JRS" : "JWS"} · '
+            '${jws["start"]} → ${jws["end"]} · ${jws["points"]} ${widget.english ? "points" : "点"}\n'
+            '${jws["axis"] ?? ""} · '
+            '${jws["grid"] == "X-Data" ? (widget.english ? "Native X-Data" : "原始逐点坐标 X-Data") : "${widget.english ? "Step" : "步长"} ${jws["step"]}"}'
+            '${jws["derived_step"] == true ? (widget.english ? " (from endpoints)" : "（由端点计算）") : ""}'),
         for (final row in jws['signals'] as List)
-          SelectableText('通道 ${row["channel"] + 1} · '
-              '${row["signal"] == "" ? "未知信号" : row["signal"]} · ${row["code"] ?? "—"}'),
+          SelectableText('${widget.english ? "Channel" : "通道"} ${row["channel"] + 1} · '
+              '${row["signal"] == "" ? (widget.english ? "Unknown" : "未知信号") : row["signal"]} · ${row["code"] ?? "—"}'),
         const SizedBox(height: 8),
       ],
       if (meta?['xlsx'] case final Map workbook)
@@ -2512,7 +2573,8 @@ class ProjectsState extends State<ProjectsDialog> {
                                     onPressed: _busy ? null : () => _work(() => _exportSignals(active['id'])),
                                     icon: const Icon(Icons.file_download_outlined),
                                     label: Text(widget.english ? 'Export mapped signals (ZIP)' : '导出已选信号（ZIP）'))),
-                          if (active != null && active['suffix'] == '.jws')
+                          if (active != null && active['review_jws'] != true &&
+                              const {'.jws', '.jrs'}.contains(active['suffix']))
                             Tooltip(
                                 message: widget.english
                                     ? 'Original scan order, one JDX per channel, full CSV and source codes'
@@ -2520,7 +2582,9 @@ class ProjectsState extends State<ProjectsDialog> {
                                 child: OutlinedButton.icon(
                                     onPressed: _busy ? null : () => _work(() => _exportSignals(active['id'], jws: true)),
                                     icon: const Icon(Icons.folder_zip_outlined),
-                                    label: Text(widget.english ? 'Export all JWS channels (ZIP)' : '导出 JWS 全通道（ZIP）'))),
+                                    label: Text(active['suffix'] == '.jrs'
+                                        ? (widget.english ? 'Export all JRS channels (ZIP)' : '导出 JRS 全通道（ZIP）')
+                                        : (widget.english ? 'Export all JWS channels (ZIP)' : '导出 JWS 全通道（ZIP）')))),
                           if (active != null && meta?['jcamp'] is Map)
                             Tooltip(
                                 message: widget.english

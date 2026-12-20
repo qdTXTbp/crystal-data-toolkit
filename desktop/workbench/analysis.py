@@ -2,7 +2,7 @@
 
 import csv
 from itertools import islice
-from core import curve_import
+from core import curve_import, jasco
 from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc, jcamp
 import math
 import re
@@ -21,7 +21,7 @@ KINDS = {
     "structure": "晶体结构", "table": "数据表", "gsas_cif": "GSAS-II 精修交换 CIF",
 }
 TEXT = curve_import.TEXT
-BINARY = {".jws", ".spc", ".jdx", ".dx"}
+BINARY = jasco.SUFFIXES | {".spc", ".jdx", ".dx"}
 SPECTRUM = BINARY | {".xlsx"}
 PARSERS = (("text","分隔文本",TEXT,instruments.text),
            ("spectra","仪器光谱",BINARY,instruments.spectrum),
@@ -153,6 +153,10 @@ def instrument_signal(asset, channel):
         block = opus.selected(asset)
         count = len(block["series"]["selected"]) if "series" in block else 1
         return block["unit"] if channel < count else ""
+    if suffix in jasco.SUFFIXES and (suffix == ".jrs" or content.startswith(jasco.MODERN_MAGIC)):
+        if channel:
+            return ""
+        return jasco.modern_header(content, kind=asset["kind"])["signals"][0]["signal"]
     if suffix == ".jws" and channel < 3:
         # DataInfo carries up to three channel type codes. Do not decode a
         # second copy of the Y-Data stream just to recover a multichannel label.
@@ -166,7 +170,7 @@ def instrument_signal(asset, channel):
             if len(info) < 56 + 4 * channel or channel >= struct.unpack_from("<I", info, 12)[0]:
                 return ""
             code = struct.unpack_from("<I", info, 52 + 4 * channel)[0]
-            return legacy._DATA_TYPES.get(code, "")
+            return jasco.signal(struct.unpack_from("<I", info, 48)[0], code)
         except (legacy.JwsError, struct.error, IndexError, OverflowError):
             return ""
     if suffix == ".spc" and len(content) >= 544 and content[1] == 0x4B:
@@ -272,8 +276,8 @@ def inspect(asset):
             if large:
                 return large.metadata(asset.get("mapping"))
         extra = {}
-        if suffix == ".jws":
-            extra["jws"] = jws_metadata.inspect(asset["content"], kind, MAX_CHANNELS, MAX_POINTS)
+        if suffix in jasco.SUFFIXES:
+            extra["jws"] = jws_metadata.inspect(asset["content"], kind, MAX_CHANNELS, MAX_POINTS, suffix)
         curve = parse_curve(asset["content"], asset.get("mapping")) if suffix in TEXT else None
         label, xs, series = read_series(asset, curve)
         label = instrument_axis(asset) or label

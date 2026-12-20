@@ -25,7 +25,8 @@ DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书�
         "晶体与XRD独立验证.md", "XRD独立反射核对.csv", "色度参考验证.md", "升级进度-v5.0.md",
         "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
         "离线服务验证.md", "交互性能测量.md", "工作台验收清单.md", "科研功能验收清单.md", "平台验收清单.md", "GSAS交换验证.md", "更新验证.md", "LaTeX导出验证.md",
-        "干净机核验.md", "集中回归记录-v5.0.json",
+        "干净机核验.md", "安装卸载核验.md", "集中回归记录-v5.0.json",
+        "JWS实测验证.md", "JASCO二代实测验证.md", "OPUS序列实测验证.md",
         "采集回执与仪器能力.md", "仪器外标重建.md", "报告模板交换.md", "仪器目录与方法记录.md",
         "厂商结果对照.md",
         "仪器档案与状态.md", "样品与参考校正.md", "SPC序列与子谱.md", "OPUS光谱.md",
@@ -118,7 +119,8 @@ def version(manifest):
     return ".".join(map(str, parts[:3 if parts[2] else 2])), ".".join(map(str, parts))
 
 
-VERIFICATION_FILES = (PACKAGE/"verify_offline.ps1", ROOT/"docs"/"干净机核验.md")
+VERIFICATION_FILES = (PACKAGE/"verify_offline.ps1", ROOT/"docs"/"干净机核验.md",
+                      PACKAGE/"verify_install.ps1", ROOT/"docs"/"安装卸载核验.md")
 
 
 def stage_verification(out):

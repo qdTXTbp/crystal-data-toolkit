@@ -3,7 +3,7 @@ import csv
 from io import StringIO
 import json
 
-from .beam_correction import OP, calculate, digest
+from .beam_correction import OP, calculate, checked_jasco_beam, digest
 from .store import input_record, measurement
 
 
@@ -34,6 +34,12 @@ def _verified(db, project, result):
         source = db.asset(project, key)
         if source["kind"] != detail["kind"] or input_record(source) != proof or proof.get("derivation"):
             raise ValueError("校正原件、单位或条件与已保存的记录不一致。")
+        # Recheck historical inputs before allowing a derivative to enter another analysis.
+        for item in detail["sources"]:
+            if item["asset"] == key:
+                beam = checked_jasco_beam(source, proof, item["channel"], item["role"])
+                if "jasco_beam" in item and item["jasco_beam"] != beam:
+                    raise ValueError("JASCO 光束角色与保存的来源不一致。")
     return record
 
 

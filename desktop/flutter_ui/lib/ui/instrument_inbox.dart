@@ -87,7 +87,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
   final _pendingRuns = <String, String>{};
   final _ready = <String, (String, int, String, String?)>{};
   final _digest = RegExp(r'^[0-9a-fA-F]{64}$');
-  final _binary = RegExp(r'\.(jws|spc|jdx|dx)$', caseSensitive: false);
+  final _binary = RegExp(r'\.(jws|jrs|spc|jdx|dx)$', caseSensitive: false);
   int _tab = 0;
   int _session = 0;
 
@@ -609,8 +609,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (_profileNote != null)
           SelectableText(_profileNote!, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
-        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、单谱 SPC 和单谱 JCAMP-DX 文件。多子谱 SPC、多块 JCAMP-DX、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
-            'Auto-import only picks up new, stable JWS, single-spectrum SPC and single-spectrum JCAMP-DX files after activation. Check multi-spectrum SPC, multi-block JCAMP-DX, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
+        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS/JRS、单谱 SPC 和单谱 JCAMP-DX 文件。多子谱 SPC、多块 JCAMP-DX、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
+            'Auto-import only picks up new, stable JWS/JRS, single-spectrum SPC and single-spectrum JCAMP-DX files after activation. Check multi-spectrum SPC, multi-block JCAMP-DX, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
             style: Theme.of(context).textTheme.bodySmall),
         Text(tr('首次导入后仪器、回执要求和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
             'Instrument, receipt policy and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),

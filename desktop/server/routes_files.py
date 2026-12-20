@@ -5,12 +5,17 @@ import os
 
 import jws2csv as J
 
-from .core import STATE, SPECTRUM_EXT, list_files, save_session
+from core import settings
+from .core import STATE, SPECTRUM_EXT, list_files, reload_session, save_session
 
 
 def get_state(_q):
-    return {"files": list_files(), "active": STATE["active"],
-            "theme": STATE["theme"], "version": J._MANUAL_VERSION}
+    root = settings.data_status()
+    common = dict(theme=STATE["theme"], version=J._MANUAL_VERSION)
+    if not root["available"]:
+        return dict(common, files=[], active=None, data_issue=root)
+    reload_session(pending_only=True)
+    return dict(common, files=list_files(), active=STATE["active"])
 
 
 def _import_dir(path, limit=3000):
@@ -52,7 +57,26 @@ def _import_zip(zip_path, limit=3000):
     return _import_dir(dest, limit)
 
 
-def post_add(body):
+def add_selected(body):
+    # The project materializer calls post_add directly. Its internal copies
+    # must never become personal recent-file entries.
+    from .routes_desktop import PROJECT_LOCK
+    from .routes_sys import recent_snapshot
+    with PROJECT_LOCK:
+        if "recent_revision" in body:
+            current = recent_snapshot()
+            paths = body.get("paths")
+            if (body["recent_revision"] != current["revision"] or not isinstance(paths, list)
+                    or len(paths) != 1 or paths[0] not in current["items"]):
+                raise ValueError("数据目录或最近记录已变化，请重新打开列表。")
+            if not os.path.isfile(paths[0]):
+                raise ValueError("文件不存在或当前无法访问，请重新选择。")
+            return post_add(body, remember=True)
+        return post_add(body, remember=body.get("remember", True) is True)
+
+
+def post_add(body, *, remember=False):
+    selected = []
     added = []
     notes = []
     for p in body.get("paths", []):
@@ -71,11 +95,19 @@ def post_add(body):
                 if f not in STATE["files"]:
                     STATE["files"].append(f)
                     added.append(f)
-        elif os.path.isfile(p) and p not in STATE["files"]:
-            STATE["files"].append(p)
-            added.append(p)
-    if added and not STATE["active"]:
+        elif os.path.isfile(p):
+            if p not in STATE["files"]:
+                STATE["files"].append(p)
+                added.append(p)
+            if remember:
+                selected.append(p)
+    if "recent_revision" in body and selected:
+        STATE["active"] = selected[0]
+    elif added and not STATE["active"]:
         STATE["active"] = added[0]
+    if selected:
+        from .routes_sys import remember_selected
+        remember_selected(selected)
     save_session()
     return {"files": list_files(), "active": STATE["active"],
             "added": len(added), "notes": notes}
@@ -237,7 +269,7 @@ def post_clear(_body):
 
 ROUTES = {
     ("GET", "/api/state"): get_state,
-    ("POST", "/api/add"): post_add,
+    ("POST", "/api/add"): add_selected,
     ("POST", "/api/active"): post_active,
     ("POST", "/api/remove"): post_remove,
     ("GET", "/api/table"): table,

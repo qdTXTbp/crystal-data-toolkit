@@ -1,0 +1,10 @@
+[
+  {"id":"R01","zip":"good","index":"missing","consent":true,"outcome":"rebuilt","zh":"校验现有数据包并补建索引","en":"Validate the local archive and rebuild its index."},
+  {"id":"R02","zip":"corrupt","index":"missing","consent":true,"outcome":"invalid","zh":"确认损坏数据包并拒绝补建索引","en":"Reject the corrupt archive and do not rebuild the index."},
+  {"id":"R03","zip":"missing","index":"exists","consent":true,"outcome":"refused","zh":"缺包时保留已有索引并拒绝补建","en":"Missing archive: keep existing index and refuse rebuild."},
+  {"id":"R04","zip":"missing","index":"missing","consent":true,"outcome":"refused","zh":"包与索引皆缺失时拒绝补建","en":"Refuse rebuild when both archive and index are missing."},
+  {"id":"R05","zip":"good","index":"exists","consent":true,"outcome":"refused","zh":"已有索引时保留原索引并拒绝补建","en":"Archive and index exist: keep the index and refuse rebuild."},
+  {"id":"R06","zip":"good","index":"missing","consent":false,"outcome":"refused","zh":"未确认时拒绝补建索引并保留现状","en":"Refuse rebuild without consent; leave the state unchanged."},
+  {"id":"R07","zip":"good","index":"link","consent":true,"outcome":"refused","zh":"索引为链接时拒绝补建并保留链接","en":"Refuse rebuild when the index path is a link."},
+  {"id":"R08","zip":"link","index":"missing","consent":true,"outcome":"refused","zh":"数据包为链接时拒绝补建索引","en":"Refuse rebuild when the archive path is a link."}
+]

@@ -81,7 +81,7 @@ def input_record(asset):
         verify(asset["kind"], asset["sha256"], metadata)
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "xlsx", "instrument_text", "instrument_source") if k in metadata},
+            **{k: metadata[k] for k in ("opus", "jws", "jws_reading", "spc", "jcamp", "xlsx", "instrument_text", "instrument_source") if k in metadata},
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 
@@ -231,7 +231,7 @@ class Projects:
         return item
 
     def import_file(self, project, filename, kind, content, mapping=None, conditions=None, *, sheet=None, derivation=None,
-                    instrument_source=None, receipt_text=None):
+                    instrument_source=None, receipt_text=None, jws_reading=None):
         if kind not in analysis.KINDS:
             raise ValueError("请选择数据类型。")
         filename = name(filename, "文件名")
@@ -275,6 +275,11 @@ class Projects:
             alias = PureWindowsPath(filename).stem[:200-len(tail)] + tail
             asset["name"] = filename = name(alias, "含 OPUS 谱块的文件名")
             conditions["intensity_unit"] = block["unit"]
+        if jws_reading is not None:
+            if (suffix != ".jws" or jws_reading.get("source_sha256") != asset["sha256"]
+                    or derivation or instrument_source):
+                raise ValueError("JWS 重读来源与原件不符。")
+            metadata["jws_reading"] = jws_reading
         if receipt_text is not None:
             if not instrument_source or "acquisition" not in instrument_source:
                 raise ValueError("回执必须与本次仪器接收记录同时保存。")
@@ -326,6 +331,8 @@ class Projects:
                 (project, filename, kind, asset["sha256"])).fetchone(), "数据")
 
         previous = json.loads(stored.pop("metadata"))
+        if jws_reading is not None and previous.get("jws_reading") != jws_reading:
+            raise ValueError("已有同名记录的 JWS 重读来源不同。")
         if derivation is not None and previous.get("derivation")!=derivation:
             raise ValueError("同名数据具有不同的来源记录。")
         if conditions and previous.get("conditions") != conditions:

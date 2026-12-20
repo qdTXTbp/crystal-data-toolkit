@@ -34,12 +34,28 @@ def check_signal(label, declared, unit):
             raise ValueError("所选通道或记录的透过率、吸光度单位与选项不符。")
 
 
+def check_jasco(meta, channel):
+    """Require beam correction before treating a known detector trace as T or A."""
+    header = meta.get("jws")
+    if not header:
+        return
+    from .jws_metadata import needs_review
+    if needs_review(meta):
+        raise ValueError("请先从归档原件重读 JWS 的坐标和通道。")
+    if type(channel) is not int or not 0 <= channel < len(header["signals"]):
+        raise ValueError("JASCO 信号通道无效。")
+    info = header["signals"][channel]
+    if info["signal"] == "INTENSITY":
+        raise ValueError("JASCO 原始强度不能直接用作透过率或吸光度。请先做样品与参考校正。")
+
+
 def check_measurement(asset, channel, label, unit, db):
     from . import analysis
     from .gem_windows import check_axis
 
     meta = json.loads(asset["metadata"])
     check_axis(asset)
+    check_jasco(meta, channel)
     check_signal(label, meta.get("conditions", {}).get("intensity_unit"), unit)
     if asset["suffix"] not in analysis.TEXT or meta.get("instrument_text"):
         check_signal(None, analysis.instrument_signal(asset, channel), unit)

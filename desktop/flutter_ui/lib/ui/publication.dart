@@ -1,4 +1,5 @@
 import 'preset_buttons.dart';
+import 'publication_rules.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../api.dart';
@@ -42,7 +43,9 @@ class _PublicationDialogState extends State<PublicationDialog> {
   }
 
   bool serif = false;
+  late final records = publicationRecords(widget.records);
   late Map<String, dynamic> record = widget.record;
+  late PublicationControls? plot = PublicationControls.forData(record['data']);
   bool switching = false;
   late String title = widget.templateTitle ?? '';
   bool get templateMode => widget.templateTitle != null;
@@ -200,11 +203,13 @@ class _PublicationDialogState extends State<PublicationDialog> {
               path: '/api/desktop/project/result',
               queryParameters: {'id': widget.project, 'result': id}).toString())
           as Map<String, dynamic>;
+      if (!canPublish(next)) throw StateError('仪器方法请从方法档案导出。');
       if (next['id'] != id || next['project'] != widget.project)
         throw StateError('结果与当前项目不匹配');
       if (mounted)
         change(() {
           record = next;
+          plot = PublicationControls.forData(next['data']);
           // Physical axis direction and notes belong to the selected measurement.
           reverse = record['data']?['axes']?['xReverse'] ??
               record['params']?['provenance']?['batch']?['publication']
@@ -222,9 +227,9 @@ class _PublicationDialogState extends State<PublicationDialog> {
   }
 
   Widget resultList() => ListView.builder(
-      itemCount: widget.records.length,
+      itemCount: records.length,
       itemBuilder: (context, index) {
-        final item = widget.records[index];
+        final item = records[index];
         final trace = item['params']?['provenance'];
         final inputs = trace?['inputs'] as List?;
         final name = inputs?.firstOrNull?['name'] ?? item['asset'];
@@ -276,24 +281,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
   @override
   Widget build(BuildContext context) {
     final data = record['data'];
-    final graph = const [
-      'series',
-      'gem_report',
-      'colorimetry',
-      'absorption_bands',
-      'microscopy',
-      'gsas_profile',
-      'line_width',
-      'cell_refinement',
-      'multiphase',
-      'section',
-      'projection',
-      'grid_plot',
-      'spectral_stats',
-      'preprocessing',
-      'joint_fit',
-      'evidence'
-    ].any((key) => data[key] != null);
+    final graph = plot;
     final grid = data['grid_plot'] != null;
     final accessible = data['spectral_view'] != null ||
         (data['series'] != null &&
@@ -310,7 +298,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
               'line_width',
               'multiphase'
             ].any((key) => data[key] != null));
-    final selectable = !templateMode && widget.records.length > 1;
+    final selectable = !templateMode && records.length > 1;
     final wide = selectable && MediaQuery.sizeOf(context).width >= 1120;
     final controls =
         Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -393,10 +381,10 @@ class _PublicationDialogState extends State<PublicationDialog> {
           const Text('小数位和不确定度沿用已保存的三线表设置。')
         else
           choice('表格小数位', digits, [2, 3, 4, 5, 6], (v) => digits = v),
-        if (graph && !grid)
+        if (graph?.line == true)
           choice<double>('线宽 (pt)', line, [0.6, 1, 1.5, 2], (v) => line = v),
       ]),
-      if (graph)
+      if (graph != null)
         Wrap(spacing: 8, children: [
           FilterChip(
               label: Text(grid
@@ -406,12 +394,12 @@ class _PublicationDialogState extends State<PublicationDialog> {
                       : '黑白线型'),
               selected: mono,
               onSelected: busy ? null : (v) => change(() => mono = v)),
-          if (data['series'] != null || grid)
+          if (graph.reverse)
             FilterChip(
                 label: const Text('横轴反向'),
                 selected: reverse,
                 onSelected: busy ? null : (v) => change(() => reverse = v)),
-          if (!grid)
+          if (graph.legend)
             FilterChip(
                 label: const Text('图例'),
                 selected: legend,

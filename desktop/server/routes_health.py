@@ -7,6 +7,7 @@ import os
 import sys
 
 import jws2csv as J
+from core import settings
 
 from .core import STATE
 
@@ -25,16 +26,12 @@ def _count_dir(path, ext=None):
 
 
 def health(_q):
-    root = J.data_root()
-    probe = os.path.join(root, "._write_test")
-    writable = True
-    try:
-        os.makedirs(root, exist_ok=True)
-        with open(probe, "w", encoding="utf-8") as fh:
-            fh.write("ok")
-        os.remove(probe)
-    except Exception:      # noqa: BLE001
-        writable = False
+    status = settings.data_status()
+    root, writable = status["path"], status["available"]
+    if not writable:
+        return dict(version=J._MANUAL_VERSION, frozen=bool(getattr(sys, "frozen", False)),
+                    data_root=root, writable=False, data_issue=status, files=0, active=None,
+                    refs=0, rruff=0, cif=0, export_dir="", report_dir="", theme=STATE["theme"])
 
     try:
         rruff = len(J.rruff_available_keys())

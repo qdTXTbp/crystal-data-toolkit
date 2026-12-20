@@ -1116,3 +1116,16 @@ data.rows 增加相对图 1 的匹配数、未匹配数、位移 RMS 与最大�
 GET `/api/pick?kind=pls_model` 返回单选 JSON 的 paths。POST `/api/desktop/spectroscopy/pls/reconstruct` 提交 project、asset 和 transfer（出版包 pls-model.json 的原始字节转标准 Base64，解码后最多 8 MiB）。只在本地匹配原件，返回 {params,model_sha256,result,version,sha256}。sha256 对应附件原始字节。params 仅含固定方法与本地 standard 和 test。此时没有保存或认证模型。
 
 保持上述参数，补充新的 qc、可选 unknown 和 confirmed=true。把 transfer 一并放在 options 中，先 POST `/api/desktop/spectroscopy/pls` 预览。再以相同 options 和顶层 review_sha256 调用 `/api/desktop/project/analyze`，operation=pls。禁止与 source_result、parent 或工作流直接混用。保存后可再从当前项目复用。重算会对比参考浓度、特征、折外和独立测试预测、模型与评价指标。data.pls.reconstruction 记录来源结果、版本、训练摘要及附件摘要。附件内容不写入参数或结果，需另存原件。
+
+## v5.0 · 目录恢复、最近文件与参考包修复
+
+- GET `/api/desktop/data` 返回 path、override、available 和 can_change。目录异常时增加 code 和 reason，GET `/api/state` 同时返回 data_issue、空 files 和空 active。code 可为 settings、missing、invalid、unwritable。已配置的数据目录失效时保留设置，避免静默改用空库。
+- 恢复原目录后再次 GET 检查。当 can_change 为 true 时，POST `/api/desktop/data` 传 path，需为已存在且可写的绝对目录。设置保存成功后重载会话。环境变量固定路径时不能由界面切换。
+- GET `/api/recent` 返回 items 和 revision。按数据根目录分开保存至多 15 个直接选取的本地文件，项目内部物化副本和解压目录不入列。POST `/api/add` 可传 remember=false。通过最近列表打开时，传一个元素的 paths 数组及 recent_revision。目录、列表、路径或文件状态变化时拒绝并提示刷新。
+- POST `/api/desktop/setup` 的 catalog 中，repairable=true 表示已知本地参考包仅缺索引。发送 `{"action":"repair_index","key":"组件键","confirm":true}`，用原 status 与 cancel 查看或取消。仅接受这三项字段，不联网、不替换已存在的目标。
+
+## v5.0 · JASCO 原始采样网格与历史读数
+
+- 旧式 JWS 含 X-Data 时 metadata.jws 增加 grid=X-Data、x_sha256，step 为 null，derived_step=false。按逐点坐标读取。未知源轴与信号在 jws 内留空，交换时写为 ?。同一码 14 在拉曼位移轴表示强度，在波长轴表示荧光。用户选择的分析类型与原件提供的轴标签分别保存。
+- SPECMAN / SPECIRM R2.0.0 的受支持单谱 JWS、JRS 增加 container、version、instrument。仅接受可核对的固定布局、技术类别、数据长度、信号和坐标。保留原始方向的导出沿用 POST `/api/desktop/project/jws/export`。格式范围见[JASCO 二代验证](JASCO二代实测验证.md)。
+- GET `/api/desktop/project` 对需复核的旧 JWS 返回 review_jws=true。POST `/api/desktop/project/jws/reread` 传 project、asset、sha256 和布尔 confirm=true。返回 asset（新读数标识）、source（原记录标识）和 sha256。metadata.jws_reading 保留 method=jasco_reread、source、source_sha256、version=1、previous。重复请求复用相同版本，不改写旧版证据、结果与历史输出。
