@@ -825,3 +825,13 @@ GitHub 与 CNB 的 dev/v5.0 均为 d8f2964f14121730a7ed28d9fb32108253956efc，�
 - workbench/linear_model.py 与 quantitation.py 接入已存系数、旧反算统计恢复及逐版来源。source_result 指向同一项目内的直接来源，来源与本批主原件可不同。保存复用结果须传本次预览摘要。锁定标准、空白、方法与容差，按相同模型全部分支防止旧质控复用，写事务内重查。缺质控或失败保留诊断，未知浓度留空。
 - 并行完成 Flutter、出版、助手与报告。手工检查接口及来源路径。测试草稿见 tests/test_linear_model.py 和 flutter_ui/test/quantitation_test.dart。未执行应用、测试、分析器、打包或发布。待统一验证模型跨批、历史恢复、并发保存、报告和来源回溯。
 - Cospan Job dsh-261220015459-8ccca1，标签 xt50-ols46，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅传合成公式和虚构数字。核对返回 9 行、6 条谱的全部 54 个强度后拆分为 [6 份练习文件](示例工程/外标复用)。手册和网页已更新，PDF 留待统一排版。
+
+### 线性外标跨批预测同步回执
+
+GitHub 和 CNB 的 dev/v5.0 均已同步至 1743e575042f314f9a003ba1ab1d9be3d0dd870a，树 6fc9db6269d9fbec815574aaeb5211e5217eee31，README 35e10c5e0fcbf996118b86d7b750d3c7e55980dc。本批 33 份文件。main、v4.1、实际暂存区和四张本地图片保持原状。下一步优先扩展 JCAMP-DX 仪器光谱交换，先核对现行读取路径和写出格式，避免标准 XYDATA、压缩编码、LINK 多谱块静默漏点或混谱，继续原四层整合及 15 个方向。
+
+### 2026-12-20 · 第 47 批 JCAMP-DX 选块和单块交换
+
+- 主入口见 [JCAMP 光谱交换](JCAMP光谱交换.md)和 [API](API.md)。workbench/jcamp_codec.py 负责一维数据块和压缩数值，workbench/jcamp.py 负责技术、选块、来源和交换。Flutter 项目和仪器目录共用预览。每次归档一块，复合文件不自动猜选。保留旧映射，缺失的原始单位留空。未覆盖 NTUPLES、峰归属、私有原厂方法。
+- Cospan Job dsh-261220020428-daae97，短标签 xt50-jcamp47，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅使用合成数字，复核 13 个值后采用 SQZ 和 DIF 行，补写 DIFDUP 与不等距紫外块。
+- 新增 tests/test_jcamp_exchange.py 与 flutter_ui/test/jcamp_import_test.dart 草稿。按先完成功能的安排，未运行项目测试、分析器、打包、真机互读或完整回归。手册文字和离线 HTML 已同步，PDF 最终重排。

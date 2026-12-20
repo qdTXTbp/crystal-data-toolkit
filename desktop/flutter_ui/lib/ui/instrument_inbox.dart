@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
+import 'jcamp_import.dart';
 import 'spc_import.dart';
 
 const _endpoint = '/api/desktop/instruments/inbox';
@@ -218,6 +219,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
   bool _eligible(Map item) =>
       item['auto'] == true && item['text'] != true && item['opus'] != true &&
+      (item['jcamp'] != true || item['jcamp_count'] == null || item['jcamp_count'] == 1) &&
       _binary.hasMatch(_key(item)) && _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
 
   Future<void> _ingest(Map item, {bool automatic = false}) async {
@@ -242,7 +244,16 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (instrument.isNotEmpty) 'instrument': instrument,
         if (profile != null) 'profile': {'id': profile['id'], 'revision': profile['revision']},
       });
-      if (item['spc'] == true || isSpcPath(item['name'])) {
+      if (item['jcamp'] == true || isJcampPath(item['name'])) {
+        // The scanner only marks an available single spectrum as automatic.
+        // Multi-block archives always need a reviewed, digest-bound choice.
+        if (!automatic) {
+          final selection = await selectJcamp(context: context, api: widget.api, path: item['path'],
+              kind: widget.kind, english: widget.english, digest: item['sha256']);
+          if (!_alive || selection == null || session != _session) return;
+          request['jcamp_selection'] = selection;
+        }
+      } else if (item['spc'] == true || isSpcPath(item['name'])) {
         final selection = await selectSpc(context: context, api: widget.api, path: item['path'],
             kind: widget.kind, english: widget.english, digest: item['sha256'],
             automatic: automatic);
@@ -319,18 +330,22 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     final label = entry == null ? status.toString() : tr(entry.$1, entry.$2);
     final retry = _failures[_key(item)];
     final spc = item['spc'] == true || isSpcPath(item['name']);
-    final more = (item['opus'] == true || spc) && status == 'archived';
+    final jcamp = item['jcamp'] == true || isJcampPath(item['name']);
+    final more = (item['opus'] == true || spc || jcamp && item['jcamp_count'] != 1) &&
+        status == 'archived';
     final canImport = (status == 'ready' || more) && !_templateMissing &&
         _safeItem(item) && _digest.hasMatch(item['sha256'] ?? '');
     final colors = Theme.of(context).colorScheme;
     final text = [
       label,
       if (item['size'] is int) '${item["size"]} B',
+      if (item['jcamp_count'] case final int n when jcamp && n > 0) tr('JCAMP-DX · $n 块', 'JCAMP-DX · $n blocks'),
       if (item['reason'] case final String reason when reason.isNotEmpty) reason,
     ].join(' · ');
     final button = OutlinedButton(
         onPressed: !_busy && canImport ? () => _work(() => _ingest(item)) : null,
         child: Text(retry != null ? tr('手动重试', 'Retry')
+            : jcamp ? (more ? tr('另选数据块', 'Another block') : tr('预览并选块', 'Preview blocks'))
             : spc ? (more ? tr('另选子谱', 'Another batch') : tr('选择子谱', 'Select spectra'))
             : more ? tr('另选谱块或帧', 'More blocks or frames')
             : item['opus'] == true ? tr('选择谱块', 'Pick block')
@@ -496,8 +511,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         if (_profileNote != null)
           SelectableText(_profileNote!, style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
-        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、单谱 SPC 和 JCAMP 文件。多子谱 SPC、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
-            'Auto-import only picks up new, stable JWS, single-spectrum SPC and JCAMP files after activation. Check multi-spectrum SPC, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
+        Text(tr('自动导入仅处理开启后首次出现并稳定写入的 JWS、单谱 SPC 和单谱 JCAMP-DX 文件。多子谱 SPC、多块 JCAMP-DX、已有文件、同名更新、文本和 OPUS 须手动核对。暂停时关闭自动导入。',
+            'Auto-import only picks up new, stable JWS, single-spectrum SPC and single-spectrum JCAMP-DX files after activation. Check multi-spectrum SPC, multi-block JCAMP-DX, existing files, replacements, text and OPUS manually. Pausing turns auto-import off.'),
             style: Theme.of(context).textTheme.bodySmall),
         Text(tr('首次导入后仪器和模板固定。选用模板时自动执行到需复核的步骤，请到科研工作流继续。',
             'Instrument and template are fixed after the first import. A workflow runs until review is needed. Continue in Workflows.'),

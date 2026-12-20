@@ -28,6 +28,10 @@ def conditions(meta):
                    if obs.get(key))
     if meta.get("space_group"):
         entries.append("空间群 "+str(meta["space_group"]))
+    if meta.get("jcamp"):
+        block = meta["jcamp"]
+        entries.append(f"JCAMP-DX 谱块 {block['id']}（共 {block['count']} 块）")
+        entries.extend(v for v in (block.get("data_type"), block.get("axis")) if v)
     return " · ".join(entries)
 
 
@@ -62,6 +66,13 @@ def describe(asset, flow, reference=None, *, archived=False):
         lo,hi=meta["range"]
         for node in spec["nodes"]:
             opts=node["options"]
+            if not archived and meta.get("jcamp") and node["op"] in ("colorimetry", "absorption"):
+                from .optical_units import check_signal
+                try:
+                    check_signal(None, meta["jcamp"].get("signal"), opts["unit"])
+                except ValueError as exc:
+                    reason = str(exc)
+                    break
             if node["op"]=="series_trend":
                 from .workflow_series import preflight
                 try:
@@ -110,6 +121,12 @@ def describe(asset, flow, reference=None, *, archived=False):
     if meta.get("spc"):
         signature["spc_series"] = analysis.spc.signature(meta)
         unit = meta["spc"]["signal"] or unit
+    if meta.get("jcamp"):
+        try:
+            signature["jcamp"] = batches.jcamp_signature(meta)
+        except ValueError as exc:
+            reason = reason or str(exc)
+        unit = meta["jcamp"].get("signal") or unit
     if meta.get("jws"):
         signature["jws_types"] = analysis.jws_metadata.channel_types(meta)
         if channel < len(meta["jws"]["signals"]):

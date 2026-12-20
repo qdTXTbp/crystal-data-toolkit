@@ -13,7 +13,7 @@ import jws2csv as J
 
 from .core import STATE, series
 
-SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".txt", ".dat")
+SPECTRUM_EXT = (".csv", ".jws", ".spc", ".jdx", ".dx", ".txt", ".dat")
 
 
 def _load(path):

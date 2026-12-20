@@ -6,7 +6,7 @@
     - PNG 图片：光谱曲线图（整数刻度、峰位标注、可自定义），文件名与源文件一致；
     - CSV：纯数据，第一列横坐标（默认拉曼位移 cm-1），之后每个通道一列；
     - 峰列表 CSV（*_peaks.csv）：峰位、强度、相对强度、半高宽 FWHM、峰突出度、来源、归属；
-    - JCAMP-DX（.jdx）：等间距数据用 ##X++(Y..Y)，通用谱学软件可读。
+    - JCAMP-DX（.jdx）：等间距数据用 ##XYDATA=(X++(Y..Y))，每行带起始横坐标。
 
 支持读入的格式：.jws / .csv / .spc（Galactic-SPC）/ .jdx（JCAMP-DX）
     / .txt .dat .asc .xy（两列数值）/ .xlsx
@@ -1033,7 +1033,7 @@ def find_input_files(paths):
     衍生表（峰列表、拟合表、汇总表、配对报告），
     避免它们被当成光谱再次参与分析。
     """
-    exts = (".jws", ".csv", ".spc", ".jdx")
+    exts = (".jws", ".csv", ".spc", ".jdx", ".dx")
     # 显式选中的 .cif/.amc 也收进来（结构文件和光谱放在同一个列表里管，
     # 用户不用为"看结构"再走另一套入口）；但文件夹递归时不收，免得污染批处理。
     direct_exts = (".jws", ".csv", ".spc", ".jdx", ".txt", ".dat", ".asc", ".xy",
@@ -2902,7 +2902,11 @@ def export_generic(src, out_dir=None, formats=("csv", "png"), plot=None,
     if "png" in wanted:
         targets.append(os.path.join(base_dir, base + ".png"))
     if "jcamp" in wanted:
-        targets.append(os.path.join(base_dir, base + ".jdx"))
+        jcamp_target = os.path.join(base_dir, base + ".jdx")
+        if (os.path.normcase(os.path.realpath(src)) == os.path.normcase(os.path.realpath(jcamp_target))
+                or os.path.exists(jcamp_target) and os.path.samefile(src, jcamp_target)):
+            jcamp_target = os.path.join(base_dir, base + "_exchange.jdx")
+        targets.append(jcamp_target)
     if "peaks" in wanted:
         targets.append(os.path.join(base_dir, base + "_peaks.csv"))
     if skip_existing and targets and all(os.path.exists(p) for p in targets):
@@ -2925,10 +2929,19 @@ def export_generic(src, out_dir=None, formats=("csv", "png"), plot=None,
                          for i, (lab, xs, ys) in enumerate(series)],
                    os.path.basename(src) if p["show_title"] else "", xlabel, "Intensity", p)
     if "jcamp" in wanted:
-        dst = os.path.join(base_dir, base + ".jdx")
         lab, xs, ys = series[0]
-        write_jcamp(dst, xs, ys, {"SAMPLE": lab}, title=os.path.basename(src),
-                    xunits="1/CM", yunits="ARBITRARY UNITS")
+        dtype, xu, yu = "SPECTRUM", xlabel, "?"
+        if str(src).lower().endswith((".jdx", ".dx")):
+            with open(src, "r", encoding="utf-8-sig", errors="replace") as stream:
+                _, _, headers = parse_jcamp(stream.read())
+            dtype = headers.get("DATA TYPE", dtype)
+            yu = headers.get("YUNITS", "?")
+        elif "raman" in xlabel.lower() or "拉曼" in xlabel:
+            dtype, xu = "RAMAN SPECTRUM", "1/CM"
+        elif "nm" in xlabel.lower():
+            xu = "nm"
+        write_jcamp(jcamp_target, xs, ys, {"SAMPLE": lab}, title=os.path.basename(src),
+                    dtype=dtype, xunits=xu, yunits=yu)
     if "peaks" in wanted:
         dst = os.path.join(base_dir, base + "_peaks.csv")
         write_peaks_table(dst, series[0][1], series[0][2], p)
@@ -3305,66 +3318,11 @@ def _num(text):
 
 
 def parse_jcamp(text):
-    meta = {}
-    xs, ys = [], []
-    mode = None
-    cur_x = None
-    first_x = None
-    for raw in text.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        line = raw.strip()
-        if not line:
-            continue
-        if line.startswith("##"):
-            head = line.upper()
-            if head.startswith(("##XYPOINTS", "##PEAK TABLE", "##X++", "##Y++", "##XY..XY")):
-                body = line.split("=", 1)[1].upper() if "=" in line else ""
-                if "X++" in head or "X++" in body:
-                    mode = "xpp"
-                elif "Y++" in head or "Y++" in body:
-                    mode = "ypp"
-                else:
-                    mode = "xy"
-                continue
-            key, _, value = line[2:].partition("=")
-            key = key.strip().upper()
-            meta[key] = value.strip()
-            if key == "FIRSTX":
-                first_x = _num(value)
-                cur_x = first_x
-            continue
-        if mode is None:
-            continue
-        nums = []
-        for token in line.replace(",", " ").split():
-            value = _num(token)
-            if value is not None:
-                nums.append(value)
-        if not nums:
-            continue
-        if mode == "xy":
-            for i in range(0, len(nums) - 1, 2):
-                xs.append(nums[i])
-                ys.append(nums[i + 1])
-            continue
-        inc = _num(meta.get("DELTAX")) or _num(meta.get("XINCREMENT")) or 0.0
-        if not inc:
-            last = _num(meta.get("LASTX"))
-            cnt = _num(meta.get("NPOINTS"))
-            if last is not None and cnt and cnt > 1 and first_x is not None:
-                inc = (last - first_x) / (cnt - 1)
-        if cur_x is None:
-            cur_x = first_x if first_x is not None else 0.0
-        for value in nums:
-            xs.append(cur_x)
-            ys.append(value)
-            cur_x += inc if inc else 1.0
-    xf = _num(meta.get("XFACTOR"))
-    yf = _num(meta.get("YFACTOR"))
-    if mode == "xy" and xf and xf != 1.0:
-        xs = [v * xf for v in xs]
-    if yf and yf != 1.0:
-        ys = [v * yf for v in ys]
-    return xs, ys, meta
+    from workbench.jcamp_codec import single
+    try:
+        return single(text)
+    except ValueError as exc:
+        raise JwsError(str(exc)) from exc
 
 
 def rod_search(query, timeout=30):
@@ -5507,7 +5465,7 @@ def read_any_series(path):
             xs, ys, meta = parse_jcamp(f.read())
         if len(xs) < 2:
             raise JwsError(T("JCAMP-DX 文件里没有可用的数据点"))
-        return "Raman shift (cm-1)", [("JCAMP-DX", xs, ys)]
+        return meta.get("XUNITS", "?"), [("JCAMP-DX", xs, ys)]
     if low.endswith(".txt"):
         with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
             head = f.read(400)
@@ -5515,103 +5473,22 @@ def read_any_series(path):
             with open(path, "r", encoding="utf-8-sig", errors="replace") as f:
                 xs, ys, _meta = parse_jcamp(f.read())
             if len(xs) >= 2:
-                return "Raman shift (cm-1)", [("JCAMP-DX", xs, ys)]
+                return _meta.get("XUNITS", "?"), [("JCAMP-DX", xs, ys)]
         return load_txt_series(path)
     return load_txt_series(path)
 
 
-def _jcamp_factor(values, limit=6):
-    """选择能把数值写成整数的 XFACTOR / YFACTOR（10^-n）。
-
-    采样必须覆盖极值点与全区间，否则会误判（例如只采到接近 0 的区段）。
-    """
-    n = len(values)
-    if n == 0:
-        return 10.0 ** (-limit)
-    step = max(1, n // 240)
-    idxs = set(range(0, n, step))
-    idxs.update((0, n - 1))
-    idxs.add(values.index(max(values)))
-    idxs.add(values.index(min(values)))
-    sample = [values[i] for i in sorted(idxs)]
-    for digits in range(0, limit + 1):
-        f = 10.0 ** (-digits)
-        ok = True
-        for v in sample:
-            q = v / f
-            if abs(q - round(q)) > 1e-6 * max(1.0, abs(q)):
-                ok = False
-                break
-        if ok:
-            return f
-    return 10.0 ** (-limit)
-
-
 def write_jcamp(path, xs, ys, meta=None, title=None, dtype="RAMAN SPECTRUM",
                 xunits="1/CM", yunits="ARBITRARY UNITS", per_line=5):
-    """导出 JCAMP-DX (.jdx) 文件。
-
-    等间距数据用 ##X++(Y..Y) + ##DELTAX（横坐标无编码误差，与 RRUFF/ROD 一致）；
-    非等间距回退为 ##XYPOINTS=(XY..XY)。纵坐标按 ##YFACTOR 整数化。
-    """
-    n = min(len(xs), len(ys))
-    if n < 2:
-        raise JwsError(T("数据点太少，无法导出 JCAMP-DX"))
-    xs = [float(v) for v in xs[:n]]
-    ys = [float(v) for v in ys[:n]]
-    meta = meta or {}
-    yf = _jcamp_factor(ys)
-    dx = xs[1] - xs[0]
-    even = abs(dx) > 0
-    if even and n > 3:
-        tol = abs(dx) * 1e-6 + 1e-9
-        for i in range(1, n - 1):
-            if abs((xs[i + 1] - xs[i]) - dx) > tol:
-                even = False
-                break
-    lines = []
-    lines.append("##TITLE=%s" % (title or os.path.splitext(os.path.basename(path))[0]))
-    lines.append("##JCAMP-DX=5.01")
-    lines.append("##DATA TYPE=%s" % dtype)
-    lines.append("##ORIGIN=%s" % T("晶体数据处理工具"))
-    for key in ("RRUFFID", "MINERAL", "WAVELENGTH", "SAMPLE"):
-        if meta.get(key):
-            lines.append("##%s=%s" % (key, meta[key]))
-    lines.append("##XUNITS=%s" % xunits)
-    lines.append("##YUNITS=%s" % yunits)
-    lines.append("##FIRSTX=%.10g" % xs[0])
-    lines.append("##LASTX=%.10g" % xs[-1])
-    lines.append("##NPOINTS=%d" % n)
-    lines.append("##FIRSTY=%.10g" % ys[0])
-    if even:
-        lines.append("##DELTAX=%.10g" % dx)
-        lines.append("##XFACTOR=1")
-        lines.append("##YFACTOR=%.10g" % yf)
-        lines.append("##X++(Y..Y)")
-        buf = []
-        for v in ys:
-            buf.append("%d" % round(v / yf))
-            if len(buf) >= max(1, int(per_line)):
-                lines.append(" ".join(buf))
-                buf = []
-        if buf:
-            lines.append(" ".join(buf))
-    else:
-        xf = _jcamp_factor(xs)
-        lines.append("##XFACTOR=%.10g" % xf)
-        lines.append("##YFACTOR=%.10g" % yf)
-        lines.append("##XYPOINTS=(XY..XY)")
-        buf = []
-        for i in range(n):
-            buf.append("%d,%d" % (round(xs[i] / xf), round(ys[i] / yf)))
-            if len(buf) >= max(1, int(per_line)):
-                lines.append(" ".join(buf))
-                buf = []
-        if buf:
-            lines.append(" ".join(buf))
-    lines.append("##END=")
+    """Write standard XYDATA with row coordinates, or XYPOINTS on irregular grids."""
+    from workbench.jcamp_codec import encode
+    try:
+        text = encode(xs, ys, title=title or os.path.splitext(os.path.basename(path))[0],
+                      dtype=dtype, xunits=xunits, yunits=yunits, meta=meta, per_line=per_line)
+    except ValueError as exc:
+        raise JwsError(str(exc)) from exc
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(text)
     return path
 
 
@@ -7914,7 +7791,8 @@ def _cli_core(args):
                                         os.path.splitext(os.path.basename(src))[0] + ".jdx")
                     write_jcamp(jdst, _calibrate(spec.x_values(), plot),
                                 list(spec.y_data[0]), {"SAMPLE": spec.sample or ""},
-                                title=os.path.basename(src))
+                                title=os.path.basename(src), dtype="SPECTRUM", xunits="?",
+                                yunits=_DATA_TYPES.get(spec.y_types[0], "?") if spec.y_types else "?")
                     print("JCA %s  ->  %s" % (os.path.basename(src),
                                               os.path.basename(jdst)))
                 print(T("OK  %s  ->  %s  (%d 通道, %d 点, %.3f ~ %.3f)") % (

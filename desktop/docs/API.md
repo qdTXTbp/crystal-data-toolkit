@@ -1029,3 +1029,12 @@ POST `/api/desktop/spectroscopy/beam`，必填 project、action。参见[输入�
 将相同 project、asset 和 options 发往 `POST /api/desktop/project/analyze`，另传 operation 为 quantitation 和预览返回的 review_sha256。沿用时必须传预览摘要，普通旧客户端未传摘要的新建仍兼容。asset 仍须包含在本次 samples 内。原主原件未选时客户端使用原标定首个标准样并省略 parent。主原件未变时可传 parent，沿用模式下须等于 source_result。保存事务内再次检查同模型历史质控使用情况。
 
 quantitation.inverse_stats 包含 mean_y、sxx。沿用结果的 quantitation.source 包含 result、version、output_sha256、origin，分别指直接来源、该结果版本、输出摘要及首次标定结果。model_sha256 保持不变。来源追溯跨主原件时依靠 source。现有同一主原件、同一方法的版本比较规则不变。详见[操作与样例](线性外标复用.md)。
+
+### JCAMP-DX 逐块预览、归档与交换
+
+均为本地 POST，路径前缀 `/api/desktop`。示例见[教学文件](JCAMP光谱交换.md)。
+
+- `/project/jcamp` 接收 `path` 和 `kind`（ir、raman、uvvis 或 xrd），返回 `name, sha256, blocks, warnings`。每块含 `id, title, data_type, axis, signal, format, encoding, points, first, last, available, reason, warnings`。编号 b1 起，按数据块原顺序计数，含不可用块。首末坐标为原始方向。结构损坏会拒绝整个容器，单块数据错误或技术不符记录在该块的 reason。
+- `/project/import` 可带 `jcamp_selections`，键为原请求中的逐文件路径，值为 `{"block":"b2","sha256":"<预览返回的整份文件摘要>"}`。多谱必选，单谱兼容省略选项的旧调用。选块和文件指纹需同时匹配。复合文件归档映射为 `{"jcamp_block":"b2"}`，单谱保持原来的空映射。新归档的 `metadata.jcamp` 包含选块、总数、原始文件名、坐标、单位与警告。
+- `/instruments/inbox` 的 import 操作手动接收时使用单个 `jcamp_selection`，格式同上。自动接收限符合条件且横轴明确的稳定单谱。
+- `/project/jcamp/export` 接收 `project, asset`，输出 `path, output, block, points, warnings`，历史类型 `jcamp_block`。ZIP 仅含 `spectrum.jdx`、`points.csv` 和 `block.json`。清单 `crystal.jcamp-block/1` 记录 source、selected、order=native、index_base=0 及两份数据的 sha256。

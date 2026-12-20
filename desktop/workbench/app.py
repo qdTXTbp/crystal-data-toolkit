@@ -87,6 +87,14 @@ def _instrument_summary(asset):
             signal = entry["signal"] or "未知"
             parts.append(f"通道 {entry['channel'] + 1} {signal}")
         return escape(" · ".join(parts)) + "<br>"
+    if meta.get("jcamp"):
+        block = meta["jcamp"]
+        parts = [f"JCAMP-DX · {block['original_name']} · 谱块 {block['id']}（共 {block['count']} 块）",
+                 block.get("title"), block.get("data_type"), block.get("format"), block.get("encoding"),
+                 f"{block['first']:.8g} → {block['last']:.8g} {block.get('axis') or '横轴单位未声明'}",
+                 f"{block['points']} 点", block.get("signal") or "信号单位未声明"]
+        parts.extend(block.get("warnings", []))
+        return escape(" · ".join(part for part in parts if part)) + "<br>"
     if meta.get("spc"):
         series = meta["spc"]
         parts = [f"SPC · {series['original_name']} · {series['count']} 条",

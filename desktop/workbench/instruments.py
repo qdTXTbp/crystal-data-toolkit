@@ -10,6 +10,9 @@ def text(asset,curve):
 
 
 def spectrum(asset,curve):
+    from . import jcamp
+    if asset["suffix"] in jcamp.SUFFIXES:
+        return jcamp.read(asset, curve)
     if asset["suffix"] == ".spc":
         from . import spc
         return spc.read(asset, curve)

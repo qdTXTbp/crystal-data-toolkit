@@ -22,6 +22,22 @@ def init(db):
     """)
 
 
+def jcamp_signature(meta):
+    """Pin a reviewed LINK position and signal, excluding specimen titles and file hashes."""
+    block = meta.get("jcamp")
+    mapping = analysis.effective_mapping(meta) or {}
+    if not block:
+        if "jcamp_block" in mapping:
+            raise ValueError("JCAMP-DX 缺少所选谱块的信息。")
+        return None
+    expected = {"jcamp_block": block["id"]} if block["count"] > 1 else {}
+    if mapping != expected:
+        raise ValueError("JCAMP-DX 选块与归档的谱块编号不一致。")
+    return dict(id=block["id"], count=block["count"], **{
+        key: " ".join((block.get(key) or "").split()).casefold()
+        for key in ("data_type", "axis", "signal")})
+
+
 def save(store,body):
     from .publication import template_style
     title=name(body["title"],"模板名称",80)
@@ -45,6 +61,8 @@ def save(store,body):
         spec["opus_series"] = analysis.opus_series.signature(meta)
     if meta.get("spc"):
         spec["spc_series"] = analysis.spc.signature(meta)
+    if meta.get("jcamp"):
+        spec["jcamp"] = jcamp_signature(meta)
     if meta.get("jws"):
         spec["jws_types"] = analysis.jws_metadata.channel_types(meta)
     key=uuid4().hex
@@ -81,6 +99,12 @@ def mismatch(spec, kind, meta):
         return "OPUS 序列帧、原始测次、采集时间或采样坐标不同"
     if spec.get("spc_series") != analysis.spc.signature(meta):
         return "SPC 子谱、坐标、处理标记或信号不同，或旧记录缺少子谱信息"
+    try:
+        selected = jcamp_signature(meta)
+    except ValueError as exc:
+        return str(exc)
+    if spec.get("jcamp") != selected:
+        return "JCAMP-DX 谱块编号、块数、数据类型或轴与信号单位不同，或旧记录缺少谱块信息"
     codes = analysis.jws_metadata.channel_types(meta)
     if spec.get("jws_types") != codes:
         return "JWS 横轴或信号代码不同，或旧记录缺少通道信息"
@@ -106,6 +130,8 @@ def mismatch(spec, kind, meta):
             return "所选通道无效"
         try:
             check_signal(meta["channels"][channel], spec["unit"], spec["options"].get("unit"))
+            if selected:
+                check_signal(None, selected["signal"], spec["options"].get("unit"))
         except ValueError as exc:
             return str(exc)
     if spec["operation"] == "fit":
@@ -127,7 +153,9 @@ def describe(store, project, template):
         extensions = {".jws"}
     if spec.get("spc_series"):
         extensions = {".spc"}
-    if {"spc_indices", "opus_block"}.intersection(spec["mapping"] or {}):
+    if spec.get("jcamp"):
+        extensions = {".jdx", ".dx"}
+    if {"spc_indices", "opus_block", "jcamp_block"}.intersection(spec["mapping"] or {}):
         extensions = set()  # Require per-file preview before applying an archived method.
     if spec["kind"] == "xrd" and not spec["mapping"]:
         extensions = extensions | analysis.gsas_std.SUFFIXES

@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import
-from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc
+from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc, jcamp
 import math
 import re
 import struct
@@ -95,33 +95,12 @@ def read_series(asset, curve=None):
     return normalize_series(asset["kind"], *read(asset,curve))
 
 
-# The legacy reader exposes display names rather than the instrument's units.
-# Read the original declarations separately so that archived channel names,
-# hashes and user-entered conditions remain untouched.
-_JCAMP_UNIT = re.compile(rb"(?:^|[\r\n])[ \t]*##[ \t]*([XY])[ \t_-]*UNITS[ \t]*=([^\r\n]*)", re.I)
-
-
-def _jcamp_unit(content, axis):
-    values = {}
-    for match in _JCAMP_UNIT.finditer(content.removeprefix(b"\xef\xbb\xbf")):
-        if match[1].upper() != axis:
-            continue
-        unit = match[2].split(b"$$", 1)[0].decode("utf-8", "replace").strip()
-        if unit.startswith("<") and unit.endswith(">"):
-            unit = unit[1:-1].strip()
-        if unit.casefold() not in ("", "?", "unknown", "n/a"):
-            values.setdefault(unit.casefold(), unit)
-    if len(values) > 1:
-        raise ValueError(f"JCAMP-DX 的 {axis.decode()}UNITS 声明不一致，请拆分光谱后导入。")
-    return next(iter(values.values()), "")
-
-
 def instrument_axis(asset):
     """Recover a JCAMP axis even if an older project stored a generic label."""
     if "content" in asset.keys() and opus.is_opus(asset["suffix"]):
         return opus.selected(asset)["axis"]
     if "content" in asset.keys() and asset["suffix"].lower() in (".dx", ".jdx"):
-        return _jcamp_unit(asset["content"] or b"", b"X")
+        return jcamp.fields(asset).get("XUNITS", "")
     return ""
 
 
@@ -157,7 +136,7 @@ def instrument_signal(asset, channel):
         if isinstance(indices, list) and channel < len(indices):
             return spc.signal(content)
     if channel == 0 and suffix in (".dx", ".jdx"):
-        return _jcamp_unit(content, b"Y")
+        return jcamp.fields(asset).get("YUNITS", "")
     return ""
 
 
@@ -215,6 +194,11 @@ def inspect(asset):
                 "warnings": st["warnings"]}
     if kind == "table" and suffix in TEXT:
         return table_preview(asset)
+    if suffix in jcamp.SUFFIXES:
+        block, (axis, xs, series) = jcamp.inspect_selection(asset)
+        return dict(quality=None, mapping=asset.get("mapping"), source_axis=axis, axis=AXIS[kind],
+                    range=[min(xs[0], xs[-1]), max(xs[0], xs[-1])], points=len(xs),
+                    channels=[key for key, _ in series], jcamp=block, warnings=block["warnings"])
     if suffix == ".spc":
         spc.check_kind(asset["content"], kind)
         reader = spc.Reader(asset["content"])

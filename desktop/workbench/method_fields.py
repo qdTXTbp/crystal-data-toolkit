@@ -265,12 +265,18 @@ def embedded(asset):
             fields.append(("JWS DataInfo", f"通道 {item['channel'] + 1}",
                            item["code"], item["signal"]))
     if asset["suffix"] in (".jdx", ".dx"):
+        from . import jcamp
+        block = meta.get("jcamp")
+        if block:
+            for key in ("id", "count", "format", "encoding", "points", "first", "last"):
+                if block.get(key) is not None:
+                    unit = block["axis"] if key in ("first", "last") else ""
+                    fields.append(("JCAMP-DX 谱块", key, block[key], unit))
         keep = {"JCAMP-DX", "DATA TYPE", "XUNITS", "YUNITS", "XFACTOR", "YFACTOR",
                 "NPOINTS", "FIRSTX", "LASTX", "DELTAX", "RESOLUTION", "SPECTROMETER/DATA SYSTEM",
                 "INSTRUMENT PARAMETERS", "SAMPLING PROCEDURE", "DATA PROCESSING"}
-        for line in _decode(asset["content"]).splitlines():
-            if line.startswith("##") and "=" in line:
-                key, value = line[2:].split("=", 1)
-                if key.upper().strip() in keep:
-                    fields.append(("JCAMP-DX", key.upper().strip(), value.partition("$$")[0], ""))
+        # A LINK may contain contradictory units or settings in its other blocks.
+        for key, value in jcamp.fields(asset).items():
+            if key in keep:
+                fields.append(("JCAMP-DX", key, " ".join(value.splitlines()), ""))
     return _collect(fields)

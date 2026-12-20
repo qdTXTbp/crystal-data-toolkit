@@ -358,6 +358,18 @@ def project_opus_export(body):
     return export_opus(store(), body["project"], body["asset"], folder)
 
 
+def project_jcamp_export(body):
+    folder = Path(settings.data_root()) / "分析结果"
+    return analysis.jcamp.export_block(store(), body["project"], body["asset"], folder)
+
+
+def project_jcamp(body):
+    path = Path(body.get("path") or "")
+    if path.suffix.lower() not in analysis.jcamp.SUFFIXES:
+        raise ValueError("请选择 .jdx 或 .dx 光谱文件。")
+    return dict(name=path.name, **analysis.jcamp.preview(_read_asset(path), body.get("kind")))
+
+
 def project_opus(body):
     path = Path(body.get("path") or "")
     if not analysis.opus.is_opus(path.suffix):
@@ -395,6 +407,11 @@ def project_add(body):
                 choices = body.get("spc_selections")
                 choice = choices.get(raw) if isinstance(choices, dict) else None
                 mapping = analysis.spc.selection(content, choice)
+            elif path.suffix.lower() in analysis.jcamp.SUFFIXES:
+                choices = body.get("jcamp_selections")
+                if choices is not None and (not isinstance(choices, dict) or raw not in choices):
+                    raise ValueError("请重新预览并选择当前 JCAMP-DX 文件。")
+                mapping = analysis.jcamp.mapping_for(content, choices[raw] if choices is not None else None)
             elif analysis.opus.is_opus(path.suffix):
                 choices = body.get("opus_selections")
                 choice = choices.get(raw) if isinstance(choices, dict) else None
@@ -941,6 +958,8 @@ ROUTES = {
     ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/spc"): project_spc,
     ("POST", "/api/desktop/project/spc/export"): project_spc_export,
+    ("POST", "/api/desktop/project/jcamp"): project_jcamp,
+    ("POST", "/api/desktop/project/jcamp/export"): project_jcamp_export,
     ("POST", "/api/desktop/project/opus"): project_opus,
     ("POST", "/api/desktop/project/opus/export"): project_opus_export,
     ("POST", "/api/desktop/project/issues"): project_issues,

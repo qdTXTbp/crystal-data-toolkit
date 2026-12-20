@@ -13,7 +13,8 @@ from .store import name, now
 from .method_fields import OPAQUE as _METHODS
 
 _LIMIT = 32 * 1024 * 1024
-_AUTO = {".jws", ".spc", ".jdx", ".dx"}
+_JCAMP = {".jdx", ".dx"}
+_AUTO = {".jws", ".spc"} | _JCAMP
 _lock = Lock()
 _seen = OrderedDict()
 _STABLE = 2.0
@@ -81,6 +82,23 @@ def _check_spc(raw, kind):
     return analysis.spc.check_kind(raw, kind)
 
 
+def _explicit_axis(kind, axis):
+    expected = {"nm", "nanometer", "nanometers", "nanometre", "nanometres"} if kind == "uvvis" else {
+        "1/cm", "cm⁻¹", "cm-1", "cm^-1", "wavenumber", "wavenumbers"}
+    if kind == "raman":
+        expected.add("ramanshift(cm-1)")
+    return "".join((axis or "").casefold().split()) in expected
+
+
+def _jcamp_intake(raw, kind):
+    from . import jcamp
+    blocks = jcamp.preview(raw, kind)["blocks"]
+    if not any(block["available"] for block in blocks):
+        reason = next((b["reason"] for b in blocks if b.get("reason")), "")
+        raise ValueError(reason or "没有与所选数据类型匹配的可用 JCAMP-DX 谱块。")
+    return len(blocks), len(blocks) == 1 and _explicit_axis(kind, blocks[0]["axis"])
+
+
 def _scan(db, project, folder, kind):
     items = []
     warnings = []
@@ -104,7 +122,8 @@ def _scan(db, project, folder, kind):
                 continue
             auto = suffix in _AUTO
             item = dict(name=entry.name, path=str(path), size=0, stamp="", status="writing", reason="",
-                        sha256="", text=suffix in analysis.TEXT, opus=opus, spc=suffix == ".spc", auto=auto)
+                        sha256="", text=suffix in analysis.TEXT, opus=opus, spc=suffix == ".spc",
+                        jcamp=suffix in _JCAMP, auto=auto and suffix not in _JCAMP)
             items.append(item)
             key = (project, kind, path)
             try:
@@ -125,11 +144,16 @@ def _scan(db, project, folder, kind):
                 if suffix == ".spc":
                     count = _check_spc(raw, kind)
                     item["auto"] = auto = count == 1 and not raw[0] & 32 and not any(raw[252:257])
+                elif suffix in _JCAMP:
+                    count, auto = _jcamp_intake(raw, kind)
+                    item.update(jcamp_count=count, auto=auto)
                 item["sha256"] = digest
                 if not _stable(key, (digest, stamp)):
                     item["reason"] = "等待连续两次扫描内容相同。"
                 elif digest in known:
                     item.update(status="archived", reason="本项目已有相同原件。")
+                    if item.get("jcamp_count", 0) > 1:
+                        item["reason"] = "本项目已接收此原件，可手动选择其他 JCAMP-DX 谱块。"
                 else:
                     item["status"] = "ready"
                     if not auto:
@@ -151,18 +175,19 @@ def validate_intake(asset, metadata, source):
         raise ValueError("接收原件校验失败。")
     suffix = asset["suffix"]
     axis = metadata.get("source_axis", "")
-    if suffix in (".jdx", ".dx"):
-        axis = analysis.instrument_axis(asset)
+    block = metadata.get("jcamp")
+    if suffix in _JCAMP:
+        axis = (block["axis"] if block else analysis.instrument_axis(asset)) or ""
     if axis:
         analysis.validate_axis(asset["kind"], axis, 1)
     if source["mode"] == "automatic":
         if suffix == ".jws" and metadata.get("jws", {}).get("axis") != "WAVELENGTH":
             raise ValueError("JWS 轴代码未知，请手动核对后接收。")
-        if suffix in (".jdx", ".dx"):
-            expected = {"nm", "nanometers", "nanometres"} if asset["kind"] == "uvvis" else {
-                "1/cm", "cm⁻¹", "cm-1", "cm^-1", "wavenumbers", "ramanshift(cm-1)"}
-            if axis.lower().replace(" ", "") not in expected:
-                raise ValueError("JCAMP 缺少明确的光谱横轴单位，请手动核对后接收。")
+        if suffix in _JCAMP:
+            if block and (block["count"] != 1 or not block.get("available", True)):
+                raise ValueError("JCAMP-DX 多谱原件需逐件确认谱块。")
+            if not _explicit_axis(asset["kind"], axis):
+                raise ValueError("JCAMP-DX 缺少明确的光谱横轴单位，请手动核对后接收。")
 
 
 def _run(db, project, added, template):
@@ -215,6 +240,13 @@ def _ingest(db, project, folder, kind, body):
             analysis.validate_axis(kind, curve.header[curve.x], curve.x + 1)
     elif suffix == ".spc":
         mapping = analysis.spc.selection(raw, body.get("spc_selection"))
+    elif suffix in _JCAMP:
+        from . import jcamp
+        if automatic:
+            _, eligible = _jcamp_intake(raw, kind)
+            if not eligible:
+                raise ValueError("JCAMP-DX 多谱或横轴单位不明确，请手动确认谱块和单位。")
+        mapping = jcamp.mapping_for(raw, body.get("jcamp_selection"))
     elif is_opus:
         mapping = analysis.opus.mapping_for(body)
     conditions = body.get("conditions") or {}

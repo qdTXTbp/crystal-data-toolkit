@@ -10,8 +10,10 @@ class OutputHistory extends StatefulWidget {
       required this.api,
       required this.project,
       required this.items,
-      required this.methods});
+      required this.methods,
+      this.english = false});
   final Api api;
+  final bool english;
   final String project;
   final List items;
   final Map<String, String> methods;
@@ -23,6 +25,7 @@ class _OutputHistoryState extends State<OutputHistory> {
   bool busy = false;
   static const kinds = {
     'gsas_xye': 'GSAS-II 交换文件',
+    'jcamp_block': 'JCAMP-DX 单谱块（ZIP）',
     'publication': '图表包',
     'panels': '多子图',
     'batch': '批次图表包',
@@ -95,9 +98,13 @@ class _OutputHistoryState extends State<OutputHistory> {
 
   Widget entry(Map item) {
     final graph = ['publication', 'batch', 'panels'].contains(item['kind']);
+    final jcamp = item['kind'] == 'jcamp_block';
+    final label = jcamp && widget.english ? 'JCAMP-DX single block (ZIP)' : kinds[item['kind']] ?? item['kind'];
     return ExpansionTile(
-        title: Text('${kinds[item["kind"]]} · ${item["created"]}'),
-        subtitle: Text('${item["filename"]} · ${item["results"].length} 条记录'),
+        title: Text('$label · ${item["created"]}'),
+        subtitle: Text(jcamp
+            ? '${item["filename"]} · ${widget.english ? "Selected block only" : "仅所选块"}'
+            : '${item["filename"]} · ${item["results"].length} 条记录'),
         children: [
           Align(
               alignment: Alignment.centerLeft,

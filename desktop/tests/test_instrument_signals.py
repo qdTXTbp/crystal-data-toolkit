@@ -73,7 +73,8 @@ class InstrumentSignals(TestCase):
             asset = jcamp(header)
             self.assertEqual(analysis.instrument_signal(asset, 0), "")
             self.assertEqual(analysis.instrument_axis(asset), "")
-            self.assertEqual(analysis.inspect(asset)["source_axis"], "Raman shift (cm-1)")
+            self.assertEqual(analysis.inspect(asset)["source_axis"], "")
+            self.assertIn("未声明横轴单位", analysis.inspect(asset)["jcamp"]["warnings"][0])
         for suffix in (".jws", ".spc", ".csv", ".xlsx", ".dat"):
             self.assertEqual(analysis.instrument_signal({"suffix": suffix, "content": b"%R"}, 0), "")
 

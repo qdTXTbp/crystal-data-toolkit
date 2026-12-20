@@ -58,6 +58,8 @@ def _signal(asset, meta, role, channel, label):
             valid = block["unit"] == "SINGLE BEAM" and (role, source) in (("sample", 1), ("reference", 2))
         if not valid:
             raise ValueError("请按 OPUS 的样品和参考单通道角色选谱。不能再次校正已换算的谱块。")
+    if meta.get("jcamp") and _NON_RAW.search(optical_units.normalize(meta["jcamp"]["data_type"])):
+        raise ValueError("JCAMP-DX 数据类型已换算，请选择未经换算的原始强度块。")
     declared = meta.get("conditions", {}).get("intensity_unit")
     instrument = analysis.instrument_signal(asset, channel)
     units = set()
@@ -136,7 +138,8 @@ def _inputs(db, anchor, params, warnings):
         opus = meta.get("opus", {})
         if "series" in opus:
             column = opus["series"]["selected"][channel]["index"] + 1
-        block = opus.get("id", "")
+        jcamp = meta.get("jcamp", {})
+        block = jcamp["id"] if jcamp.get("count", 0) > 1 else opus.get("id", "")
         settings = opus.get("settings", {}).get(role, {}) if kind != "raman" else {}
         for field in ("RES", "APF", "ZFF"):
             value = settings.get(field)
@@ -161,8 +164,9 @@ def _inputs(db, anchor, params, warnings):
         readings[role] = (x, y, quality, channel)
         sources.append(dict(asset=key, role=role, name=asset["name"], channel=channel, label=label,
                             sha256=asset["sha256"], block=block, column=column, signal_unit=unit,
-                            axis=meta.get("source_axis", ""), settings=settings))
-    if kind != "raman" and any(s["block"] for s in sources):
+                            axis=meta.get("source_axis", ""), settings=settings,
+                            **({"block_format": "JCAMP-DX"} if jcamp else {})))
+    if kind != "raman" and any(s["block"] and not s.get("block_format") for s in sources):
         if any(not {"RES", "APF", "ZFF"}.issubset(s["settings"]) for s in sources[:2]):
             warnings.append("OPUS 单通道的分辨率、切趾或补零设置不全，请与方法记录核对。")
     if len(known_units) > 1:

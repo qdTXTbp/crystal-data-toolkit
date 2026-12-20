@@ -43,7 +43,7 @@ class BeamSources extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SelectableText([
               _role(s['role'], english), s['name'],
-              if ((s['block'] ?? '') != '') 'OPUS ${s["block"]}',
+              if ((s['block'] ?? '') != '') '${s["block_format"] ?? "OPUS"} ${s["block"]}',
               if (s['channel'] is int) '#${s["channel"] + 1} ${s["label"] ?? ""}',
               if ((s['signal_unit'] ?? '') != '') s['signal_unit'],
               if ((s['axis'] ?? '') != '') s['axis'],
@@ -195,7 +195,7 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
       }
       if (!used.add((_selected[key]!, channel))) {
         throw FormatException(tr('同一文件或谱块需选择不同通道。',
-            'Choose distinct channels within a file or OPUS block.'));
+            'Choose distinct channels within a file or block.'));
       }
     }
     final lo = double.tryParse(_lo), hi = double.tryParse(_hi);
@@ -278,6 +278,7 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
     return [
       f['name'],
       if (block != null) 'OPUS ${block["id"]} · ${block["label"]}',
+      if (f['metadata']['jcamp'] case final Map jc) 'JCAMP-DX ${jc["id"]} · ${jc["signal"]}',
       if (f['id'] == widget.asset['id']) tr('当前文件', 'Current file'),
       '#${f["id"]}',
     ].join(' · ');
@@ -324,6 +325,7 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
               if (meta['points'] != null) tr('${meta["points"]} 点', '${meta["points"]} points'),
               if (cond['intensity_unit'] != null) cond['intensity_unit'],
               if (opus != null) 'OPUS ${opus["id"]} · ${opus["unit"]}',
+              if (meta['jcamp'] case final Map jc) 'JCAMP-DX ${jc["id"]} · ${jc["signal"]}',
             ].join(' · '), style: Theme.of(context).textTheme.bodySmall),
             ExpansionTile(
                 tilePadding: EdgeInsets.zero,
@@ -359,8 +361,8 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
 
   Widget _settings() {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(tr('只用同项目、同类型原始信号。同一文件请选不同列，OPUS 可选分别归档的谱块。',
-          'Use raw signals from this project and technique. Choose different columns or separately archived OPUS blocks within one file.')),
+      Text(tr('只用同项目、同类型原始信号。同一文件请选不同列，OPUS 和 JCAMP-DX 可选分别归档的原始强度块。',
+          'Use raw signals from this project and technique. Choose different columns or separately archived raw OPUS or JCAMP-DX blocks within one file.')),
       const SizedBox(height: 10),
       _source('sample'),
       _source('reference'),

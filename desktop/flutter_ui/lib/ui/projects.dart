@@ -5,6 +5,7 @@ import 'research_start.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'opus_import.dart';
+import 'jcamp_import.dart';
 import 'spc_import.dart';
 import 'instrument_inbox.dart';
 import 'instrument_profiles.dart';
@@ -443,7 +444,7 @@ class ProjectsState extends State<ProjectsDialog> {
           for (final item in _kinds.entries)
             _importKindOption(ctx, item),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text(_opusHint(widget.english))),
+              child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
         ]));
     if (!mounted || kind == null) return;
@@ -914,7 +915,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   _importKindOption(ctx, item),
               Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: Text('${_opusHint(widget.english)}\n曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
+                  child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}\n曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
               SimpleDialogOption(
                   onPressed: () => Navigator.pop(ctx), child: const Text('取消'))
             ]));
@@ -939,6 +940,16 @@ class ProjectsState extends State<ProjectsDialog> {
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
+    final jcampSelections = <String, Map<String, String>>{};
+    final jcampFiles = paths.whereType<String>().where(isJcampPath).toSet().toList();
+    for (final (index, path) in jcampFiles.indexed) {
+      if (!mounted || id != projectId) return null;
+      final choice = await selectJcamp(context: context, api: api, path: path, kind: kind,
+          english: widget.english, index: index + 1, count: jcampFiles.length,
+          digest: source?['sha256']);
+      if (choice == null || !mounted || id != projectId) return null;
+      jcampSelections[path] = choice;
+    }
     final spcSelections = <String, Map<String, dynamic>>{};
     final spcFiles = paths.whereType<String>().where(isSpcPath).toSet().toList();
     for (final (index, path) in spcFiles.indexed) {
@@ -985,7 +996,8 @@ class ProjectsState extends State<ProjectsDialog> {
                 api: api,
                 path: textPaths.first,
                 kind: kind,
-                count: opusSelections.isEmpty && spcSelections.isEmpty ? paths.length : textPaths.length,
+                count: opusSelections.isEmpty && spcSelections.isEmpty && jcampSelections.isEmpty
+                    ? paths.length : textPaths.length,
                 gsasFiles: kind == 'xrd'
                     ? paths.whereType<String>().where(isGsasStdPath).length
                     : 0,
@@ -1000,6 +1012,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (source != null) 'workspace_sha256': source['sha256'],
       if (opusSelections.isNotEmpty) 'opus_selections': opusSelections,
       if (spcSelections.isNotEmpty) 'spc_selections': spcSelections,
+      if (jcampSelections.isNotEmpty) 'jcamp_selections': jcampSelections,
       ...?checked
     }) as Map<String, dynamic>;
     if (!mounted || id != projectId) return null;
@@ -1038,11 +1051,14 @@ class ProjectsState extends State<ProjectsDialog> {
     final links = source['links'] as List;
     final opus = isOpusPath(source['path'].toString());
     final spc = isSpcPath(source['path'].toString());
+    final jcamp = isJcampPath(source['path'].toString());
     final compatible = source['structure'] == true
         ? _kind == 'structure'
-        : opus || spc
-            ? opusKinds.contains(_kind)
-            : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
+        : jcamp
+            ? jcampKinds.contains(_kind)
+            : opus || spc
+                ? opusKinds.contains(_kind)
+                : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(12),
@@ -1072,7 +1088,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 const Text('新建或选择样品后即可归档。')
               else if (!compatible)
                 const Text('请在下方选择与文件格式相符的数据类型。')
-              else if (matches.isNotEmpty && !opus && !spc)
+              else if (matches.isNotEmpty && !opus && !spc && !jcamp)
                 TextButton(
                     onPressed: _busy
                         ? null
@@ -1087,6 +1103,24 @@ class ProjectsState extends State<ProjectsDialog> {
                         : () => _work(() => _import(workspace: true)),
                     label: Text('按${_kinds[_kind]}归档到「${_project!["name"]}」'))
             ])));
+  }
+
+  Future<void> _exportJcampBlock(String asset) async {
+    final project = id!;
+    final reply = await api.postJson('$base/project/jcamp/export', {
+      'project': project, 'asset': asset,
+    });
+    if (!mounted || id != project) return;
+    setState(() => _notice = [
+      widget.english
+          ? 'Exported only JCAMP-DX block ${reply["block"]} · ${reply["points"]} points'
+          : '仅导出当前 JCAMP-DX 谱块 ${reply["block"]} · ${reply["points"]} 点',
+      widget.english
+          ? 'ZIP · Single-spectrum .jdx, point-by-point CSV and source / digest JSON'
+          : 'ZIP · 单谱 .jdx、逐点 CSV、来源与摘要 JSON',
+      reply['path'],
+      for (final warning in reply['warnings'] as List? ?? const []) warning,
+    ].join('\n'));
   }
 
   Future<void> _exportOpusSeries(String asset) async {
@@ -1385,6 +1419,7 @@ class ProjectsState extends State<ProjectsDialog> {
             api: api,
             project: project,
             items: data['items'],
+            english: widget.english,
             methods: _methods));
     if (mounted && result != null && id == project) await _readResult(result);
   }
@@ -2080,6 +2115,8 @@ class ProjectsState extends State<ProjectsDialog> {
               '${row["signal"] == "" ? "未知信号" : row["signal"]} · ${row["code"] ?? "—"}'),
         const SizedBox(height: 8),
       ],
+      if (meta?['jcamp'] case final Map jcamp)
+        JcampDetails(block: jcamp, english: widget.english),
       if (meta?['spc'] case final Map spc)
         SpcDetails(info: spc, english: widget.english),
       if (meta?['opus'] case final Map block)
@@ -2222,6 +2259,8 @@ class ProjectsState extends State<ProjectsDialog> {
                     _workspaceCard(widget.workspace!, assets),
                   if (id != null) ...[
                     const Divider(),
+                    if (jcampKinds.contains(_kind))
+                      Text(jcampHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
                     if (opusKinds.contains(_kind))
                       Text(_opusHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
                     if (_kind == 'xrd')
@@ -2318,6 +2357,15 @@ class ProjectsState extends State<ProjectsDialog> {
                           if(active?['kind']=='table')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
+                          if (active != null && meta?['jcamp'] is Map)
+                            Tooltip(
+                                message: widget.english
+                                    ? 'Current block only · Single-spectrum .jdx, point-by-point CSV, source and digest JSON'
+                                    : '仅当前块 · 单谱 .jdx、逐点 CSV、来源与摘要 JSON',
+                                child: OutlinedButton.icon(
+                                    onPressed: _busy ? null : () => _work(() => _exportJcampBlock(active['id'])),
+                                    icon: const Icon(Icons.folder_zip_outlined),
+                                    label: Text(widget.english ? 'Export current JCAMP-DX block (ZIP)' : '导出当前 JCAMP-DX 谱块（ZIP）'))),
                           if (active != null && const {'ir', 'raman', 'uvvis'}.contains(active['kind'])) ...[
                             OutlinedButton.icon(
                                 onPressed: _busy ? null : () => _work(() => _instrumentMethod(active)),
