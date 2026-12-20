@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'import_technique.dart';
 
 const jcampKinds = {'xrd', 'ir', 'raman', 'uvvis'};
 final _suffix = RegExp(r'\.(?:jdx|dx)$', caseSensitive: false);
@@ -18,6 +19,7 @@ Future<Map<String, String>?> selectJcamp({
   required String kind,
   required bool english,
   String? digest,
+  ValueChanged<String>? onKindChanged,
   int index = 1,
   int count = 1,
 }) async {
@@ -26,28 +28,46 @@ Future<Map<String, String>?> selectJcamp({
     throw FormatException(tr('请为 JCAMP-DX 选择红外、拉曼、UV–Vis–NIR 或粉末 XRD。',
         'Choose IR, Raman, UV–Vis–NIR or powder XRD for JCAMP-DX.'));
   }
-  final data = await api.postJson('/api/desktop/project/jcamp', {'path': path, 'kind': kind}) as Map;
+  Future<Map> inspect(String candidate) async {
+    final data = await api.postJson('/api/desktop/project/jcamp',
+        {'path': path, 'kind': candidate}) as Map;
+    final hash = data['sha256'];
+    if (hash is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(hash) ||
+        digest != null && hash.toLowerCase() != digest.toLowerCase()) {
+      throw FormatException(tr('JCAMP-DX 原件摘要不符，请刷新后重试。',
+          'JCAMP-DX file digest mismatch. Refresh and retry.'));
+    }
+    final ids = <String>{};
+    final blocks = data['blocks'];
+    if (blocks is! List || blocks.isEmpty ||
+        !blocks.every((b) => b is Map && b['id'] is String &&
+            b['id'].isNotEmpty && ids.add(b['id']))) {
+      throw FormatException(tr('JCAMP-DX 数据块列表不完整或编号重复。',
+          'Missing JCAMP-DX blocks or duplicate block IDs.'));
+    }
+    return data;
+  }
+
+  final switchable = onKindChanged != null && count == 1;
+  final fixed = switchable ? null : await inspect(kind);
   if (!context.mounted) return null;
-  final hash = data['sha256'];
-  if (hash is! String || !RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(hash) ||
-      digest != null && hash.toLowerCase() != digest.toLowerCase()) {
-    throw FormatException(tr('JCAMP-DX 原件摘要不符，请刷新后重试。',
-        'JCAMP-DX file digest mismatch. Refresh and retry.'));
+  late String boundKind, boundHash;
+  Widget select(Map data, String candidate, Widget? control) {
+    boundKind = candidate;
+    boundHash = data['sha256'];
+    return JcampImportDialog(data: data, kind: candidate, technique: control,
+        english: english, index: index, count: count);
   }
-  final ids = <String>{};
-  final blocks = data['blocks'];
-  if (blocks is! List || blocks.isEmpty ||
-      !blocks.every((b) => b is Map && b['id'] is String &&
-          b['id'].isNotEmpty && ids.add(b['id']))) {
-    throw FormatException(tr('JCAMP-DX 数据块列表不完整或编号重复。',
-        'Missing JCAMP-DX blocks or duplicate block IDs.'));
-  }
+
   final id = await showDialog<String>(
       context: context, barrierDismissible: false,
-      builder: (_) => JcampImportDialog(data: data, kind: kind,
-          english: english, index: index, count: count));
-  if (id == null) return null;
-  return {'block': id, 'sha256': hash};
+      builder: (_) => fixed == null
+          ? TechniqueReview(kind: kind, english: english, allowXrd: true,
+              load: inspect, builder: select)
+          : select(fixed, kind, null));
+  if (id == null || !context.mounted) return null;
+  onKindChanged?.call(boundKind);
+  return {'block': id, 'sha256': boundHash};
 }
 
 String _title(Map block, bool english) {
@@ -96,7 +116,8 @@ class JcampDetails extends StatelessWidget {
 
 class JcampImportDialog extends StatefulWidget {
   const JcampImportDialog({super.key, required this.data, required this.kind,
-      required this.english, required this.index, required this.count});
+      required this.english, required this.index, required this.count, this.technique});
+  final Widget? technique;
   final Map data;
   final String kind;
   final bool english;
@@ -177,6 +198,7 @@ class _JcampImportDialogState extends State<JcampImportDialog> {
               itemBuilder: (_, i) {
                 if (i > 0) return _row(_blocks[i - 1]);
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  if (widget.technique != null) widget.technique!,
                   Text(jcampHint(widget.english)),
                   if (available == 0)
                     Text(tr('没有可用的数据块，请核对技术和横轴。', 'No compatible block. Check the technique and axis.'),

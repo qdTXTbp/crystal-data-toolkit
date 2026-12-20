@@ -4,6 +4,7 @@ import 'sheet_grid.dart';
 import 'sheet_clipboard.dart';
 import 'sheet_conversion.dart';
 import 'sheet_conversion_dialog.dart';
+import 'sheet_issues.dart';
 import 'sheet_range.dart';
 import 'sheet_uncertainty.dart';
 import 'package:flutter/material.dart';
@@ -53,6 +54,42 @@ class _SheetEditorState extends State<SheetEditor> {
   String status = '', hash = '';
   bool chart = false;
   Map issues = {};
+  SheetIssue? _entryIssue;
+
+  SheetIssue? get _firstIssue => _entryIssue ??
+      formulaIssue(issues, rows.length, columns.length);
+
+  void _locateIssue(SheetIssue issue) {
+    final row = issue.row ?? (header && rows.length > 1 ? 1 : 0);
+    selection = (row, issue.column, row, issue.column);
+    revealAfterLayout(row, issue.column);
+    queueView();
+  }
+
+  Future<void> _inspectInputs() async {
+    final scan = await firstNumericIssue(rows, columns, header,
+        cancelled: () => !mounted);
+    if (!mounted) return;
+    _entryIssue = scan;
+    final issue = _firstIssue;
+    if (issue != null) {
+      _locateIssue(issue);
+      return;
+    }
+    status = columns.any((c) => const {'X','Y','右Y','Z','误差'}.contains(c['role']))
+        ? '数值与误差列检查通过，已跳过空白和表头。'
+        : '请先指定 X、Y、右Y、Z 或误差列，再检查数值。';
+  }
+
+  Future<void> _correctFirst() async {
+    final target = _firstIssue;
+    if (target == null || busy) return;
+    setState(() => _locateIssue(target));
+    final before = snapshot;
+    await run(live(target.column) ? '修改公式' : '编辑 / 填充');
+    if (!mounted || finished || before == snapshot || status.isNotEmpty || issues.isNotEmpty) return;
+    await run('检查输入');
+  }
   bool live(int j) => columns[j]['live'] == true;
   bool get plotPending => columns.indexed.any((entry) =>
       issues.containsKey('${entry.$1}') &&
@@ -210,6 +247,7 @@ class _SheetEditorState extends State<SheetEditor> {
   }
 
   void restore(Snapshot state) {
+    _entryIssue = null;
     rows = state.$1;
     columns = state.$2;
     header = state.$3;
@@ -537,6 +575,8 @@ class _SheetEditorState extends State<SheetEditor> {
     try {
       final before = snapshot;
       switch (action) {
+        case '检查输入':
+          await _inspectInputs();
         case '定位':
           final address =
               await input('定位单元格或区域', hint: '例如 B12、R100000C2、A2:C20。表头也占一行。');
@@ -576,6 +616,7 @@ class _SheetEditorState extends State<SheetEditor> {
             updateCells(
                 (i, j) => rows[i][j].replaceAll(find, value), bottom, right);
         case '类型转换':
+          SheetIssue? first;
           final plan = await showDialog<SheetConversionPlan>(
               context: context,
               barrierDismissible: false,
@@ -583,9 +624,13 @@ class _SheetEditorState extends State<SheetEditor> {
                   rows: rows,
                   columns: columns,
                   selection: selection,
+                  onInspect: (issue) => first = issue,
                   header: header));
           if (plan != null && mounted) {
             replace(plan.rows, columns);
+          } else if (mounted && first != null) {
+            _entryIssue = first;
+            _locateIssue(first!);
           }
         case '插入行':
           replace(
@@ -888,10 +933,20 @@ class _SheetEditorState extends State<SheetEditor> {
           }
       }
       if (snapshot != before && action != '重算') await syncSheet();
+      if (mounted && (snapshot != before || action == '重算') && issues.isNotEmpty) {
+        final target = formulaIssue(issues, rows.length, columns.length);
+        if (target != null) _locateIssue(target);
+      }
       if (mounted && !finished && (snapshot != before || action == '重算'))
         remember();
     } catch (e) {
-      status = e.toString();
+      final target = sheetDiagnostic(e.toString(), rows.length, columns.length);
+      if (target != null && mounted) {
+        _entryIssue = target;
+        _locateIssue(target);
+      } else {
+        status = e.toString();
+      }
     } finally {
       if (mounted) {
         setState(() => busy = false);
@@ -1176,7 +1231,7 @@ class _SheetEditorState extends State<SheetEditor> {
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (busy) LinearProgressIndicator(value: progress),
+                      if (busy && ModalRoute.isCurrentOf(context)!=false) LinearProgressIndicator(value: progress),
                       if (rows.isNotEmpty) ...[
                         Wrap(
                             crossAxisAlignment: WrapCrossAlignment.center,
@@ -1202,6 +1257,7 @@ class _SheetEditorState extends State<SheetEditor> {
                                     child: Text(a)),
                               for (final menu in {
                                 '行列操作': [
+                                  '检查输入',
                                   '插入行',
                                   '删除行',
                                   '插入列',
@@ -1298,11 +1354,20 @@ class _SheetEditorState extends State<SheetEditor> {
                                   overflow: TextOverflow.ellipsis,
                                 )),
                           ]),
-                        if (issues.isNotEmpty)
-                          Text(
-                              '待重算 · C${int.parse(issues.keys.first) + 1} · ${issues.values.first}',
-                              style: TextStyle(
-                                  color: Theme.of(context).colorScheme.error)),
+                        if (_firstIssue case final SheetIssue issue)
+                          Row(children: [
+                            Expanded(child: Tooltip(message: issue.reason,
+                              child: Text('${_entryIssue == null ? '待重算' : '请核对'} · ${issue.address} · ${issue.reason}',
+                                  maxLines: 2, overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: Theme.of(context).colorScheme.error)))),
+                            TextButton(onPressed: busy ? null : () => setState(() => _locateIssue(issue)),
+                                child: const Text('定位首错')),
+                            TextButton(onPressed: busy ? null : _correctFirst,
+                                child: Text(live(issue.column) ? '更正公式' : '更正此格')),
+                          ])
+                        else if (issues.isNotEmpty)
+                          Text('待重算 · ${issues.values.first}', style: TextStyle(
+                              color: Theme.of(context).colorScheme.error)),
                         if ((columns[c]['formula'] ?? '') != '')
                           Text(
                               '${live(c) ? "联动公式" : "历史公式快照"} · ${columns[c]["formula"]}',
@@ -1358,9 +1423,11 @@ class _SheetEditorState extends State<SheetEditor> {
                             ])),
                       ],
                       if (status.isNotEmpty)
-                        Text(status,
-                            style: TextStyle(
-                                color: Theme.of(context).colorScheme.error)),
+                        Tooltip(message: status, child: Text(status,
+                            maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: status.startsWith('数值与误差列检查通过')
+                              ? Theme.of(context).colorScheme.primary
+                              : Theme.of(context).colorScheme.error))),
                     ])),
             actions: [
               if (dirty)

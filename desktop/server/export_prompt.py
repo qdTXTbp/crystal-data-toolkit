@@ -65,8 +65,10 @@ def _get(path, arg):
             return _named(arg, "光谱", fmt)
     if path == "/api/report":
         return _named(arg, "分析报告", "html")
-    if path == "/api/chart/export" and fmt in ("png", "svg"):
+    if path == "/api/chart/export" and fmt in ("png", "svg", "pdf"):
         return _file(_value(arg, "title") or "图_" + _value(arg, "type", "chart"), fmt)
+    if path == "/api/tool" and save and _value(arg, "name") in ("cluster", "identify_batch"):
+        return _file("聚类分析_分组" if _value(arg, "name") == "cluster" else "批量鉴定", "csv")
     if path == "/api/molecule" and save:
         return _file(_value(arg, "name") or "分子结构", "svg" if fmt == "svg" else "png")
     if path == "/api/structure/export" and save:

@@ -41,6 +41,7 @@ class _ResultDiffState extends State<ResultDiffDialog> {
   late String baseline;
   Map? diff;
   String? error;
+  int _request = 0;
   bool onlyChanges = false;
   String group = '全部';
   static const changes = {
@@ -71,6 +72,7 @@ class _ResultDiffState extends State<ResultDiffDialog> {
   }
 
   Future<void> select(String id) async {
+    final request = ++_request;
     setState(() {
       baseline = id;
       diff = null;
@@ -84,14 +86,16 @@ class _ResultDiffState extends State<ResultDiffDialog> {
         'compare': id
       }).toString();
       final data = await widget.api.getJson(path) as Map;
-      if (!mounted || baseline != id) return;
+      if (!mounted || request != _request || baseline != id) return;
       if (data['current']['id'] != current['id'] ||
           data['baseline']['id'] != id) {
         throw const FormatException('对比记录已变化，请重新打开。');
       }
       setState(() => diff = data);
     } catch (e) {
-      if (mounted && baseline == id) setState(() => error = e.toString());
+      if (mounted && request == _request && baseline == id) {
+        setState(() => error = e.toString());
+      }
     }
   }
 
@@ -133,6 +137,9 @@ class _ResultDiffState extends State<ResultDiffDialog> {
             (!onlyChanges || r['change'] != 'same'))
         .toList();
     final changed = rows.where((r) => r['change'] != 'same').length;
+    final comparesPeakRows = {'peaks', 'fit'}.contains(widget.current['operation']) ||
+        rows.any((r) => r['path'] is List && (r['path'] as List)
+            .any((p) => p.toString().contains('未匹配峰位')));
     return AlertDialog(
         title: const Text('分析版本差异'),
         content: SizedBox(
@@ -167,6 +174,11 @@ class _ResultDiffState extends State<ResultDiffDialog> {
                   else ...[
                     Text(
                         '已核对原件与输出摘要 · 共 ${rows.length} 项，${changed} 项有差异。按归档值逐项列出，未换算单位。'),
+                    if (comparesPeakRows)
+                      Text('峰表按行序比较，未匹配对应峰。增删或重排可造成错位，请勿据此判断峰位漂移。',
+                          key: const ValueKey('peak-order-notice'),
+                          style: TextStyle(color: Theme.of(context).colorScheme.primary,
+                              fontWeight: FontWeight.w600)),
                     Wrap(
                         spacing: 6,
                         crossAxisAlignment: WrapCrossAlignment.center,

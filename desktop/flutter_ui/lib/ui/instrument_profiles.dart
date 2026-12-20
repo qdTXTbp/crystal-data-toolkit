@@ -522,6 +522,27 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
     final reply = await _call('capabilities');
     if (!mounted) return;
     final rows = (reply['items'] as List).cast<Map>();
+    if (rows.isEmpty) {
+      final create = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('${tr("本机仪器能力清单", "Instrument capabilities")} · $_technique'),
+          content: Text(tr('此技术尚无仪器档案。先新建档案，填写仪器名称、型号与软件版本。登记不会连接设备。',
+              'No profiles for this technique. Create a profile with the instrument name, model and software version. This does not connect to the device.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('关闭', 'Close'))),
+            FilledButton.icon(
+              key: const ValueKey('intake-new-profile'),
+              onPressed: () => Navigator.pop(ctx, true),
+              icon: const Icon(Icons.add),
+              label: Text(tr('新建档案', 'New profile')),
+            ),
+          ],
+        ),
+      );
+      if (mounted && create == true) _edit();
+      return;
+    }
     final labels = {
       for (final profile in _items)
         (profile['id'], profile['revision']): profile['label'] as String,
@@ -575,8 +596,6 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
               Text(tr('仅统计本机当前档案版本。登记权限和历史记录不能证明兼容性、授权有效性或实机验收。清单不会连接设备。',
                   'Current local revisions only. Records do not establish compatibility, authorization or hardware validation. No device connection.')),
               const SizedBox(height: 8),
-              if (rows.isEmpty)
-                Text(tr('请先为该技术创建档案。', 'Create a profile for this technique first.')),
               for (final (i, p) in rows.indexed)
                 Card(child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -603,9 +622,15 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
                     ]),
                   ]),
                 )),
-              Text(tr('原件和完成回执各按摘要去重。方法、对照和重建按主原件的结果版本计数，沿用模型不计为重建。曲线与质控均合格才计入重建通过。项目报告、批量包按关联导出记录去重。状态读数包含过期快照。',
-                  'Files and completed receipts are deduplicated by digest. Method, comparison and rebuild counts follow the primary spectrum and exclude reused fits from rebuilds. A pass requires both curve and QC acceptance. Exports are counted once per profile. Observations include stale snapshots.'),
-                  style: theme.textTheme.bodySmall),
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text(tr('统计口径与去重规则', 'Counting and deduplication rules')),
+                children: [
+                  Text(tr('原件和完成回执各按摘要去重。方法、对照和重建按主原件的结果版本计数，沿用模型不计为重建。曲线与质控均合格才计入重建通过。项目报告、批量包按关联导出记录去重。状态读数包含过期快照。',
+                      'Files and completed receipts are deduplicated by digest. Method, comparison and rebuild counts follow the primary spectrum and exclude reused fits from rebuilds. A pass requires both curve and QC acceptance. Exports are counted once per profile. Observations include stale snapshots.'),
+                      style: theme.textTheme.bodySmall),
+                ],
+              ),
               const SizedBox(height: 8),
               Text(tr('复制表只包含序号、技术、版本、厂商类别、接口、权限类别、可用状态和计数，不含手填内容。',
                   'The copied table contains row numbers, technique, revision, categories, availability and counts. Free text is omitted.'),
@@ -617,7 +642,7 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
             TextButton(onPressed: () => Navigator.pop(dialog), child: Text(tr('关闭', 'Close'))),
             FilledButton.tonalIcon(
               icon: Icon(copied ? Icons.check : Icons.copy_outlined),
-              onPressed: rows.isEmpty ? null : () async {
+              onPressed: () async {
                 try {
                   await Clipboard.setData(ClipboardData(text: summary()));
                   if (ctx.mounted) update(() { copied = true; error = null; });
@@ -696,7 +721,7 @@ class _InstrumentProfilesDialogState extends State<InstrumentProfilesDialog> {
                   'Stored locally. Status checks require individual confirmation. No method execution or acquisition.'),
                   style: theme.textTheme.bodySmall),
               const SizedBox(height: 8),
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy && ModalRoute.of(context)?.isCurrent != false) const LinearProgressIndicator(),
               const SizedBox(height: 8),
               Expanded(child: editing ? _editor() : history ? _records() : _catalog()),
               if (_error != null)

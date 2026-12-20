@@ -188,7 +188,8 @@ def plot_svg(series, title="", xlabel="", ylabel="",
              font_size=9.0, x_range=None, y_range=None,
              preset=None, palette=None,
              y2_series=None, y2_label="", log_x=False, log_y=False, log_y2=False,
-             break_at=None, tick_dir="out", minor_ticks=False, frame_box=False):
+             break_at=None, tick_dir="out", minor_ticks=False, frame_box=False,
+             show_y_ticks=True, peak_marks=None, full_resolution=False):
     """生成 SVG 文本。
 
     series:   [(标签, xs, ys, 颜色)]，用左轴（y）。
@@ -249,7 +250,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
             lo, hi = math.log10(lo), math.log10(hi)
         if hi <= lo:
             hi = lo + 1.0
-        pad = (hi - lo) * 0.06
+        pad = 0 if y_range else (hi - lo) * 0.06
         rng1 = (lo - pad, hi + pad)
     if rng2:
         lo, hi = rng2
@@ -409,7 +410,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
         y2 = mt + ph + tk_minor if not inward else mt + ph - tk_minor
         out.append('    <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#666" stroke-width="0.15"/>'
                    % (_fmt(gx), _fmt(mt + ph), _fmt(gx), _fmt(y2)))
-    for yv in ys_minor1:
+    for yv in ys_minor1 if show_y_ticks else ():
         gy = sy1(yv)
         if gy is None:
             continue
@@ -424,7 +425,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
                    % (_fmt(gx), _fmt(mt + ph), _fmt(gx), _fmt(ty)))
         out.append('    <text x="%s" y="%s" text-anchor="middle" font-size="%s">%s</text>'
                    % (_fmt(gx), _fmt(mt + ph + 4.0), _fmt(font_size * 0.85), _esc("%g" % xv)))
-    for yv in ys_t1:
+    for yv in ys_t1 if show_y_ticks else ():
         gy = sy1(yv)
         if gy is None:
             continue
@@ -454,7 +455,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
     def _emit_series(items, sy, dash=""):
         """把一组序列写成 polyline；遇到断轴空档就断开成多段，不能跨空档连线。"""
         for lab, xs, ys, col in items:
-            dx, dy = _decimate(xs, ys, int(pw * 3))
+            dx, dy = (xs, ys) if full_resolution else _decimate(xs, ys, int(pw * 3))
             runs = []
             cur = []
             for x, y in zip(dx, dy):
@@ -465,7 +466,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
                     continue
                 gx = sx(x)
                 gy = sy(y)
-                if gx is None or gy is None:
+                if gx is None or gy is None or (y_range and not mt <= gy <= mt + ph):
                     if cur:
                         runs.append(cur)
                         cur = []
@@ -482,6 +483,18 @@ def plot_svg(series, title="", xlabel="", ylabel="",
 
     _emit_series(sers, sy1)
     _emit_series(sers2, sy2, dash=' stroke-dasharray="2 1"')
+    for peak in peak_marks or ():
+        gx, gy = sx(peak["x"]), sy1(peak["y"])
+        if gx is None or gy is None or not mt <= gy <= mt + ph:
+            continue
+        out.append('    <line x1="%s" y1="%s" x2="%s" y2="%s" stroke="#aa1e1e" '
+                   'stroke-dasharray="1 1" stroke-width="0.18"/>'
+                   % (_fmt(gx), _fmt(gy), _fmt(gx), _fmt(mt + ph)))
+        out.append('    <circle cx="%s" cy="%s" r="0.55" fill="#c82828"/>'
+                   % (_fmt(gx), _fmt(gy)))
+        if gy - mt >= 2.5:
+            out.append('    <text x="%s" y="%s" text-anchor="middle" font-size="%s">%s</text>'
+                       % (_fmt(gx), _fmt(gy - 1.2), _fmt(font_size * 0.45), _esc("%.6g" % peak["x"])))
     if xlabel:
         out.append('    <text x="%s" y="%s" text-anchor="middle">%s</text>'
                    % (_fmt(ml + pw / 2.0), _fmt(H - 3.0), _esc(xlabel)))
@@ -515,7 +528,7 @@ def plot_svg(series, title="", xlabel="", ylabel="",
     out.append("  </g>")
     out.append("</svg>")
     info = {"series": len(legend), "points": total_pts, "width_mm": W, "height_mm": H,
-            "x_ticks": xs_t, "y_ticks": ys_t1, "y2_ticks": ys_t2,
+            "x_ticks": xs_t, "y_ticks": ys_t1 if show_y_ticks else [], "y2_ticks": ys_t2,
             "dual_axis": bool(rng2), "log_x": bool(log_x), "log_y": bool(log_y)}
     return "\n".join(out) + "\n", info
 

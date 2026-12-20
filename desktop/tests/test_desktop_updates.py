@@ -69,6 +69,18 @@ class Updates(TestCase):
                     self.assertEqual(status["available"],expected)
                     self.assertEqual(set(status["release"]["packages"]),set(up.SUFFIXES))
 
+    def test_workspace_release_is_available_to_all_50_builds(self):
+        tag = "v5.1.0"
+        self.release.update(tag_name=tag, assets=[
+            self.release_asset(tag, tag, kind) for kind in up.SUFFIXES
+        ])
+        for current in ("5.0", "5.0.0", "5.0.1", "5.0.2", "5.0.3", "5.1.0", "5.1.1"):
+            with self.subTest(current=current):
+                self.u.current = current
+                status = self.u.check()
+                self.assertEqual(status["available"], current.startswith("5.0"))
+                self.assertEqual(set(status["release"]["packages"]), {"portable", "setup"})
+
     def test_zero_patch_asset_names_and_mirror_urls(self):
         for tag in ("v5.0","v5.0.0"):
             for label in ("v5.0","v5.0.0"):

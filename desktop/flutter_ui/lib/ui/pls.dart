@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'tool_drafts.dart';
 
 import '../api.dart';
 import 'calibration_history.dart';
@@ -71,6 +72,21 @@ class _PlsDialogState extends State<PlsDialog> {
     _files = [widget.asset, ...widget.assets.whereType<Map>().where(
         (a) => a['kind'] == widget.asset['kind'] && a['id'] != _anchor)];
     _loadSettings(widget.parent?['params'] ?? const {});
+    final draft=ToolDraftScope.restore(context,'pls');
+    if(draft!=null){
+      final settings=draft['settings'] as Map;
+      if(!widget.locked)_loadSettings({...settings,'samples':const []});
+      for(final row in settings['samples']){
+        final id=row['asset'];
+        if(!_files.any((f)=>f['id']==id&&draft['hashes'][id]==f['sha256']))continue;
+        if(_fixed.containsKey(id)&&_fixed[id]!['role']!=row['role']&&row['role']!='exclude')continue;
+        _rolesById[id]=row['role'];
+        if(_fixed.containsKey(id))continue;
+        _groups[id]=row['group'];
+        if(row['concentration']!=null)_values[id]=row['concentration'];
+      }
+      if(draft['external']==true)_error=tr('请重新导入并核对外部模型。','Reimport and verify the external model.');
+    }
   }
 
   void _loadSettings(Map previous) {
@@ -204,6 +220,10 @@ class _PlsDialogState extends State<PlsDialog> {
       _error = null;
       _reviewed = null;
       _preview = null;
+    });
+    ToolDraftScope.read(context)?.onChanged({
+      'tool':'pls','version':1,'settings':_draft??_currentDraft(),
+      'hashes':{for(final f in _files)f['id']:f['sha256']},'external':_imported!=null
     });
   }
 

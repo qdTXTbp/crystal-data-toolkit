@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'fit_dialog.dart';
 
 class JointFitDialog extends StatefulWidget {
   const JointFitDialog(
       {super.key,
       required this.api,
       required this.record,
-      required this.catalog});
+      required this.catalog,
+      this.asset,
+      this.openFit});
+  final Map<String, dynamic>? asset;
+  final Future<void> Function()? openFit;
   final Api api;
   final Map record;
   final List<Map<String, dynamic>> catalog;
@@ -24,6 +29,98 @@ class _JointFitDialogState extends State<JointFitDialog> {
   bool busy = false;
   String? error;
   String search = '';
+  late List<Map<String, dynamic>> catalog = widget.catalog;
+  String? notice;
+  final searchField = TextEditingController();
+
+  @override
+  void dispose() {
+    searchField.dispose();
+    super.dispose();
+  }
+
+  bool get _missing => selected.any((id) => !catalog.any((s) => s['id'] == id));
+  bool get _canAdd =>
+      widget.record['operation'] == 'fit' &&
+      (widget.openFit != null || widget.asset != null);
+
+  // A shared endpoint counts as an overlap. The service additionally checks
+  // source hashes across samples, intensity units and preprocessing history.
+  bool _overlap(Map segment) =>
+      segment['asset'] != null &&
+      catalog.any((other) =>
+          selected.contains(other['id']) &&
+          other['id'] != segment['id'] &&
+          other['project'] == segment['project'] &&
+          other['asset'] == segment['asset'] &&
+          other['channel'] == segment['channel'] &&
+          other['lo'] <= segment['hi'] &&
+          segment['lo'] <= other['hi']);
+
+  Future<void> _refresh({String? added}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = notice = null;
+    });
+    try {
+      final data = await widget.api.postJson('/api/desktop/spectroscopy/fits', {
+        'project': widget.record['project'],
+        'asset': widget.record['asset']
+      });
+      if (!mounted) return;
+      catalog = (data['items'] as List).cast<Map<String, dynamic>>();
+      if (_missing) {
+        error = '已选区段已变化。请关闭后从最新的单次拟合结果重新进入。';
+        return;
+      }
+      final item = catalog.where((s) => s['id'] == added).firstOrNull;
+      if (item != null &&
+          !selected.contains(added) &&
+          selected.length < 6 &&
+          !_overlap(item)) {
+        selected.add(added!);
+        notice = '已保留首段并选中新区段。请核对通道、区间与初始峰顺序。';
+      } else {
+        notice = item != null && _overlap(item)
+            ? '新区段与已选区段重叠，请调整区间后重新拟合。'
+            : '已刷新可选区段，请勾选需要联合拟合的结果。';
+      }
+      searchField.clear();
+      search = '';
+    } catch (e) {
+      error = '刷新区段失败，原选择已保留。$e';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _addSegment() async {
+    if (busy || !_canAdd) return;
+    try {
+      if (widget.openFit != null) {
+        await widget.openFit!();
+        if (mounted)
+          setState(() {
+            error = null;
+            notice = '在分峰拟合窗口选取不同区间并保存，再回到此处刷新并勾选新区段。';
+          });
+        return;
+      }
+      final added = await showDialog<Map<String, dynamic>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => FitDialog(
+              api: widget.api,
+              project: widget.record['project'],
+              asset: widget.asset!,
+              parent: Map<String, dynamic>.from(widget.record)));
+      if (mounted && added != null) await _refresh(added: added['id']);
+    } catch (e) {
+      if (mounted) setState(() => error = '无法打开分峰拟合，已保留当前选择。$e');
+    }
+  }
+
   Future<void> save() async {
     setState(() {
       busy = true;
@@ -41,8 +138,7 @@ class _JointFitDialogState extends State<JointFitDialog> {
           'sources': [
             for (final id in selected)
               {
-                'project':
-                    widget.catalog.firstWhere((s) => s['id'] == id)['project'],
+                'project': catalog.firstWhere((s) => s['id'] == id)['project'],
                 'id': id
               }
           ]
@@ -60,11 +156,13 @@ class _JointFitDialogState extends State<JointFitDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final items = widget.catalog
-        .where((s) =>
-            selected.contains(s['id']) ||
+    final items = [
+      for (final id in selected) ...catalog.where((s) => s['id'] == id),
+      for (final s in catalog)
+        if (!selected.contains(s['id']) &&
             '${s["sample"]} ${s["name"]}'.toLowerCase().contains(search))
-        .toList();
+          s,
+    ];
     return PopScope(
         canPop: !busy,
         child: AlertDialog(
@@ -94,7 +192,25 @@ class _JointFitDialogState extends State<JointFitDialog> {
                                     : (v) => setState(() => width = v!)),
                             const Text('共享对应半高宽')
                           ]),
+                      if (selected.length < 2)
+                        const Text(
+                            '还需至少一个区段。首段已保留。可在同一原件的其他区间分峰拟合，或勾选同类样品中已保存的拟合结果。'),
+                      Wrap(spacing: 8, children: [
+                        if (_canAdd)
+                          OutlinedButton.icon(
+                              onPressed: busy || selected.length >= 6
+                                  ? null
+                                  : _addSegment,
+                              icon: const Icon(Icons.add_chart_outlined),
+                              label: const Text('补做下一段分峰拟合')),
+                        TextButton.icon(
+                            onPressed: busy ? null : () => _refresh(),
+                            icon: const Icon(Icons.refresh),
+                            label: const Text('刷新可选区段')),
+                      ]),
+                      if (notice != null) Text(notice!),
                       TextField(
+                          controller: searchField,
                           enabled: !busy,
                           decoration: const InputDecoration(
                               prefixIcon: Icon(Icons.search),
@@ -108,15 +224,17 @@ class _JointFitDialogState extends State<JointFitDialog> {
                                 final s = items[i];
                                 final id = s['id'] as String;
                                 final index = selected.indexOf(id);
+                                final overlap = index < 0 && _overlap(s);
                                 return CheckboxListTile(
                                     key: ValueKey(id),
                                     value: index >= 0,
                                     onChanged: busy ||
                                             index == 0 ||
+                                            overlap ||
                                             (selected.length >= 6 && index < 0)
                                         ? null
                                         : (v) => setState(() {
-                                              error = null;
+                                              notice = error = null;
                                               if (v == true) {
                                                 selected.add(id);
                                               } else {
@@ -126,10 +244,9 @@ class _JointFitDialogState extends State<JointFitDialog> {
                                     title: Text(
                                         '${index < 0 ? "" : "区段 ${index + 1} · "}${s["sample"]} · ${s["name"]}'),
                                     subtitle: Text(
-                                        'v${s["version"]} · 通道 ${s["channel"] + 1} · ${s["lo"]}–${s["hi"]} · ${s["shape"]}'));
+                                        'v${s["version"]} · 通道 ${s["channel"] + 1} · ${s["lo"]}–${s["hi"]} · ${s["shape"]}'
+                                        '${overlap ? " · 与已选区间重叠" : ""}'));
                               })),
-                      if (widget.catalog.length < 2)
-                        const Text('请先对另一段区间或另一份同类样品完成分峰拟合。'),
                       if (error != null)
                         Text(error!,
                             style: TextStyle(
@@ -141,7 +258,8 @@ class _JointFitDialogState extends State<JointFitDialog> {
                   onPressed: busy ? null : () => Navigator.pop(context),
                   child: const Text('取消')),
               FilledButton(
-                  onPressed: busy || selected.length < 2 ? null : save,
+                  onPressed:
+                      busy || selected.length < 2 || _missing ? null : save,
                   child: const Text('联合拟合并保存'))
             ]));
   }

@@ -36,9 +36,49 @@ class _ColorimetryState extends State<ColorimetryDialog> {
   Map? preview;
   String? error;
   final resultKey = GlobalKey();
+  bool stale = false;
+  int revision = 0;
+
+  String? get _pathIssue {
+    final path = double.tryParse(length.trim());
+    return path == null || !path.isFinite || path <= 0
+        ? '请输入以 mm 为单位的正数。'
+        : null;
+  }
+
+  Widget _summary(Map data) {
+    final rows = {for (final row in data['rows']) row['对象']: row};
+    final sample = rows['样品'], white = rows['参比白'];
+    String show(dynamic value) =>
+        value is num && value.isFinite ? value.toStringAsPrecision(6) : '—';
+    final params = preview!['params'];
+    return Container(
+      key: resultKey,
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(data['summary'], style: Theme.of(context).textTheme.titleMedium),
+        const SizedBox(height: 6),
+        Wrap(spacing: 20, runSpacing: 4, children: [
+          SelectableText('样品 Y = ${show(sample?["Y"])}'),
+          SelectableText('白点 Yₙ = ${show(white?["Y"])}'),
+        ]),
+        SelectableText(
+            'CIE Lab · 光源 ${params["illuminant"]} · 观察者 ${params["observer"]}°'
+            '　L* ${show(sample?["L*"])}　a* ${show(sample?["a*"])}　b* ${show(sample?["b*"])}'),
+      ]),
+    );
+  }
 
   void change(VoidCallback update, {bool review = true}) => setState(() {
         update();
+        revision++;
+        stale = stale || preview != null || busy;
         if (review) confirmed = false;
         preview = null;
         error = null;
@@ -49,11 +89,14 @@ class _ColorimetryState extends State<ColorimetryDialog> {
       observer != null &&
       range != null &&
       unit != null &&
-      length.trim().isNotEmpty;
+      _pathIssue == null;
 
   Future<void> submit(bool save) async {
-    if (!ready || busy) return;
+    if (!ready || busy || (save && preview == null)) return;
+    FocusScope.of(context).unfocus();
+    final requested = revision;
     setState(() {
+      if (!save) preview = null;
       busy = true;
       error = null;
     });
@@ -84,13 +127,15 @@ class _ColorimetryState extends State<ColorimetryDialog> {
         Navigator.pop(context, result);
         return;
       }
+      if (revision != requested) return;
+      stale = false;
       preview = result;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && resultKey.currentContext != null)
           Scrollable.ensureVisible(resultKey.currentContext!);
       });
     } catch (e) {
-      error = e.toString();
+      if (revision == requested) error = e.toString();
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -174,8 +219,11 @@ class _ColorimetryState extends State<ColorimetryDialog> {
                                 width: 290,
                                 child: TextFormField(
                                     initialValue: length,
-                                    decoration: const InputDecoration(
-                                        labelText: '光程 (mm)'),
+                                    readOnly: busy,
+                                    decoration: InputDecoration(
+                                        labelText: '光程 (mm)',
+                                        errorText:
+                                            length.isEmpty ? null : _pathIssue),
                                     onChanged: (v) =>
                                         change(() => length = v))),
                           ]),
@@ -191,10 +239,9 @@ class _ColorimetryState extends State<ColorimetryDialog> {
                               title: const Text('已核对波长、透过率与参比条件，已排除发光贡献'),
                               onChanged: (v) =>
                                   change(() => confirmed = v!, review: false)),
+                          if (stale && !busy) const Text('条件已变更，请重新核对并预览色度。'),
                           if (data != null) ...[
-                            Text(data['summary'],
-                                key: resultKey,
-                                style: Theme.of(context).textTheme.titleMedium),
+                            _summary(data),
                             RecordTable(
                                 key: ObjectKey(data), rows: data['rows']),
                             if (preview!['plot'] != null)
@@ -225,7 +272,8 @@ class _ColorimetryState extends State<ColorimetryDialog> {
               onPressed: busy || !ready ? null : () => submit(false),
               child: const Text('预览色度')),
           FilledButton(
-              onPressed: busy || preview == null ? null : () => submit(true),
+              onPressed:
+                  busy || !ready || preview == null ? null : () => submit(true),
               child: const Text('归档色度'))
         ]);
   }

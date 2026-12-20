@@ -3,6 +3,27 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
 
+/// Three-index input shared with the crystal camera. Keep e.g. 001 as
+/// three indices, and accept minus signs and brackets pasted from papers.
+List<int>? crystalIndices(String input, {required bool direction}) {
+  var text = input.trim().replaceAll('−', '-');
+  if (text.startsWith(direction ? '[' : '(') &&
+      text.endsWith(direction ? ']' : ')')) {
+    text = text.substring(1, text.length - 1).trim();
+  }
+  final parts = RegExp(r'^[0-9]{3}$').hasMatch(text)
+      ? text.split('')
+      : text.split(RegExp(r'\s*[,，]\s*|\s+'));
+  if (parts.length != 3) return null;
+  final indices = <int>[];
+  for (final part in parts) {
+    final value = int.tryParse(part, radix: 10);
+    if (value == null || value.abs() > 999) return null;
+    indices.add(value);
+  }
+  return indices.any((n) => n != 0) ? indices : null;
+}
+
 class LatticeDialog extends StatefulWidget {
   const LatticeDialog(
       {super.key, required this.api, this.asset, this.project, this.previous});
@@ -29,6 +50,35 @@ class _LatticeDialogState extends State<LatticeDialog> {
   bool busy = false;
   String? error;
   Map? result;
+  bool stale = false;
+  int revision = 0;
+
+  String? _edgeIssue(int index) {
+    final v = double.tryParse(cell[index].toString());
+    if (v == null ||
+        !v.isFinite ||
+        v <= 0 ||
+        (index < 3 ? v > 1e6 : v >= 180)) {
+      return index < 3 ? '须 > 0 且 ≤ 10⁶ Å' : '须 > 0 且 < 180°';
+    }
+    return null;
+  }
+
+  String? _optionIssue(String key) {
+    final text = opts[key]!.trim();
+    if (text.isEmpty && key != 'hkl' && key != 'uvw') return null;
+    if (key == 'wavelength') {
+      final value = double.tryParse(text);
+      return value == null || !value.isFinite || value <= 0 ? '波长须为正' : null;
+    }
+    return crystalIndices(text, direction: key.startsWith('uvw')) == null
+        ? '需三个不全为零的整数，绝对值 ≤ 999'
+        : null;
+  }
+
+  bool get _invalid =>
+      editable.any((i) => _edgeIssue(i) != null) ||
+      opts.keys.any((k) => _optionIssue(k) != null);
 
   List get cell {
     if (cif) return widget.asset!['metadata']['cell'];
@@ -55,11 +105,17 @@ class _LatticeDialogState extends State<LatticeDialog> {
           _ => [0, 1, 2, 3, 4, 5]
         };
   void changed() => setState(() {
+        revision++;
+        stale = stale || result != null || busy;
         result = null;
         error = null;
       });
   Future<void> calculate({bool save = false}) async {
+    if (busy || _invalid) return;
+    FocusScope.of(context).unfocus();
+    final requested = revision;
     setState(() {
+      if (!save) result = null;
       busy = true;
       error = null;
     });
@@ -69,12 +125,7 @@ class _LatticeDialogState extends State<LatticeDialog> {
         'cell': [for (final v in cell) double.parse(v.toString())],
         for (final key in ['hkl', 'uvw', 'hkl2', 'uvw2'])
           if (opts[key]!.trim().isNotEmpty)
-            key: opts[key]!
-                .trim()
-                .replaceAll('−', '-')
-                .split(RegExp(r'[,，\s]+'))
-                .map(int.parse)
-                .toList(),
+            key: crystalIndices(opts[key]!, direction: key.startsWith('uvw')),
         if (opts['wavelength']!.trim().isNotEmpty)
           'wavelength': double.parse(opts['wavelength']!)
       };
@@ -89,16 +140,20 @@ class _LatticeDialogState extends State<LatticeDialog> {
         });
         if (mounted) Navigator.pop(context, record);
       } else {
-        result =
+        final response =
             await widget.api.postJson('/api/desktop/crystallography/lattice', {
           ...args,
           if (cif) ...{'project': widget.project, 'asset': widget.asset!['id']}
         });
+        if (!mounted || revision != requested) return;
+        result = response;
+        stale = false;
       }
     } on FormatException {
+      if (revision != requested) return;
       error = '请检查数值。晶面和晶向均用空格分隔三个整数。';
     } catch (e) {
-      error = e.toString();
+      if (revision == requested) error = e.toString();
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -111,8 +166,12 @@ class _LatticeDialogState extends State<LatticeDialog> {
         child: TextFormField(
             key: ValueKey((cif, system, i, enabled ? '' : cell[i])),
             initialValue: cell[i].toString(),
-            readOnly: !enabled,
-            decoration: InputDecoration(labelText: labels[i], filled: !enabled),
+            readOnly: busy || !enabled,
+            decoration: InputDecoration(
+                labelText: labels[i],
+                filled: !enabled,
+                errorText: enabled ? _edgeIssue(i) : null,
+                errorMaxLines: 2),
             onChanged: (v) {
               values[i] = v;
               changed();
@@ -176,14 +235,18 @@ class _LatticeDialogState extends State<LatticeDialog> {
                                   child: TextFormField(
                                       key: ValueKey(e.key),
                                       initialValue: opts[e.key],
-                                      decoration:
-                                          InputDecoration(labelText: e.value),
+                                      readOnly: busy,
+                                      decoration: InputDecoration(
+                                          labelText: e.value,
+                                          errorMaxLines: 3,
+                                          errorText: _optionIssue(e.key)),
                                       onChanged: (v) {
                                         opts[e.key] = v;
                                         changed();
                                       }))
                           ]),
                           const SizedBox(height: 12),
+                          if (stale && !busy) const Text('参数已变更，请重新计算后再复制结果。'),
                           if (error != null)
                             Text(error!,
                                 style: TextStyle(
@@ -209,17 +272,18 @@ class _LatticeDialogState extends State<LatticeDialog> {
               TextButton(
                   onPressed: busy ? null : () => Navigator.pop(context),
                   child: const Text('关闭')),
-              if (result != null)
+              if (result != null && !busy)
                 TextButton(
                     onPressed: () => Clipboard.setData(
                         ClipboardData(text: jsonEncode(result))),
                     child: const Text('复制参数与结果')),
               FilledButton.tonal(
-                  onPressed: busy ? null : () => calculate(),
+                  onPressed: busy || _invalid ? null : () => calculate(),
                   child: const Text('计算')),
               if (cif)
                 FilledButton(
-                    onPressed: busy ? null : () => calculate(save: true),
+                    onPressed:
+                        busy || _invalid ? null : () => calculate(save: true),
                     child: const Text('按原晶胞计算并归档'))
             ]));
   }

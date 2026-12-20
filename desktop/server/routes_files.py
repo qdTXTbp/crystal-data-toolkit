@@ -1,6 +1,5 @@
 # -*- coding: utf-8 -*-
 """/api/state | /api/add | /api/active | /api/remove | /api/clear"""
-import csv
 import os
 
 import jws2csv as J
@@ -140,7 +139,9 @@ def table(q):
     以前只读 STATE["active"]：活动文件是 .jws（二进制）时，整页全是乱码。
     现在优先用 path 参数，并且只接受文本类扩展名。
     """
-    path = q.get("path", [""])[0] or STATE["active"]
+    from .curve_query import table_path
+    from .routes_table_export import _read
+    path = table_path(q)
     if not path:
         raise ValueError("no active file")
     if not str(path).lower().endswith(TEXT_EXT):
@@ -149,19 +150,8 @@ def table(q):
         limit = max(1, min(2000, int(q.get("rows", ["200"])[0])))
     except Exception:      # noqa: BLE001
         limit = 200
-    if str(path).lower().endswith(".dpt"):
-        from .routes_table_export import _read
-        head, body = _read(path, limit)
-        return dict(header=head[:12], rows=[row[:12] for row in body], shown=len(body), limit=limit)
-    rows = []
-    with open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-        for i, row in enumerate(csv.reader(fh)):
-            if i > limit:
-                break
-            rows.append([str(c)[:40] for c in row[:12]])
-    header = rows[0] if rows else []
-    body = rows[1:] if rows else []
-    return {"header": header, "rows": body, "shown": len(body), "limit": limit}
+    header, body = _read(path, limit)
+    return {"header": header, "rows": body, "shown": len(body), "limit": limit, "path": path}
 
 
 def pick(_q):

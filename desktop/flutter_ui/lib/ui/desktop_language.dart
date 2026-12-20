@@ -3,6 +3,8 @@ const englishNavigation = <String, String>{
   "学习中心 · 互动课程": "Interactive courses",
   "导入数据": "Import data",
   "打开样品": "Open sample",
+  "另存当前视角": "Save current view",
+  "多面体出版图": "Polyhedra figure",
   "打开 CIF": "Open CIF",
   "搜索工具": "Search tools",
   "归档当前文件 / 查看来源": "Archive / View source",

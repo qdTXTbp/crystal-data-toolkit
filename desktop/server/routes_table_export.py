@@ -4,6 +4,9 @@
 import csv as _csv
 import io
 import os
+from itertools import islice
+
+from .curve_query import table_path
 
 __all__ = ["table_export", "ROUTES"]
 
@@ -13,7 +16,6 @@ TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc", ".dpt")
 def _read(path, rows):
     if str(path).lower().endswith(".dpt"):
         from core.curve_import import records
-        from itertools import islice
         from pathlib import Path
         data = records(Path(path).read_bytes())
         first = next(data, None)
@@ -28,24 +30,38 @@ def _read(path, rows):
         else:
             body.append(head)
             head = ["X", *[f"Y{i}" for i in range(1, len(head))]]
-        body.extend(row for _, row in islice(data, rows-len(body)))
+        body.extend(row for _, row in islice(data, None if rows is None else rows-len(body)))
         if any(len(row) != len(head) for row in body):
             raise ValueError("数据点表列数不一致。")
         return head, body
-    with io.open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-        data = [r for r in _csv.reader(fh)]
-    if not data:
-        raise ValueError("这个文件是空的")
-    head = [c.strip() for c in data[0]]
-    body = [[c.strip() for c in r] for r in data[1:rows + 1]]
-    return head, body
+    # The preview and every table transformation must see identical records.
+    for encoding in ("utf-8-sig", "gb18030"):
+        try:
+            with io.open(path, "r", encoding=encoding, newline="") as fh:
+                first = fh.readline()
+                fh.seek(0)
+                delimiter = "\t" if str(path).lower().endswith(".tsv") else ","
+                if "\t" in first and "," not in first:
+                    delimiter = "\t"
+                elif ";" in first and "," not in first and "\t" not in first:
+                    delimiter = ";"
+                reader = _csv.reader(fh, delimiter=delimiter)
+                head = next(reader, None)
+                if not head:
+                    raise ValueError("这个文件是空的")
+                return head, list(islice(reader, rows))
+        except UnicodeDecodeError:
+            continue
+    raise ValueError("编码无法识别，请将表格另存为 UTF-8。")
+
+
+def _all_rows(path):
+    head, rows = _read(path, None)
+    return [head, *rows]
 
 
 def table_export(q):
-    path = str(q.get("path", [""])[0])
-    if not path:
-        from .core import STATE
-        path = STATE.get("active") or ""
+    path = table_path(q)
     if not path or not os.path.isfile(path):
         raise ValueError("没有可导出的表格文件")
     if not path.lower().endswith(TEXT_EXT):
@@ -126,17 +142,13 @@ def table_pivot(q):
     import jws2csv as _J  # noqa: F401  (保持与其它路由一致的导入时机)
     import tablekit
 
-    path = str(q.get("path", [""])[0])
-    if not path:
-        from .core import STATE
-        path = STATE.get("active") or ""
+    path = table_path(q)
     if not path or not os.path.isfile(path):
         raise ValueError("没有可透视的表格文件")
     if not path.lower().endswith(TEXT_EXT):
         raise ValueError("只支持文本表（CSV/TXT）")
 
-    with io.open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-        reader = list(_csv.reader(fh))
+    reader = _all_rows(path)
     if len(reader) < 2:
         raise ValueError("表格至少要有表头和一行数据")
     head = [c.strip() for c in reader[0]]
@@ -181,17 +193,13 @@ def table_reshape(q):
     """
     import tablekit
 
-    path = str(q.get("path", [""])[0])
-    if not path:
-        from .core import STATE
-        path = STATE.get("active") or ""
+    path = table_path(q)
     if not path or not os.path.isfile(path):
         raise ValueError("没有可转换的表格文件")
     if not path.lower().endswith(TEXT_EXT):
         raise ValueError("只支持文本表（CSV/TXT）")
 
-    with io.open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-        reader = list(_csv.reader(fh))
+    reader = _all_rows(path)
     if len(reader) < 2:
         raise ValueError("表格至少要有表头和一行数据")
     head = [c.strip() for c in reader[0]]
@@ -292,18 +300,14 @@ def table_grouped(q):
     """
     import tablekit
 
-    path = str(q.get("path", [""])[0])
-    if not path:
-        from .core import STATE
-        path = STATE.get("active") or ""
+    path = table_path(q)
     if not path or not os.path.isfile(path):
         raise ValueError("没有可导出的表格文件")
     if not path.lower().endswith(TEXT_EXT):
         raise ValueError("只支持文本表（CSV/TXT），当前是 %s"
                          % os.path.splitext(path)[1])
 
-    with io.open(path, "r", encoding="utf-8-sig", errors="replace", newline="") as fh:
-        reader = list(_csv.reader(fh))
+    reader = _all_rows(path)
     if len(reader) < 2:
         raise ValueError("表格至少要有表头和一行数据")
     head = [c.strip() for c in reader[0]]

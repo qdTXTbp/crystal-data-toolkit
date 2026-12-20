@@ -200,8 +200,11 @@ class _SourceViewState extends State<SourceView> {
 }
 
 class RecordTable extends StatefulWidget {
-  const RecordTable({super.key, required this.rows});
+  const RecordTable(
+      {super.key, required this.rows, this.selectedIndex, this.onSelectRow});
   final List rows;
+  final int? selectedIndex;
+  final ValueChanged<int>? onSelectRow;
   @override
   State<RecordTable> createState() => _RecordTableState();
 }
@@ -228,14 +231,24 @@ class _RecordTableState extends State<RecordTable> {
       ]),
       SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(columnSpacing: 18, columns: [
+          child:
+              DataTable(showCheckboxColumn: false, columnSpacing: 18, columns: [
             for (final k in keys) DataColumn(label: Text(k.toString()))
           ], rows: [
-            for (final row in rows.skip(offset).take(30))
-              DataRow(cells: [
-                for (final k in keys)
-                  DataCell(SelectableText(row[k]?.toString() ?? '—'))
-              ])
+            for (final (i, row) in rows.skip(offset).take(30).indexed)
+              DataRow(
+                selected: widget.selectedIndex == offset + i,
+                onSelectChanged: widget.onSelectRow == null
+                    ? null
+                    : (_) => widget.onSelectRow!(offset + i),
+                cells: [
+                  for (final k in keys)
+                    DataCell(SelectableText(row[k]?.toString() ?? '—',
+                        onTap: widget.onSelectRow == null
+                            ? null
+                            : () => widget.onSelectRow!(offset + i)))
+                ],
+              )
           ]))
     ]);
   }

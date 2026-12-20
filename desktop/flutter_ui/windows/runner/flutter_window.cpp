@@ -1,5 +1,8 @@
 #include "flutter_window.h"
+#include "utils.h"
 
+#include <algorithm>
+#include <commdlg.h>
 #include <optional>
 #include <flutter/method_channel.h>
 #include <flutter/method_result_functions.h>
@@ -7,7 +10,23 @@
 
 namespace {
 constexpr UINT kWorkspaceFlushed = WM_APP + 0x51;
-constexpr UINT_PTR kCloseTimer = 0x4354;
+void KeepVisible(HWND hwnd) {
+  if (IsIconic(hwnd)) return;
+  RECT rect{};
+  GetWindowRect(hwnd, &rect);
+  MONITORINFO monitor{};
+  monitor.cbSize = sizeof(monitor);
+  if (!GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &monitor)) return;
+  const RECT& work = monitor.rcWork;
+  const int width = (std::min)(rect.right - rect.left, work.right - work.left);
+  const int height = (std::min)(rect.bottom - rect.top, work.bottom - work.top);
+  const int x = (std::max)(work.left, (std::min)(rect.left, work.right - width));
+  const int y = (std::max)(work.top, (std::min)(rect.top, work.bottom - height));
+  if (!IsZoomed(hwnd) && (x != rect.left || y != rect.top ||
+      width != rect.right - rect.left || height != rect.bottom - rect.top)) {
+    SetWindowPos(hwnd, nullptr, x, y, width, height, SWP_NOACTIVATE | SWP_NOZORDER);
+  }
+}
 }  // namespace
 
 #include "flutter/generated_plugin_registrant.h"
@@ -34,8 +53,53 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  using Value = flutter::EncodableValue;
+  flutter::MethodChannel<Value> workspace(
+      flutter_controller_->engine()->messenger(), "crystal/workspace",
+      &flutter::StandardMethodCodec::GetInstance());
+  workspace.SetMethodCallHandler([this](const flutter::MethodCall<Value>& call,
+      std::unique_ptr<flutter::MethodResult<Value>> result) {
+    HWND hwnd = GetHandle();
+    if (call.method_name() == "focus") {
+      if (IsIconic(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+      KeepVisible(hwnd);
+      if (!SetForegroundWindow(hwnd)) FlashWindow(hwnd, TRUE);
+    } else if (call.method_name() == "saveView") {
+      wchar_t name[32768] = L"\u6676\u4F53_\u5F53\u524D\u89C6\u89D2.png";
+      OPENFILENAMEW picker{};
+      picker.lStructSize = sizeof(picker);
+      picker.hwndOwner = hwnd;
+      picker.lpstrFile = name;
+      picker.nMaxFile = static_cast<DWORD>(std::size(name));
+      picker.lpstrFilter = L"PNG (*.png)\0*.png\0\0";
+      picker.lpstrDefExt = L"png";
+      picker.Flags = OFN_NOCHANGEDIR | OFN_PATHMUSTEXIST | OFN_EXPLORER | OFN_NOREADONLYRETURN;
+      if (GetSaveFileNameW(&picker)) {
+        result->Success(Value(Utf8FromUtf16(name)));
+      } else if (CommDlgExtendedError()) {
+        result->Error("dialog", "Could not choose a PNG destination.");
+      } else {
+        result->Success();
+      }
+      return;
+    } else if (call.method_name() == "title" && call.arguments()) {
+      if (const auto* text = std::get_if<std::string>(call.arguments())) {
+        const int n = MultiByteToWideChar(CP_UTF8, 0, text->c_str(), -1, nullptr, 0);
+        if (n > 0) {
+          std::wstring title(n, L'\0');
+          MultiByteToWideChar(CP_UTF8, 0, text->c_str(), -1, &title[0], n);
+          SetWindowTextW(hwnd, title.c_str());
+        }
+      }
+    } else {
+      result->NotImplemented();
+      return;
+    }
+    result->Success();
+  });
 
   flutter_controller_->engine()->SetNextFrameCallback([&]() {
+    KeepVisible(GetHandle());
     this->Show();
   });
 
@@ -62,32 +126,34 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // Some Windows hosts destroy the top-level HWND without delivering
   // AppLifecycleListener.onExitRequested. Drain the workspace first. Never
   // destroy an engine from inside its own reply callback.
+  if (message == WM_DISPLAYCHANGE) KeepVisible(hwnd);
   if (workspace_ && flutter_controller_ && !close_ready_) {
-    if (closing_ && (message == kWorkspaceFlushed ||
-                     (message == WM_TIMER && wparam == kCloseTimer))) {
-      KillTimer(hwnd, kCloseTimer);
-      close_ready_ = true;
-      PostMessageW(hwnd, WM_CLOSE, 0, 0);
+    if (closing_ && message == kWorkspaceFlushed) {
+      closing_ = false;
+      close_ready_ = wparam != 0;
+      if (close_ready_) PostMessageW(hwnd, WM_CLOSE, 0, 0);
       return 0;
     }
     if (message == WM_CLOSE) {
       if (closing_) return 0;
       closing_ = true;
-      // A stalled engine must not block exit or be marked clean by native code.
-      if (SetTimer(hwnd, kCloseTimer, 5000, nullptr)) {
-        using Value = flutter::EncodableValue;
-        flutter::MethodChannel<Value> channel(
-            flutter_controller_->engine()->messenger(), "crystal/workspace",
-            &flutter::StandardMethodCodec::GetInstance());
-        const auto resume = [hwnd]() { PostMessageW(hwnd, kWorkspaceFlushed, 0, 0); };
-        channel.InvokeMethod("prepareClose", nullptr,
-            std::make_unique<flutter::MethodResultFunctions<Value>>(
-                [resume](const Value*) { resume(); },
-                [resume](const std::string&, const std::string&, const Value*) { resume(); },
-                resume));
-        return 0;
-      }
-      close_ready_ = true;
+      using Value = flutter::EncodableValue;
+      flutter::MethodChannel<Value> channel(
+          flutter_controller_->engine()->messenger(), "crystal/workspace",
+          &flutter::StandardMethodCodec::GetInstance());
+      // No timer while a researcher is choosing whether to keep a draft.
+      const auto resume = [hwnd](bool allow) {
+        PostMessageW(hwnd, kWorkspaceFlushed, allow ? 1 : 0, 0);
+      };
+      channel.InvokeMethod("prepareClose", nullptr,
+          std::make_unique<flutter::MethodResultFunctions<Value>>(
+              [resume](const Value* value) {
+                const auto* ok = value ? std::get_if<bool>(value) : nullptr;
+                resume(ok && *ok);
+              },
+              [resume](const std::string&, const std::string&, const Value*) { resume(false); },
+              [resume]() { resume(true); }));
+      return 0;
     }
   }
   // Give Flutter, including plugins, an opportunity to handle window messages.

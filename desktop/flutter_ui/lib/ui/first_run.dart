@@ -255,7 +255,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         Text(tr('完成设置后打开所选课程。进入实操时才创建合成教学样品，不会改动科研文件。',
             'Courses open after setup. Practice uses local synthetic samples. Course content is in Chinese.')),
         choice('', Icons.space_dashboard_outlined, name(''),
-            tr('以后用 Ctrl+K 搜索学习中心', 'Find Learning center with Ctrl+K later')),
+            tr('用顶部五个任务入口切换操作，Ctrl+K 搜索工具或课程', 'Use the five task tabs. Ctrl+K finds tools and courses')),
         for (final e in {
           '入门': Icons.flag_outlined,
           '光谱': Icons.show_chart,

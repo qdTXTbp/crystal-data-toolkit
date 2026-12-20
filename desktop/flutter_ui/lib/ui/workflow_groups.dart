@@ -38,7 +38,9 @@ class WorkflowGroupsDialog extends StatefulWidget {
       required this.api,
       required this.project,
       required this.anchor,
-      required this.flow});
+      required this.flow,
+      this.onConfigure});
+  final VoidCallback? onConfigure;
   final Api api;
   final String project, anchor;
   final Map? flow;
@@ -246,7 +248,24 @@ class _GroupState extends State<WorkflowGroupsDialog> {
       ].join('　');
   Widget selection() {
     if (widget.flow == null)
-      return const Center(child: Text('新建任务前，请先在科研工作流中保存模板。也可从上方恢复已有任务。'));
+      return Center(child: SingleChildScrollView(child: Column(
+          mainAxisSize: MainAxisSize.min, children: [
+            const Icon(Icons.account_tree_outlined, size: 36),
+            const SizedBox(height: 12),
+            const Text('新建任务前，请先在科研工作流中保存模板。也可从上方恢复已有任务。'),
+            if (widget.onConfigure != null) ...[
+              const SizedBox(height: 8),
+              const Text('选择原件和通道，核对节点参数并保存模板，再返回此处勾选同类样品。'),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: busy ? null : () {
+                  widget.onConfigure!();
+                  Navigator.pop(context);
+                },
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('返回科研工作流设置模板')),
+            ],
+          ])));
     final trend = (widget.flow!['spec']?['nodes'] as List? ?? const [])
         .where((n) => n['op'] == seriesTrendOp).firstOrNull;
     final visible = catalog
@@ -441,7 +460,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
             if (group == null)
               FilledButton(
                   onPressed:
-                      busy || chosen.length < 2 ? null : () => work(start),
+                      busy || widget.flow == null || chosen.length < 2 ? null : () => work(start),
                   child: const Text('建立任务')),
             if (running)
               OutlinedButton(

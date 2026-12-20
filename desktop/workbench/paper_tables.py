@@ -3,6 +3,7 @@ from hashlib import sha256
 import csv
 import io
 import json
+import re
 from decimal import Decimal
 
 from tablekit import format_uncertainty
@@ -14,6 +15,45 @@ def text(value, limit, name, optional=False):
     if not isinstance(value,str) or len(value)>limit or not value.isprintable() or (not optional and not value.strip()):
         raise ValueError(f"{name}请填写单行文本，最多 {limit} 个字符。")
     return value.strip()
+
+
+_UNIT_END = re.compile(r"(\s*(?:\[(?P<bracket>[^\[\]]+)\]|（(?P<wide>[^（）]+)）|\((?P<plain>[^()]+)\)))$")
+_COMMON_UNIT = re.compile(
+    r"(?:[kcmnμµupfMG]?(?:m|g|V|A|Pa|Hz|s|W|L|l|mol|rad|K|eV)|"
+    r"(?:cm|m)(?:⁻¹|\^-?1|-1)|Å[²³]?|°[CF]?|%|‰|ppm|ppb|a\.?u\.?|无量纲)"
+)
+
+
+def unit_suffix(heading, column_unit=""):
+    """Keep the original unit spelling, including nested parentheses in saved units."""
+    unit = column_unit.strip()
+    if unit and heading.endswith(f" ({unit})"):
+        return f" ({unit})"
+    match = _UNIT_END.search(heading)
+    if not match or not heading[:match.start()].strip():
+        return ""
+    candidate = next(v for v in match.groupdict().values() if v is not None).strip()
+    # Existing exports use ' (unit)'. Preserve this convention for compound
+    # units, but don't misinterpret descriptions such as 原谱（同网格）.
+    if match[1].startswith(" (") or _COMMON_UNIT.fullmatch(candidate):
+        return match[1]
+    return ""
+
+
+def paper_heading(field, alias):
+    if not alias:
+        return field["heading"]
+    suffix = field.get("unit_suffix", "").strip()
+    if not suffix:
+        return alias
+    if alias.endswith(suffix):
+        return alias
+    typed = unit_suffix(alias).strip()
+    if typed and typed[1:-1].strip() == suffix[1:-1].strip():
+        return alias
+    if typed and _COMMON_UNIT.fullmatch(typed[1:-1].strip()):
+        raise ValueError(f"列名「{alias}」的单位与原列 {suffix} 不一致。请只修改名称，换算须在源表完成。")
+    return f"{alias} {suffix}"
 
 
 def fields_for(record):
@@ -35,6 +75,11 @@ def fields_for(record):
                 if col.get("unit","").strip() in ("",columns[i-1].get("unit","").strip()):
                     pairs[keys[i-1]]=keys[i]
     schema={k:dict(key=k,heading=h,error=pairs.get(k)) for k,h in zip(keys,headers(data,keys))}
+    for i, field in enumerate(schema.values()):
+        explicit = columns[i].get("unit", "") if len(columns) == len(keys) and record["operation"].startswith("sheet_") else ""
+        suffix = unit_suffix(field["heading"], explicit)
+        if suffix:
+            field["unit_suffix"] = suffix.strip()
     if record["operation"] in ("sheet_table","sheet_plot","sheet_grid") and data.get("sheet_uncertainty"):
         from .tables import uncertainty_pairs
         rules=uncertainty_pairs(columns)
@@ -125,13 +170,7 @@ def compose(db, project, asset, options, inputs, *, preview=False):
     visible=[s for s in fields if s["key"] not in combine.values()]
     headings=["来源记录" if any(v["heading"]=="样品" for v in schema.values()) else "样品"]
     for f in visible:
-        original=schema[f["key"]]["heading"]
-        label=f["alias"] or original
-        if f["alias"] and original.endswith(")") and " (" in original:
-            suffix=original[original.rfind(" ("):]
-            if not label.endswith(suffix):
-                label+=suffix
-        headings.append(label)
+        headings.append(paper_heading(schema[f["key"]], f["alias"]))
     if len(set(headings))!=len(headings):
         raise ValueError("显示表头重复，请修改列名。")
     given=options.get("labels",{})

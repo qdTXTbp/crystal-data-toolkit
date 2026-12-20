@@ -12,7 +12,10 @@ import 'api.dart';
 import 'ui/crystal_window.dart';
 import 'ui/crystal_window_view.dart';
 import 'geom.dart';
-import 'ui/tab_strip.dart';
+import 'ui/tool_session.dart';
+import 'ui/tool_windows.dart';
+import 'ui/tool_window_view.dart';
+import 'ui/research_navigation.dart';
 import 'ui/view_math.dart';
 import 'ui/hit_test.dart';
 import 'ui/api_payloads.dart';
@@ -32,6 +35,7 @@ import 'ui/research_assistant.dart';
 import 'ui/action_bar.dart';
 import 'ui/crystal_viewer.dart';
 import 'ui/crystal_measure.dart';
+import 'ui/crystal_snapshot.dart';
 import 'ui/mol_editor.dart';
 import 'theme.dart';
 import 'ui/theme_preference.dart';
@@ -45,6 +49,10 @@ const String kApiBase =
 const String kAutoBase = '__AUTO__';
 
 void main(List<String> args) {
+  if (args.length==1 && args.first==toolArgument) {
+    unawaited(runToolWindow());
+    return;
+  }
   if (args.isNotEmpty && args.first == panelArgument) {
     runCrystalWindow(args);
     return;
@@ -138,8 +146,8 @@ class _PaletteDialogState extends State<_PaletteDialog> {
                     child: Row(children: [
                       Icon(Icons.chevron_right, size: 14, color: tok.dim2),
                       const SizedBox(width: 6),
-                      Text(e['t'] as String,
-                          style: TextStyle(fontSize: 12, color: tok.text)),
+                      Expanded(child:Text(e['t'] as String,
+                          style: TextStyle(fontSize: 12, color: tok.text))),
                     ]),
                   ),
                 );
@@ -148,7 +156,7 @@ class _PaletteDialogState extends State<_PaletteDialog> {
           ),
           Padding(
             padding: const EdgeInsets.all(8),
-            child: Text(widget.english?'Enter to run · Esc to close':'回车执行第一条 ・ Esc 关闭',
+            child: Text(list.isEmpty?(widget.english?'No matches · clear the search to retry':'无匹配项 · 清空后重试或搜索学习中心'):widget.english?'Enter to run · Esc to close':'回车执行第一条 ・ Esc 关闭',
                 style: TextStyle(fontSize: 9.5, color: tok.dim2)),
           ),
         ]),
@@ -209,9 +217,40 @@ class _HomePageState extends State<HomePage> {
   String? _desktopToken;
   final _recovery = RecoverySession();
   static const _sessionChannel = MethodChannel('crystal/workspace');
-  Future<void>? _exitWork;
+  Future<bool>? _exitWork;
+  int _stage=0;
+  String? _sampleKind;
+  Map<String,dynamic>? _projectOrigin, _spectrumOrigin, _geometryPayload;
+  late final _windows=ToolWindows((s){if(mounted)_notify(s);});
+  bool get _nativeTools=>Platform.isWindows && widget.service==null &&
+      !Platform.resolvedExecutable.toLowerCase().endsWith('flutter_tester.exe');
+  Directory get _preferencesRoot=>Directory(
+      (Platform.environment['LOCALAPPDATA']??File(Platform.resolvedExecutable).parent.path)+'/CrystalDataToolkit');
+  ToolWindows? get _editors=>_nativeTools?_windows:null;
+  Future<bool> _prepareClose() => _exitWork ??= Future.microtask(_requestExit);
+  Future<bool> _requestExit() async {
+    bool approved=false;
+    try {
+      var dialogOpen=false;
+      Navigator.of(context).popUntil((route){
+        dialogOpen=route is DialogRoute;
+        return true; // Inspect only. Never dismiss a modal on the user's behalf.
+      });
+      if(dialogOpen||_library.currentState?.working==true||batching||_batchStarting||
+          _structBusy||fitting||_openingCrystal){
+        _notify('请先完成正在进行的操作或返回工作台，然后再退出。');
+        return false;
+      }
+      if(!await _windows.shutdown(context))return false;
+      await _flushSession();
+      approved=true;
+      return true;
+    }finally{
+      if(!approved)_exitWork=null;
+    }
+  }
 
-  Future<void> _prepareClose() => _exitWork ??= _flushSession();
+
 
   Future<void> _flushSession() async {
     try {
@@ -322,19 +361,88 @@ class _HomePageState extends State<HomePage> {
   String status = '就绪';
   int seq = 0;
   int _selectionId = 0, _previewId = 0, _peakId = 0;
+  int _tableId = 0, _toolId = 0, _fitId = 0, _moleculeId = 0;
+  int _compareId = 0, _altId = 0, _batchId = 0;
+  String _xUnit = '单位未标明';
+  String _axisLabel = '';
+  String _tableError = '', _peakError = '';
+  bool _readingTable = false;
+  String? _tableOwner;
+  PeakSettings _peakSettings = const PeakSettings();
   String get _expectedCurve => '&expected=' + Uri.encodeQueryComponent(active ?? '');
+  String get _axisText => _axisLabel.isEmpty || _axisLabel.contains(_xUnit)
+      ? (_axisLabel.isEmpty ? _xUnit : _axisLabel)
+      : '$_axisLabel · $_xUnit';
+  String _rangeLabel(List<double>? interval) => interval == null
+      ? '全谱' : '${interval.first} – ${interval.last} $_xUnit';
+
+  void _clearTool() {
+    ++_toolId;
+    _toolResult.clear();
+    _toolNote = '';
+    _toolPng = null;
+    _toolSource = '';
+    _toolInputs = const [];
+    _rodQuery = '';
+  }
+
+  void _invalidateComparison() {
+    ++_compareId;
+    comparing = false;
+    xrdCmp = null;
+    cmpView = false;
+    xrdView = false;
+    if (tab == 1) {
+      ++_altId;
+      _alt = null;
+      _altNote = '';
+    }
+  }
+
+  void _leaveQuickView() {
+    ++_moleculeId;
+    ++_altId;
+    ++_fitId;
+    _moleculePng = null;
+    _moleculeInfo = '';
+    _alt = null;
+    _altErr = '';
+    _altNote = '';
+    opView = false;
+    fitView = false;
+    fitting = false;
+    _invalidateComparison();
+    _clearTool();
+  }
 
   void _clearCurveResults() {
-    _previewId++;
-    _peakId++;
+    _leaveQuickView();
+    ++_previewId;
+    ++_peakId;
+    ++_tableId;
+    _tableOwner = null;
+    _readingTable = false;
+    tableHead = [];
+    tableRows = [];
+    _tableError = '';
+    _peakError = '';
+    _xUnit = '单位未标明';
+    _axisLabel = '';
+    _fitLo.clear();
+    _fitHi.clear();
+    _loCtrl.clear();
+    _hiCtrl.clear();
+    sel = view = null;
+    dragStart = dragCur = null;
     geom = null;
     _prev = null;
     peaks = [];
     fit = null;
     fitPng = null;
-    fitView = false;
     picked = null;
-    opView = false;
+    _lastExport = _lastReport = null;
+    final present = files.map((f) => f.path).toSet();
+    pickedPaths.removeWhere((p) => !present.contains(p));
   }
 
   Future<Preview?>? _prev;
@@ -371,12 +479,27 @@ class _HomePageState extends State<HomePage> {
   Uint8List? _toolPng;
   final TextEditingController _fitLo = TextEditingController();
   final TextEditingController _fitHi = TextEditingController();
-  final TextEditingController _fitN = TextEditingController(text: '4');
-  bool _fitShare = false;
   final TextEditingController _calCtrl = TextEditingController();
   final TextEditingController _tabCtrl = TextEditingController();
-  final TextEditingController _loCtrl = TextEditingController(text: '400');
-  final TextEditingController _hiCtrl = TextEditingController(text: '500');
+  final TextEditingController _loCtrl = TextEditingController();
+  final TextEditingController _hiCtrl = TextEditingController();
+
+  Widget _windowControls(TextEditingController lo, TextEditingController hi, String purpose) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('$purpose范围 · $_xUnit', style: TextStyle(fontSize: 10.5, color: tok.dim)),
+        const SizedBox(height: 5),
+        Row(children: [
+          for (final entry in {'下限': lo, '上限': hi}.entries) ...[
+            if (entry.value == hi) const SizedBox(width: 6),
+            Expanded(child: TextField(
+              key: ValueKey('$purpose${entry.key}'),
+              controller: entry.value, style: const TextStyle(fontSize: 11),
+              decoration: InputDecoration(isDense: true, border: const OutlineInputBorder(),
+                  labelText: entry.key),
+            )),
+          ],
+        ]),
+      ]);
   Uint8List? _moleculePng;
   String _moleculeInfo = '';
   final TextEditingController _smiCtrl =
@@ -398,6 +521,7 @@ class _HomePageState extends State<HomePage> {
   bool _geometryPending = false, _geometryTried = false, _fallbackTried = false;
 
   void _invalidateStructure() {
+    _invalidateComparison();
     _geometryRequest++;
     _atomRequest++;
     _geometryFlight = null;
@@ -405,6 +529,7 @@ class _HomePageState extends State<HomePage> {
     _structSeq++;
     _geometryPending = _geometryTried = _fallbackTried = false;
     _viewTimer?.cancel();
+    _geometryPayload = null;
     _geom3 = null;
     structPng = null;
     structAtoms = [];
@@ -459,17 +584,37 @@ class _HomePageState extends State<HomePage> {
   List<String> tableHead = <String>[];
 
   Future<void> loadTable() async {
-    if (active == null) return;
+    final source = active;
+    if (source == null) return;
+    final request = ++_tableId;
+    setState(() {
+      tableHead = [];
+      tableRows = [];
+      _readingTable = true;
+      _tableOwner = null;
+      _tableError = '';
+    });
     try {
-      final j = await api.getJson('/api/table?rows=500') as Map<String, dynamic>;
+      final reply = await api.getJson(ToolCall('/api/table', {
+        'path': source, 'expected': source, 'rows': '500',
+      }).url) as Map;
+      if (!mounted || request != _tableId || source != active) return;
+      final columns = (reply['header'] as List).map((v) => v?.toString() ?? '').toList();
+      final rows = (reply['rows'] as List)
+          .map((r) => (r as List).map((v) => v?.toString() ?? '').toList())
+          .toList();
       setState(() {
-        tableHead = ((j['header'] as List?) ?? <dynamic>[]).cast<String>();
-        tableRows = ((j['rows'] as List?) ?? <dynamic>[])
-            .map((r) => (r as List).cast<String>())
-            .toList();
+        _tableOwner = source;
+        tableHead = columns;
+        tableRows = rows;
+        _readingTable = false;
       });
     } catch (e) {
-      setState(() => status = '读表失败：' + e.toString());
+      if (!mounted || request != _tableId || source != active) return;
+      setState(() {
+        _readingTable = false;
+        _tableError = status = '读取 ${leafName(source)} 失败 · $e';
+      });
     }
   }
   String? _lastExport;
@@ -485,13 +630,13 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+
     _sessionChannel.setMethodCallHandler((call) async {
       if (call.method != 'prepareClose') throw MissingPluginException();
-      await _prepareClose();
+      return _prepareClose();
     });
     _exitListener=AppLifecycleListener(onExitRequested:()async{
-      await _prepareClose();
-      return AppExitResponse.exit;
+      return await _prepareClose()?AppExitResponse.exit:AppExitResponse.cancel;
     });
     _boot();
   }
@@ -655,7 +800,8 @@ class _HomePageState extends State<HomePage> {
     }
     final testCal = Platform.environment['CRYSTAL_TEST_CAL'];
     if (testCal != null && testCal.isNotEmpty) {
-      await _doQuant(testCal);
+      _calCtrl.text = testCal;
+      await runTool('quant');
     }
     final testStyle = Platform.environment['CRYSTAL_TEST_STYLE'];
     if (testStyle != null && testStyle.isNotEmpty) {
@@ -681,6 +827,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    ++_batchId;
+    _stopPoll();
     _viewTimer?.cancel();
     _measure.dispose();
     if (_apiReady || _startupIssue != null) api.close();
@@ -693,8 +841,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> loadState({Map<String, dynamic>? snapshot}) async {
+    final selection = ++_selectionId;
     try {
-      final selection=++_selectionId;
       final j = snapshot ?? await api.getJson('/api/state') as Map<String, dynamic>;
       if(!mounted || selection!=_selectionId)return;
       if (j['data_issue'] != null) {
@@ -708,7 +856,8 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         files = list;
         _clearCurveResults();
-        active = j['active'] as String?;
+        final source = j['active'] as String?;
+        active = isStructurePath(source) ? null : source;
         unawaited(_checkArchive(active));
         view = null;
         sel = null;
@@ -716,8 +865,8 @@ class _HomePageState extends State<HomePage> {
         _prev = null;
         seq++;
       });
-      _refreshPreview(w: _lastCanvasSize?.width ?? 1200, h: _lastCanvasSize?.height ?? 700);
-      if (active != null) await loadPeaks();
+      await _loadCurve();
+      if (!mounted || selection != _selectionId) return;
       try {
         final c = await api.getJson('/api/cif') as Map<String, dynamic>;
         if(!mounted || selection!=_selectionId)return;
@@ -726,24 +875,24 @@ class _HomePageState extends State<HomePage> {
         cifName = c['name'] as String?;
         if (_structurePath!=active) unawaited(_checkArchive(_structurePath));
       } catch (_) {}
-      setState(() => status = files.isEmpty ? '还没有载入文件' : '已载入 ' + files.length.toString() + ' 个文件');
+      if (!mounted || selection != _selectionId) return;
+      setState(() => status = files.isEmpty ? '还没有载入文件' : '已载入 ${files.length} 个文件');
     } catch (e) {
-      _fail('连接失败：' + e.toString(), retry: loadState);
+      if (mounted && selection == _selectionId) _fail('连接失败：$e', retry: loadState);
     }
   }
 
-  Future<void> selectFile(FileItem f) async {
+  Future<void> selectFile(FileItem f,{Map<String,dynamic>? origin}) async {
     final request = ++_selectionId;
-    // .cif 不是光谱：直接当结构打开，切到「结构」页
-    if (f.path.toLowerCase().endsWith('.cif') ||
-        f.path.toLowerCase().endsWith('.cif2')) {
+    // 沿用当前实测谱，CIF 只切换结构对象。
+    if (isStructurePath(f.path)) {
       try {
         final r = await api.postJson('/api/cif', {'path': f.path})
             as Map<String, dynamic>;
         if (!mounted || request != _selectionId) return;
         setState(() {
-          _clearCurveResults();
-          active = f.path;
+          _leaveQuickView();
+          _projectOrigin=origin;
           _structurePath=f.path;
           unawaited(_checkArchive(f.path));
           cifName = (r['name'] as String?) ?? f.name;
@@ -756,10 +905,12 @@ class _HomePageState extends State<HomePage> {
           _invalidateStructure();
         });
         await _loadGeometry3();
+        if (!mounted || request != _selectionId || tab != 1) return;
+        if(origin==null)unawaited(_openCurrentCrystal());
         _refreshAlt(_lastCanvasSize?.width ?? 1200,
             _lastCanvasSize?.height ?? 700);
       } catch (e) {
-        _fail('CIF 打不开：' + e.toString(), retry: importCif);
+        if (mounted && request == _selectionId) _fail('CIF 打不开：$e', retry: importCif);
       }
       return;
     }
@@ -769,6 +920,7 @@ class _HomePageState extends State<HomePage> {
       if (reply['active'] != f.path) throw const FormatException('文件已移除，请刷新列表。');
       setState(() {
         _clearCurveResults();
+        _spectrumOrigin=origin;
         active = f.path;
         unawaited(_checkArchive(f.path));
         tab = 0;
@@ -779,9 +931,9 @@ class _HomePageState extends State<HomePage> {
         opView = false;
         seq++;
       });
-      _refreshPreview(w: _lastCanvasSize?.width ?? 1200, h: _lastCanvasSize?.height ?? 700);
-      await loadPeaks();
+      await _loadCurve();
     } catch (e) {
+      if (!mounted || request != _selectionId) return;
       final msg = e.toString();
       setState(() => status = msg.contains('数值数据') || msg.contains('HTTP 400')
           ? '这个文件不是光谱数据（' + f.name + '）'
@@ -789,22 +941,33 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _loadCurve() async {
+    if (active == null) return;
+    _refreshPreview(w: _lastCanvasSize?.width ?? 1200, h: _lastCanvasSize?.height ?? 700);
+    if (bottomTab == '数据表') unawaited(loadTable());
+    await loadPeaks();
+  }
+
   Future<void> loadPeaks() async {
+    final source = active;
+    if (source == null) return;
     final request = ++_peakId;
+    final query = _peakSettings.analysis(source, sel);
     try {
-      var q = '/api/peaks?thresh=7&dist=12' + _expectedCurve;
-      if (sel != null) {
-        q += '&lo=' + sel![0].toStringAsFixed(2) + '&hi=' + sel![1].toStringAsFixed(2);
-      }
-      final j = await api.getJson(q) as Map<String, dynamic>;
-      if (!mounted || request != _peakId) return;
+      final j = await api.getJson(ToolCall('/api/peaks', query).url) as Map<String, dynamic>;
+      if (!mounted || request != _peakId || active != source) return;
       setState(() {
-        peaks = (j['peaks'] as List? ?? <dynamic>[])
-            .map((e) => e as Map<String, dynamic>)
-            .toList();
+        _xUnit = axisUnit(j);
+        _axisLabel = j['xlabel']?.toString().trim() ?? '';
+        _peakError = '';
+        peaks = (j['peaks'] as List).cast<Map<String, dynamic>>();
       });
     } catch (e) {
-      if (mounted && request == _peakId) setState(() => peaks = <Map<String, dynamic>>[]);
+      if (!mounted || request != _peakId || active != source) return;
+      setState(() {
+        peaks = [];
+        _peakError = '找峰失败 · $e';
+      });
     }
   }
 
@@ -887,32 +1050,54 @@ class _HomePageState extends State<HomePage> {
         w: _lastCanvasSize?.width ?? 1200, h: _lastCanvasSize?.height ?? 700);
   }
 
-  String _viewQuery() {
-    var q = '';
-    if (view != null) {
-      q += '&xmin=' + view![0].toStringAsFixed(3) + '&xmax=' + view![1].toStringAsFixed(3);
-    }
-    q += '&grid=' + (advGrid ? '1' : '0');
-    q += '&title=' + (advTitle ? '1' : '0');
-    q += '&yticks=' + (advYTicks ? '1' : '0');
-    q += '&palette=' + Uri.encodeComponent(_paletteArg());
-    q += '&preset=' + Uri.encodeComponent(advPreset);
-    q += '&tickin=' + (advTickIn ? '1' : '0');
-    q += '&minor=' + (advMinor ? '1' : '0');
-    q += '&frame=' + (advFrame ? '1' : '0');
-    for (final e in [
-      ['pthr', advPthr.text],
-      ['pdist', advPdist.text],
-      ['ymin', advYmin.text],
-      ['ymax', advYmax.text],
-      ['ttl', advTtl.text],
-    ]) {
-      final v = e[1].trim();
-      if (v.isNotEmpty) {
-        q += '&' + e[0] + '=' + Uri.encodeComponent(v);
+  Map<String,String> _appliedLabels = const {};
+  Map<String,String> _plotOptions() => {
+    ...rangeQuery(view, axis: true),
+    ..._peakSettings.query,
+    ..._appliedLabels,
+    'grid': advGrid ? '1' : '0',
+    'title': advTitle ? '1' : '0',
+    'yticks': advYTicks ? '1' : '0',
+    'palette': _paletteArg(),
+    'preset': advPreset,
+    'tickin': advTickIn ? '1' : '0',
+    'minor': advMinor ? '1' : '0',
+    'frame': advFrame ? '1' : '0',
+  };
+
+  String _viewQuery() => '&${Uri(queryParameters: _plotOptions()).query}';
+
+  void _applyAdvanced() {
+    try {
+      final settings = PeakSettings.read(advPthr.text, advPdist.text);
+      final lower = advYmin.text.trim(), upper = advYmax.text.trim();
+      final lo = double.tryParse(lower), hi = double.tryParse(upper);
+      if ((lower.isNotEmpty && (lo == null || !lo.isFinite)) ||
+          (upper.isNotEmpty && (hi == null || !hi.isFinite)) ||
+          (lo != null && hi != null && lo >= hi)) {
+        throw const FormatException('Y 轴范围无效，请检查上下限。');
       }
+      setState(() {
+        _peakSettings = settings;
+        _appliedLabels = {
+          if (lo != null) 'ymin': '$lo',
+          if (hi != null) 'ymax': '$hi',
+          if (advTtl.text.trim().isNotEmpty) 'ttl': advTtl.text.trim(),
+        };
+        picked = null;
+        peaks = [];
+        _leaveQuickView();
+        seq++;
+        status = '已应用 · 峰阈值 ${settings.threshold}% · 最小间距 ${settings.distance} $_xUnit';
+      });
+      if (active == null) return;
+      final box = _lastCanvasSize ?? const Size(1200, 700);
+      _refreshPreview(w: box.width, h: box.height);
+      if (tab == 2) _refreshAlt(box.width, box.height);
+      unawaited(loadPeaks());
+    } on FormatException catch (e) {
+      _fail(e.message);
     }
-    return q;
   }
 
   static const List<String> chartNames = [
@@ -925,110 +1110,46 @@ class _HomePageState extends State<HomePage> {
   ];
 
   Future<Uint8List?> _safeBytes(String path) async {
+    final request = ++_altId;
     try {
-      return await api.getBytes(path);
+      final bytes = await api.getBytes(path);
+      if (!mounted || request != _altId) return null;
+      return bytes;
     } catch (e) {
-      _altErr = e.toString();
+      if (mounted && request == _altId) _altErr = e.toString();
       return null;
     }
   }
 
-  Future<void> runQuant() async {
+  Future<void> _withCsv(String name, TextEditingController field) async {
     if (active == null) {
-      setState(() => status = '先选一条谱');
+      _fail('请先在文件列表中选一条光谱。');
       return;
     }
+    final selection = _selectionId;
     try {
-      setState(() => status = '选标定曲线…');
-      final j = await api.getJson('/api/pick') as Map<String, dynamic>;
-      final paths = (j['paths'] as List? ?? <dynamic>[]).cast<String>();
+      final j = await api.getJson('/api/pick?kind=csv');
+      if (!mounted || selection != _selectionId) return;
+      final paths = (j['paths'] as List? ?? const []).cast<String>();
       if (paths.isEmpty) {
-        setState(() => status = '已取消');
+        _notify('已取消选择。');
         return;
       }
-      await _doQuant(paths.first);
+      if (paths.length != 1 || !paths.single.toLowerCase().endsWith('.csv')) {
+        _fail('请只选一份 CSV。');
+        return;
+      }
+      field.text = paths.single;
+      await runTool(name);
     } catch (e) {
-      setState(() => status = '定量失败：' + e.toString());
+      if (mounted && selection == _selectionId) _fail('读取 CSV 失败 · $e');
     }
   }
 
-  List<String> _twoPaths() {
-    final p = pickedPaths.toList();
-    if (p.length >= 2) return p.take(2).toList();
-    final sp = files
-        .where((f) => f.path.toLowerCase().endsWith('.jws') ||
-            f.path.toLowerCase().endsWith('.jrs') ||
-            f.path.toLowerCase().endsWith('.csv') ||
-            f.path.toLowerCase().endsWith('.txt'))
-        .map((f) => f.path)
-        .toList();
-    return sp.take(2).toList();
-  }
-
-  Future<void> runSubtractK(double k) async {
-    final p = _twoPaths();
-    if (p.length < 2) {
-      setState(() => status = 'A − k·B 需要两条谱（Ctrl+点选两条，A 在前）');
-      return;
-    }
-    try {
-      final q = Uri.encodeComponent(p.join('|'));
-      final j = await api.getJson(
-              '/api/tool?name=subtract_k&k=' + k.toStringAsFixed(2) + '&paths=' + q)
-          as Map<String, dynamic>;
-      final b64 = j['png_b64'] as String?;
-      if (b64 == null) return;
-      setState(() {
-        opView = true;
-        xrdView = false;
-        cmpView = false;
-        _alt = Future.value(base64Decode(b64));
-        _altNote = 'A − k·B';
-        status = 'A − ' + k.toStringAsFixed(2) + '·B';
-      });
-    } catch (e) {
-      setState(() => status = '相减失败：' + e.toString());
-    }
-  }
-
-  Future<void> runReplace() async {
-    final p = _twoPaths();
-    if (p.length < 2) {
-      setState(() => status = '谱段替换需要两条谱（第 1 条为目标谱）');
-      return;
-    }
-    final r = sel ?? view;
-    if (r == null) {
-      setState(() => status = '先在图上拖选一段要替换的区间');
-      return;
-    }
-    try {
-      final q = Uri.encodeComponent(p.join('|'));
-      final j = await api.getJson('/api/tool?name=replace&lo=' +
-              r[0].toStringAsFixed(1) +
-              '&hi=' +
-              r[1].toStringAsFixed(1) +
-              '&paths=' +
-              q) as Map<String, dynamic>;
-      final b64 = j['png_b64'] as String?;
-      if (b64 == null) return;
-      setState(() {
-        opView = true;
-        xrdView = false;
-        cmpView = false;
-        _alt = Future.value(base64Decode(b64));
-        _altNote = '谱段替换';
-        status = '已用第 2 条替换 ' +
-            r[0].toStringAsFixed(0) +
-            '–' +
-            r[1].toStringAsFixed(0) +
-            ' cm⁻¹';
-      });
-    } catch (e) {
-      setState(() => status = '替换失败：' + e.toString());
-    }
-  }
-
+  Future<void> runQuant() => _withCsv('quant', _calCtrl);
+  Future<void> runPeakSearch() => _withCsv('peak_search', _tabCtrl);
+  Future<void> runSubtractK(double k) => _runAnalysis('subtract_k', k: k);
+  Future<void> runReplace() => _runAnalysis('replace', useSelection: true);
   Future<void> _researchAssistant() async {
     await showDialog<void>(context:context,builder:(_)=>ResearchAssistant(api:api));
   }
@@ -1070,323 +1191,361 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> runPeakSearch() async {
-    if (active == null) {
-      setState(() => status = '先选一条谱');
-      return;
-    }
-    try {
-      setState(() => status = '选参考峰表（CSV：名称,峰位1,峰位2,…）…');
-      final j = await api.getJson('/api/pick') as Map<String, dynamic>;
-      final paths = (j['paths'] as List? ?? <dynamic>[]).cast<String>();
-      if (paths.isEmpty) {
-        setState(() => status = '已取消');
-        return;
-      }
-      final r = await api.getJson('/api/tool?name=peak_search&table=' +
-              Uri.encodeComponent(paths.first))
-          as Map<String, dynamic>;
-      final rows = (r['rows'] as List? ?? <dynamic>[]).cast<Map<String, dynamic>>();
-      if (rows.isEmpty) {
-        setState(() => status = '峰位检索：没有匹配（参考表里没有 ' +
-            (r['peaks']).toString() + ' 个峰附近的条目）');
-        return;
-      }
-      final top = rows.take(3).map((e) =>
-          (e['name'] ?? '') + ' ' + ((e['score'] ?? 0) as num).toStringAsFixed(0) + '%').join('；');
-      setState(() => status = '峰位检索（' + (r['peaks']).toString() + ' 个峰）：' + top);
-    } catch (e) {
-      _fail('峰位检索失败：' + e.toString());
-    }
+  Future<void> searchMineral() async {
+    _mineralCtrl.text = mineralQ.text.trim();
+    await _runMineralSearch();
   }
 
-  Future<void> _doQuant(String calPath) async {
-    // 响应值：优先用选中的峰，其次用最强峰
-    double? y;
-    if (picked != null) {
-      y = (picked!['y'] as num?)?.toDouble();
-    } else if (peaks.isNotEmpty) {
-      y = (peaks[0]['y'] as num?)?.toDouble();
-    }
-    var q = '/api/tool?name=quant&cal=' + Uri.encodeComponent(calPath);
-    if (y != null) q += '&y=' + y.toStringAsFixed(3);
-    final j = await api.getJson(q) as Map<String, dynamic>;
-    final b64 = j['png_b64'] as String?;
-    final pred = j['predict'] as Map<String, dynamic>?;
+  int _beginTool(String source, List<String> inputs, {int area = 4}) {
+    if (tab != area || _research) _switchTab(area);
     setState(() {
-      if (b64 != null) {
-        opView = true;
-        xrdView = false;
-        cmpView = false;
-        _alt = Future.value(base64Decode(b64));
-        _altNote = '标定曲线';
-      }
-      status = 'R²=' + ((j['r2'] ?? 0) as num).toStringAsFixed(5) +
-          '  LOD=' + ((j['lod'] ?? 0) as num).toStringAsFixed(3) +
-          '  LOQ=' + ((j['loq'] ?? 0) as num).toStringAsFixed(3) +
-          (pred == null
-              ? ''
-              : '  → 浓度 ' +
-                  ((pred['x'] ?? 0) as num).toStringAsFixed(3) +
-                  ' ± ' +
-                  ((pred['x_err'] ?? 0) as num).toStringAsFixed(3));
+      _clearTool();
+      _toolSource = source;
+      _toolInputs = List.unmodifiable(inputs);
+      _toolNote = '处理中…';
+      status = '$source · $_toolNote';
+    });
+    return _toolId;
+  }
+
+  void _toolFailure(int request, String message) {
+    if (!mounted || request != _toolId) return;
+    setState(() {
+      _toolNote = message;
+      status = message;
     });
   }
 
-  Future<void> searchMineral() async {
-    final kw = mineralQ.text.trim();
-    if (kw.isEmpty) {
-      setState(() => status = '输入矿物名或元素符号');
-      return;
-    }
-    try {
-      setState(() => status = '查矿物库…');
-      final j = await api.getJson('/api/mineral?q=' + Uri.encodeComponent(kw))
-          as Map<String, dynamic>;
-      final items = (j['items'] as List? ?? <dynamic>[]).cast<Map<String, dynamic>>();
-      if (items.isEmpty) {
-        setState(() => status = '矿物库里没有「' + kw + '」');
-        return;
-      }
-      final it = items.first;
-      final bands = (it['bands'] as List? ?? <dynamic>[]);
-      final top = bands.isEmpty
-          ? ''
-          : '  最强峰 ' +
-              ((bands.first['x'] ?? 0) as num).toStringAsFixed(1) +
-              ' cm⁻¹';
-      setState(() => status = (it['cn'] ?? '') +
-          '（' +
-          (it['en'] ?? '') +
-          '）' +
-          (it['formula'] ?? '') +
-          ' ' +
-          (it['system'] ?? '') +
-          top +
-          (items.length > 1 ? '  另有 ' + (items.length - 1).toString() + ' 条' : ''));
-    } catch (e) {
-      setState(() => status = '矿物查询失败：' + e.toString());
+  Uint8List? _resultImage(Map<String, dynamic> result) {
+    final encoded = result.remove('png_b64') ?? result.remove('png');
+    result.remove('png');
+    if (encoded is! String || encoded.isEmpty) return null;
+    return base64Decode(encoded);
+  }
+
+  Future<void> _analysisAction(AnalysisAction action) async {
+    final call = action.call();
+    if (call.path == '/api/fit') {
+      await runFit(requireRange: action.label == '对选区拟合');
+    } else if (call.path == '/api/report') {
+      await makeReport();
+    } else {
+      await _runAnalysis(call.query['name'] ?? 'peaks');
     }
   }
 
-  Future<void> runTool(String name) async {
-    final paths = pickedPaths.length >= 2
-        ? pickedPaths.toList()
-        : files
-            .where((f) => f.path.toLowerCase().endsWith('.jws') ||
-                f.path.toLowerCase().endsWith('.jrs') ||
-                f.path.toLowerCase().endsWith('.csv') ||
-                f.path.toLowerCase().endsWith('.txt'))
-            .map((f) => f.path)
-            .toList();
-    if (paths.length < 2) {
-      setState(() => status = '至少要两条光谱（Ctrl+点选多条）');
-      return;
-    }
-    setState(() => status = name + ' 计算中…');
+  Future<void> runTool(String name) => _runAnalysis(name);
+  Future<void> runOp(String op) => _runAnalysis(op, operation: true);
+
+  Future<void> _runAnalysis(String name, {bool operation = false,
+      bool useSelection = false, double? k}) async {
+    const labels = {
+      'cluster': '聚类分析', 'map': '二维成像热图', 'overlay': '多谱叠加',
+      'grid': '拼版 A/B/C', 'identify': '定性鉴定', 'pair': '配对比较',
+      'identify_batch': '批量鉴定', 'pair_batch': '批量配对',
+      'quant': '标定曲线预览', 'peak_search': '峰位检索', 'peaks': '峰位表',
+      'average': '平均光谱', 'subtract': 'A−B', 'similarity': '相似度矩阵',
+      'concat': '拼接', 'replace': '用 B 替换 A 的选区', 'subtract_k': 'A−k·B',
+    };
+    const single = {'identify', 'pair', 'quant', 'peak_search', 'peaks'};
+    const pairs = {'replace', 'subtract_k', 'subtract'};
+    final source = active;
+    final multi = !single.contains(name);
+    final selected = pickedPaths.toList();
+    final inputs = <String>[];
+    final query = <String, String>{
+      if (name != 'peaks') (operation ? 'op' : 'name'): name,
+      ..._peakSettings.query,
+    };
+    var window = sel;
     try {
-      final q = Uri.encodeComponent(paths.join('|'));
-      final j = await api.getJson('/api/tool?name=' + name + '&paths=' + q)
-          as Map<String, dynamic>;
-      if (j['rows'] != null && j['count'] != null) {
-        final rows = (j['rows'] as List).cast<Map<String, dynamic>>();
-        final good = rows.where((r) => (r['best'] ?? '') != '').length;
-        final head = rows
-            .take(3)
-            .map((r) =>
-                (r['file'] ?? '') + '→' + (r['best'] ?? '?').toString())
-            .join('；');
-        setState(() => status = (name == 'identify_batch' ? '批量鉴定' : '批量配对') +
-            '：' + good.toString() + '/' + rows.length.toString() + ' 有结果  ' + head +
-            (j['csv'] != null ? '  CSV: ' + j['csv'].toString() : ''));
-        return;
+      if (multi) {
+        query['paths'] = selectedCurves(selected, maximum: pairs.contains(name) ? 2 : null);
+        inputs.addAll(selected);
+      } else {
+        if (source == null) throw const FormatException('请先在文件列表中选一条光谱。');
+        inputs.add(source);
+        query['expected'] = source;
       }
-      if (j['verdict'] != null || j['rows'] != null) {
-        final msg = j['verdict'] != null
-            ? '鉴定（库 ' + (j['total']).toString() + ' 条）：' + j['verdict'].toString()
-            : '配对（参考 ' +
-                (j['refs']).toString() +
-                ' 条）：最佳 ' +
-                (((j['rows'] as List).isEmpty)
-                    ? '无'
-                    : ((j['rows'] as List).first as Map)['name'].toString());
-        setState(() => status = msg);
-        return;
-      }
-      final b64 = j['png_b64'] as String?;
-      if (b64 == null) {
-        setState(() => status = name + ' 没有返回图');
-        return;
-      }
-      final bytes = base64Decode(b64);
-      String note = {
-        'cluster': '聚类树状图',
-        'map': '二维成像热图',
-        'overlay': '多谱叠加',
-        'grid': '拼版（A/B/C）'
-      }[name] ??
-          name;
-      setState(() {
-        opView = true;
-        xrdView = false;
-        cmpView = false;
-        _alt = Future.value(bytes);
-        _altNote = note;
-        if (name == 'cluster') {
-          final groups = (j['groups'] as Map?) ?? {};
-          final names = groups.keys.map((k) => k.toString() + '(' +
-              (groups[k] as List).length.toString() + ')').join(' ');
-          status = '聚类：' + (j['count']).toString() + ' 条 → ' + names +
-              '，阈值 ' + ((j['cut'] ?? 0) as num).toStringAsFixed(3);
-        } else if (name == 'map') {
-          status = '热图 ' + (j['rows']).toString() + '×' + (j['cols']).toString() +
-              '，共 ' + (j['count']).toString() + ' 个点位';
-        } else {
-          final n = j['count'] ?? j['points'] ?? 0;
-          status = note + '：' + n.toString() + ' 条';
+      if (name == 'quant' || name == 'peak_search') {
+        final calibration = name == 'quant';
+        final field = calibration ? _calCtrl : _tabCtrl;
+        final csv = field.text.trim();
+        if (csv.isEmpty) {
+          await _withCsv(name, field);
+          return;
         }
-      });
-    } catch (e) {
-      _fail(name + ' 失败：' + e.toString());
-    }
-  }
-
-  Future<void> runOp(String op) async {
-    final paths = pickedPaths.length >= 2
-        ? pickedPaths.toList()
-        : files
-            .where((f) =>
-                f.path.toLowerCase().endsWith('.jws') ||
-                f.path.toLowerCase().endsWith('.jrs') ||
-                f.path.toLowerCase().endsWith('.csv') ||
-                f.path.toLowerCase().endsWith('.txt'))
-            .map((f) => f.path)
-            .toList();
-    if (paths.length < 2) {
-      setState(() => status = '至少要两条光谱（Ctrl+点选多条）');
+        if (!csv.toLowerCase().endsWith('.csv')) {
+          throw const FormatException('请在参数栏选择 CSV 文件。');
+        }
+        inputs.add(csv);
+        query[calibration ? 'cal' : 'table'] = csv;
+        if (calibration) window = null;
+      }
+      if (name == 'subtract_k') query['k'] = (k ?? substK).toString();
+      if (name == 'replace') {
+        if (!useSelection) window = manualWindow(_loCtrl.text, _hiCtrl.text) ?? window;
+        if (window == null) throw const FormatException('请先拖选要替换的谱段，或填写两个替换端点。');
+      }
+      query.addAll(rangeQuery(window, axis: multi && name != 'replace'));
+    } on FormatException catch (e) {
+      _fail(e.message);
       return;
     }
-    setState(() => status = op + ' 计算中…');
+    final endpoint = operation ? '/api/ops' : name == 'peaks' ? '/api/peaks' : '/api/tool';
+    final label = name == 'subtract_k' ? 'A − ${query['k']}·B' : labels[name] ?? name;
+    final selection = name == 'quant' ? '仅标定数据' :
+        (multi && window == null ? '勾选的 ${inputs.length} 条光谱' : _rangeLabel(window));
+    final request = _beginTool('$label · $selection', inputs);
     try {
-      final q = Uri.encodeComponent(paths.join('|'));
-      final j = await api.getJson('/api/ops?op=' + op + '&paths=' + q)
-          as Map<String, dynamic>;
-      if (j['matrix'] != null) {
-        final w = j['worst'] as Map<String, dynamic>? ?? {};
-        setState(() => status = '相似度矩阵 ' + (j['count']).toString() +
-            ' 条；最不像的一对 r=' + ((w['r'] ?? 0) as num).toStringAsFixed(3) +
-            '（' + (w['a']?.toString() ?? '') + ' vs ' + (w['b']?.toString() ?? '') + '）');
-        return;
+      final raw = await api.getJson(ToolCall(endpoint, query).url);
+      if (!mounted || request != _toolId) return;
+      final result = Map<String,dynamic>.from(raw as Map);
+      final image = _resultImage(result);
+      final rows = result['rows'];
+      var note = '已完成';
+      if (name == 'quant') {
+        result.remove('predict');
+        final warning = result['warning'] ?? '未核对响应来源、单位和标定条件。';
+        note = '浓度列 ${result['concentration_column'] ?? '未标明'} · 响应列 ${result['response_column'] ?? '未标明'}'
+            ' · R² = ${measurementText(result['r2'], digits: 5)} · $warning'
+            ' 正式定量请前往科研工作台，核对响应和质控。';
+      } else if (name == 'map') {
+        note = '${result['rows'] ?? '—'} × ${result['cols'] ?? '—'} · ${result['count'] ?? '—'} 个点位'
+            ' · 缺峰 ${result['missing'] ?? '—'}';
+      } else if (name == 'peaks') {
+        note = '${(result['peaks'] as List?)?.length ?? 0} 个峰 · ${axisUnit(result)}';
+      } else if (result['verdict'] != null) {
+        note = result['verdict'].toString();
+      } else if (rows is List) {
+        note = rows.isEmpty ? '没有匹配结果' : '${rows.length} 条结果';
+      } else if (result['worst'] is Map) {
+        final worst = result['worst'] as Map;
+        note = '最低相关系数 r = ${measurementText(worst['r'])} · ${worst['a']} / ${worst['b']}';
+      } else if (result['points'] != null) {
+        note = '${result['points']} 点';
+      } else if (result['count'] != null) {
+        note = '${result['count']} 条光谱';
       }
-      final b64 = j['png_b64'] as String?;
-      if (b64 == null) {
-        setState(() => status = op + ' 没有返回图');
-        return;
-      }
-      final bytes = base64Decode(b64);
       setState(() {
-        opView = true;
-        xrdView = false;
-        cmpView = false;
-        _alt = Future.value(bytes);
-        _altNote = {'average': '平均光谱', 'subtract': 'A−B', 'concat': '拼接'}[op] ?? op;
-        status = _altNote + '：' + (j['points'] ?? 0).toString() + ' 点';
+        _toolPng = image;
+        _toolResult.addAll(result);
+        _toolNote = note;
+        status = '$label · $note';
       });
     } catch (e) {
-      setState(() => status = op + ' 失败：' + e.toString());
+      _toolFailure(request, exportFailure(e, '$label 失败 · '));
     }
   }
+  Map<String, String> get _comparisonSources => {
+    'expected': active!, 'expected_cif': _structurePath!,
+  };
 
   Future<void> runXrdCompare() async {
-    if (active == null) {
-      setState(() => status = '先在文件页签选一条实测谱');
+    final source = active, cif = _structurePath;
+    if (source == null || cif == null) {
+      _fail('请先选择实测衍射谱，再载入要比较的 CIF。');
       return;
     }
     if (comparing) return;
+    if (_xUnit != '°' && _xUnit != '单位未标明') {
+      _fail('实测谱横轴为 $_xUnit，XRD 比对需要 2θ（°）。');
+      return;
+    }
+    if (_xUnit != '°') {
+      final confirmed = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+        title: const Text('请核对实测谱的横轴'),
+        content: Text('${leafName(source)} 未标明轴单位。请确认横轴是 2θ，单位为度。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('确认是 2θ（°）')),
+        ],
+      ));
+      if (!mounted || confirmed != true || source != active || cif != _structurePath) return;
+    }
+    if (tab != 1 || _research) _switchTab(1);
+    final request = ++_compareId;
     setState(() {
       comparing = true;
-      status = '比对中（首次要 30 s 左右，之后有缓存）…';
+      cmpView = false;
+      xrdCmp = null;
+      status = '正在比对 ${leafName(source)} 和 ${leafName(cif)}…';
     });
     try {
-      final j = await api.getJson('/api/xrd/compare') as Map<String, dynamic>;
+      final url = ToolCall('/api/xrd/compare', _comparisonSources).url;
+      final j = await api.getJson(url) as Map<String, dynamic>;
+      if (!mounted || request != _compareId || active != source || _structurePath != cif) return;
       setState(() {
         xrdCmp = j;
         cmpView = true;
         xrdView = false;
         _alt = null;
         seq++;
-        status = '比对完成：r=' +
-            (j['r'] as num).toStringAsFixed(3) +
-            '，命中 ' +
-            j['hit'].toString() +
-            '/' +
-            j['total'].toString() +
-            '（' +
-            (j['verdict'] as String? ?? '') +
-            '）';
+        status = '比对完成 · r = ${measurementText(j['r'])} · 命中 ${j['hit'] ?? '—'}'
+            '/${j['total'] ?? '—'} · ${j['verdict'] ?? ''}';
       });
       _refreshAlt(_lastCanvasSize?.width ?? 1200, _lastCanvasSize?.height ?? 700);
     } catch (e) {
-      setState(() => status = '比对失败：' + e.toString());
+      if (mounted && request == _compareId) _fail('比对失败 · $e');
     } finally {
-      if (mounted) setState(() => comparing = false);
+      if (mounted && request == _compareId) setState(() => comparing = false);
     }
   }
+
+  List<String> get _visibleCurves => files.where((f) => isCurvePath(f.path) &&
+      f.name.toLowerCase().contains(_fileFilter.trim().toLowerCase())).map((f) => f.path).toList();
+
+  void _changeSelection(Iterable<String> changes) {
+    final updated = changes.toSet();
+    setState(() {
+      pickedPaths = updated;
+      _clearTool();
+      if (tab == 2 && {'waterfall', 'mirror'}.contains(chartKeys[chartType])) {
+        ++_altId;
+        _alt = null;
+        _altErr = '';
+        seq++;
+      }
+      status = '已勾选 ${pickedPaths.length} 条光谱 · 按勾选顺序计算';
+    });
+  }
+
+  void _togglePath(String path) {
+    if (!isCurvePath(path)) {
+      _fail('多谱分析仅支持光谱文件。');
+      return;
+    }
+    final next = pickedPaths.toSet();
+    if (!next.add(path)) next.remove(path);
+    _changeSelection(next);
+  }
+
+  Future<bool> _inputList(String title, List<String> inputs, {String? confirm, String? note}) async {
+    final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+      title: Text(title),
+      content: SizedBox(width: 520, height: 290, child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (note != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(note)),
+          Expanded(child: ListView.builder(itemCount: inputs.length,
+            itemBuilder: (context, i) => Padding(padding: const EdgeInsets.symmetric(vertical: 4),
+                child: SelectableText('${i + 1}.  ${inputs[i]}')))),
+        ],
+      )),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(confirm == null ? '关闭' : '取消')),
+        if (confirm != null)
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(confirm)),
+      ],
+    ));
+    return ok == true;
+  }
+
+  Widget _selectionControls() => Wrap(spacing: 6, runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center, children: [
+      _actionBtn('已选 ${pickedPaths.length} 条', () =>
+          _inputList('计算顺序 · 第 1 条为 A，第 2 条为 B', pickedPaths.toList()),
+          enabled: pickedPaths.isNotEmpty),
+      _actionBtn(_fileFilter.trim().isEmpty ? '全选光谱' : '全选筛选结果',
+          () => _changeSelection(_visibleCurves), enabled: _visibleCurves.isNotEmpty),
+      _actionBtn('清空勾选', () => _changeSelection(const []), enabled: pickedPaths.isNotEmpty),
+    ],
+  );
 
   void _stopPoll() {
     _poll?.cancel();
     _poll = null;
   }
 
-  Future<void> _applyBatch(Map<String, dynamic> j) async {
+  String _batchFolder = '';
+  bool _batchStarting = false;
+  void _batchSummary() {
+    _inputList('批处理记录 · 成功 $bDone · 失败 $bFailed', bLog.toList(),
+        note: _batchFolder.isEmpty ? null : '保存位置 · $_batchFolder');
+  }
+
+  void _applyBatch(Map<String, dynamic> j, int request) {
+    if (!mounted || request != _batchId) return;
+    _stopPoll();
     setState(() {
-      batching = (j['running'] as bool?) ?? false;
+      batching = j['running'] == true;
       bTotal = (j['total'] as int?) ?? 0;
       bDone = (j['done'] as int?) ?? 0;
       bFailed = (j['failed'] as int?) ?? 0;
       bCurrent = (j['current'] as String?) ?? '';
+      _batchFolder = (j['out'] as String?) ?? '';
       bLog = ((j['log'] as List?) ?? <dynamic>[]).cast<String>();
-      status = batching
-          ? '批处理中 ' + bDone.toString() + '/' + bTotal.toString()
-          : '批处理结束：成功 ' + bDone.toString() + '，失败 ' + bFailed.toString();
+      final stage = j['cancel'] == true ? (batching ? '正在取消' : '已取消') :
+          (batching ? '批处理中' : '批处理完成');
+      status = '$stage · ${bDone + bFailed}/$bTotal · 成功 $bDone · 失败 $bFailed';
     });
-    if (!batching) _stopPoll();
+    if (batching) _scheduleBatchPoll(request);
+  }
+
+  void _scheduleBatchPoll(int request) {
+    _poll = Timer(const Duration(milliseconds: 800), () async {
+      try {
+        final state = await api.getJson('/api/batch/status') as Map<String, dynamic>;
+        _applyBatch(state, request);
+      } catch (e) {
+        if (!mounted || request != _batchId) return;
+        _notify('批处理状态暂时不可用，正在重试 · $e');
+        _scheduleBatchPoll(request);
+      }
+    });
   }
 
   Set<String> batchFmts = {'csv', 'png'};
   bool batchSkip = true;
 
   Future<void> startBatch() async {
-    if (files.isEmpty) {
-      setState(() => status = '先在文件页签加入要处理的文件');
+    if (batching || _batchStarting) return;
+    final pending = pickedPaths.isEmpty;
+    final paths = pending ? _visibleCurves : pickedPaths.toList();
+    final formats = batchFmts.toList();
+    final skip = batchSkip;
+    final generation = _selectionId;
+    if (paths.isEmpty) {
+      _fail('请先导入光谱，或调整文件筛选条件。');
       return;
     }
+    if (formats.any((f) => !{'csv','png'}.contains(f)) &&
+        paths.any((p) => !RegExp(r'\.j(ws|rs)$',caseSensitive: false).hasMatch(p))) {
+      _fail('XLSX 和峰表批处理仅支持 JWS/JRS。当前列表包含其他格式，请仅勾选 JWS/JRS 或改用 CSV、PNG。');
+      return;
+    }
+    _batchStarting = true;
     try {
-      final j = await api.postJson('/api/batch/start', {
-        'paths': files.map((f) => f.path).toList(),
-        'formats': batchFmts.toList(),
-        'skip_existing': batchSkip,
-      }) as Map<String, dynamic>;
-      await _applyBatch(j);
+      final confirmed = await _inputList('批量导出 · ${paths.length} 份', paths,
+        note: '${pending ? '尚未勾选。将全选当前列表内可用的光谱。' : '仅处理已勾选的光谱。'}'
+          '\n格式 · ${formats.join('、').toUpperCase()} · ${skip ? '跳过已有文件' : '允许覆盖同名文件'}',
+        confirm: pending ? '全选并选择保存目录' : '选择保存目录');
+      if (!mounted || !confirmed || generation != _selectionId) return;
+      if (pending) _changeSelection(paths);
+      final request = ++_batchId;
       _stopPoll();
-      _poll = Timer.periodic(const Duration(milliseconds: 800), (t) async {
-        try {
-          final s = await api.getJson('/api/batch/status') as Map<String, dynamic>;
-          await _applyBatch(s);
-        } catch (_) {
-          _stopPoll();
-        }
-      });
+      final j = await api.postJson('/api/batch/start', {
+        'paths': paths, 'formats': formats, 'skip_existing': skip,
+      }) as Map<String, dynamic>;
+      _applyBatch(j, request);
     } catch (e) {
-      setState(() => status = exportFailure(e, '批处理启动失败：'));
+      if (mounted) _notify(exportFailure(e, '批处理启动失败 · '));
+    } finally {
+      _batchStarting = false;
     }
   }
 
   Future<void> cancelBatch() async {
+    if (!batching) return;
+    _stopPoll();
+    final request = ++_batchId;
     try {
       final j = await api.postJson('/api/batch/cancel', {}) as Map<String, dynamic>;
-      await _applyBatch(j);
-    } catch (_) {}
+      _applyBatch(j, request);
+    } catch (e) {
+      if (!mounted || request != _batchId) return;
+      _fail('取消失败 · $e');
+      _scheduleBatchPoll(request);
+    }
   }
 
   Future<void> importCif() async {
@@ -1407,8 +1566,9 @@ class _HomePageState extends State<HomePage> {
         _research = false;
         tab = 1;
         _invalidateStructure();
-        cmpView = false;
-        opView = false;
+        _leaveQuickView();
+        _projectOrigin=null;
+        _stage=2;
         _structurePath=paths.first;
         unawaited(_checkArchive(_structurePath));
         cifName = (r['name'] as String?) ?? paths.first.split(RegExp(r'[\\/]')).last;
@@ -1419,6 +1579,7 @@ class _HomePageState extends State<HomePage> {
       });
       _refreshAlt(_lastCanvasSize?.width ?? 1200, _lastCanvasSize?.height ?? 700);
       await _loadGeometry3();
+      if(mounted&&request==_selectionId)await _openCurrentCrystal();
     } catch (e) {
       if (!mounted || request != _selectionId) return;
       setState(() => status = '导入失败：' + e.toString());
@@ -1426,90 +1587,131 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> makeReport() async {
-    if (active == null) {
-      setState(() => status = '先选一条谱');
+    final source = active;
+    if (source == null) {
+      _fail('请先选择一条光谱。');
       return;
     }
-    setState(() => status = '生成报告…');
+    final selection = _selectionId;
+    final interval = sel;
+    final settings = _peakSettings;
+    _notify('正在生成报告 · ${_rangeLabel(interval)}…');
     try {
-      final j = await api.getJson('/api/report') as Map<String, dynamic>;
+      final url = ToolCall('/api/report', settings.analysis(source, interval)).url;
+      final j = await api.getJson(url);
+      if (!mounted || selection != _selectionId || source != active) return;
       setState(() {
-        _lastReport = (j['path'] as String?) ?? '';
-        status = '报告已生成（${j["peaks"]??0} 个峰）· $_lastReport';
+        _lastReport = (j['path'] ?? j['saved']) as String?;
+        status = '已生成 ${leafName(source)} 的报告 · ${_rangeLabel(interval)}'
+            ' · ${j["peaks"] ?? "—"} 个峰 · ${_lastReport ?? ""}';
       });
     } catch (e) {
-      setState(() => status = exportFailure(e, '生成报告失败：'));
+      if (mounted && selection == _selectionId) _notify(exportFailure(e, '生成报告失败 · '));
     }
   }
 
+  Map<String, String> _chartOptions() => chartParameters(
+    type: chartKeys[chartType], source: active ?? '',
+    title: advTitle ? (_appliedLabels['ttl'] ?? '') : '',
+    window: sel ?? view, selected: pickedPaths, peaks: _peakSettings,
+  );
+
+  Future<void> _saveChart(String url) async {
+    final selection = _selectionId;
+    final j = await api.getJson(url);
+    if (!mounted || selection != _selectionId) return;
+    setState(() {
+      _lastExport = (j['path'] ?? j['saved']) as String?;
+      _lastReport = null;
+      status = '已导出 · ${_lastExport ?? ""}';
+    });
+  }
+
   Future<void> doExport(String fmt) async {
-    if (active == null) {
-      setState(() => status = '先选一条谱');
+    final source = active;
+    if (source == null) {
+      _fail('请先选择一条光谱。');
       return;
     }
-    var q = '/api/export?fmt=' + fmt + '&save=1' + _expectedCurve;
-    q += '&palette=' + Uri.encodeComponent(_paletteArg());
-    q += '&preset=' + Uri.encodeComponent(advPreset);
-    q += '&tickin=' + (advTickIn ? '1' : '0');
-    q += '&minor=' + (advMinor ? '1' : '0');
-    q += '&frame=' + (advFrame ? '1' : '0');
-    if (view != null) {
-      q += '&xmin=' + view![0].toStringAsFixed(2) + '&xmax=' + view![1].toStringAsFixed(2);
-    }
-    setState(() => status = '导出 ' + fmt.toUpperCase() + '…');
+    const figures = {'png', 'svg', 'pdf'};
+    final selection = _selectionId;
     try {
-      final j = await api.getJson(q) as Map<String, dynamic>;
-      setState(() {
-        _lastExport = (j['path'] as String?) ?? '';
-        _lastReport = null;
-        status = '已导出 ${fmt.toUpperCase()} · $_lastExport';
-      });
+      if (tab == 2 && _moleculePng != null && figures.contains(fmt)) {
+        _fail('当前显示分子图。请使用分子图导出，或返回光谱后导出图表。');
+        return;
+      }
+      if (fitView && figures.contains(fmt)) {
+        _fail('当前显示拟合结果。请先返回光谱后导出原图。');
+        return;
+      }
+      final custom = tab == 2 && chartType > 0 && figures.contains(fmt);
+      final interval = fmt == 'peaks' ? sel : (custom || !figures.contains(fmt)) ? sel ?? view : view;
+      final request = custom
+          ? ToolCall('/api/chart/export', {..._chartOptions(), 'fmt': fmt})
+          : ToolCall('/api/export', {
+              ...(_plotOptions()..remove('xmin')..remove('xmax')),
+              'fmt': fmt, 'save': '1', 'expected': source,
+              ...rangeQuery(interval, axis: true),
+              if (fmt == 'peaks') ...rangeQuery(interval),
+            });
+      _notify('导出 ${fmt.toUpperCase()} · ${_rangeLabel(interval)}…');
+      await _saveChart(request.url);
+    } on FormatException catch (e) {
+      _fail(e.message);
     } catch (e) {
+      if (!mounted || selection != _selectionId) return;
       if (e is ExportCancelled) {
-        if (mounted) setState(() => status = e.toString());
+        _notify(e.toString());
       } else {
-        _fail('导出失败：' + e.toString());
+        _fail('导出失败 · $e');
       }
     }
   }
 
   void _refreshAlt(double w, double h) {
     _altErr = '';
-    if (opView) {
-      return;
-    }
-    if (tab == 1 && cmpView) {
-      _altNote = 'XRD 比对';
-      _alt = _safeBytes('/api/xrd/compare?fmt=png&t=' + seq.toString());
+    if (opView) return;
+    if (tab == 1 && cmpView && active != null && _structurePath != null) {
+      _altNote = 'XRD 比对 · ${leafName(active!)} × ${leafName(_structurePath!)}';
+      _alt = _safeBytes(ToolCall('/api/xrd/compare', {
+        ..._comparisonSources, 'fmt': 'png', 't': '$seq',
+      }).url);
       return;
     }
     if (tab == 1 && xrdView) {
-      _altNote = 'XRD 模拟';
-      _alt = _safeBytes('/api/xrd?fmt=png&t=' + seq.toString());
+      _altNote = 'XRD 模拟 · ${cifName ?? ''}';
+      _alt = _safeBytes(ToolCall('/api/xrd', {
+        'fmt': 'png', 't': '$seq', if (_structurePath != null) 'expected_cif': _structurePath!,
+      }).url);
       return;
     }
-    if (tab == 1) {
-      _altNote = '结构预览';
-      // The interactive canvas requests PNG only on geometry failure.
-      _alt = null;
+    if (tab == 2 && chartType > 0 && active != null) {
+      _altNote = '${chartNames[chartType]} · ${leafName(active!)}';
+      try {
+        final q = _chartOptions();
+        if (q.containsKey('paths')) {
+          _altNote = '${chartNames[chartType]} · 按勾选顺序 ${pickedPaths.length} 条';
+        }
+        _alt = _safeBytes(ToolCall('/api/chart', {...q, 'fmt': 'png', 't': '$seq'}).url);
+      } on FormatException catch (e) {
+        ++_altId;
+        _altErr = e.message;
+        _alt = Future.value(null);
+      }
       return;
     }
-    if (tab == 2 && chartType > 0) {
-      final key = chartKeys[chartType];
-      _altNote = '图型：' + chartNames[chartType];
-      _alt = _safeBytes('/api/chart?type=' +
-          key +
-          '&fmt=png&path=' +
-          Uri.encodeQueryComponent(active ?? '') +
-          '&t=' +
-          seq.toString());
-      return;
-    }
+    ++_altId;
     _alt = null;
-    _altNote = '';
+    _altNote = tab == 1 ? '结构预览' : '';
   }
 
   void _refreshPreview({double w = 1200, double h = 700}) {
+    if (active == null) {
+      ++_previewId;
+      _prev = null;
+      geom = null;
+      return;
+    }
     final mode = tab == 2 ? 'figure' : 'spectrum';
     final request = ++_previewId;
     final q = '/api/preview?w=' +
@@ -1539,34 +1741,67 @@ class _HomePageState extends State<HomePage> {
     }();
   }
 
-  Future<void> runFit() async {
-    if (active == null || fitting) return;
+  Future<void> runFit({bool requireRange = false}) async {
+    if (fitting) return;
+    final source = active;
+    if (source == null) {
+      _fail('请先选择一条光谱。');
+      return;
+    }
+    final ToolCall call;
+    final List<double>? interval;
+    try {
+      call = fitRequest(source: source, lower: _fitLo.text, upper: _fitHi.text,
+          count: fitN, shared: fitShare, band: fitBand, requireRange: requireRange);
+      interval = manualWindow(_fitLo.text, _fitHi.text);
+    } on FormatException catch (e) {
+      _fail(e.message);
+      return;
+    }
+    final panel = _research || (tab != 0 && (tab != 2 || chartType != 0 || _moleculePng != null));
+    final detail = '${_rangeLabel(interval)} · 最多 $fitN 峰${fitShare ? ' · 同宽' : ''}';
+    final ticket = panel ? _beginTool('分峰拟合 · $detail', [source]) : null;
+    final request = ++_fitId;
+    final selection = _selectionId;
+    bool current() => mounted && request == _fitId && selection == _selectionId &&
+        active == source && (ticket == null || ticket == _toolId);
     setState(() {
       fitting = true;
-      status = sel == null ? '拟合中（全谱较慢）…' : '拟合中…';
+      fit = null;
+      fitPng = null;
+      fitView = false;
+      picked = null;
+      sel = interval;
+      peaks = [];
+      status = '拟合中 · $detail';
     });
-    final source = active;
-    final selection = _selectionId;
-    var q = '/api/fit?n=' + fitN.toString() + '&png=1' + _expectedCurve;
-    if (fitBand) q += '&band=1';
-    if (fitShare) q += '&share=1';
-    if (sel != null) {
-      q += '&lo=' + sel![0].toStringAsFixed(2) + '&hi=' + sel![1].toStringAsFixed(2);
-    }
+    unawaited(loadPeaks());
     try {
-      final j = await api.getJson(q) as Map<String, dynamic>;
-      if (!mounted || source != active || selection != _selectionId) return;
+      final raw = await api.getJson(call.url);
+      if (!current()) return;
+      final result = Map<String,dynamic>.from(raw as Map);
+      final image = _resultImage(result);
+      final note = 'R² = ${measurementText(result['r2'], digits: 5)} · ${(result['peaks'] as List?)?.length ?? 0} 个峰';
       setState(() {
-        fit = j;
-        fitPng = base64Decode(j['png'] as String);
-        fitView = true;
-        status = '拟合完成 R² = ' + (j['r2'] as num).toStringAsFixed(4);
+        fit = result;
+        fitPng = image;
+        fitView = !panel && image != null;
+        status = '拟合完成 · $note · $detail';
+        if (panel) {
+          _toolPng = image;
+          _toolResult.addAll(result);
+          _toolNote = note;
+        }
       });
     } catch (e) {
-      if (!mounted || source != active || selection != _selectionId) return;
-      setState(() => status = '拟合失败：' + e.toString());
+      if (!current()) return;
+      if (ticket != null) {
+        _toolFailure(ticket, '拟合失败 · $e');
+      } else {
+        _fail('拟合失败 · $e');
+      }
     } finally {
-      if (mounted) setState(() => fitting = false);
+      if (mounted && request == _fitId) setState(() => fitting = false);
     }
   }
 
@@ -1587,13 +1822,14 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> _addAndRefresh(List<String> paths,
       {String? recentRevision, bool remember = true}) async {
+    final request = ++_selectionId;
     final owner = _library;
     final r = await api.postJson('/api/add', {
       'paths': paths,
       if (!remember) 'remember': false,
       if (recentRevision != null) 'recent_revision': recentRevision,
     }) as Map<String, dynamic>;
-    if (!mounted || owner != _library) return;
+    if (!mounted || owner != _library || request != _selectionId) return;
     final list = (r['files'] as List? ?? <dynamic>[])
         .map((e) => FileItem.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -1610,6 +1846,18 @@ class _HomePageState extends State<HomePage> {
       await selectFile(target);
       return;
     }
+    if (paths.length == 1) {
+      final target = list.where((file) => file.path == paths.single).firstOrNull;
+      if (target != null && !target.path.toLowerCase().endsWith('.zip')) {
+        setState(() {
+          files = list;
+          _fileFilter = '';
+          _research = false;
+        });
+        await selectFile(target);
+        return;
+      }
+    }
     final notes = ((r['notes'] as List?) ?? <dynamic>[]).cast<String>();
     setState(() {
       if (list.isNotEmpty && (_research || tab == 1)) {
@@ -1618,7 +1866,8 @@ class _HomePageState extends State<HomePage> {
       }
       files = list;
       _clearCurveResults();
-      active = r['active'] as String?;
+      final source = r['active'] as String?;
+      active = isStructurePath(source) ? null : source;
       unawaited(_checkArchive(active));
       view = null;
       sel = null;
@@ -1628,7 +1877,7 @@ class _HomePageState extends State<HomePage> {
       status = '已加入 ' + (r['added'] ?? 0).toString() + ' 个文件' +
           (notes.isEmpty ? '' : '（' + notes.join('；') + '）');
     });
-    loadPeaks();
+    await _loadCurve();
   }
 
   Future<void> addFiles() async {
@@ -1707,23 +1956,24 @@ class _HomePageState extends State<HomePage> {
       setState(() {
         picked = hit;
         status = hit == null
-            ? '没点中峰（吸附半径 ' + tol.toStringAsFixed(0) + ' cm⁻¹）'
-            : '选中峰 ' + ((hit['x'] as num).toStringAsFixed(1)) + ' cm⁻¹';
+            ? '没点中峰（吸附半径 ${tol.toStringAsPrecision(3)} $_xUnit）'
+            : '选中峰 ${measurementText(hit['x'])} $_xUnit';
       });
       return;
     }
     final x1 = dataX(fit.toImgX(a.dx), g, view);
     final x2 = dataX(fit.toImgX(b.dx), g, view);
+    if (x1 == x2 || !x1.isFinite || !x2.isFinite) return;
     setState(() {
-      sel = [x1 < x2 ? x1 : x2, x1 < x2 ? x2 : x1];
-      // 选区同时写进分峰参数：用户框完直接点"分峰拟合"就是对这段拟合
-      _fitLo.text = sel![0].toStringAsFixed(1);
-      _fitHi.text = sel![1].toStringAsFixed(1);
-      status = '已选 ' +
-          sel![0].toStringAsFixed(1) +
-          ' – ' +
-          sel![1].toStringAsFixed(1) +
-          ' cm⁻¹（可点「对选区拟合」）';
+      sel = orderedRange(x1, x2);
+      _fitLo.text = _loCtrl.text = sel!.first.toString();
+      _fitHi.text = _hiCtrl.text = sel!.last.toString();
+      picked = null;
+      this.fit = null;
+      peaks = [];
+      ++_fitId;
+      fitting = false;
+      status = '已选 ${_rangeLabel(sel)}（可点「对选区拟合」）';
     });
     loadPeaks();
   }
@@ -1792,6 +2042,9 @@ class _HomePageState extends State<HomePage> {
                         children: [
                           ExcludeFocus(excluding: !_research, child: TickerMode(enabled: _research,
                             child: ProjectsDialog(key: _library, api: api, english: _english,
+                              windows:_editors,onKind:(kind){
+                                if(mounted&&_sampleKind!=kind)setState(()=>_sampleKind=kind);
+                              },
                               onLearn: _learning, onOpenTool: _openProjectFile))),
                           if (!_research) Column(children: [
                             DesktopTaskBar(english:_english,tok: tok, actions: _quickActions(compact)),
@@ -1869,9 +2122,10 @@ class _HomePageState extends State<HomePage> {
     ...switch (tab) {
       1 => [
         DesktopAction('导入 CIF', Icons.add_box_outlined, importCif),
-        DesktopAction('三维测量', Icons.view_in_ar_outlined, _openCrystalWalk),
+        if(cifName==null)DesktopAction('三维测量', Icons.view_in_ar_outlined, _openCrystalWalk),
         DesktopAction('XRD 模拟', Icons.stacked_line_chart, _quickXrd),
-        DesktopAction('出版图', Icons.photo_outlined, exportFigure),
+        if(_geom3!=null) DesktopAction('另存当前视角',Icons.add_photo_alternate_outlined,_saveCurrentView),
+        DesktopAction('多面体出版图', Icons.photo_outlined, exportFigure),
         DesktopAction('导出 CIF', Icons.download_outlined, () => _exportStruct('cif')),
       ],
       2 => [
@@ -1884,7 +2138,7 @@ class _HomePageState extends State<HomePage> {
         DesktopAction('搜索命令', Icons.search, openPalette),
       ],
       4 => [
-        DesktopAction('分峰拟合', Icons.multiline_chart, () => _runTool('/api/fit', {'band': '1'})),
+        DesktopAction('分峰拟合', Icons.multiline_chart, runFit),
         DesktopAction('批处理', Icons.play_circle_outline, startBatch),
         DesktopAction('分析报告', Icons.description_outlined, makeReport),
       ],
@@ -1919,7 +2173,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _showProjects() async {
-    if (mounted && !_research) setState(() => _research = true);
+    if (mounted && !_research) setState(() {_leaveQuickView();_research = true;});
   }
 
   Future<void> _projectDialog(Map<String,dynamic>? source, {String? tutorialKind,Map? practice,Map? recent}) async {
@@ -1944,12 +2198,16 @@ class _HomePageState extends State<HomePage> {
       _notify('未找到选定原件，请重新核对样品。');
       return;
     }
-    await selectFile(file);
-    if (mounted && active == file.path) {
-      final cif = RegExp(r'\.cif2?$', caseSensitive: false).hasMatch(file.path);
-      if (cif && (_structurePath != file.path || tab != 1)) return;
-      setState(() => _research = false);
-    }
+    await selectFile(file,origin:reply);
+    if (!mounted) return;
+    final cif = isStructurePath(file.path);
+    if (cif ? (_structurePath != file.path || tab != 1) : active != file.path) return;
+    setState(() {
+      _research = false;
+      if(cif)_projectOrigin = reply;
+      _stage=cif?2:1;
+    });
+    if (cif) await _openCurrentCrystal();
   }
 
   Future<void> _protect({Map? initial,bool interrupted=false}) async {
@@ -1973,6 +2231,7 @@ class _HomePageState extends State<HomePage> {
     try{
       final status=await client.postJson(protectionPath,{'action':'catalog'}) as Map;
       if(!mounted||client!=api||_exitWork!=null)return;
+      if(_nativeTools&&!_windows.active)_windows.root=Directory(status['folder']+'/tool-drafts');
       final interrupted=_recovery.begin(status['folder'],tick:tick);
       if(!_recovery.owner)return;
       if(interrupted||status['unreadable']==true){
@@ -1985,6 +2244,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _chooseDataRoot() async {
+    if(_windows.active){_notify('请先保留草稿并关闭编辑窗口，再切换数据目录。');return;}
     try {
       await _library.currentState?.flushLayout();
       if (!mounted) return;
@@ -2011,6 +2271,7 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       _recovery.close();
+      _windows.root=null;
       setState(() {
         _library = GlobalKey<ProjectsState>();
         _research = true;
@@ -2018,6 +2279,7 @@ class _HomePageState extends State<HomePage> {
         _archiveRequests.clear();
         _fileFilter = '';
         pickedPaths.clear();
+        _spectrumOrigin=_projectOrigin=null;
         _structurePath = null;
         _invalidateStructure();
         cifName = null;
@@ -2031,20 +2293,72 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Widget _tabs(bool compact) {
-    const names = ['科研工作台', '数据', '结构', '绘图', '检索', '分析'];
-    return TabStrip(
-      names: names.map(_tr).toList(),
-      icons: const [Icons.space_dashboard_outlined, Icons.dataset_outlined, Icons.view_in_ar_outlined,
-        Icons.show_chart, Icons.manage_search_outlined, Icons.science_outlined],
-      current: _research ? 0 : tab + 1,
-      height: 42, panelColor: tok.panel, accent: tok.accent,
-      lineColor: tok.line, textColor: tok.text, dimColor: tok.dim,
-      onSelected: (i) { if (i == 0) { _showProjects(); } else { _switchTab(i - 1); } },
-      trailing: compact ? null : TextButton.icon(
-        onPressed: _learning, icon: const Icon(Icons.school_outlined, size: 17),
-        label: Text(_tr('学习中心'))),
-    );
+  Widget _tabs(bool compact) => ResearchNavigation(
+    tok:tok,stage:_stage,kind:_research?_sampleKind:tab==1&&_structurePath!=null?'structure':
+        files.where((f)=>f.path==active).firstOrNull?.kind,
+    english:_english,changeStage:(i)=>setState(()=>_stage=i),run:_navigate,
+    windows:_editors,preferences:_nativeTools?File(_preferencesRoot.path+'/navigation.json'):null);
+
+  Future<void> _navigate(String action) async {
+    switch(action){
+      case 'home':await _showProjects();return;
+      case 'learn':_learning();return;
+      case 'library':_switchTab(3);return;
+      case 'structure':
+        if (_research && _sampleKind != null) {
+          await _library.currentState?.navigate('crystal');
+          return;
+        }
+        _switchTab(1);return;
+      case 'data':
+        if (_research && _sampleKind != null) {
+          final curve = const {'ir', 'raman', 'uvvis', 'xrd'}.contains(_sampleKind);
+          await _library.currentState?.navigate(curve ? 'open' : 'source');
+          return;
+        }
+        _switchTab(0);return;
+      case 'open':
+      case 'plot':
+        if(_research){await _library.currentState?.navigate('open');if(!mounted||_research)return;}
+        if(tab!=1)_switchTab(2);
+        return;
+      case 'quick':
+        if(_research&&_sampleKind!=null){
+          if(!const {'ir','raman','uvvis','xrd'}.contains(_sampleKind)){
+            _notify('快速分析需要一份光谱或衍射原件。');return;
+          }
+          await _library.currentState?.navigate('open');
+          if(!mounted||_research)return;
+        }
+        _switchTab(4);return;
+      case 'cif':await importCif();return;
+      case 'crystal':
+        if(!_research){if(cifName==null){await importCif();}else{await _openCrystalWalk();}return;}
+        break;
+      case 'spectrumReport':
+        if(_research){
+          if(!const {'ir','raman','uvvis','xrd'}.contains(_sampleKind)){
+            _notify('请先选择光谱或衍射原件。');return;
+          }
+          await _library.currentState?.navigate('open');
+          if(!mounted||_research)return;
+        }
+        if(tab!=1&&active!=null){await makeReport();return;}
+        _notify('请先打开要报告的光谱。');return;
+    }
+    if(!_research&&action!='import'){
+      // Never apply a quick file command to an unrelated background project.
+      if(action=='fit'||action=='peaks'||action=='preprocess'||action=='quant'||action=='pls'||action=='table'||action=='xrd'||action=='color'||action=='section'){
+        final origin=tab==1?_projectOrigin:_spectrumOrigin;
+        if(_library.currentState?.matches(origin,_workspacePath)!=true){
+          _notify('请先将当前原件归档到样品，然后选择对应的分析工具。');
+          await _archiveCurrent();return;
+        }
+      }
+      await _showProjects();
+    }
+    if(action=='import'&&!_research){_importCurrent();return;}
+    await _library.currentState?.navigate(action);
   }
 
   Widget _treeModeBtn(String label, String mode) {
@@ -2122,6 +2436,9 @@ class _HomePageState extends State<HomePage> {
                 hintText: '筛选文件名', border: OutlineInputBorder()),
             ),
           ),
+          if (files.isNotEmpty)
+            Padding(padding: const EdgeInsets.fromLTRB(8, 2, 8, 4),
+              child: _selectionControls()),
           Expanded(
             child: filtered.isEmpty
                 ? Center(
@@ -2159,14 +2476,7 @@ class _HomePageState extends State<HomePage> {
                                   keys.contains(LogicalKeyboardKey.shiftLeft) ||
                                   keys.contains(LogicalKeyboardKey.shiftRight);
                               if (multi) {
-                                setState(() {
-                                  if (pickedPaths.contains(f.path)) {
-                                    pickedPaths.remove(f.path);
-                                  } else {
-                                    pickedPaths.add(f.path);
-                                  }
-                                  status = '已选 ' + pickedPaths.length.toString() + ' 条';
-                                });
+                                _togglePath(f.path);
                                 return;
                               }
                               if (_scaffold.currentState?.isDrawerOpen == true) Navigator.of(context).pop();
@@ -2177,12 +2487,12 @@ class _HomePageState extends State<HomePage> {
                               decoration: BoxDecoration(
                                 color: pickedPaths.contains(f.path)
                                     ? tok.accentBg
-                                    : (f.path == active
+                                    : (f.path == _workspacePath
                                         ? tok.accentBg
                                         : Colors.transparent),
                                 border: Border(
                                   left: BorderSide(
-                                    color: f.path == active ? tok.accent : Colors.transparent,
+                                    color: f.path == _workspacePath ? tok.accent : Colors.transparent,
                                     width: 2,
                                   ),
                                 ),
@@ -2194,13 +2504,17 @@ class _HomePageState extends State<HomePage> {
                                         overflow: TextOverflow.ellipsis,
                                         style: TextStyle(
                                           fontSize: 11.5,
-                                          color: f.path == active ? tok.accent : tok.dim,
-                                          fontWeight: f.path == active
+                                          color: f.path == _workspacePath ? tok.accent : tok.dim,
+                                          fontWeight: f.path == _workspacePath
                                               ? FontWeight.w600
                                               : FontWeight.normal,
                                         )),
                                   ),
-                                  if (cifName != null && f.name == cifName)
+                                  if (pickedPaths.contains(f.path))
+                                    Padding(padding: const EdgeInsets.only(right: 4),
+                                      child: Text('#${pickedPaths.toList().indexOf(f.path) + 1}',
+                                        style: TextStyle(fontSize: 11, color: tok.accent))),
+                                  if (f.path == _structurePath)
                                     Container(
                                       margin: const EdgeInsets.only(right: 4),
                                       padding: const EdgeInsets.symmetric(
@@ -2230,258 +2544,188 @@ class _HomePageState extends State<HomePage> {
 
   // ---------------- 检索 / 分析（后端已有端点，这里补界面） ----------------
   final Map<String, dynamic> _toolResult = <String, dynamic>{};
-  String _toolNote = '';
+  String _toolNote = '', _toolSource = '', _rodQuery = '';
+  List<String> _toolInputs = const [];
   final TextEditingController _mineralCtrl = TextEditingController(text: '石英');
   final TextEditingController _rruffCtrl = TextEditingController(text: 'quartz');
   final TextEditingController _rodCtrl = TextEditingController(text: 'quartz');
-  final TextEditingController _packCtrl = TextEditingController(text: 'unrated_unoriented');
+  final TextEditingController _packCtrl = TextEditingController();
 
-  Widget _toolPanel() {
-    final children = <Widget>[
-      Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-        decoration: BoxDecoration(
-          color: tok.panel2,
-          border: Border(bottom: BorderSide(color: tok.line)),
+  Widget _searchField(TextEditingController controller, String label,
+      {VoidCallback? submit}) => SizedBox(
+    width: 218,
+    child: TextField(
+      controller: controller, style: const TextStyle(fontSize: 12),
+      decoration: InputDecoration(labelText: label, isDense: true,
+          border: const OutlineInputBorder()),
+      onSubmitted: submit == null ? null : (_) => submit(),
+    ),
+  );
+
+  Widget _searchTools() => Column(crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
+        _searchField(_mineralCtrl, '本地矿物名称或元素', submit: _runMineralSearch),
+        _actionBtn('矿物检索', _runMineralSearch),
+      ]),
+      const SizedBox(height: 10),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
+        _searchField(_rruffCtrl, 'RRUFF 本地矿物名', submit: () => _runRruff()),
+        _actionBtn('RRUFF 检索', () => _runRruff()),
+        _actionBtn('导入到参考谱库', () => _runRruff(export: true)),
+      ]),
+      const SizedBox(height: 10),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
+        _searchField(_packCtrl, '数据包标识，可从清单点选'),
+        for (final action in buildPackActions())
+          _actionBtn(action.label, () => _managePack(action.label)),
+      ]),
+      const SizedBox(height: 10),
+      Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
+        _searchField(_rodCtrl, 'ROD 在线矿物名或编号', submit: _searchRod),
+        _actionBtn('ROD 检索', _searchRod),
+        _actionBtn('按编号下载 ROD 谱', _downloadRod),
+      ]),
+    ],
+  );
+
+  Widget _analysisTools() => Wrap(spacing: 6, runSpacing: 6, children: [
+    for (final a in buildAnalysisActions())
+      _actionBtn(a.label == '定量标定' ? '标定曲线预览' :
+          a.label == '聚类 + 主成分' ? '聚类分析' : a.label, () => _analysisAction(a)),
+    _actionBtn('批处理', startBatch, enabled: !batching),
+    _actionBtn('图注清单', _genFigureList),
+    _actionBtn('BibTeX', _genBibtex),
+  ]);
+
+  Widget _toolPanel() => LayoutBuilder(builder: (context, box) {
+    final search = tab == 3;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * .48),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (!search) ...[
+              _selectionControls(),
+              const SizedBox(height: 8),
+            ],
+            search ? _searchTools() : _analysisTools(),
+            if (!search && (batching || bTotal > 0)) ...[
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text('批处理 ${bDone + bFailed}/$bTotal · 失败 $bFailed · $bCurrent'),
+                if (batching) _actionBtn('取消批处理', cancelBatch),
+                if (!batching) _actionBtn('查看批次记录', _batchSummary),
+              ]),
+            ],
+          ]),
         ),
-        child: Row(children: [
-          Text(tab == 3 ? '矿物检索' : '分析工具',
-              style: TextStyle(
-                  fontSize: 11, color: tok.text, fontWeight: FontWeight.w600)),
-          const Spacer(),
-          Text(_toolNote.isEmpty ? '后端接口' : _toolNote,
-              style: TextStyle(fontSize: 10, color: tok.dim2)),
-        ]),
       ),
-    ];
-
-    if (tab == 3) {
-      children.add(Padding(
+      const Divider(height: 1),
+      Expanded(child: Container(
+        color: tok.panel,
         padding: const EdgeInsets.all(10),
-        child: Row(children: [
-          SizedBox(
-            width: 240,
-            child: TextField(
-              controller: _mineralCtrl,
-              style: const TextStyle(fontSize: 12),
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-                hintText: '矿物名或英文名，如 石英 / quartz',
-              ),
-              onSubmitted: (_) => _runMineralSearch(),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_toolSource.isNotEmpty)
+            ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * .20),
+              child: SingleChildScrollView(child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SelectableText(_toolSource,
+                      style: TextStyle(fontSize: 12, color: tok.text, fontWeight: FontWeight.w600)),
+                  if (_toolInputs.isNotEmpty)
+                    InkWell(onTap: () => _inputList(_toolSource, _toolInputs),
+                      child: Text('输入 · ${_toolInputs.map(leafName).join('  →  ')}',
+                        maxLines: 1, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: tok.accent, fontSize: 11))),
+                  SelectableText(_toolNote, style: TextStyle(color: tok.dim, fontSize: 12)),
+                ],
+              )),
             ),
-          ),
-          const SizedBox(width: 8),
-          ActionBar(items: [
-            for (final a in buildSearchActions(
-                    mineral: _mineralCtrl.text, rruff: _rruffCtrl.text)
-                .where((x) => x.group == '矿物'))
-              ActionDef(a.label, () => _runSearchUrl(a.url)),
-          ]),
+          Expanded(child: _toolOutput()),
         ]),
-      ));
-    } else {
-      children.add(Padding(
-        padding: const EdgeInsets.all(10),
-        child: Wrap(spacing: 6, runSpacing: 6, children: [
-          // 按钮由动作表生成：表里有什么，界面上就有什么（顺序一致）
-          ActionBar(items: [
-            for (final a in buildAnalysisActions(
-              selLo: sel == null ? null : sel![0],
-              selHi: sel == null ? null : sel![1],
-              cal: _calCtrl.text,
-              table: _tabCtrl.text,
-              lo: _loCtrl.text,
-              hi: _hiCtrl.text,
-              n: int.tryParse(_fitN.text) ?? 4,
-              share: _fitShare,
-            ))
-              ActionDef(a.label, () {
-                if (a.label == '对选区拟合' && sel == null) {
-                  setState(() => _toolNote = '先在光谱图上拖出一段区间');
-                  return;
-                }
-                _runToolCall(a.call());
-              }),
-          ]),
-          _actionBtn('批处理', _startBatch),
-          _actionBtn('图注清单', _genFigureList),
-          _actionBtn('BibTeX', _genBibtex),
-        ]),
-      ));
-    }
+      )),
+    ]);
+  });
 
-    if (tab == 3) {
-      children.add(Padding(
-        padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _rruffCtrl,
-                  style: const TextStyle(fontSize: 12),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    hintText: 'RRUFF 数据包：矿物名，如 quartz',
-                  ),
-                  onSubmitted: (_) => _runRruff(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _actionBtn('RRUFF 检索', () => _runRruff()),
-            ]),
-            const SizedBox(height: 6),
-            ActionBar(items: [
-              for (final a in buildSearchActions(
-                      mineral: _mineralCtrl.text, rruff: _rruffCtrl.text)
-                  .where((x) => x.group == 'RRUFF'))
-                ActionDef(a.label, () => _runSearchUrl(a.url)),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [
-              SizedBox(
-                width: 180,
-                child: TextField(
-                  controller: _packCtrl,
-                  style: const TextStyle(fontSize: 12),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    hintText: '数据包 key',
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ActionBar(items: [
-                for (final a in buildPackActions(key: _packCtrl.text))
-                  ActionDef(a.label, () => _runSearchUrl(a.url)),
-              ]),
-            ]),
-            const SizedBox(height: 6),
-            Row(children: [
-              SizedBox(
-                width: 240,
-                child: TextField(
-                  controller: _rodCtrl,
-                  style: const TextStyle(fontSize: 12),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    border: OutlineInputBorder(),
-                    hintText: '在线谱库 ROD：矿物名或编号',
-                  ),
-                  onSubmitted: (_) => _searchRod(),
-                ),
-              ),
-              const SizedBox(width: 8),
-              ActionBar(items: [
-                ActionDef('ROD 检索', _searchRod),
-                ActionDef('下载 ROD 谱', _downloadRod),
-              ]),
-            ]),
-          ],
-        ),
-      ));
+  Widget _toolOutput() {
+    final result = _toolResult;
+    final image = _toolPng;
+    if (result.isEmpty && image == null) {
+      return Center(child: Text(_toolSource.isNotEmpty ? '' :
+          (tab == 3 ? '选择检索来源后，结果将在这里显示。' : '单谱分析使用当前光谱，多谱分析仅使用勾选列表。'),
+          style: TextStyle(color: tok.dim)));
     }
-
-    children.add(Expanded(
-      child: Container(
-        margin: const EdgeInsets.all(10),
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: tok.panel,
-          border: Border.all(color: tok.line),
-          borderRadius: BorderRadius.circular(4),
-        ),
-        child: (_toolResult['op'] == 'list' && _toolResult['packages'] is List)
-            ? _packTable(_toolResult['packages'] as List)
-            : (_toolResult['rows'] is List && _toolResult['packages'] is List)
-                ? _rruffTable(_toolResult['rows'] as List)
-            : (_toolResult['peaks'] is List && _toolResult['range'] != null)
-            ? _fitTable(_toolResult['peaks'] as List)
-            : (_toolResult['candidates'] is List)
-            ? _candidatesTable(_toolResult['candidates'] as List)
-            : (_toolResult['工作表'] is Map)
-                ? _sheetTable((_toolResult['工作表'] as Map).cast<String, dynamic>())
-            : SingleChildScrollView(
-                child: SelectableText(
-                  _toolResult['表格导出'] as String? ??
-                      (_toolResult.isEmpty ? '（还没有结果）' : _toolResult.toString()),
-                  style: const TextStyle(fontSize: 11, height: 1.5),
-                ),
-              ),
-      ),
-    ));
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+    if (result['op'] == 'list' && result['packages'] is List) {
+      return _packTable(result['packages'] as List);
+    }
+    if (result['rows'] is List && result['packages'] is List) {
+      return _rruffTable(result['rows'] as List);
+    }
+    if (result['工作表'] is Map) {
+      return _sheetTable((result['工作表'] as Map).cast<String,dynamic>());
+    }
+    if (result['candidates'] is List) return _candidatesTable(result['candidates'] as List);
+    final fitRows = result['peaks'] is List && result['range'] != null &&
+        (result['r2'] != null || _toolSource.startsWith('分峰拟合'));
+    final data = result['items'] ?? result['rows'] ?? result['peaks'];
+    final text = result['表格导出'] ?? result['图注清单'] ?? result['BibTeX'] ?? result['text'];
+    Widget? details;
+    if (fitRows) {
+      details = _fitTable(result['peaks'] as List);
+    } else if (text is String) {
+      details = SingleChildScrollView(child: SelectableText(text));
+    } else if (data is List && data.isNotEmpty) {
+      details = ListView.separated(
+        key: ValueKey(_toolId), itemCount: data.length,
+        separatorBuilder: (_, i) => const Divider(height: 1),
+        itemBuilder: (context, i) {
+          final row = data[i];
+          if (row is! Map) return SelectableText('$row');
+          final entries = row.entries.where((e) => e.value != null && e.value != '');
+          final label = entries.map((e) => '${_resultKeys[e.key] ?? e.key} ${e.value}').join('  ·  ');
+          return Padding(padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Wrap(spacing: 8, runSpacing: 5, children: [
+              SelectableText(label, style: TextStyle(fontSize: 12, color: tok.text)),
+              if (_rodQuery.isNotEmpty && row['id'] != null && row['id'] != '')
+                _actionBtn('下载 ${row['id']}', () => _downloadRod(row['id'].toString())),
+            ]));
+        },
+      );
+    } else if (result['matrix'] is List) {
+      details = _sheetTable({'header': result['names'] ?? _toolInputs.map(leafName).toList(),
+        'rows': result['matrix']});
+    } else if (image == null) {
+      final lines = result.entries.where((e) => e.value != null && e.value is! Map &&
+          !{'rows', 'items', 'peaks', 'query', 'op', 'count', 'packages'}.contains(e.key));
+      details = SingleChildScrollView(child: SelectableText(lines.map((e) =>
+          '${_resultKeys[e.key] ?? e.key}  ${e.value}').join('\n')));
+    }
+    if (image == null) return details ?? const SizedBox.shrink();
+    final picture = InteractiveViewer(key: ValueKey(_toolId), maxScale: 8,
+        child: Center(child: Image.memory(image, fit: BoxFit.contain, errorBuilder: (c, e, stack) =>
+            const Text('无法显示结果图片，请重新计算。'))));
+    if (details == null) return picture;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Expanded(flex: 3, child: picture),
+      Expanded(flex: 2, child: details),
+    ]);
   }
+
+  static const _resultKeys = {
+    'cn':'中文名', 'en':'英文名', 'name':'名称', 'file':'文件', 'formula':'化学式',
+    'system':'晶系', 'bands':'特征带', 'id':'编号', 'wavelength':'波长', 'type':'类型',
+    'score':'得分', 'matched':'匹配', 'best':'最佳候选', 'saved':'保存路径',
+    'removed':'已移除', 'x':'峰位', 'y':'强度', 'area':'面积', 'fwhm':'半高宽',
+  };
 
   Future<void> _runMineralSearch() async {
     final q = _mineralCtrl.text.trim();
-    if (q.isEmpty) return;
-    setState(() => _toolNote = '检索中…');
-    try {
-      final r = await api.getJson('/api/mineral?q=' + Uri.encodeComponent(q));
-      setState(() {
-        _toolResult
-          ..clear()
-          ..addAll((r as Map).cast<String, dynamic>());
-        _toolNote = '命中 ' + ((r['count'] ?? 0)).toString() + ' 条';
-      });
-    } catch (e) {
-      setState(() => _toolNote = '失败：' + e.toString());
+    if (q.isEmpty) {
+      _fail('请输入矿物名或元素符号。');
+      return;
     }
-  }
-
-  Future<void> _runToolCall(ToolCall c) => _runTool(c.path, c.query);
-
-  Future<void> _runTool(String path, Map<String, String> query) async {
-    setState(() => _toolNote = '执行中…');
-    try {
-      final qs = query.entries
-          .map((e) => e.key + '=' + Uri.encodeComponent(e.value))
-          .join('&');
-      final r = await api.getJson(path + (qs.isEmpty ? '' : '?' + qs));
-      final map = (r as Map).cast<String, dynamic>();
-      Uint8List? png;
-      final b64 = map['png_b64'];
-      if (b64 is String && b64.isNotEmpty) {
-        try {
-          png = base64Decode(b64);
-        } catch (_) {}
-      }
-      setState(() {
-        _toolPng = png;
-        _toolResult
-          ..clear()
-          ..addAll(map);
-        _toolNote = '完成';
-      });
-    } catch (e) {
-      if (mounted) setState(() => _toolNote = exportFailure(e, '失败：'));
-    }
-  }
-
-  Future<void> _startBatch() async {
-    setState(() => _toolNote = '批处理启动中…');
-    try {
-      final r = await api.postJson('/api/batch/start', {
-        'paths': files.map((f) => f.path).toList(),
-        'formats': ['csv', 'png'],
-      });
-      setState(() {
-        _toolResult
-          ..clear()
-          ..addAll((r as Map).cast<String, dynamic>());
-        _toolNote = '批处理已启动';
-      });
-    } catch (e) {
-      if (mounted) setState(() => _toolNote = exportFailure(e, '失败：'));
-    }
+    await _runSearchUrl(ToolCall('/api/mineral', {'q': q}).url);
   }
 
   Widget _center() {
@@ -2503,14 +2747,12 @@ class _HomePageState extends State<HomePage> {
             ),
             child: Row(
               children: [
-                Text(
+                Expanded(child: Text(
                     (tab == 1 || (tab == 2 && chartType > 0))
                         ? (_altNote.isEmpty ? (cifName ?? '预览') : _altNote)
-                        : (active == null
-                            ? '暂无预览'
-                            : active!.split(RegExp(r'[\\/]')).last),
-                    style: TextStyle(fontSize: 10.5, color: tok.text, fontWeight: FontWeight.w600)),
-                const Spacer(),
+                        : active == null ? '暂无预览' : '${leafName(active!)} · $_axisText',
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, color: tok.text, fontWeight: FontWeight.w600))),
                 if (offerInteractive)
                   InkWell(onTap: _loadGeometry3,
                     child: Text('启用交互 3D', style: TextStyle(fontSize: 10, color: tok.accent)))
@@ -2570,6 +2812,7 @@ class _HomePageState extends State<HomePage> {
       final g = StructGeometry.fromJson(j);
       if (g.isEmpty) throw StateError('没有可显示的原子');
       setState(() {
+        _geometryPayload = j;
         _geom3 = g;
         _siteRows = (j['atoms'] as List).cast<Map<String,dynamic>>();
         _selectedSite = null;
@@ -2641,23 +2884,26 @@ class _HomePageState extends State<HomePage> {
           'type=article|key=zhang2020');
 
   Future<void> _genFigureList() async {
+    final inputs = pickedPaths.isNotEmpty ? pickedPaths.toList() : [if (active != null) active!];
+    if (inputs.isEmpty) {
+      _fail('请先选择要生成图注的光谱。');
+      return;
+    }
+    final request = _beginTool('图注清单 · 草稿', inputs);
     try {
       final r = await api.postJson('/api/lists', {
-        'op': 'figure',
-        'items': [
-          {'key': 'raman', 'caption': '拉曼光谱'},
-          {'key': 'xrd', 'caption': 'XRD 图谱'},
+        'op': 'figure', 'items': [
+          for (var i = 0; i < inputs.length; i++)
+            {'key': 'fig_${i + 1}', 'caption': leafName(inputs[i])},
         ],
       }) as Map<String, dynamic>;
+      if (!mounted || request != _toolId) return;
       setState(() {
-        _toolResult
-          ..clear()
-          ..['图注清单'] = r['text'];
-        _toolNote = '图注：' + (r['count'] ?? 0).toString() + ' 条';
-        tab = 4;
+        _toolResult['图注清单'] = r['text'];
+        _toolNote = '图注 ${r['count'] ?? inputs.length} 条 · 请核对样品和实验条件。';
       });
     } catch (e) {
-      setState(() => _toolNote = '失败：' + e.toString());
+      _toolFailure(request, '生成失败 · $e');
     }
   }
 
@@ -2672,18 +2918,16 @@ class _HomePageState extends State<HomePage> {
       }
       if (e.isNotEmpty) entries.add(e);
     }
+    final request = _beginTool('BibTeX · 文献条目', []);
     try {
-      final r = await api.postJson('/api/lists', {'op': 'bibtex', 'entries': entries})
-          as Map<String, dynamic>;
+      final r = await api.postJson('/api/lists', {'op': 'bibtex', 'entries': entries});
+      if (!mounted || request != _toolId) return;
       setState(() {
-        _toolResult
-          ..clear()
-          ..['BibTeX'] = r['text'];
+        _toolResult['BibTeX'] = r['text'];
         _toolNote = 'BibTeX 已生成';
-        tab = 4;
       });
     } catch (e) {
-      setState(() => _toolNote = '失败：' + e.toString());
+      _toolFailure(request, '生成失败 · $e');
     }
   }
 
@@ -2767,15 +3011,20 @@ class _HomePageState extends State<HomePage> {
             DataColumn(label: Text('名称')),
             DataColumn(label: Text('类型')),
             DataColumn(label: Text('已下载')),
+            DataColumn(label: Text('已索引')),
             DataColumn(label: Text('MB')),
           ],
           rows: [
             for (final r in rows)
               DataRow(cells: [
-                DataCell(Text((r['key'] ?? '').toString())),
+                DataCell(Text((r['key'] ?? '').toString()), onTap: () {
+                  _packCtrl.text = r['key']?.toString() ?? '';
+                  _notify('已选数据包 · ${_packCtrl.text}');
+                }),
                 DataCell(Text((r['label'] ?? '').toString())),
                 DataCell(Text((r['kind'] ?? '').toString())),
                 DataCell(Text(r['downloaded'] == true ? '是' : '否')),
+                DataCell(Text(r['indexed'] == true ? '是' : '否')),
                 DataCell(Text((r['zip_mb'] ?? 0).toString())),
               ]),
           ],
@@ -2787,11 +3036,7 @@ class _HomePageState extends State<HomePage> {
   Widget _rruffTable(List<dynamic> rows) {
     final items = rows.whereType<Map>().toList();
     if (items.isEmpty) {
-      return Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text('没有命中（检查矿物名拼写，或先下载数据包）',
-            style: TextStyle(fontSize: 11, color: tok.dim2)),
-      );
+      return const SizedBox.shrink();
     }
     return SingleChildScrollView(
       padding: const EdgeInsets.all(8),
@@ -2825,48 +3070,53 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  /// 弹系统文件对话框，把选中的路径填进输入框。
-  ///
-  /// 对话框由后端弹（/api/pick），前端不引第三方文件选择插件。
-  /// 在线检索 ROD（谱库）：直接调后端包装的 jws2csv.rod_search。
   Future<void> _searchRod() async {
-    setState(() => _toolNote = 'ROD 检索中…');
+    final q = _rodCtrl.text.trim();
+    if (q.isEmpty) {
+      _fail('请填写 ROD 矿物名或编号。');
+      return;
+    }
+    await _runSearchUrl(ToolCall('/api/rod/search', {'q': q}).url);
+  }
+
+  Future<void> _downloadRod([String? rowId]) async {
+    final query = _rodCtrl.text.trim();
+    final id = rowId ?? query;
+    if ((rowId != null && query != _rodQuery) ||
+        !RegExp(r'^[Rr]?\d+$').hasMatch(id)) {
+      _fail('请填写有效的 ROD 编号，或从当前检索结果中选择一条谱。');
+      return;
+    }
+    final request = _beginTool('ROD 下载 · $id', [], area: 3);
     try {
-      final r = await api.getJson(
-          '/api/rod/search?q=' + Uri.encodeQueryComponent(_rodCtrl.text.trim()))
-          as Map<String, dynamic>;
-      setState(() {
-        _toolResult
-          ..clear()
-          ..addAll(r);
-        _toolNote = 'ROD 命中 ' + (r['count'] ?? 0).toString() + ' 条';
-      });
+      final r = await api.postJson('/api/rod/download', {'id': id});
+      if (!mounted || request != _toolId) return;
+      setState(() => status = _toolNote = '已保存 · ${r['saved'] ?? ''}');
     } catch (e) {
-      _fail('ROD 检索失败：' + e.toString());
-      setState(() => _toolNote = 'ROD 检索失败');
+      _toolFailure(request, '下载失败 · $e');
     }
   }
 
-  /// 把一条 ROD 谱下载进参考谱库（复用原工具的 db_download）。
-  Future<void> _downloadRod() async {
-    String id = '';
-    final rows = (_toolResult['rows'] as List?) ?? <dynamic>[];
-    if (rows.isNotEmpty && rows.first is Map) {
-      id = ((rows.first as Map)['id'] ?? '').toString();
-    }
-    if (id.isEmpty) id = _rodCtrl.text.trim();
-    if (id.isEmpty) {
-      setState(() => _toolNote = '先检索，或在输入框填一个 ROD 编号');
+  Future<void> _managePack(String label) async {
+    final key = _packCtrl.text.trim();
+    final generation = _toolId;
+    if ((label == '删除数据包' || label == '下载数据包') && key.isEmpty) {
+      _fail('请先从数据包清单点选标识，或在输入框填写标识。');
       return;
     }
-    setState(() => _toolNote = '下载 ' + id + ' …');
-    try {
-      final r = await api.postJson('/api/rod/download', {'id': id})
-          as Map<String, dynamic>;
-      setState(() => _toolNote = '已保存：' + (r['saved'] ?? '').toString());
-    } catch (e) {
-      setState(() => _toolNote = '下载失败：' + e.toString());
+    if (label == '删除数据包') {
+      final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
+        title: const Text('删除本地 RRUFF 数据包？'),
+        content: SelectableText('将移除数据包「$key」的压缩包和本地索引。此操作无法撤销。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('确认删除')),
+        ],
+      ));
+      if (!mounted || ok != true || key != _packCtrl.text.trim() || generation != _toolId) return;
     }
+    final action = buildPackActions(key: key).firstWhere((a) => a.label == label);
+    await _runSearchUrl(action.url);
   }
 
   /// Interactive entries share the same dialogs as the main menu.
@@ -2895,89 +3145,96 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> _pickInto(TextEditingController c, String kind) async {
+    final selection = _selectionId;
     try {
-      final r = await api.getJson('/api/pick?kind=' + kind) as Map<String, dynamic>;
+      final r = await api.getJson('/api/pick?kind=$kind');
+      if (!mounted || selection != _selectionId) return;
       final paths = (r['paths'] as List?) ?? <dynamic>[];
       if (paths.isEmpty) return;
-      setState(() => c.text = paths.first.toString());
+      if (paths.length != 1 || (kind == 'csv' && !paths.single.toString().toLowerCase().endsWith('.csv'))) {
+        _fail('请只选择一份 $kind 文件。');
+        return;
+      }
+      setState(() => c.text = paths.single.toString());
     } catch (e) {
-      setState(() => _toolNote = '选文件失败：' + e.toString());
+      if (mounted && selection == _selectionId) _fail('选文件失败 · $e');
     }
   }
 
-  /// 绘图工作台：选图型 → 预览 → 导出（复用 /api/chart 与 /api/chart/export）。
   Future<void> _openWorkbench() async {
-    await showDialog<void>(
-      context: context,
-      builder: (c) => WorkbenchDialog(
-        initialType: chartKeys[chartType == 0 ? 1 : chartType],
-        loader: api.getBytes,
-        onExport: (type, fmt, title) async {
-          final url = '/api/chart/export?type=' + type + '&fmt=' + fmt +
-              (title.trim().isEmpty
-                  ? ''
-                  : '&title=' + Uri.encodeQueryComponent(title.trim()));
-          try {
-            final r = await api.getJson(url) as Map<String, dynamic>;
-            if (mounted) setState(() => status = '已导出：' + (r['saved'] ?? '').toString());
-          } catch (e) {
-            if (mounted) setState(() => status = exportFailure(e, '导出失败：'));
-            rethrow;
-          }
-        },
-      ),
-    );
+    if (active == null) {
+      _fail('请先选择一条光谱。');
+      return;
+    }
+    await showDialog<void>(context: context, builder: (c) => WorkbenchDialog(
+      initialType: chartKeys[chartType], source: active!,
+      selected: pickedPaths.toList(), peaks: _peakSettings,
+      initialWindow: sel ?? view, axisUnit: _xUnit,
+      initialTitle: advTitle ? (_appliedLabels['ttl'] ?? '') : '',
+      loader: api.getBytes, onExportUrl: _saveChart,
+    ));
   }
 
-  /// 按动作表里的 URL 发起检索并显示结果（检索页统一走这里）。
   Future<void> _runSearchUrl(String url) async {
-    setState(() => _toolNote = '检索中…');
+    final uri = Uri.parse(url);
+    final q = uri.queryParameters;
+    final query = q['q'] ?? q['key'] ?? '';
+    final table = uri.path.startsWith('/api/table/');
+    if (table && active == null) {
+      _fail('请先选择一个表格文件。');
+      return;
+    }
+    final source = switch (uri.path) {
+      '/api/rruff' => '本地 RRUFF', '/api/rruff/packs' => 'RRUFF 数据包',
+      '/api/rod/search' => 'ROD 在线谱库', '/api/mineral' => '本地矿物库',
+      _ => '表格转换',
+    };
+    final request = _beginTool(query.isEmpty ? source : '$source · $query',
+        [if (table) active!], area: table ? 4 : 3);
     try {
-      final r = await api.getJson(url) as Map<String, dynamic>;
+      final result = await api.getJson(table ? '$url$_expectedCurve' : url) as Map<String,dynamic>;
+      if (!mounted || request != _toolId) return;
+      final packages = result['packages'];
+      final rows = result['rows'];
+      final count = result['count'] ?? (rows is List ? rows.length : 0);
+      String note;
+      if (result['exported_count'] != null) {
+        note = '已导入 ${result['exported_count']} 条到参考谱库';
+      } else if (table) {
+        note = '已完成 · ${result['rows'] is num ? result['rows'] : '可选中复制'}';
+      } else if (q['op'] == 'list' && packages is List) {
+        final ready = packages.whereType<Map>().where((e) => e['indexed'] == true && e['downloaded'] == true).length;
+        note = '共 ${packages.length} 个数据包 · $ready 个已下载并建索引 · 点击标识选择';
+      } else if (q['op'] == 'rebuild' && packages is List) {
+        note = '索引处理完成 · ${packages.join('，')}';
+      } else if (q['op'] == 'delete') {
+        note = (result['removed'] as List?)?.isNotEmpty == true ? '已删除本地文件' : '没有对应的本地文件';
+      } else if (q['op'] == 'download') {
+        note = '数据包已保存';
+      } else if (count == 0 && packages is List &&
+          !packages.whereType<Map>().any((p) => p['downloaded'] == true && p['indexed'] == true)) {
+        note = '没有可用的本地索引。请查看数据包清单，核对下载和索引状态。';
+      } else {
+        note = count == 0 ? '已检索，未找到匹配结果。' : '命中 $count 条';
+        if (rows is List && count is int && count > rows.length) note += ' · 显示前 ${rows.length} 条';
+      }
       setState(() {
-        _toolResult..clear();
-        // 表格/透视/长宽表这类接口返回的是文本，直接显示比塞一坨 JSON 好读
-        if (r['text'] is String) {
-          _toolResult['结果'] = r['text'];
-          if (r['rows'] != null) _toolResult['行数'] = r['rows'];
-        } else {
-          _toolResult.addAll(r);
-        }
-        if (r['exported_count'] != null) {
-          _toolNote = '已导入 ' + r['exported_count'].toString() + ' 条到参考谱库';
-        } else if (r['packages'] is List && r['rows'] is List &&
-            (r['rows'] as List).isEmpty) {
-          _toolNote = '数据包 ' + (r['packages'] as List).length.toString() + ' 个';
-        } else {
-          _toolNote = '命中 ' + (r['count'] ?? 0).toString() + ' 条';
-        }
+        if (uri.path == '/api/rod/search') _rodQuery = query;
+        _toolResult.addAll(result);
+        status = _toolNote = note;
       });
     } catch (e) {
-      _fail('检索失败：' + e.toString());
+      _toolFailure(request, '$source 失败 · $e');
     }
   }
 
-  /// 本地 RRUFF 数据包检索（离线）。
-  Future<void> _runRruff({bool export = false, bool packages = false}) async {
-    setState(() => _toolNote = packages ? '读取数据包清单…' : '检索中…');
-    try {
-      final c = rruffCall(_rruffCtrl.text, export: export, packagesOnly: packages);
-      final r = await api.getJson(c.url) as Map<String, dynamic>;
-      setState(() {
-        _toolResult
-          ..clear()
-          ..addAll(r);
-        if (packages) {
-          final pk = (r['packages'] as List?) ?? <dynamic>[];
-          _toolNote = '数据包 ' + pk.length.toString() + ' 个';
-        } else {
-          _toolNote = '命中 ' + (r['count'] ?? 0).toString() + ' 条';
-        }
-      });
-    } catch (e) {
-      _fail('RRUFF 检索失败：' + e.toString());
-      setState(() => _toolNote = 'RRUFF 检索失败');
+  Future<void> _runRruff({bool export = false}) async {
+    final query = _rruffCtrl.text.trim();
+    if (query.isEmpty) {
+      _fail('请填写 RRUFF 矿物名。');
+      return;
     }
+    await _runSearchUrl(rruffCall(query, export: export).url);
   }
 
   /// 分峰拟合结果表：/api/fit 返回每个峰的 center/height/fwhm 及各自的误差。
@@ -3008,13 +3265,13 @@ class _HomePageState extends State<HomePage> {
           headingTextStyle: TextStyle(
               fontSize: 10.5, color: tok.text, fontWeight: FontWeight.w600),
           dataTextStyle: TextStyle(fontSize: 10, color: tok.dim),
-          columns: const [
-            DataColumn(label: Text('#')),
-            DataColumn(label: Text('峰位')),
+          columns: [
+            const DataColumn(label: Text('#')),
+            DataColumn(label: Text('峰位 · $_xUnit')),
             DataColumn(label: Text('±')),
             DataColumn(label: Text('高度')),
             DataColumn(label: Text('±')),
-            DataColumn(label: Text('半高宽')),
+            DataColumn(label: Text('半高宽 · $_xUnit')),
             DataColumn(label: Text('±')),
           ],
           rows: [
@@ -3080,25 +3337,24 @@ class _HomePageState extends State<HomePage> {
       setState(() => status = '先选择表格文件');
       return;
     }
+    final request = _beginTool('${action.label} · 复制文本', [path]);
     try {
-      final r = await api.getJson(action.withInput(path)) as Map<String, dynamic>;
-      if (!mounted || active != path) return;
-      final text = r['text'] as String;
+      final r = await api.getJson('${action.withInput(path)}$_expectedCurve');
+      if (!mounted || active != path || request != _toolId) return;
       setState(() {
-        _toolResult
-          ..clear()
-          ..['表格导出'] = text;
-        status = _toolNote = action.label + ' · ' + r['rows'].toString() +
-            ' 行（最多前 80 行），可选中复制';
-        tab = 4;
+        _toolResult['表格导出'] = r['text'];
+        status = _toolNote = '${action.label} · ${r['rows']} 行（最多前 80 行），可选中复制';
       });
     } catch (e) {
-      if (mounted && active == path) setState(() => status = '表格导出失败：' + e.toString());
+      _toolFailure(request, '表格导出失败 · $e');
     }
   }
 
   /// Present current CIF geometry first. The standalone designer starts empty
   /// and is deliberately reachable only from the explicit design action.
+  Future<void> _openCurrentCrystal() async {
+    if(_nativeTools&&!_openingCrystal)await _openCrystalWalk();
+  }
   Future<void> _openCrystalWalk() async {
     if (_openingCrystal) return;
     _openingCrystal = true;
@@ -3109,6 +3365,19 @@ class _HomePageState extends State<HomePage> {
         if (name != null && _geom3 == null) await _loadGeometry3();
         if (!mounted || source != _structurePath || name != cifName) return;
         final model = _geom3;
+        if(_nativeTools&&name!=null&&source!=null&&model!=null&&_geometryPayload!=null){
+          final origin=_projectOrigin?['active']==source?_projectOrigin:null;
+          final key=ToolWindowKey('crystal',origin?['originProject']??'local',
+            origin?['originAsset']??source,jsonEncode([origin?['originHash'],model.viewId,source]));
+          try{
+            await _windows.launch(api,key,['三维测量',origin?['originName']??'未归档',name,source].join(' · '),
+              {'name':name,'geometry':_geometryPayload,'dark':tok==Tok.dark},(_){});
+            return;
+          }catch(e){
+            if(!mounted||source!=_structurePath)return;
+            _notify('独立窗口无法打开，已改为当前窗口查看。$e');
+          }
+        }
         final retry = await showDialog<bool>(
           context: context,
           builder: (c) => CrystalViewer(
@@ -3196,12 +3465,19 @@ class _HomePageState extends State<HomePage> {
       setState(() => status = '先填一个 SMILES');
       return;
     }
-    setState(() => status = '生成分子图…');
+    if (tab != 2 || _research) _switchTab(2);
+    final request = ++_moleculeId;
+    setState(() {
+      _moleculePng = null;
+      _moleculeInfo = '';
+      status = '生成分子图…';
+    });
     try {
       final r = await api.getJson('/api/molecule?smiles=' +
           Uri.encodeComponent(smi) +
           '&style=' +
           style) as Map<String, dynamic>;
+      if (!mounted || request != _moleculeId || tab != 2 || _smiCtrl.text.trim() != smi) return;
       setState(() {
         _moleculePng = base64Decode(r['png_b64'] as String);
         _moleculeInfo = (r['formula'] ?? '').toString() +
@@ -3213,26 +3489,28 @@ class _HomePageState extends State<HomePage> {
         status = '分子图已生成：' + _moleculeInfo;
       });
     } catch (e) {
-      setState(() => status = '生成失败：' + e.toString());
+      if (mounted && request == _moleculeId) _fail('生成失败 · $e');
     }
   }
 
   Future<void> _showSheet() async {
+    final path = active;
+    if (path == null) {
+      _fail('请先选择一个表格文件。');
+      return;
+    }
+    final request = _beginTool('工作表预览 · 最多前 80 行', [path]);
     try {
-      final cur = active ?? '';
-      final r = await api.getJson('/api/table?rows=80&path=' +
-          Uri.encodeComponent(cur)) as Map<String, dynamic>;
-      final head = (r['header'] as List?) ?? <dynamic>[];
+      final url = ToolCall('/api/table', {'path': path, 'expected': path, 'rows': '80'}).url;
+      final r = await api.getJson(url);
+      if (!mounted || request != _toolId || path != active) return;
       final rows = (r['rows'] as List?) ?? <dynamic>[];
       setState(() {
-        _toolResult
-          ..clear()
-          ..['工作表'] = {'header': head, 'rows': rows, 'shown': r['shown']};
-        _toolNote = '工作表：' + rows.length.toString() + ' 行';
-        tab = 4;
+        _toolResult['工作表'] = {'header': r['header'], 'rows': rows, 'shown': r['shown']};
+        _toolNote = '工作表 · ${rows.length} 行';
       });
     } catch (e) {
-      setState(() => _toolNote = '表格失败：' + e.toString());
+      _toolFailure(request, '表格失败 · $e');
     }
   }
 
@@ -3359,6 +3637,13 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  final _crystalCanvas=GlobalKey();
+  Future<void> _saveCurrentView()async{
+    try{
+      final path=await saveCrystalSnapshot(_crystalCanvas);
+      _notify('当前视角已保存 · $path');
+    }catch(e){_notify(exportFailure(e,'另存失败，请重选位置 · '));}
+  }
   Future<void> exportFigure() async {
     if (cifName == null || cifName!.isEmpty) {
       setState(() => status = '先导入一个 CIF');
@@ -3431,8 +3716,8 @@ class _HomePageState extends State<HomePage> {
       return Padding(
         padding: const EdgeInsets.all(6),
         child: Column(children: [
-          Expanded(child: RepaintBoundary(
-          child: StatefulBuilder(
+          Expanded(child: RepaintBoundary(key:_crystalCanvas,
+          child: ColoredBox(color:tok.canvas,child:StatefulBuilder(
             builder: (context, redraw) => Struct3View(
               geometry: g3,
               camera: _cam3,
@@ -3451,7 +3736,7 @@ class _HomePageState extends State<HomePage> {
               onReset: () => redraw(_cam3.reset),
               style: _structStyle,
             ),
-          ),
+          )),
         )),
         CrystalMeasureBar(measure: _measure, tok: tok, onClear: _clearMeasurement,
             onUndo: () { if (pickedAtomIdx.isNotEmpty) _pickAtom(pickedAtomIdx.last); }),
@@ -3563,7 +3848,7 @@ class _HomePageState extends State<HomePage> {
       child: FutureBuilder<Uint8List?>(
         future: _alt,
         builder: (c, snap) {
-          if (!snap.hasData) {
+          if (snap.connectionState != ConnectionState.done) {
             return Center(
               child: Text('加载中…', style: TextStyle(fontSize: 11, color: tok.dim2)),
             );
@@ -3586,19 +3871,19 @@ class _HomePageState extends State<HomePage> {
   }
 
   Widget _canvas() {
-    if (_toolPng != null && tab == 4) {
-      return Center(
-        child: InteractiveViewer(
-          child: Image.memory(_toolPng!, gaplessPlayback: true),
-        ),
-      );
-    }
-    if (_moleculePng != null) {
-      return Center(
-        child: InteractiveViewer(
-          child: Image.memory(_moleculePng!, gaplessPlayback: true),
-        ),
-      );
+    if (_moleculePng != null && tab == 2) {
+      return Column(children: [
+        Row(children: [
+          const SizedBox(width: 8),
+          Expanded(child: Text('分子图 · $_moleculeInfo', overflow: TextOverflow.ellipsis)),
+          TextButton.icon(onPressed: () => setState(_leaveQuickView),
+              icon: const Icon(Icons.close, size: 16), label: const Text('返回光谱图')),
+        ]),
+        Expanded(child: InteractiveViewer(
+          key: ValueKey(_moleculeId),
+          child: Center(child: Image.memory(_moleculePng!)),
+        )),
+      ]);
     }
     if (opView && _alt != null) {
       return _altCanvas();
@@ -3607,7 +3892,7 @@ class _HomePageState extends State<HomePage> {
     if (tab == 1 && !xrdView && !cmpView) {
       return _structureCanvas();
     }
-    if (tab == 1 || (tab == 2 && chartType > 0)) {
+    if (tab == 1 || (tab == 2 && chartType > 0 && active != null)) {
       if (_alt == null) {
         final box = _lastCanvasSize ?? const Size(1200, 700);
         _refreshAlt(box.width, box.height);
@@ -3683,7 +3968,7 @@ class _HomePageState extends State<HomePage> {
                       return Image.memory(fitPng!, fit: BoxFit.contain,
                           gaplessPlayback: true);
                     }
-                    if (!snap.hasData) {
+                    if (snap.connectionState != ConnectionState.done || !snap.hasData) {
                       return Center(
                         child: Text('渲染中…',
                             style: TextStyle(fontSize: 11, color: tok.dim2)),
@@ -3712,12 +3997,8 @@ class _HomePageState extends State<HomePage> {
                   left: 8,
                   bottom: 8,
                   child: Text(
-                    (sel == null
-                            ? '滚轮缩放 · Shift 拖动平移 · 拖出选区'
-                            : '选区 ' +
-                                sel![0].toStringAsFixed(0) +
-                                '–' +
-                                sel![1].toStringAsFixed(0)) +
+                    (sel == null ? '滚轮缩放 · Shift 拖动平移 · 拖出选区 · $_xUnit'
+                        : '选区 ${measurementText(sel!.first)} – ${measurementText(sel!.last)} $_xUnit') +
                         (view == null ? '' : ' · 已缩放'),
                     style: TextStyle(fontSize: 10, color: tok.dim2),
                   ),
@@ -3753,9 +4034,9 @@ class _HomePageState extends State<HomePage> {
                     onTap: () async {
                       setState(() => bottomTab = t);
                       onChanged?.call();
-                      if (t == '数据表' && tableRows.isEmpty) {
+                      if (t == '数据表' && _tableOwner != active && !_readingTable) {
                         await loadTable();
-                        onChanged?.call();
+                        if (mounted) onChanged?.call();
                       }
                     },
                     child: Container(
@@ -3774,18 +4055,20 @@ class _HomePageState extends State<HomePage> {
                               fontWeight: FontWeight.w600)),
                     ),
                   ),
-                const Spacer(),
-                Text(
+                Expanded(child: Text(
                     bottomTab == '峰表'
-                        ? peaks.length.toString() + ' 个峰'
-                        : tableRows.length.toString() + ' 行',
-                    style: TextStyle(fontSize: 9.5, color: tok.dim2)),
+                        ? (_peakError.isEmpty ? '${peaks.length} 个峰 · $_axisText' : '找峰未完成')
+                        : '${tableRows.length} 行 · 最多显示前 500 行',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 10, color: tok.dim2))),
               ],
             ),
           ),
           Expanded(
             child: bottomTab == '峰表'
-                ? SingleChildScrollView(
+                ? _peakError.isNotEmpty ? Center(child: Text(_peakError))
+                  : SingleChildScrollView(child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
                     child: DataTable(
                       headingRowHeight: 26,
                       dataRowMinHeight: 22,
@@ -3794,27 +4077,25 @@ class _HomePageState extends State<HomePage> {
                       columnSpacing: 24,
                       headingTextStyle: TextStyle(fontSize: 9.5, color: tok.dim),
                       dataTextStyle: TextStyle(fontSize: 10.5, color: tok.text),
-                      columns: const [
-                        DataColumn(label: Text('#'), numeric: true),
-                        DataColumn(label: Text('峰位'), numeric: true),
+                      columns: [
+                        const DataColumn(label: Text('#'), numeric: true),
+                        DataColumn(label: Text('峰位 · $_xUnit'), numeric: true),
                         DataColumn(label: Text('相对强度'), numeric: true),
                       ],
                       rows: [
                         for (var i = 0; i < peaks.length; i++)
                           DataRow(cells: [
                             DataCell(Text((i + 1).toString())),
-                            DataCell(Text(((peaks[i]['x'] as num?) ?? 0).toStringAsFixed(1))),
-                            DataCell(Text(((peaks[i]['rel'] as num?) ?? 0).toStringAsFixed(2))),
+                            DataCell(Text(measurementText(peaks[i]['x']))),
+                            DataCell(Text(measurementText(peaks[i]['rel'], digits: 2))),
                           ]),
                       ],
                     ),
-                  )
-                : (tableRows.isEmpty
-                    ? Center(
-                        child: Text(
-                            active == null ? '先选一条谱' : '点「数据表」加载原始数据',
-                            style: TextStyle(fontSize: 11, color: tok.dim2)),
-                      )
+                  ))
+                : (_tableOwner != active || tableRows.isEmpty || tableHead.isEmpty
+                    ? Center(child: Text(_tableError.isNotEmpty ? _tableError :
+                          active == null ? '先选一条谱' : _readingTable ? '正在载入数据…' : '没有可显示的行',
+                          style: TextStyle(fontSize: 11, color: tok.dim2)))
                     : SingleChildScrollView(
                         scrollDirection: Axis.vertical,
                         child: SingleChildScrollView(
@@ -3870,6 +4151,8 @@ class _HomePageState extends State<HomePage> {
 
   List<Map<String, Object>> _commands() {
     return [
+      for(final entry in tasks.entries)
+        {'t':entry.value.$1+' · '+entry.value.$2,'r':()=>_navigate(entry.key)},
       {'t': '语言与可选组件 · 首次启动向导 · Language and components · Setup', 'r': _setup},
       {'t': '样品与分析记录', 'r': _showProjects},
       {'t': '科研术语卡 · 归一化 峰面积 拟合误差 匹配分数 离线说明', 'r': () => showResearchTerms(context)},
@@ -3964,6 +4247,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _switchTab(int i) {
+    if(_research||tab!=i)_leaveQuickView();
+    _stage=const [0,2,3,2,2][i];
     _research = false;
     setState(() {
       tab = i;
@@ -4257,6 +4542,9 @@ class _HomePageState extends State<HomePage> {
   void _notify(String msg) {
     if (!mounted) return;
     setState(() => status = msg);
+    if(_research&&msg.isNotEmpty){
+      ScaffoldMessenger.maybeOf(context)?..hideCurrentSnackBar()..showSnackBar(SnackBar(content:Text(msg)));
+    }
     if (_research) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
     }
@@ -4387,12 +4675,10 @@ class _HomePageState extends State<HomePage> {
                       _kv('当前结构', cifName == null || cifName!.isEmpty
                           ? '未导入（点下方「导入 CIF…」）'
                           : cifName!),
-                      _kv('光谱文件', active == null
-                          ? '未选择'
-                          : active!.split(RegExp(r'[\/]')).last),
+                      _kv('实测谱', active == null ? '未选择' : leafName(active!)),
                       const SizedBox(height: 2),
-                      Text('两者独立：左边树里带底色的是当前光谱，结构来源以这一行为准。',
-                          style: TextStyle(fontSize: 9, color: tok.dim2)),
+                      Text('晶体与实测谱分别选择。比对前请核对两份文件和衍射角单位。',
+                          style: TextStyle(fontSize: 11, color: tok.dim2)),
                     ]),
                   if (tab == 1 && _geom3 != null)
                     _section('晶胞参数', [
@@ -4528,9 +4814,9 @@ class _HomePageState extends State<HomePage> {
                         _actionBtn('CrystalWalk 三维', _openCrystalWalk),
                         _actionBtn(xrdView || cmpView ? '看三维' : 'XRD 模拟', () {
                           setState(() {
-                            xrdView = !xrdView;
-                            cmpView = false;
-                            _alt = null;
+                            final simulate = !(xrdView || cmpView);
+                            _invalidateComparison();
+                            xrdView = simulate;
                             seq++;
                           });
                           _refreshAlt(_lastCanvasSize?.width ?? 1200,
@@ -4551,76 +4837,24 @@ class _HomePageState extends State<HomePage> {
                         const SizedBox(height: 6),
                         SelectableText(_measure.message, style:TextStyle(fontSize:11.5,color:tok.text)),
                       ],
+                      const SizedBox(height: 6),
+                      Text('实测谱 · ${active == null ? '尚未选择' : leafName(active!)}  $_axisText',
+                          style: TextStyle(fontSize: 11, color: tok.dim)),
                       if (xrdCmp != null) ...[
                         const SizedBox(height: 6),
-                        Text(
-                          'r=' +
-                              (xrdCmp!['r'] as num).toStringAsFixed(3) +
-                              '  命中 ' +
-                              xrdCmp!['hit'].toString() +
-                              '/' +
-                              xrdCmp!['total'].toString() +
-                              '  零点 ' +
-                              (xrdCmp!['shift'] as num).toStringAsFixed(2) +
-                              '°  平均偏差 ' +
-                              ((xrdCmp!['mean_delta'] ?? 0) as num).toStringAsFixed(3) +
-                              '°',
-                          style: TextStyle(fontSize: 9.5, color: tok.dim2),
-                        ),
+                        SelectableText('r = ${measurementText(xrdCmp!['r'])}'
+                            ' · 命中 ${xrdCmp!['hit'] ?? '—'}/${xrdCmp!['total'] ?? '—'}'
+                            '\n零点 ${measurementText(xrdCmp!['shift'], suffix: '°')}'
+                            ' · 平均偏差 ${measurementText(xrdCmp!['mean_delta'], suffix: '°')}'
+                            '\n${xrdCmp!['verdict'] ?? ''}',
+                            style: TextStyle(fontSize: 11, color: tok.text)),
                       ],
                     ]),
 
                   if (tab == 4)
-                    _section('分峰拟合参数', [
-                      Row(children: [
-                        SizedBox(
-                          width: 58,
-                          child: TextField(
-                            controller: _fitLo,
-                            style: const TextStyle(fontSize: 11),
-                            decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                hintText: 'lo'),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        SizedBox(
-                          width: 58,
-                          child: TextField(
-                            controller: _fitHi,
-                            style: const TextStyle(fontSize: 11),
-                            decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                hintText: 'hi'),
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        SizedBox(
-                          width: 42,
-                          child: TextField(
-                            controller: _fitN,
-                            style: const TextStyle(fontSize: 11),
-                            decoration: const InputDecoration(
-                                isDense: true,
-                                border: OutlineInputBorder(),
-                                hintText: '峰数'),
-                          ),
-                        ),
-                      ]),
-                      Row(children: [
-                        Checkbox(
-                          value: _fitShare,
-                          visualDensity: VisualDensity.compact,
-                          onChanged: (v) => setState(() => _fitShare = v ?? false),
-                        ),
-                        Text('共享半高宽',
-                            style: TextStyle(fontSize: 10, color: tok.dim2)),
-                      ]),
-                    ]),
-                  if (tab == 4)
-                    _section('参数（定量 / 峰位检索 / 谱段替换）', [
+                    _section('参数（标定 / 峰位检索 / 谱段替换）', [
+                      Text('快速标定仅预览曲线。请在科研工作台核对响应来源、单位和质控后定量。',
+                          style: TextStyle(fontSize: 10.5, color: tok.dim)),
                       Row(children: [
                         Expanded(
                             child: _paramRow('标定 CSV', _calCtrl, '两列：浓度, 响应')),
@@ -4633,11 +4867,7 @@ class _HomePageState extends State<HomePage> {
                         _actionBtn('选择…', () => _pickInto(_tabCtrl, 'csv')),
                       ]),
                       const SizedBox(height: 4),
-                      Row(children: [
-                        SizedBox(width: 56, child: TextField(controller: _loCtrl, style: const TextStyle(fontSize: 11), decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), hintText: 'lo'))),
-                        const SizedBox(width: 4),
-                        SizedBox(width: 56, child: TextField(controller: _hiCtrl, style: const TextStyle(fontSize: 11), decoration: const InputDecoration(isDense: true, border: OutlineInputBorder(), hintText: 'hi'))),
-                      ]),
+                      _windowControls(_loCtrl, _hiCtrl, '替换'),
                     ]),
                   if (tab == 2)
                     _section('绘图工作台', [
@@ -4826,8 +5056,8 @@ class _HomePageState extends State<HomePage> {
                             InkWell(
                               onTap: () {
                                 setState(() {
+                                  _leaveQuickView();
                                   chartType = i;
-                                  _alt = null;
                                   seq++;
                                 });
                                 _refreshAlt(
@@ -4852,18 +5082,18 @@ class _HomePageState extends State<HomePage> {
                         ],
                       ),
                     ]),
-                  _section('预处理', [
-                    _kv('平滑', '1 点'),
-                    _kv('基线', '无'),
-                    _kv('归一化', '无'),
-                  ]),
+                  if (active != null && tab != 1 && tab != 3)
+                    _section('当前光谱', [
+                      _kv('横轴', _axisText),
+                      _kv('范围', _rangeLabel(sel)),
+                      _kv('峰阈值', '${_peakSettings.threshold} %'),
+                      _kv('最小间距', '${_peakSettings.distance} $_xUnit'),
+                    ]),
                   Divider(height: 1, color: tok.line),
-                  _section('找峰参数', [
-                    _kv('阈值', '7 %'),
-                    _kv('最小间距', '12 cm⁻¹'),
-                  ]),
-                  Divider(height: 1, color: tok.line),
+                  if (tab != 1 && tab != 3)
                   _section('分峰拟合', [
+                    _windowControls(_fitLo, _fitHi, '拟合'),
+                    const SizedBox(height: 8),
                     Row(
                       children: [
                         SizedBox(
@@ -4889,16 +5119,22 @@ class _HomePageState extends State<HomePage> {
                       ],
                     ),
                     const SizedBox(height: 6),
-                    Row(
+                    Wrap(runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        _actionBtn('拟合选区', runFit, enabled: !fitting),
+                        _actionBtn('拟合选区', () => runFit(requireRange: true), enabled: !fitting),
                         const SizedBox(width: 6),
                         _actionBtn('全谱', () {
                           setState(() {
-                            view = null;
-                            sel = null;
+                            _leaveQuickView();
+                            fit = null;
+                            fitPng = null;
+                            _fitLo.clear();
+                            _fitHi.clear();
+                            _loCtrl.clear();
+                            _hiCtrl.clear();
+                            view = sel = null;
                             picked = null;
-                            fitView = false;
+                            peaks = [];
                             _prev = null;
                             seq++;
                             status = '已回到全谱';
@@ -4919,29 +5155,24 @@ class _HomePageState extends State<HomePage> {
                         ],
                         const SizedBox(width: 6),
                         _actionBtn('返回光谱', () {
-                          setState(() {
-                            fitView = false;
-                            status = '已返回光谱';
-                          });
+                          fitView = false;
+                          _switchTab(0);
                         }),
                       ],
                     ),
                     const SizedBox(height: 6),
                     if (fit == null)
-                      Text('先在画布上拖出区间再点「拟合选区」；不选就拟全谱。',
+                      Text('拖选光谱或输入两端后点「拟合选区」。清空两端后，可用「分峰拟合」处理全谱。',
                           style: TextStyle(fontSize: 10.5, color: tok.dim2))
                     else
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'R² = ' +
-                                (fit!['r2'] as num).toStringAsFixed(4) +
-                                '　自由度 ' +
-                                (fit!['dof'] as num).toString() +
-                                '　背景 ' +
-                                (((fit!['background'] as Map)['c0'] as num))
-                                    .toStringAsFixed(1),
+                            'R² = ${measurementText(fit!['r2'], digits: 4)}'
+                            ' · 自由度 ${fit!['dof'] ?? '—'}'
+                            ' · 背景 ${measurementText((fit!['background'] as Map?)?['c0'])}'
+                            '\n峰位及半高宽 · $_xUnit',
                             style: TextStyle(fontSize: 10.5, color: tok.text),
                           ),
                           const SizedBox(height: 4),
@@ -4966,18 +5197,11 @@ class _HomePageState extends State<HomePage> {
                                   i++)
                                 TableRow(children: [
                                   _td((i + 1).toString()),
-                                  _td(((fit!['peaks'][i]['center'] as num))
-                                          .toStringAsFixed(1) +
-                                      '±' +
-                                      ((fit!['peaks'][i]['center_err'] as num))
-                                          .toStringAsFixed(2)),
-                                  _td(((fit!['peaks'][i]['fwhm'] as num))
-                                          .toStringAsFixed(1) +
-                                      '±' +
-                                      ((fit!['peaks'][i]['fwhm_err'] as num))
-                                          .toStringAsFixed(1)),
-                                  _td(((fit!['peaks'][i]['height'] as num))
-                                      .toStringAsFixed(0)),
+                                  _td('${measurementText(fit!['peaks'][i]['center'])}'
+                                      ' ± ${measurementText(fit!['peaks'][i]['center_err'])}'),
+                                  _td('${measurementText(fit!['peaks'][i]['fwhm'])}'
+                                      ' ± ${measurementText(fit!['peaks'][i]['fwhm_err'])}'),
+                                  _td(measurementText(fit!['peaks'][i]['height'])),
                                 ]),
                             ],
                           ),
@@ -5040,9 +5264,7 @@ class _HomePageState extends State<HomePage> {
                       _advField('图标题', advTtl),
                       const SizedBox(height: 4),
                       Wrap(spacing: 5, children: [
-                        _actionBtn('应用', () => _refreshPreview(
-                            w: _lastCanvasSize?.width ?? 1200,
-                            h: _lastCanvasSize?.height ?? 700)),
+                        _actionBtn('应用', _applyAdvanced),
                         for (final a in buildFileActions())
                 _actionBtn(a.label, () => _runFileAction(a)),
                         _actionBtn('数据文件夹', () async {
@@ -5145,14 +5367,13 @@ class _HomePageState extends State<HomePage> {
                       _actionBtn('查矿物库', searchMineral),
                     ]),
                     const SizedBox(height: 4),
-                    Text(
-                      pickedPaths.isEmpty
-                          ? '未选定，默认对全部光谱操作；Ctrl+点可选多条'
-                          : '已选 ' + pickedPaths.length.toString() + ' 条',
-                      style: TextStyle(fontSize: 9.5, color: tok.dim2),
-                    ),
+                    Text('Ctrl 或 Shift 依次勾选光谱，先选 A，再选 B。未勾选时不会自动计算。',
+                        style: TextStyle(fontSize: 10.5, color: tok.dim2)),
+                    const SizedBox(height: 4),
+                    _selectionControls(),
                   ]),
                   _section('批处理', [
+                    Text('XLSX、峰表仅适用于 JWS/JRS。', style: TextStyle(fontSize: 10, color: tok.dim2)),
                     Wrap(spacing: 5, runSpacing: 5, children: [
                       for (final f in const ['csv', 'png', 'xlsx', 'peaks'])
                         _chip(f.toUpperCase(),
@@ -5182,6 +5403,7 @@ class _HomePageState extends State<HomePage> {
                     Wrap(spacing: 5, runSpacing: 5, children: [
                       _actionBtn('开始批处理', startBatch, enabled: !batching),
                       _actionBtn('取消', cancelBatch, enabled: batching),
+                      if (bTotal > 0) _actionBtn('查看记录', _batchSummary),
                     ]),
                     if (bTotal > 0) ...[
                       const SizedBox(height: 6),
@@ -5236,7 +5458,7 @@ class _HomePageState extends State<HomePage> {
                       Text('在画布上点一下峰顶，这里显示半高宽与基线。',
                           style: TextStyle(fontSize: 10.5, color: tok.dim2))
                     else ...[
-                      _kv('峰位', ((picked!['x'] as num).toStringAsFixed(1)) + ' cm⁻¹'),
+                      _kv('峰位', '${measurementText(picked!['x'])} $_xUnit'),
                       _kv('半高宽', ((picked!['fwhm'] as num?) ?? 0).toStringAsFixed(1)),
                       _kv('净峰高', ((picked!['prominence'] as num?) ?? 0).toStringAsFixed(1)),
                       _kv('基线', ((picked!['base'] as num?) ?? 0).toStringAsFixed(1)),

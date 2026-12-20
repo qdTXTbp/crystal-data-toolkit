@@ -6,7 +6,9 @@ import 'batch_tools.dart';
 const batchPath = '/api/desktop/project/batch';
 
 class BatchDialog extends StatefulWidget {
-  const BatchDialog({super.key, required this.api, required this.project});
+  const BatchDialog(
+      {super.key, required this.api, required this.project, this.openWorkflow});
+  final Future<void> Function()? openWorkflow;
   final Api api;
   final String project;
   @override
@@ -29,12 +31,21 @@ class _BatchDialogState extends State<BatchDialog> {
   @override
   void initState() {
     super.initState();
-    work(() async {
-      final data = await call('list');
-      templates = data['templates'];
-      jobs = data['jobs'];
-      if (templates.isNotEmpty) await preview(templates.first['id']);
-    });
+    work(_refresh);
+  }
+
+  Future<void> _refresh() async {
+    final data = await call('list');
+    if (!mounted) return;
+    templates = data['templates'];
+    jobs = data['jobs'];
+    if (templates.isNotEmpty && job == null)
+      await preview(templates.first['id']);
+  }
+
+  Future<void> _openWorkflow() async {
+    await widget.openWorkflow!();
+    if (mounted) await _refresh();
   }
 
   Future<void> work(Future<void> Function() task) async {
@@ -179,8 +190,36 @@ class _BatchDialogState extends State<BatchDialog> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       if (loading) const LinearProgressIndicator(),
-                      if (templates.isEmpty && !loading)
-                        const Text('先在找峰、拟合、吸光度或晶体结构分析结果下保存模板。'),
+                      if (templates.isEmpty && !loading && job == null)
+                        Flexible(
+                            child: SingleChildScrollView(
+                                child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                              Text('还没有批量分析模板',
+                                  style:
+                                      Theme.of(context).textTheme.titleMedium),
+                              const SizedBox(height: 8),
+                              const Text('1　先完成一次找峰、拟合、吸光度或晶体结构分析。'),
+                              const Text('2　在样品页打开已归档结果，点击「保存模板」。'),
+                              const Text('3　返回批量分析，核对模板条件后勾选匹配的原件。'),
+                              const SizedBox(height: 8),
+                              const Text(
+                                  '多步处理可用「科研工作流 → 多样品工作流」。工作流模板与单项分析模板分别管理。'),
+                              Wrap(spacing: 8, children: [
+                                if (widget.openWorkflow != null)
+                                  OutlinedButton.icon(
+                                      onPressed: () => work(_openWorkflow),
+                                      icon: const Icon(
+                                          Icons.account_tree_outlined),
+                                      label: const Text('前往科研工作流')),
+                                TextButton(
+                                    onPressed: () => work(_refresh),
+                                    child: const Text('刷新批量模板')),
+                              ]),
+                            ]))),
                       if (templates.isNotEmpty)
                         DropdownButton<String>(
                             value: template,

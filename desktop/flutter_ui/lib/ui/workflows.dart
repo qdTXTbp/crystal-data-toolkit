@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io' show Directory;
+import 'tool_session.dart' show ToolDraftFile, ToolWindowKey;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
@@ -14,6 +16,8 @@ import 'workflow_series.dart';
 import 'series_trend.dart';
 import 'grid_plot.dart';
 import 'absorption_bands.dart';
+
+part 'workflow_drafts.dart';
 
 const workflowPath = '/api/desktop/workflows';
 const _names = {
@@ -177,7 +181,8 @@ class WorkflowDialog extends StatefulWidget {
       required this.api,
       required this.project,
       required this.assets,
-      this.active, this.initialSpec, this.importFiles});
+      this.active, this.initialSpec, this.importFiles, this.draftDirectory});
+  final Directory? draftDirectory;
   final Future<WorkflowImport?> Function()? importFiles;
   final Map? initialSpec;
   final Api api;
@@ -196,6 +201,111 @@ class _FlowState extends State<WorkflowDialog> {
   final imported = <String>{};
   String? defaultSpec;
   final title = TextEditingController();
+  final titleFocus = FocusNode();
+  _WorkflowDraft? draft;
+  bool _confirming = false, _batchRequested = false;
+  bool get _pending => assets.isNotEmpty && (flow != null
+      ? dirty
+      : draft?.editing == true || title.text.isNotEmpty ||
+          defaultSpec != jsonEncode(spec));
+
+  void _openDraft() {
+    final folder = widget.draftDirectory;
+    draft = folder == null ? null : _WorkflowDraft(folder, widget.project, asset);
+  }
+
+  bool _writeDraft(Map<String, dynamic>? state) {
+    try {
+      draft!.store(state);
+      return true;
+    } catch (_) {
+      setState(() => error = '本机草稿写入失败或已被其他窗口修改。已保留当前编辑，请先另存模板。');
+      return false;
+    }
+  }
+
+  Future<bool> _guard({bool importing = false, bool restoring = false}) async {
+    if (!_pending) return true;
+    if (_confirming) return false;
+    _confirming = true;
+    try {
+      final choice = await _leaveWorkflow(context, draft,
+          importing: importing, restoring: restoring);
+      if (!mounted || choice == null) return false;
+      if (choice == _WorkflowChoice.keep) {
+        final state = <String,dynamic>{
+          'version': 1,
+          'title': title.text,
+          'spec': jsonDecode(jsonEncode(spec)),
+          'selected': selected,
+          'canvas': canvas,
+        };
+        if (!_writeDraft(state)) return false;
+        draft!.editing = true;
+      } else if (!restoring && !importing && draft?.editing == true) {
+        return _writeDraft(null);
+      }
+      return true;
+    } finally {
+      _confirming = false;
+    }
+  }
+
+  Future<void> _close([String? result]) async {
+    if (busy || !await _guard() || !mounted) return;
+    Navigator.pop(context, result);
+  }
+
+  Future<void> _restoreDraft() async {
+    final saved = draft?.saved;
+    if (saved == null || !await _guard(restoring: true) || !mounted) return;
+    load(saved['spec']);
+    title.text = saved['title'];
+    selected = saved['selected'];
+    canvas = saved['canvas'];
+    draft!.editing = true;
+  }
+
+  Future<void> _discardSaved() async {
+    final discard = await showDialog<bool>(context: context, builder: (ctx) =>
+        AlertDialog(title: const Text('放弃这份本机草稿？'),
+          content: const Text('已保存的模板和任务不受影响。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('放弃草稿')),
+          ]));
+    if (mounted && discard == true) _writeDraft(null);
+  }
+
+  Future<void> _groups() async {
+    if (busy) return;
+    bool configure = false;
+    final result = await showDialog<String>(
+        context: context, barrierDismissible: false,
+        builder: (_) => WorkflowGroupsDialog(
+            api: widget.api, project: widget.project, anchor: asset['id'],
+            flow: dirty ? null : flow,
+            onConfigure: () => configure = true));
+    if (!mounted) return;
+    if (result != null) {
+      await _close(result);
+    } else if (configure) {
+      setState(() => _batchRequested = true);
+      titleFocus.requestFocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && titleFocus.context != null) {
+          Scrollable.ensureVisible(titleFocus.context!, alignment: .25);
+        }
+      });
+    }
+  }
+
+  Future<void> _returnToGroups() async {
+    if (dirty) await work(save);
+    if (!mounted || dirty || error != null) return;
+    setState(() => _batchRequested = false);
+    await _groups();
+  }
   late Map asset;
   List templates = [], runs = [];
   Map? flow, run;
@@ -261,6 +371,7 @@ class _FlowState extends State<WorkflowDialog> {
 
   @override
   void dispose() {
+    titleFocus.dispose();
     title.dispose();
     super.dispose();
   }
@@ -282,25 +393,11 @@ class _FlowState extends State<WorkflowDialog> {
     if (ops.contains('preprocess'))
       nodes['peaks'] = node('peaks', 'preprocess');
     defaultSpec = jsonEncode(spec);
+    _openDraft();
   }
 
   Future<void> importSource() async {
-    final pending = assets.isNotEmpty && (flow != null
-        ? dirty : title.text.isNotEmpty || defaultSpec != jsonEncode(spec));
-    if (pending) {
-      final replace = await showDialog<bool>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-              title: const Text('切换到新原件？'),
-              content: const Text('导入成功后会新建流程，当前未保存的编辑将丢失。已保存的模板和任务仍可恢复。'),
-              actions: [
-                TextButton(onPressed: () => Navigator.pop(ctx, false),
-                    child: const Text('返回编辑')),
-                FilledButton(onPressed: () => Navigator.pop(ctx, true),
-                    child: const Text('继续导入'))
-              ]));
-      if (!mounted || replace != true) return;
-    }
+    if (!await _guard(importing: true) || !mounted) return;
     final batch = await widget.importFiles!();
     if (!mounted || batch == null) return;
     importNotice = batch.notice;
@@ -392,6 +489,7 @@ class _FlowState extends State<WorkflowDialog> {
     if (raw['kind'] != asset['kind'] ||
         (channels.isNotEmpty && raw['channel'] >= channels.length))
       throw const FormatException('请先选择相同类型且通道匹配的原件。');
+    draft?.editing = false;
     flow = saved;
     run = execution;
     selected = 'quality';
@@ -445,8 +543,9 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> restore(String id) async {
     final saved = await call('status', {'run': id});
-    if (!mounted) return;
+    if (!mounted || !await _guard() || !mounted) return;
     asset = assets.firstWhere((v) => v['id'] == saved['asset']);
+    reset();
     load(saved['flow']['spec'], saved: saved['flow'], execution: saved);
   }
 
@@ -467,6 +566,7 @@ class _FlowState extends State<WorkflowDialog> {
     if (run != null) await advance('revise', {'template': saved['id']});
     if (!mounted) return;
     flow = saved;
+    if (!dirty && draft?.editing == true) _writeDraft(null);
     await refresh();
   }
 
@@ -539,7 +639,7 @@ class _FlowState extends State<WorkflowDialog> {
       if (value.isEmpty || value.length > 16384)
         throw const FormatException('请复制 16 KB 内的工作流 JSON。');
       final valid = await call('validate', {'spec': jsonDecode(value)});
-      if (mounted) load(valid['spec']);
+      if (mounted && await _guard() && mounted) load(valid['spec']);
     }
   }
 
@@ -863,7 +963,7 @@ class _FlowState extends State<WorkflowDialog> {
           RecordTable(key: ObjectKey(result), rows: result['preview']),
         if (result['id'] != null)
           OutlinedButton.icon(
-              onPressed: () => Navigator.pop(context, result['id']),
+              onPressed: () => _close(result['id']),
               icon: const Icon(Icons.open_in_new),
               label: const Text('打开结果与出版工具'))
       ]
@@ -895,8 +995,11 @@ class _FlowState extends State<WorkflowDialog> {
                 if (widget.importFiles != null) importButton()
               ]));
     }
-    return PopScope(
-        canPop: !busy,
+    return PopScope<String>(
+        canPop: !busy && !_pending,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && !busy) _close(result);
+        },
         child: AlertDialog(
             title: const Text('科研工作流'),
             content: SizedBox(
@@ -925,13 +1028,12 @@ class _FlowState extends State<WorkflowDialog> {
                                                         overflow: TextOverflow
                                                             .ellipsis))
                                             ],
-                                            onChanged: dirty && flow != null
-                                                ? null
-                                                : (id) => setState(() {
-                                                      asset = assets.firstWhere(
-                                                          (a) => a['id'] == id);
-                                                      reset();
-                                                    }))),
+                                            onChanged: (id) => work(() async {
+                                              if (id == null || id == asset['id'] ||
+                                                  !await _guard() || !mounted) return;
+                                              asset = assets.firstWhere((a) => a['id'] == id);
+                                              reset();
+                                            }))),
                                     if (widget.importFiles != null) importButton(),
                                     if (channels.isNotEmpty)
                                       SizedBox(
@@ -956,8 +1058,9 @@ class _FlowState extends State<WorkflowDialog> {
                                                   : null)),
                                     PopupMenuButton<Map>(
                                         enabled: templates.isNotEmpty,
-                                        onSelected: (t) => work(() async =>
-                                            load(t['spec'], saved: t)),
+                                        onSelected: (t) => work(() async {
+                                          if (await _guard() && mounted) load(t['spec'], saved: t);
+                                        }),
                                         itemBuilder: (_) => [
                                               for (final t in templates)
                                                 PopupMenuItem(
@@ -983,10 +1086,33 @@ class _FlowState extends State<WorkflowDialog> {
                                             padding: EdgeInsets.all(10),
                                             child: Text('恢复任务 ▾'))),
                                     TextButton(
-                                        onPressed: () => setState(reset),
+                                        onPressed: () => work(() async {
+                                          if (await _guard() && mounted) reset();
+                                        }),
                                         child: const Text('新建'))
                                   ]),
                               if (importNotice != null) importSummary(),
+                              if (draft?.warning != null)
+                                Text(draft!.warning!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                              if (draft?.editing == true)
+                                const Text('正在编辑本机草稿。请保存为模板后再执行，历史任务不会自动继续。')
+                              else if (draft?.saved != null)
+                                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                  Text('本机草稿 · ${draft!.saved!["title"].toString().isEmpty ? "未命名工作流" : draft!.saved!["title"]}'),
+                                  TextButton(onPressed: () => work(_restoreDraft), child: const Text('恢复草稿')),
+                                  TextButton(onPressed: () => work(_discardSaved), child: const Text('放弃草稿')),
+                                ]),
+                              if (_batchRequested)
+                                Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+                                  const Text('核对原件和通道，填写模板名称并配置节点，或加载已有模板。'),
+                                  FilledButton(
+                                    onPressed: !templateNeedsInput && !cancelled &&
+                                        title.text.trim().isNotEmpty && nodes.length > 1
+                                        ? _returnToGroups : null,
+                                    child: Text(dirty ? '保存模板并返回多样品工作流' : '返回多样品工作流')),
+                                  TextButton(onPressed: () => setState(() => _batchRequested = false),
+                                    child: const Text('暂不批量')),
+                                ]),
                               if (imported.contains(asset['id']) && run == null)
                                 Text('已选中 · ${asset['name']}。请核对原件和通道，填写模板名称后先执行质检，或加载已有模板并单步执行。'),
                               Wrap(
@@ -997,6 +1123,8 @@ class _FlowState extends State<WorkflowDialog> {
                                         width: 250,
                                         child: TextField(
                                             controller: title,
+                                            focusNode: titleFocus,
+                                            readOnly: busy,
                                             onChanged: (_) => setState(() {}),
                                             decoration: InputDecoration(
                                                 labelText: '模板名称',
@@ -1028,23 +1156,7 @@ class _FlowState extends State<WorkflowDialog> {
                                     OutlinedButton.icon(
                                         icon: const Icon(
                                             Icons.library_books_outlined),
-                                        onPressed: () async {
-                                          final result =
-                                              await showDialog<String>(
-                                                  context: context,
-                                                  barrierDismissible: false,
-                                                  builder: (_) =>
-                                                      WorkflowGroupsDialog(
-                                                          api: widget.api,
-                                                          project:
-                                                              widget.project,
-                                                          anchor: asset['id'],
-                                                          flow: dirty
-                                                              ? null
-                                                              : flow));
-                                          if (context.mounted && result != null)
-                                            Navigator.pop(context, result);
-                                        },
+                                        onPressed: _groups,
                                         label: const Text('多样品工作流'))
                                   ]),
                               const SizedBox(height: 14),
@@ -1101,7 +1213,7 @@ class _FlowState extends State<WorkflowDialog> {
                               panel()
                             ])))),
             actions: [
-              if (busy && !reviewingSample) const LinearProgressIndicator(),
+              if (busy && !_confirming && !reviewingSample) const LinearProgressIndicator(),
               if (error != null)
                 Text(error!,
                     style:
@@ -1110,7 +1222,7 @@ class _FlowState extends State<WorkflowDialog> {
                 Text(
                     '${done.length}/${nodes.length} 步${cancelled ? ' · 已取消，已存结果保留' : paused ? ' · 已暂停' : ''}'),
               TextButton(
-                  onPressed: busy ? null : () => Navigator.pop(context),
+                  onPressed: busy ? null : () => _close(),
                   child: const Text('关闭')),
               if (playing)
                 OutlinedButton(

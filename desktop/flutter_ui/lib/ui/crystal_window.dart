@@ -36,7 +36,7 @@ Map crystalScene(Map data, int index, bool dark) {
 }
 
 Stream<Map> crystalPackets(Stream<List<int>> input) async* {
-  await for (final line in input
+  await for (final line in input.cast<List<int>>()
       .transform(const Utf8Decoder(allowMalformed: true))
       .transform(const LineSplitter())) {
     // The engine may write diagnostics to stdout in development builds.

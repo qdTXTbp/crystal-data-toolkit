@@ -257,26 +257,24 @@ def preview(path, w, h, mode, xmin=None, xmax=None, meta=False, extra=None):
     """返回 PNG 字节；meta=True 时返回 {png(base64), geom} 供前端做坐标换算。"""
     pal = (extra or {}).get("palette")
     xlabel, ser = series(path, pal, strict=True, all_traces=True)
+    from .curve_query import axis_unit, clipped, figure_options
+    if xmin is not None and xmax is not None:
+        ser = clipped(ser, (xmin, xmax), 2)
     if not ser:
         raise ValueError("empty spectrum")
-    plot = dict(J._plot_opts(None))
-    if extra:
-        plot.update(extra)
-    plot["x_min"] = xmin
-    plot["x_max"] = xmax
-    if mode == "figure":
-        plot.update({"show_grid": False, "show_title": False,
-                     "legend_pos": "right", "show_y_ticks": True})
+    plot = figure_options(extra or {}, (xmin, xmax), mode)
     with tempfile.TemporaryDirectory(prefix="crystal-plot-") as directory:
         tmp = os.path.join(directory, "_webui_preview.png")
         # 2 倍渲染再缩回：字体是固定像素，1 倍时标题过大
-        geom = J.render_png(tmp, ser, "" if mode == "figure" else os.path.basename(path),
-                            xlabel or "X", "Intensity",
+        title = plot.get("title_text") or os.path.splitext(os.path.basename(path))[0]
+        geom = J.render_png(tmp, ser, title,
+                            plot.get("x_label") or xlabel or "X", plot.get("y_label") or "Intensity",
                             plot=plot, width=w * 2, height=h * 2, return_geometry=True)
         with open(tmp, "rb") as fh:
             data = fh.read()
     if meta:
-        return {"png": base64.b64encode(data).decode("ascii"), "geom": geom}
+        return {"png": base64.b64encode(data).decode("ascii"), "geom": geom,
+                "xlabel": xlabel or "", "x_unit": axis_unit(xlabel)}
     return data
 
 

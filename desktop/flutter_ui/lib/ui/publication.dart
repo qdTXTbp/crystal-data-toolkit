@@ -2,6 +2,7 @@ import 'preset_buttons.dart';
 import 'publication_rules.dart';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'tool_drafts.dart';
 import '../api.dart';
 
 class PublicationDialog extends StatefulWidget {
@@ -43,7 +44,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
   }
 
   bool serif = false;
-  late final records = publicationRecords(widget.records);
+  late final records = ToolDraftScope.read(context)==null ? publicationRecords(widget.records) : const [];
   late Map<String, dynamic> record = widget.record;
   late PublicationControls? plot = PublicationControls.forData(record['data']);
   bool switching = false;
@@ -95,8 +96,8 @@ class _PublicationDialogState extends State<PublicationDialog> {
   @override
   void initState() {
     super.initState();
-    final saved =
-        widget.record['params']?['provenance']?['batch']?['publication'];
+    final draft=ToolDraftScope.restore(context,'publication');
+    final saved = draft??widget.record['params']?['provenance']?['batch']?['publication'];
     if (saved != null) {
       width = saved['width'];
       font = saved['font'];
@@ -130,6 +131,12 @@ class _PublicationDialogState extends State<PublicationDialog> {
       update();
       error = null;
       image = widget.api.getBytes('$url&preview=1');
+    });
+    ToolDraftScope.read(context)?.onChanged({
+      'tool':'publication','version':1,'width':width,'font':font,'dpi':dpi,'line':line,
+      'decimals':digits,'mono':mono,'reverse':reverse,'legend':legend,
+      'footnote':footnote,'family':serif?'serif':'sans',
+      for(final key in extras.keys)key:selectedExtras.contains(key)
     });
   }
 
@@ -414,7 +421,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
               selected: selectedExtras.contains(item.key),
               onSelected: busy
                   ? null
-                  : (yes) => setState(() {
+                  : (yes) => change(() {
                         if (yes) {
                           selectedExtras.add(item.key);
                         } else {

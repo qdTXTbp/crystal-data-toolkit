@@ -70,7 +70,16 @@ class _OutputHistoryState extends State<OutputHistory> {
                                       child: Image.memory(
                                           base64Decode(data['image']),
                                           fit: BoxFit.contain))),
+                            const Text('项目归档副本'),
                             SelectableText(data['path']),
+                            const SizedBox(height: 10),
+                            Text(switch(data['external_status']){
+                              'present'=>'外部副本仍在原位置，文件标识、大小和修改时间未变。',
+                              'changed'=>'外部副本可能已变更，请重新核对。下方校验值仅针对项目副本。',
+                              'missing'=>'外部副本已移动或删除。可从来源结果重新另存。',
+                              'unavailable'=>'暂时无法访问外部副本，请检查目录权限或连接。',
+                              _=>'本次会话没有外部位置记录。请自行核对另存副本。'
+                            }),
                             const SizedBox(height: 10),
                             SelectableText('导出时 SHA-256\n${item["sha256"]}'),
                             if (data['status'] == 'changed')
@@ -147,7 +156,7 @@ class _OutputHistoryState extends State<OutputHistory> {
               child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('仅记录启用此功能后的导出。备份保留记录，导出文件需单独保存。'),
+                    const Text('核验与预览使用项目副本。外部另存位置仅在本次运行中检查，不随项目迁移。'),
                     if (busy) const LinearProgressIndicator(),
                     if (widget.items.isEmpty) const Text('当前样品尚无导出记录。'),
                     Expanded(

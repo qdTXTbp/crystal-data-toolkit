@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 class XrdDifferenceDialog extends StatefulWidget {
-  const XrdDifferenceDialog({super.key});
+  const XrdDifferenceDialog({super.key, this.lo, this.hi});
+  final num? lo, hi;
 
   @override
   State<XrdDifferenceDialog> createState() => _XrdDifferenceDialogState();
@@ -26,6 +27,24 @@ class _XrdDifferenceDialogState extends State<XrdDifferenceDialog> {
     final value = double.tryParse((raw ?? '').trim());
     if (value == null || !value.isFinite) return '请输入有效数字';
     if (value < low || value > high) return '请输入 $low–$high 之间的数值';
+    return null;
+  }
+
+  int? get _gridCount {
+    final step = double.tryParse(_gridStep.text.trim());
+    if (widget.lo == null || widget.hi == null || step == null ||
+        !step.isFinite || step < .005 || step > 5) return null;
+    final count = (widget.hi! - widget.lo!) / step;
+    return count.isFinite ? (count + 1e-9).floor() + 1 : null;
+  }
+
+  String? _stepIssue(String? value) {
+    final issue = _number(value, .005, 5);
+    if (issue != null) return issue;
+    final count = _gridCount;
+    if (count == null) return null;
+    if (count < 30) return '仅 $count 点，请减小间距，至少需要 30 点。';
+    if (count > 20000) return '已有 $count 点，请增大间距，最多 20,000 点。';
     return null;
   }
 
@@ -61,10 +80,15 @@ class _XrdDifferenceDialogState extends State<XrdDifferenceDialog> {
                         TextFormField(
                             key: const Key('difference-grid-step'),
                             controller: _gridStep,
-                            decoration: const InputDecoration(
+                            onChanged: (_) => setState(() {}),
+                            autovalidateMode: AutovalidateMode.onUserInteraction,
+                            decoration: InputDecoration(
                                 labelText: '网格间距 (°)',
-                                helperText: '0.005–5°，最多 20,000 点'),
-                            validator: (value) => _number(value, .005, 5)),
+                                errorMaxLines: 2,
+                                helperText: _gridCount == null
+                                    ? '0.005–5°，最多 20,000 点'
+                                    : '候选网格 $_gridCount 点 · 对齐后至少保留 30 点'),
+                            validator: _stepIssue),
                       const SizedBox(height: 8),
                       DropdownButtonFormField<String>(
                           key: const Key('difference-background'),

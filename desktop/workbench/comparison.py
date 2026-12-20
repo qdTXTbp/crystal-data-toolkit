@@ -18,13 +18,14 @@ def catalog(db):
             if not spec.get("derivative"):
                 prepared.setdefault(row["asset"],[]).append(dict(id=row["id"],channel=spec["channel"],
                     version=spec["provenance"]["version"],smooth=spec["smooth"],baseline=spec["baseline"]))
-        rows=conn.execute("""SELECT a.project,a.id,a.name,a.kind,a.metadata,p.name AS sample
+        rows=conn.execute("""SELECT a.project,a.id,a.name,a.kind,a.metadata,a.sha256,p.name AS sample
             FROM assets a JOIN projects p ON a.project=p.id ORDER BY a.rowid DESC""")
         for row in rows:
             if row["kind"] not in {*analysis.AXIS,"gem","structure"}:
                 continue
             meta=json.loads(row["metadata"])
             result.append({**{k:row[k] for k in ("project","id","name","kind","sample")},
+                           **({"sha256": row["sha256"]} if row["kind"] == "structure" else {}),
                            "prepared":prepared.get(row["id"],[]),"channels":meta.get("channels",[]),"conditions":meta.get("conditions",{}),
                            "observation":meta.get("observation",{})})
     return {"items":result}

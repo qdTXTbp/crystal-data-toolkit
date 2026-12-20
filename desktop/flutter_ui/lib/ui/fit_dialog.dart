@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'peak_review.dart';
 import 'fit_parameters.dart';
+import 'fit_limits.dart';
+import 'tool_drafts.dart';
 import 'fit_seed_editor.dart';
 import 'dart:convert';
 
@@ -65,6 +67,125 @@ class _FitDialogState extends State<FitDialog> {
   Map? source;
   String? error;
   bool saving = false;
+  static const _numeric = ['center', 'height', 'fwhm'];
+  final _inputs = Expando<Map<String, String>>();
+
+  // Keep incomplete input, including a lone "-" or exponent, outside the
+  // numerical payload. It must round-trip without introducing JSON NaN.
+  Map<String, dynamic> _snapshot(SeedRow row) => {
+        for (final key in _numeric)
+          key: _inputs[row]?[key] ?? row[key]?.toString() ?? '',
+        'fixed': row['fixed'] ?? false,
+        for (final key in ['shape', 'bounds', 'area_ratio'])
+          if (row[key] != null) key: row[key],
+      };
+
+  SeedRow? _readPeak(dynamic saved) {
+    if (saved is! Map ||
+        saved['fixed'] is! bool ||
+        _numeric.any((k) => saved[k] is! String) ||
+        (saved['shape'] != null && !peakShapes.containsKey(saved['shape'])))
+      return null;
+    final bounds = saved['bounds'], ratio = saved['area_ratio'];
+    if (bounds != null) {
+      if (bounds is! Map) return null;
+      for (final entry in bounds.entries) {
+        final pair = entry.value;
+        if (!_numeric.contains(entry.key) ||
+            pair is! List ||
+            pair.length != 2 ||
+            pair.any((v) => v is! num || !v.isFinite) ||
+            pair.first >= pair.last ||
+            (entry.key != 'center' && pair.first <= 0)) return null;
+      }
+    }
+    if (ratio != null &&
+        (ratio is! num ||
+            !ratio.isFinite ||
+            ratio <= 0 ||
+            bounds?['height'] != null)) return null;
+
+    final row = <String, dynamic>{
+      for (final key in _numeric) key: double.tryParse(saved[key]),
+      'fixed': saved['fixed'],
+      for (final key in ['shape', 'bounds', 'area_ratio'])
+        if (saved[key] != null) key: saved[key],
+    };
+    _inputs[row] = {for (final key in _numeric) key: saved[key] as String};
+    return row;
+  }
+
+  void _restore() {
+    final data = ToolDraftScope.restore(context, 'fit');
+    if (data == null) return;
+    final values = data['fields'], saved = data['peaks'];
+    final active = data['channel'];
+    final count = (meta['channels'] as List).length;
+    if (values is! Map ||
+        labels.keys.any((key) => values[key] is! String) ||
+        !peakShapes.containsKey(data['shape']) ||
+        !const ['const', 'linear', 'none', 'exponential']
+            .contains(data['background']) ||
+        data['shareWidth'] is! bool ||
+        data['shareEta'] is! bool ||
+        active is! int ||
+        saved is! Map ||
+        !saved.containsKey('$active') ||
+        (preparation != null && (active != channel || saved.length != 1)))
+      return;
+    final restored = <int, List<SeedRow>>{};
+    for (final entry in saved.entries) {
+      final idx = int.tryParse(entry.key.toString());
+      final rows = entry.value;
+      if (idx == null ||
+          idx < 0 ||
+          idx >= count ||
+          entry.key != '$idx' ||
+          rows is! List ||
+          rows.length > 8) return;
+      final list = <SeedRow>[];
+      for (final item in rows) {
+        final row = _readPeak(item);
+        if (row == null) return;
+        list.add(row);
+      }
+      restored[idx] = list;
+    }
+    for (final e in fields.entries) {
+      e.value.text = values[e.key];
+    }
+    channel = active;
+    shape = data['shape'];
+    background = data['background'];
+    shareWidth = data['shareWidth'];
+    shareEta = data['shareEta'];
+    seeds = restored.remove(active)!;
+    drafts.addAll(restored);
+  }
+
+  void _publish() {
+    ToolDraftScope.read(context)?.onChanged({
+      'tool': 'fit',
+      'version': 1,
+      'fields': {for (final e in fields.entries) e.key: e.value.text},
+      'channel': channel,
+      'shape': shape,
+      'background': background,
+      'shareWidth': shareWidth,
+      'shareEta': shareEta,
+      'peaks': {
+        '$channel': seeds.map(_snapshot).toList(),
+        for (final e in drafts.entries)
+          '${e.key}': e.value.map(_snapshot).toList(),
+      },
+    });
+  }
+
+  void _edit(VoidCallback change) {
+    setState(change);
+    _publish();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -79,6 +200,7 @@ class _FitDialogState extends State<FitDialog> {
       fields[key] =
           TextEditingController(text: (old[key] ?? defaults[key]).toString());
     }
+    _restore();
     load();
   }
 
@@ -133,7 +255,7 @@ class _FitDialogState extends State<FitDialog> {
         shareWidth: shareWidth,
         noBackground: background == 'none');
     if (!mounted || edited == null || channel != requested) return;
-    setState(() {
+    _edit(() {
       seeds = edited;
       error = null;
     });
@@ -161,7 +283,7 @@ class _FitDialogState extends State<FitDialog> {
       return i > 0 && value - xs[i - 1] < xs[i] - value ? xs[i - 1] : xs[i];
     }
 
-    setState(() {
+    _edit(() {
       fields['lo']!.text = nearest(start).toString();
       fields['hi']!.text = nearest(end).toString();
       error = null;
@@ -175,14 +297,19 @@ class _FitDialogState extends State<FitDialog> {
       error = null;
     });
     try {
-      final reply = await widget.api.postJson('/api/desktop/project/analyze', {
-        'project': widget.project,
-        'asset': widget.asset['id'],
-        'operation': 'fit',
-        if (widget.parent != null) 'parent': widget.parent!['id'],
-        'options': options
-      }) as Map<String, dynamic>;
-      if (mounted) Navigator.pop(context, reply);
+      final reply = await ToolDraftScope.whileBusy(
+          context,
+          () => widget.api.postJson('/api/desktop/project/analyze', {
+                'project': widget.project,
+                'asset': widget.asset['id'],
+                'operation': 'fit',
+                if (widget.parent != null) 'parent': widget.parent!['id'],
+                'options': options
+              })) as Map<String, dynamic>;
+      if (mounted) {
+        ToolDraftScope.read(context)?.onChanged(null);
+        Navigator.pop(context, reply);
+      }
     } catch (e) {
       if (mounted)
         setState(() {
@@ -260,6 +387,21 @@ class _FitDialogState extends State<FitDialog> {
                 r['fwhm'] <= 0))) {
       issue = '检查初始峰数量、峰位范围和正数峰高、半高宽。';
     }
+    if (issue == null) {
+      for (final entry in seeds.indexed) {
+        final row = entry.$2;
+        const titles = {'center': '峰位', 'height': '峰高', 'fwhm': '半高宽'};
+        for (final k in _numeric) {
+          final pair = row['bounds']?[k];
+          if (pair != null && (row[k] < pair.first || row[k] > pair.last)) {
+            issue =
+                '第 ${entry.$1 + 1} 峰${titles[k]}超出上下界 ${pair.first}–${pair.last}，请修改初值或约束。';
+            break;
+          }
+        }
+        if (issue != null) break;
+      }
+    }
     final warning = TextStyle(color: Theme.of(context).colorScheme.error);
     return PopScope(
         canPop: !saving,
@@ -295,6 +437,7 @@ class _FitDialogState extends State<FitDialog> {
                                         seeds = drafts.remove(v) ?? <SeedRow>[];
                                         channel = v;
                                         load();
+                                        _publish();
                                       }
                                     }),
                               if (source != null) ...[
@@ -324,7 +467,7 @@ class _FitDialogState extends State<FitDialog> {
                                           label: const Text('图上选峰')),
                                       if (widget.parent != null && !fromPrep)
                                         TextButton(
-                                            onPressed: () => setState(() {
+                                            onPressed: () => _edit(() {
                                                   fields['lo']!.text =
                                                       old['lo'].toString();
                                                   fields['hi']!.text =
@@ -353,7 +496,7 @@ class _FitDialogState extends State<FitDialog> {
                                                   ? '自动'
                                                   : null),
                                           onChanged: (_) =>
-                                              setState(() => error = null))),
+                                              _edit(() => error = null))),
                               ]),
                               Wrap(spacing: 16, children: [
                                 DropdownButton<String>(
@@ -375,7 +518,7 @@ class _FitDialogState extends State<FitDialog> {
                                           value: 'split_gaussian',
                                           child: Text('非对称高斯峰'))
                                     ],
-                                    onChanged: (v) => setState(() {
+                                    onChanged: (v) => _edit(() {
                                           shape = v!;
                                           error = null;
                                         })),
@@ -392,7 +535,7 @@ class _FitDialogState extends State<FitDialog> {
                                       DropdownMenuItem(
                                           value: 'none', child: Text('无背景项'))
                                     ],
-                                    onChanged: (v) => setState(() {
+                                    onChanged: (v) => _edit(() {
                                           background = v!;
                                           error = null;
                                         })),
@@ -402,7 +545,7 @@ class _FitDialogState extends State<FitDialog> {
                                   children: [
                                     Checkbox(
                                         value: shareWidth,
-                                        onChanged: (v) => setState(() {
+                                        onChanged: (v) => _edit(() {
                                               shareWidth = v!;
                                               error = null;
                                             })),
@@ -410,7 +553,7 @@ class _FitDialogState extends State<FitDialog> {
                                     if (hasEta) ...[
                                       Checkbox(
                                           value: shareEta,
-                                          onChanged: (v) => setState(() {
+                                          onChanged: (v) => _edit(() {
                                                 shareEta = v!;
                                                 error = null;
                                               })),
@@ -433,10 +576,15 @@ class _FitDialogState extends State<FitDialog> {
                                     '实验性约束拟合 · 初始峰序号按初始峰位升序确定，结果峰号按拟合峰位排列。'),
                               PeakSeeds(
                                   rows: seeds,
-                                  changed: () => setState(() => error = null),
+                                  axis: source?['axis'] ?? meta['axis'] ?? '',
+                                  signal: meta['conditions']
+                                          ?['intensity_unit'] ??
+                                      '',
+                                  rawInputs: _inputs,
+                                  changed: () => _edit(() => error = null),
                                   add: !valid || seeds.length >= 8
                                       ? null
-                                      : () => setState(() {
+                                      : () => _edit(() {
                                             error = null;
                                             seeds.add({
                                               'center': (lo + hi) / 2,
@@ -453,7 +601,12 @@ class _FitDialogState extends State<FitDialog> {
               if (error != null || issue != null)
                 Text(error ?? issue!, style: warning),
               TextButton(
-                  onPressed: saving ? null : () => Navigator.pop(context),
+                  onPressed: saving
+                      ? null
+                      : () {
+                          if (!ToolDraftScope.requestClose(context))
+                            Navigator.pop(context);
+                        },
                   child: const Text('取消')),
               FilledButton(
                   onPressed: saving || source == null || issue != null

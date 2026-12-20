@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../api.dart';
 import 'spc_import.dart';
+import 'import_technique.dart';
 
 const opusPath = '/api/desktop/project/opus';
 const opusKinds = {'ir', 'raman', 'uvvis'};
@@ -112,8 +113,10 @@ class OpusImportDialog extends StatefulWidget {
     required this.english,
     required this.index,
     required this.count,
+    this.onKindChanged,
   });
 
+  final ValueChanged<String>? onKindChanged;
   final Api api;
   final String path, kind;
   final bool english;
@@ -124,10 +127,29 @@ class OpusImportDialog extends StatefulWidget {
 }
 
 class _OpusImportDialogState extends State<OpusImportDialog> {
-  late final Future<dynamic> _preview =
-      widget.api.postJson(opusPath, {'path': widget.path, 'kind': widget.kind});
-  String? _selected;
+  late String _kind = widget.kind;
+  late Future<dynamic> _preview = _inspect(_kind);
+  String? _selected, _digest;
   String tr(String zh, String en) => widget.english ? en : zh;
+
+  Future<dynamic> _inspect(String kind) async {
+    final data = await widget.api.postJson(opusPath, {'path': widget.path, 'kind': kind});
+    final hash = data is Map ? data['sha256'] : null;
+    if (hash is String && RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash)) {
+      if (_digest != null && _digest != hash.toLowerCase()) {
+        throw FormatException(tr('原件已更改，请取消并重新选择文件。',
+            'The original changed. Cancel and choose the file again.'));
+      }
+      _digest ??= hash.toLowerCase();
+    }
+    return data;
+  }
+
+  void _changeKind(String value) => setState(() {
+    _kind = value;
+    _selected = null;
+    _preview = _inspect(value);
+  });
 
   bool _validSeries(dynamic series) => series == null ||
       series is Map && validTraceList(series['traces']) &&
@@ -148,6 +170,7 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
               }));
       if (!mounted || indices == null || _selected != block['id']) return;
     }
+    widget.onKindChanged?.call(_kind);
     Navigator.pop(context, <String, dynamic>{
       'sha256': hash, 'block': block['id'],
       if (indices != null) 'indices': indices,
@@ -219,6 +242,7 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: FutureBuilder<dynamic>(
+            key: ObjectKey(_preview),
             future: _preview,
             builder: (context, snapshot) {
               final loading = snapshot.connectionState != ConnectionState.done;
@@ -227,7 +251,7 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
               final hash = info['sha256'];
               final blocks = info['blocks'];
               final ids = <String>{};
-              final valid = hash is String &&
+              final valid = !loading && hash is String &&
                   RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash) &&
                   blocks is List &&
                   blocks.every((b) =>
@@ -258,6 +282,9 @@ class _OpusImportDialogState extends State<OpusImportDialog> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleSmall),
+                    if (widget.onKindChanged != null && widget.count == 1)
+                      ImportTechnique(kind: _kind, english: widget.english,
+                          onChanged: loading ? null : _changeKind),
                     const SizedBox(height: 12),
                     Expanded(
                         child: loading

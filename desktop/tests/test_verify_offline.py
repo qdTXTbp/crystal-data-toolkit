@@ -20,7 +20,7 @@ PUBSPEC_VERSION = next(line.partition(":")[2].strip() for line in
                        if line.startswith("version:"))
 SEMVER, _, BUILD = PUBSPEC_VERSION.partition("+")
 MAJOR, MINOR, PATCH = map(int, SEMVER.split("."))
-VERSION = SEMVER if PATCH else f"{MAJOR}.{MINOR}"
+VERSION = "5.0" if SEMVER == "5.0.0" else SEMVER
 FILE_VERSION = f"{SEMVER}.{BUILD or '0'}"
 PREFIX = f"CrystalDataToolkit-v{VERSION}-windows-"
 PS = Path(os.environ.get("SystemRoot", r"C:\Windows"))/"System32/WindowsPowerShell/v1.0/powershell.exe"
@@ -30,7 +30,7 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def version_fixture(major=MAJOR, patch=PATCH):
+def version_fixture(major=MAJOR, patch=PATCH, minor=MINOR):
     """Minimal PE resource envelope for FileVersionInfo. No code or entry point."""
     buf = bytearray(1024)
     def write(offset, fmt, *values):
@@ -53,7 +53,7 @@ def version_fixture(major=MAJOR, patch=PATCH):
     write(512+96,"HHH",92,52,0)
     key = "VS_VERSION_INFO\0".encode("utf-16-le")
     buf[512+102:512+102+len(key)] = key
-    high, low = (major << 16) | MINOR, (patch << 16) | int(BUILD or 0)
+    high, low = (major << 16) | minor, (patch << 16) | int(BUILD or 0)
     write(512+136,"13I",0xFEEF04BD,0x10000,high,low,high,low,0x3f,0,0x40004,1,0,0,0)
     return bytes(buf)
 
@@ -182,7 +182,7 @@ class VerifyOffline(unittest.TestCase):
         self.manifest.write_bytes(old)
         self.trusted = sha(old)
         self.check("manifest")
-        self.setup_exe.write_bytes(version_fixture(patch=0))
+        self.setup_exe.write_bytes(version_fixture(patch=(PATCH + 1) % 65536))
         self.fixture()
         self.check("installer-version")
 
@@ -262,7 +262,7 @@ class VerifyOffline(unittest.TestCase):
     def test_required_files_sample_and_version(self):
         original = self.files.copy()
         for key,value,stage in ((RUNNER,version_fixture(4),"version"),(PUBSPEC,b"version: 4.1.0\n","version"),
-                                (RUNNER,version_fixture(patch=0),"version"),(PUBSPEC,b"version: 5.0.0\n","version"),
+                                (RUNNER,version_fixture(patch=(PATCH + 1) % 65536),"version"),(PUBSPEC,b"version: 5.0.0\n","version"),
                                 (SAMPLE,b"substitute","required-files"),(SERVER,b"","required-files")):
             with self.subTest(key=key):
                 self.files = dict(original)

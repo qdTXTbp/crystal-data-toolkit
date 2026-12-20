@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import 'import_technique.dart';
 
 bool isSpcPath(String path) => path.toLowerCase().endsWith('.spc');
 
@@ -21,6 +22,7 @@ Future<Map<String, dynamic>?> selectSpc({
   required String kind,
   required bool english,
   String? digest,
+  ValueChanged<String>? onKindChanged,
   bool automatic = false,
   int index = 1,
   int count = 1,
@@ -29,17 +31,42 @@ Future<Map<String, dynamic>?> selectSpc({
   if (!const {'ir', 'raman', 'uvvis'}.contains(kind)) {
     throw FormatException(tr('请为 SPC 选择红外、拉曼或 UV–Vis–NIR。', 'Choose IR, Raman or UV–Vis–NIR for SPC.'));
   }
-  final data = await api.postJson('/api/desktop/project/spc', {'path': path, 'kind': kind}) as Map;
+  Future<Map> inspect(String candidate) async {
+    final data = await api.postJson('/api/desktop/project/spc',
+        {'path': path, 'kind': candidate}) as Map;
+    final hash = data['sha256'];
+    if (hash is! String || !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash) ||
+        digest != null && hash.toLowerCase() != digest.toLowerCase()) {
+      throw FormatException(tr('SPC 原件摘要不符，请刷新后重试。', 'SPC digest mismatch. Refresh the file and retry.'));
+    }
+    if (!validTraceList(data['traces'])) {
+      throw FormatException(tr('SPC 子谱编号或网格信息不完整。', 'Missing SPC trace indices or grid identifiers.'));
+    }
+    return data;
+  }
+
+  if (onKindChanged != null && count == 1 && !automatic) {
+    late String boundKind, boundHash;
+    final selected = await showDialog<List<int>>(
+      context: context, barrierDismissible: false,
+      builder: (_) => TechniqueReview(
+        kind: kind, english: english, load: inspect,
+        builder: (data, current, control) {
+          boundKind = current;
+          boundHash = data['sha256'];
+          return SpcImportDialog(
+              data: data, english: english, index: index, count: count, technique: control);
+        },
+      ),
+    );
+    if (selected == null || !context.mounted) return null;
+    onKindChanged(boundKind);
+    return {'sha256': boundHash, 'indices': selected};
+  }
+  final data = await inspect(kind);
   if (!context.mounted) return null;
   final hash = data['sha256'];
-  if (hash is! String || !RegExp(r'^[a-fA-F0-9]{64}$').hasMatch(hash) ||
-      digest != null && hash.toLowerCase() != digest.toLowerCase()) {
-    throw FormatException(tr('SPC 原件摘要不符，请刷新后重试。', 'SPC digest mismatch. Refresh the file and retry.'));
-  }
   final traces = data['traces'];
-  if (!validTraceList(traces)) {
-    throw FormatException(tr('SPC 子谱编号或网格信息不完整。', 'Missing SPC trace indices or grid identifiers.'));
-  }
   final warnings = data['warnings'] as List? ?? const [];
   if (traces.length == 1 && (automatic || warnings.isEmpty)) {
     return {'sha256': hash, 'indices': [traces.single['index']]};
@@ -115,13 +142,14 @@ class SpcDetails extends StatelessWidget {
 
 class SpcImportDialog extends TraceSelectionDialog {
   const SpcImportDialog({super.key, required super.data, required super.english,
-      required super.index, required super.count});
+      required super.index, required super.count, super.technique});
 }
 
 /// Ordered channel assignment shared by SPC subfiles and OPUS series frames.
 class TraceSelectionDialog extends StatefulWidget {
   const TraceSelectionDialog({super.key, required this.data, required this.english,
-      required this.index, required this.count, this.opus = false});
+      required this.index, required this.count, this.opus = false, this.technique});
+  final Widget? technique;
   final Map data;
   final bool english, opus;
   final int index, count;
@@ -137,6 +165,7 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
   final _traces = <int, Map>{};
   final _labels = <int, String>{};
   bool _review = false;
+  bool _asking = false;
   String tr(String zh, String en) => widget.english ? en : zh;
 
   @override
@@ -159,6 +188,30 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
 
   bool _matches(int i) => _selected.isEmpty ||
       _traces[i]!['grid'] == _traces[_selected.first]!['grid'];
+
+  Future<void> _cancel() async {
+    if (_asking) return;
+    if (_selected.isNotEmpty) {
+      _asking = true;
+      final discard = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(tr('放弃当前选择？', 'Discard your selection?')),
+          content: Text(tr('已选 ${_selected.length} 项。继续选择将保留通道顺序。',
+              '${_selected.length} selected. Continue to keep your channel order.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, true),
+                child: Text(tr('放弃选择', 'Discard selection'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx, false),
+                child: Text(tr('保留并继续', 'Keep selecting'))),
+          ],
+        ),
+      );
+      _asking = false;
+      if (!mounted || discard != true) return;
+    }
+    Navigator.pop(context);
+  }
 
   void _move(int from, int to) {
     setState(() {
@@ -217,7 +270,12 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
     final batch = !gridKnown || _review ? const <int>[] : visible
         .where((i) => _matches(i) && !_selected.contains(i))
         .take(32 - _selected.length).toList();
-    return Dialog(
+    return PopScope<List<int>>(
+        canPop: _selected.isEmpty,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _cancel();
+        },
+        child: Dialog(
         insetPadding: const EdgeInsets.all(16),
         child: SizedBox(width: 830, height: 720,
             child: Padding(padding: const EdgeInsets.all(16),
@@ -229,6 +287,7 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
           const Divider(),
           Expanded(child: CustomScrollView(slivers: [
             SliverToBoxAdapter(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (widget.technique != null) widget.technique!,
               if (widget.opus)
                 Text(tr('共 ${_traces.length} 帧、${_grids.length} 个网格。每批勾选 1–32 帧，须为同一网格。按勾选顺序导入，可再次打开此谱块分批选取。帧号从 1 开始，不代表采集时间。',
                     '${_traces.length} frames on ${_grids.length} grids. Select 1–32 frames on one grid in channel order. Reopen the block for other batches. Frame numbers start at 1 and do not indicate time.'))
@@ -280,11 +339,11 @@ class _TraceSelectionDialogState extends State<TraceSelectionDialog> {
           const Divider(),
           Wrap(alignment: WrapAlignment.end, spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text(tr('已选 ${_selected.length} / 32', '${_selected.length} / 32 selected')),
-            TextButton(onPressed: () => Navigator.pop(context), child: Text(tr('取消', 'Cancel'))),
+            TextButton(onPressed: _cancel, child: Text(tr('取消', 'Cancel'))),
             FilledButton(
                 onPressed: _selected.isEmpty ? null : () => Navigator.pop(context, List<int>.of(_selected)),
                 child: Text(tr('确认选择', 'Confirm selection'))),
           ]),
-        ]))));
+        ])))));
   }
 }

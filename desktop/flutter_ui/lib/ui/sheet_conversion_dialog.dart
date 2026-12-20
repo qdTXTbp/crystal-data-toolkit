@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'sheet_conversion.dart';
+import 'sheet_issues.dart';
 import 'sheet_range.dart';
 
 class SheetConversionDialog extends StatefulWidget {
@@ -9,11 +10,13 @@ class SheetConversionDialog extends StatefulWidget {
       required this.rows,
       required this.columns,
       required this.header,
+      this.onInspect,
       required this.selection});
   final List<List<String>> rows;
   final List<Map> columns;
   final SheetRange selection;
   final bool header;
+  final ValueChanged<SheetIssue>? onInspect;
   @override
   State<SheetConversionDialog> createState() => _SheetConversionDialogState();
 }
@@ -22,11 +25,13 @@ class _SheetConversionDialogState extends State<SheetConversionDialog> {
   SheetType target = SheetType.decimal;
   bool full = false, removeZeros = false, checking = false;
   String prefix = 'S-', error = '';
+  SheetIssue? issue;
   SheetConversionPlan? preview;
 
   void edit(VoidCallback fn) => setState(() {
         fn();
         error = '';
+        issue = null;
         preview = null;
       });
 
@@ -46,6 +51,7 @@ class _SheetConversionDialogState extends State<SheetConversionDialog> {
       if (mounted) preview = result;
     } on FormatException catch (e) {
       error = '${e.message} 本次未修改。';
+      issue = sheetDiagnostic(e.message, widget.rows.length, widget.columns.length);
     } finally {
       if (mounted) setState(() => checking = false);
     }
@@ -117,6 +123,11 @@ class _SheetConversionDialogState extends State<SheetConversionDialog> {
                   ]
                 ])),
         actions: [
+          if (issue != null && widget.onInspect != null)
+            TextButton(onPressed: () {
+              widget.onInspect!(issue!);
+              Navigator.pop(context);
+            }, child: Text('定位 ${issue!.address}')),
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('取消')),
           OutlinedButton(

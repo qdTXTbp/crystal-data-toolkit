@@ -106,6 +106,7 @@ class _ProtectionState extends State<ProjectProtection> {
                           const SizedBox(height: 12),
                           const Text(
                               '包含照片、观察记录、实验条件、处理历史、布局、未提交的表格草稿及校验通过的导出件。请确认可以携带这些数据。'),
+                          const Text('若项目包含 XLSX 原件，完整工作簿会随项目包导出，包括导入时未勾选的表和隐藏表。分享前请核对原件。'),
                           const Text('不包含插件授权、程序、外部参考库或原目录中的其他文件。'),
                           if (partial) ...[
                             const Divider(),

@@ -4,9 +4,19 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **[下载 v5.0.3 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.0.3)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [升级说明](desktop/docs/发行说明-v5.0.3.md) · [迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
+> **[下载 v5.1.0 · Windows x64](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.1.0)**　[CNB 下载](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [升级说明](desktop/docs/发行说明-v5.1.0.md) · [迁移指南](desktop/docs/迁移指南.md) · [使用手册 PDF](desktop/docs/说明书与实操课程.pdf)
 
-## v5.0.3 · 查看当前晶体并测量
+## v5.1.0 · 多窗口科研工作台
+
+顶栏按 **导入、处理、分析、制图、报告** 组织。打开一份 CIF，工作台会展开「晶体与 XRD」。也可以固定「光谱分析」和「宝石观察」，调整顺序，或关闭自动展开。按 Ctrl+K 搜索三维测量、PLS1、科研工作流或导出历史。
+
+- **并行处理样品**　在一个窗口测晶体，在另一个窗口调分峰约束，主工作台仍可浏览其他样品。同一来源版本的同一任务可以唤回原窗口。未归档的更改可保留为草稿。
+- **核对数据范围**　找峰、拟合、曲线预览和导出使用明确的文件与选区。镜像图和瀑布图遵循勾选顺序。没有匹配的 XRD 反射不再显示为零偏差。
+- **检查保存结果**　晶体视角可另存 PNG，项目历史分别显示内部归档与本次运行期间的外部副本状态。迁移前请另行备份外部文件。
+
+[5.1.0 使用与迁移说明](desktop/docs/发行说明-v5.1.0.md) · [30 章手册与 34 节实操](desktop/docs/说明书与实操课程.pdf) · [历次升级记录](desktop/docs/升级实施记录.md)
+
+## 查看当前晶体并测量
 
 在「结构」中导入 CIF，点「三维测量」或检查器里的「CrystalWalk 三维」。默认打开当前晶体。拖动旋转，滚轮缩放，双击空白处复位。可沿 a、b、c 观察，右侧列出晶胞、空间群和选中位点的参数。「空白晶格设计」单独打开原来的离线设计器。
 
@@ -28,7 +38,7 @@
 
 延续 [v5.0.1 的修复](desktop/docs/修复与验证-v5.0.1.md)，支持大谱图后台处理、完整网格出版和独立质控核对。可参阅 [v5.0.1 性能实测](desktop/docs/成品核验-v5.0.1.md)。
 
-![v5.0 蓝白科研工作台首页](desktop/docs/v5-workspace.png)
+
 
 ## 在工作台完成一次光谱研究
 

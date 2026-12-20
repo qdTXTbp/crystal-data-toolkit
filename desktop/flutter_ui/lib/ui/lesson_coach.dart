@@ -10,7 +10,13 @@ class LessonCoach extends StatefulWidget {
 }
 
 class _LessonCoachState extends State<LessonCoach> {
-  int current = 0;
+  // The first Raman exercise asks the learner to open this dialog in step 1.
+  // Advancing the hint does not count as completing the exercise.
+  late int current = widget.lesson['key'] == 'twins' &&
+          widget.lesson['method'] == 'peaks' &&
+          (widget.lesson['steps'] as List).length > 1
+      ? 1
+      : 0;
   bool open = true;
   @override
   Widget build(BuildContext context) {

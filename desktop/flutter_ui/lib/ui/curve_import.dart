@@ -337,6 +337,15 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                 ),
                 const SizedBox(height: 12),
                 const Text('强度通道 · 取消勾选后可指定为误差或备注列'),
+                if (ys.length > 1)
+                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, children: [
+                    Text('按选中顺序导入 · ${ys.map((i) => '第 $i 列').join(' → ')}'),
+                    if (ys.indexed.any((e) => e.$1 > 0 && ys[e.$1 - 1] > e.$2))
+                      TextButton(
+                        onPressed: checking ? null : () => check(x, [...ys]..sort()),
+                        child: const Text('按原始列号排序'),
+                      ),
+                  ]),
                 Wrap(spacing: 6, runSpacing: 4, children: [
                   for (var i = 1; i <= headers.length; i++)
                     if (i != x)
@@ -352,7 +361,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                                   } else {
                                     next.remove(i);
                                   }
-                                  check(x, next..sort());
+                                  check(x, next);
                                 }),
                 ]),
                 if (headers.length > ys.length + 1)
@@ -498,7 +507,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
                               label: Text((i == x
                                       ? 'X  '
                                       : ys.contains(i)
-                                          ? 'Y  '
+                                          ? 'Y${ys.indexOf(i) + 1}  '
                                           : notes.contains(i)
                                               ? '备注  '
                                               : errors.containsValue(i)

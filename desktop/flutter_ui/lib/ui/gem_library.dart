@@ -104,7 +104,7 @@ class _LibraryState extends State<GemLibraryDialog> {
         context: context,
         barrierDismissible: false,
         builder: (_) => _Editor(widget.api, row));
-    if (mounted && saved == true) await load();
+    if (mounted && saved == true) await load(start: row == null ? 0 : offset);
   }
 
   @override
@@ -248,12 +248,56 @@ class _EditorState extends State<_Editor> {
         fields['$k$i'] = old['ranges']?[k]?[i]?.toString() ?? '';
   }
 
-  Widget field(String k, String label) => TextFormField(
+  final anchors = <String, GlobalKey>{};
+  final issues = <String, String>{};
+
+  void checkRange(String key) {
+    final lower = '${key}0', upper = '${key}1';
+    issues.remove(lower);
+    issues.remove(upper);
+    if (fields[lower]!.isEmpty && fields[upper]!.isEmpty) return;
+    for (final field in [lower, upper]) {
+      final value = double.tryParse(fields[field]!);
+      if (value == null || !value.isFinite) {
+        issues[field] = '请填写两个有限端点，或将两端同时留空。';
+      } else if (value < 0 || (key != 'biref' && value == 0)) {
+        issues[field] = key == 'biref' ? '双折射不能为负。' : '${_ranges[key]}须大于零。';
+      }
+    }
+    if (!issues.containsKey(lower) && !issues.containsKey(upper) &&
+        double.parse(fields[lower]!) > double.parse(fields[upper]!)) {
+      issues[upper] = '${_ranges[key]}下限不能高于上限。';
+    }
+  }
+
+  Widget field(String k, String label, [String? range]) => TextFormField(
+      key: anchors.putIfAbsent(k, () => GlobalKey()),
       initialValue: fields[k],
       enabled: !busy,
-      decoration: InputDecoration(labelText: label),
-      onChanged: (s) => fields[k] = s.trim());
+      decoration: InputDecoration(labelText: label, errorText: issues[k], errorMaxLines: 3),
+      onChanged: (s) => setState(() {
+        fields[k] = s.trim();
+        error = null;
+        if (range != null) checkRange(range);
+      }));
   Future<void> save() async {
+    if (busy) return;
+    issues.clear();
+    for (final key in _ranges.keys) {
+      checkRange(key);
+    }
+    if (issues.isNotEmpty) {
+      final anchor = anchors[issues.keys.first];
+      setState(() => error = null);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        final target = anchor?.currentContext;
+        if (mounted && target != null) {
+          Scrollable.ensureVisible(target, alignment: .45,
+              duration: const Duration(milliseconds: 160));
+        }
+      });
+      return;
+    }
     setState(() {
       busy = true;
       error = null;
@@ -263,12 +307,7 @@ class _EditorState extends State<_Editor> {
       for (final k in _ranges.keys) {
         final pair = [fields['${k}0']!, fields['${k}1']!];
         if (pair.every((v) => v.isEmpty)) continue;
-        intervals[k] = pair.map((v) {
-          final x = double.tryParse(v);
-          if (x == null || !x.isFinite)
-            throw FormatException('请填写${_ranges[k]}的两个有限端点。');
-          return x;
-        }).toList();
+        intervals[k] = pair.map(double.parse).toList();
       }
       await widget.api.postJson(gemRefsPath, {
         'action': 'save',
@@ -308,9 +347,9 @@ class _EditorState extends State<_Editor> {
                 const Text('填写闭区间或定性观察，未知留空。单值的两个端点相同。'),
                 for (final k in _ranges.keys)
                   Row(children: [
-                    Expanded(child: field('${k}0', '${_ranges[k]}下限')),
+                    Expanded(child: field('${k}0', '${_ranges[k]}下限', k)),
                     const SizedBox(width: 12),
-                    Expanded(child: field('${k}1', '${_ranges[k]}上限'))
+                    Expanded(child: field('${k}1', '${_ranges[k]}上限', k))
                   ]),
                 for (final k in _details) field(k, k),
               ]))),

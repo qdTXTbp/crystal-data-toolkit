@@ -207,11 +207,44 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
     });
   }
 
+  String? get _sourceIssue {
+    // The same archived signal can be selected via two distinct asset IDs.
+    final used = <(String, String, int), String>{};
+    for (final role in ['sample', 'reference', 'dark']) {
+      final file = _files[_selected[role]];
+      final channel = _channels[role];
+      if (file == null || channel == null || channel < 0 || channel >= _names(file).length) {
+        continue;
+      }
+      final meta = file['metadata'];
+      final digest = file['sha256']?.toString();
+      final origin = digest == null || digest.isEmpty ? file['id'].toString() : digest;
+      final opus = meta['opus'], jc = meta['jcamp'];
+      final block = (jc?['count'] ?? 0) > 1 ? jc['id'] : opus?['id'] ?? '';
+      final traces = (opus?['series']?['selected'] ?? meta['spc']?['selected']) as List?;
+      final cols = meta['quality']?['channels'] as List?;
+      final col = traces != null && channel < traces.length
+          ? (traces[channel]['index'] as int) + 1
+          : cols != null && channel < cols.length
+              ? (cols[channel]['column'] as int?) ?? channel + 1
+              : channel + 1;
+      final key = (origin, block.toString(), col);
+      final other = used[key];
+      if (other != null) {
+        final first = _role(other, widget.english), second = _role(role, widget.english);
+        return tr('$first 与 $second 使用了同一原件的同一通道，请更换文件或通道。',
+            '$first and $second use the same source channel. Choose a different file or channel.');
+      }
+      used[key] = role;
+    }
+    return null;
+  }
+
   Map<String, dynamic> _options() {
+    if (_sourceIssue case final String message) throw FormatException(message);
     if (!_confirmed || !_selected.containsKey('reference')) {
       throw FormatException(tr('请选择参考并确认采集条件。', 'Select a reference and confirm the acquisition conditions.'));
     }
-    final used = <(String, int)>{};
     for (final key in _selected.keys) {
       final file = _files[_selected[key]];
       final channel = _channels[key];
@@ -220,10 +253,6 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
       }
       if (!_canUse(file, key)) {
         throw FormatException(tr('请核对 V-730 文件中的光束角色。', 'Check the V-730 beam roles.'));
-      }
-      if (!used.add((_selected[key]!, channel))) {
-        throw FormatException(tr('同一文件或谱块需选择不同通道。',
-            'Choose distinct channels within a file or block.'));
       }
     }
     final lo = double.tryParse(_lo), hi = double.tryParse(_hi);
@@ -457,6 +486,7 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
+    final sourceIssue = preview == null ? _sourceIssue : null;
     return PopScope(
         canPop: !_busy,
         child: Dialog(
@@ -472,8 +502,8 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
               key: ValueKey(preview != null),
               padding: const EdgeInsets.symmetric(vertical: 12),
               child: preview == null ? _settings() : _review(preview))),
-          if (_error != null)
-            SelectableText(_error!, maxLines: 3,
+          if ((sourceIssue ?? _error) case final String message)
+            SelectableText(message, maxLines: 3,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
           Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
             TextButton(onPressed: _busy ? null : () => Navigator.pop(context),
@@ -482,7 +512,7 @@ class _BeamCorrectionDialogState extends State<BeamCorrectionDialog> {
               OutlinedButton(onPressed: _busy ? null : () => _edit(() {}),
                   child: Text(tr('返回修改', 'Edit settings'))),
             FilledButton.icon(
-                onPressed: _busy || !(preview == null ? _confirmed : _accepted) ? null : _submit,
+                onPressed: _busy || sourceIssue != null || !(preview == null ? _confirmed : _accepted) ? null : _submit,
                 icon: Icon(preview == null ? Icons.preview_outlined : Icons.save_outlined),
                 label: Text(preview == null ? tr('预览校正', 'Preview') : tr('确认保存', 'Save result'))),
           ]),

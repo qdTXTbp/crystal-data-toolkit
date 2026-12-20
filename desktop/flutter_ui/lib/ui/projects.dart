@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'tool_windows.dart';
+import 'tool_session.dart';
 import 'package:flutter/material.dart';
 import 'lesson_coach.dart';
 import 'research_start.dart';
@@ -205,8 +207,10 @@ const _guideNotes = {
 
 class ProjectsDialog extends StatefulWidget {
   const ProjectsDialog(
-      {super.key, required this.api, this.onOpenTool, this.onLearn, this.english=false, this.workspace, this.tutorialKind, this.practice, this.recent});
+      {super.key, required this.api, this.windows, this.onKind, this.onOpenTool, this.onLearn, this.english=false, this.workspace, this.tutorialKind, this.practice, this.recent});
   // Embedded on the main route. Only course and recovery flows push a dialog.
+  final ToolWindows? windows;
+  final ValueChanged<String?>? onKind;
   final Future<void> Function(Map<String, dynamic>)? onOpenTool;
   final VoidCallback? onLearn;
   final bool english;
@@ -220,6 +224,110 @@ class ProjectsDialog extends StatefulWidget {
 }
 
 class ProjectsState extends State<ProjectsDialog> {
+  bool get working => _busy;
+  bool matches(Map? origin,String? path)=>path!=null&&origin?['active']==path&&
+      origin?['originProject']==id&&origin?['originAsset']==_assetId&&_assetId!=null&&
+      origin?['originHash']==_source(_assetId)?['sha256'];
+  String? _announcedKind;
+  bool get _independent => widget.windows != null && !_inLesson && !_guiding;
+  Map<String,dynamic>? _source(Object? key) =>
+      (_project?['assets'] as List? ?? []).cast<Map<String,dynamic>>()
+          .where((item) => item['id']==key).firstOrNull;
+
+  Future<void> _launch(String tool,Map asset,{Map? parent,Map<String,dynamic> extra=const {}}) async {
+    final project=id!;
+    final key=ToolWindowKey(tool,project,asset['id'],jsonEncode([
+      asset['sha256'],parent?['id'],parent?['params']?['provenance']?['output_sha256'],
+      extra['locked'],extra['recipe']?['method_result']]));
+    final title=[toolNames[tool]!,_project!['name'],asset['name'],asset['id'],
+      if(parent!=null)'来源 '+parent['id'].toString()].join(' · ');
+    final startingResult=_result?['id'];
+    await widget.windows!.launch(api,key,title,{
+      'asset':asset,'parent':parent,'english':widget.english,
+      'dark':Theme.of(context).brightness==Brightness.dark,...extra,
+    },(value)async{
+      if(!mounted||id!=project)return;
+      if(value is String){setState(()=>_notice='已导出至 $value');return;}
+      if(value is! Map<String,dynamic>||value['project']!=project)return;
+      final fresh=await api.getJson('$base/project?id=$project').catchError((_)=>null);
+      if(!mounted||id!=project||fresh?['id']!=project)return;
+      setState((){
+        _project=fresh;
+        if(!_busy&&_assetId==asset['id']&&value['asset']==_assetId&&
+           _result?['id']==startingResult){
+          _showResult(value);
+        }else{
+          _notice=title+' 已归档，可在分析记录中查看。';
+        }
+      });
+    });
+  }
+
+  Future<void> navigate(String action) async {
+    if(_busy){ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('当前样品正在处理，请稍后再试。')));return;}
+    if(action=='import')return importToSample();
+    await _work(()async{
+      final source=_source(_assetId);
+      final kind=source?['kind'];
+      final record=_result;
+      void need(String text){throw FormatException(text);}
+      if(action=='index')return _cifIndex();
+      if(action=='lattice')return _lattice(kind=='structure'?source:null);
+      if(id==null)need('请先新建样品或打开教学示例。');
+      switch(action){
+        case 'outputs':return _outputs();
+        case 'report':return _export('report');
+        case 'panels':
+          if(record==null||!canPublish(record,panels:true))need('请先选择可排版的分析图件。');
+          return _panels(record!);
+        case 'batch':return _batch();
+        case 'workflow':return _workflow();
+        case 'observe':return _observe();
+        case 'compare':return _gemReport();
+        case 'inbox':return _instruments();
+        case 'source':
+          if (source == null) need('请先选择一份原件。');
+          setState(() => _selectSource(source!['id']));
+          return;
+        case 'stats':return _contrast();
+        case 'assistant':return _assistant();
+        case 'micro':
+          if(record?['data']?['photo_preview']==null&&record?['data']?['microscopy']==null){
+            need('请打开带照片的宝石观察记录，或先在「宝石观察」添加照片。');
+          }
+          return _microscopy(record!);
+        case 'publication':
+          if(record==null)need('请先在分析记录中选择一个结果版本，再进行出版排版。');
+          await _publish(record!);return;
+        case 'table':
+          if(source?['metadata']?['sheet']==null)need('请选择已导入的普通数据表。');
+          return _editSheet(source!);
+        case 'crystal':
+        case 'section':
+          if(kind!='structure')need('请先在样品中选择晶体结构 CIF。');
+          if(action=='section')return _section(source!);
+          return _open(source!['id']);
+        case 'xrd':
+          if(kind!='xrd')need('请先选择实测 XRD，再选择参考 CIF。');
+          return _phases(source!);
+        case 'color':
+          if(kind!='uvvis'||isReflectanceSource(source))need('请先选择 UV–Vis 透射光谱并核对单位。');
+          return _colorimetry(source!);
+        case 'open':
+          if(source==null||!_openInWorkspace(source))need('请先选择可在绘图区打开的原件。');
+          return _open(source!['id']);
+        default:
+          if(!const {'raman','ir','uvvis'}.contains(kind)||source?['metadata']?['large']==true){
+            need('请先选择可分析的拉曼、红外或 UV–Vis 原谱。');
+          }
+          final operation=action=='pls'?plsOp:action=='quant'?quantitationOp:action;
+          if(!{'fit','peaks','preprocess',plsOp,quantitationOp}.contains(operation))need('未知的分析操作。');
+          await _analyze(source!,operation,parent:record?['operation']=='preprocess'&&
+            const {'fit','peaks'}.contains(operation)?record:null);
+      }
+    });
+  }
+
   static const base = '/api/desktop';
   final _name = TextEditingController();
   List<dynamic> _projects = [];
@@ -798,7 +906,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final project = id!;
     final result = await _toolDialog<String>(
         context: context, barrierDismissible: false,
-        builder: (_) => WorkflowDialog(api:api,project:project,assets:_project!['assets'],active:_assetId,
+        builder: (_) => WorkflowDialog(api:api,project:project,draftDirectory:_inLesson ? null : widget.windows?.root,assets:_project!['assets'],active:_assetId,
             initialSpec:initialSpec, importFiles:_inLesson ? null : () => _workflowImport(project)));
     if (!mounted || id != project) return;
     await _pick(project);
@@ -810,7 +918,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final result = await showDialog<String>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => BatchDialog(api: api, project: project));
+        builder: (_) => BatchDialog(api: api, project: project,openWorkflow:_workflow));
     if (!mounted) return;
     await _pick(project);
     if (mounted && result != null) await _readResult(result);
@@ -851,6 +959,9 @@ class ProjectsState extends State<ProjectsDialog> {
     if(!mounted)return;
     final result=await showDialog<Map<String,dynamic>>(
       context:context,barrierDismissible:false,builder:(_)=>JointFitDialog(
+        asset:_source(record['asset']),
+        openFit:_independent&&_source(record['asset'])!=null?
+            ()=>_launch('fit',_source(record['asset'])!,parent:record):null,
         api:api,record:record,catalog:(catalog['items'] as List).cast<Map<String,dynamic>>()));
     if(!mounted||result==null)return;
     await _pick(project);
@@ -981,6 +1092,7 @@ class ProjectsState extends State<ProjectsDialog> {
     for (final (index, path) in jcampFiles.indexed) {
       if (!mounted || id != projectId) return null;
       final choice = await selectJcamp(context: context, api: api, path: path, kind: kind,
+          onKindChanged: paths.length==1 ? (value)=>kind=value : null,
           english: widget.english, index: index + 1, count: jcampFiles.length,
           digest: source?['sha256']);
       if (choice == null || !mounted || id != projectId) return null;
@@ -991,6 +1103,7 @@ class ProjectsState extends State<ProjectsDialog> {
     for (final (index, path) in spcFiles.indexed) {
       if (!mounted || id != projectId) return null;
       final selection = await selectSpc(context: context, api: api, path: path, kind: kind,
+          onKindChanged: paths.length==1 ? (value)=>kind=value : null,
           english: widget.english, index: index + 1, count: spcFiles.length,
           digest: source?['sha256']);
       if (selection == null || !mounted || id != projectId) return null;
@@ -1005,6 +1118,7 @@ class ProjectsState extends State<ProjectsDialog> {
             context: context,
             barrierDismissible: false,
             builder: (_) => OpusImportDialog(
+                onKindChanged: paths.length==1 ? (value)=>kind=value : null,
                 api: api,
                 path: path,
                 kind: kind,
@@ -1267,7 +1381,9 @@ class ProjectsState extends State<ProjectsDialog> {
     }) as Map<String, dynamic>;
     if (!mounted) return;
     if (widget.onOpenTool != null) {
-      await widget.onOpenTool!(reply);
+      final selected=_source(asset??_assetId);
+      await widget.onOpenTool!({...reply,'originProject':id,'originAsset':selected?['id'],
+        'originHash':selected?['sha256'],'originName':_project?['name']});
     } else {
       Navigator.pop(context, reply);
     }
@@ -1282,12 +1398,69 @@ class ProjectsState extends State<ProjectsDialog> {
       setState(() => _showResult(reply));
   }
 
-  Future<void> _instrumentInbox() async {
-    final project = id!, kind = _kind;
+  // The import dropdown is a preference for the next file. Never use it
+  // implicitly to start a watcher, especially after switching samples.
+  Future<void> _instruments({bool? watch}) async {
+    final project = id!;
+    final name = _project!['name'];
+    final active = _source(_assetId)?['kind'];
+    String? technique = opusKinds.contains(active) ? active : null;
+    String tr(String zh, String en) => widget.english ? en : zh;
+    final target = await showDialog<(String, bool)>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(builder: (ctx, redraw) {
+          return AlertDialog(
+              title: Text(tr('仪器与目录接收', 'Instruments and intake')),
+              content: SingleChildScrollView(
+                  child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                    Text(tr('接收样品 · ', 'Receiving sample · ') + name),
+                    const SizedBox(height: 12),
+                    Text(tr('请核对采集技术', 'Confirm the acquisition technique')),
+                    Wrap(spacing: 8, children: [
+                      for (final k in opusKinds)
+                        ChoiceChip(
+                            key: ValueKey('intake-technique-$k'),
+                            label: Text(widget.english
+                                ? const {'ir': 'IR', 'raman': 'Raman', 'uvvis': 'UV–Vis–NIR'}[k]!
+                                : _kinds[k]!),
+                            selected: technique == k,
+                            onSelected: (_) => redraw(() => technique = k))
+                    ]),
+                    if (watch != false)
+                      Text(tr('接下来选择目录，只接收此样品的文件。', 'Choose a folder next for this sample only.'))
+                  ])),
+              actions: [
+                TextButton(
+                    onPressed: () => Navigator.pop(ctx),
+                    child: Text(tr('取消', 'Cancel'))),
+                if (watch != true)
+                  OutlinedButton(
+                      onPressed: technique == null ? null : () => Navigator.pop(ctx, (technique!, false)),
+                      child: Text(tr('仪器档案与状态', 'Instrument profiles and status'))),
+                if (watch != false)
+                  FilledButton(
+                      key: const Key('intake-folder'),
+                      onPressed: technique == null ? null : () => Navigator.pop(ctx, (technique!, true)),
+                      child: Text(tr('监看仪器目录', 'Watch instrument folder')))
+              ]);
+        }));
+    if (!mounted || id != project || target == null) return;
+    final kind = target.$1;
+    if (!target.$2) {
+      await showDialog<void>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => InstrumentProfilesDialog(
+              api: api, kind: kind, english: widget.english));
+      return;
+    }
     String? latest;
     await _toolDialog<void>(context: context, barrierDismissible: false,
         builder: (_) => InstrumentInbox(api: api, project: project, kind: kind,
-            projectName: _project!['name'], english: widget.english,
+            projectName: name, english: widget.english,
             onImported: (asset) => latest = asset));
     if (!mounted || id != project || latest == null) return;
     await _pick(project);
@@ -1391,6 +1564,8 @@ class ProjectsState extends State<ProjectsDialog> {
           throw const FormatException('定量练习需要本课的 6 份合成光谱，请从学习中心重新进入实操。');
         }
       }
+      if(_independent)return _launch(method==plsOp?'pls':'quant',asset,parent:parent,
+          extra:{'assets':files,'history':_project!['results']??const [],'locked':locked,'recipe':recipe});
       final saved = await _toolDialog<Map<String, dynamic>>(
           context: context,
           barrierDismissible: false,
@@ -1410,6 +1585,7 @@ class ProjectsState extends State<ProjectsDialog> {
       throw const FormatException(reflectionWarning);
     }
     if (method == 'fit') {
+      if(_independent)return _launch('fit',asset,parent:parent);
       final result = await _toolDialog<Map<String, dynamic>>(
           context: context,
           barrierDismissible: false,
@@ -1623,8 +1799,38 @@ class ProjectsState extends State<ProjectsDialog> {
       });
   }
 
+  Future<void> _panels(Map<String, dynamic> record) async {
+    final asset = _source(record['asset']);
+    if (_independent && asset != null) {
+      return _launch('panels', asset, parent: record, extra: {
+        'history': _project!['results'],
+        'assets': _project!['assets'],
+        'methods': _methods
+      });
+    }
+    final path = await showDialog<String>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => FigurePanels(
+            api: api,
+            project: id!,
+            initial: record['id'],
+            records: _project!['results'],
+            assets: _project!['assets'],
+            methods: _methods));
+    if (mounted && path != null) {
+      setState(() => _notice = '多子图已保存到 $path');
+    }
+  }
+
   Future<bool> _publish(Map<String, dynamic> record,
       {bool guided = false}) async {
+    final asset=_source(record['asset']);
+    if(_independent&&!guided&&asset!=null){
+      await _launch('publication',asset,parent:record,
+        extra:{'history':_project?['results']??const [],'methods':_methods});
+      return true;
+    }
     final file = await _toolDialog<String>(
         context: context,
         builder: (_) => PublicationDialog(
@@ -1666,6 +1872,8 @@ class ProjectsState extends State<ProjectsDialog> {
     final project=id!;
     final source=await api.postJson(microPath,{'project':project,'asset':record['asset'],'action':'image'});
     if(!mounted||project!=id)return;
+    final asset=_source(record['asset']);
+    if(_independent&&asset!=null)return _launch('micro',asset,parent:record,extra:{'source':source});
     final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
       builder:(_)=>MicroscopyDialog(api:api,project:project,record:record,source:source));
     if(!mounted||saved==null||project!=id)return;
@@ -1722,6 +1930,7 @@ class ProjectsState extends State<ProjectsDialog> {
     }else{
       final catalog=await api.getJson('$base/project/catalog');
       if(!mounted)return;
+      if(_independent)return _launch('xrd',asset,parent:previous,extra:{'catalog':catalog['items']});
       options=await _toolDialog<Map>(context:context,barrierDismissible:false,builder:(_)=>PhasesDialog(
         api:api,asset:asset,catalog:(catalog['items'] as List)
           .where((a)=>widget.practice==null||a['project']==project).toList(),previous:previous));
@@ -1739,7 +1948,8 @@ class ProjectsState extends State<ProjectsDialog> {
   Future<void> _difference(Map record) async {
     final project = id!;
     final options = await _toolDialog<Map<String, dynamic>>(
-        context: context, builder: (_) => const XrdDifferenceDialog());
+        context: context, builder: (_) => XrdDifferenceDialog(
+          lo:record['params']?['lo'] as num?,hi:record['params']?['hi'] as num?));
     if (!mounted || options == null) return;
     final reply = await api.postJson('$base/project/analyze', {
       'project': project,
@@ -2112,21 +2322,7 @@ class ProjectsState extends State<ProjectsDialog> {
         FilledButton.tonalIcon(
             onPressed: _busy
                 ? null
-                : () => _work(() async {
-                      final path = await showDialog<String>(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (_) => FigurePanels(
-                              api: api,
-                              project: id!,
-                              initial: record['id'],
-                              records: _project!['results'],
-                              assets: _project!['assets'],
-                              methods: _methods));
-                      if (mounted && path != null) {
-                        setState(() => _notice = '多子图已保存到 $path');
-                      }
-                    }),
+                : () => _work(()=>_panels(record)),
             icon: const Icon(Icons.dashboard_customize_outlined),
             label: const Text('多子图排版')),
         if (asset != null && (reconstruction == null || record['params']?['method_result'] != null) &&
@@ -2168,6 +2364,12 @@ class ProjectsState extends State<ProjectsDialog> {
         (_project?['assets'] as List? ?? []).cast<Map<String, dynamic>>();
     final records = _project?['results'] as List? ?? [];
     final active = assets.where((a) => a['id'] == _assetId).firstOrNull;
+    if(_announcedKind!=active?['kind']){
+      _announcedKind=active?['kind'];
+      WidgetsBinding.instance.addPostFrameCallback((_){
+        if(mounted)widget.onKind?.call(_announcedKind);
+      });
+    }
     final meta = active?['metadata'] as Map?;
     final origin = meta?['derivation'] as Map?;
     final corrected = origin?['method'] == beamCorrectionOp;
@@ -2189,6 +2391,7 @@ class ProjectsState extends State<ProjectsDialog> {
         if (derivedLabel != null) derivedLabel,
         '测点 ${pointOf(active)}',
         '测次 ${runOf(active)}',
+        _kinds[active['kind']]??active['kind'],
         active['name'],
         if (index != null && index >= 0 && index < channels.length)
           '通道 ${index + 1} · ${channels[index]}',
@@ -2478,21 +2681,7 @@ class ProjectsState extends State<ProjectsDialog> {
                       title: Text('测点与测次 · ${assets.length} 个文件'),
                       children: [tree]),
             ]);
-            final body = ListView(
-                key: ValueKey((_assetId, _result?['id'], _tab)),
-                children: [
-                  if (embedded && id == null && !_busy)
-                    ResearchStart(english: widget.english, create: importToSample,
-                      learn: widget.onLearn, tutorial: (kind) => _work(() => _tutorial(kind))),
-                  if(widget.practice case final Map lab)
-                    _practiceCard(lab)
-                  else if (_project?['tutorial'] case final Map guide)
-                    _guideCard(guide),
-                  if (!wide && (!layout.hideTree || layout.tabs.isEmpty))
-                    controls,
-                  if (widget.workspace != null)
-                    _workspaceCard(widget.workspace!, assets),
-                  if (id != null) ...[
+            final tools=<Widget>[
                     const Divider(),
                     if (jcampKinds.contains(_kind))
                       Text(jcampHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
@@ -2523,14 +2712,11 @@ class ProjectsState extends State<ProjectsDialog> {
                                     }),
                           if (opusKinds.contains(_kind)) ...[
                             OutlinedButton.icon(
-                                onPressed: _busy ? null : () => _work(_instrumentInbox),
+                                onPressed: _busy ? null : () => _work(() => _instruments(watch: true)),
                                 icon: const Icon(Icons.folder_open_outlined),
                                 label: Text(widget.english ? 'Watch instrument folder' : '监看仪器目录')),
                             OutlinedButton.icon(
-                                onPressed: _busy ? null : () => _work(() =>
-                                    showDialog<void>(context: context, barrierDismissible: false,
-                                      builder: (_) => InstrumentProfilesDialog(
-                                          api: api, kind: _kind, english: widget.english))),
+                                onPressed: _busy ? null : () => _work(() => _instruments(watch: false)),
                                 icon: const Icon(Icons.sensors_outlined),
                                 label: Text(widget.english ? 'Instrument profiles and status' : '仪器档案与状态')),
                           ],
@@ -2567,7 +2753,7 @@ class ProjectsState extends State<ProjectsDialog> {
                               onPressed: _busy ? null : () => _work(_import),
                               icon: const Icon(Icons.note_add_outlined),
                               label: const Text('导入到样品')),
-                          OutlinedButton(
+                          if (!embedded || active==null) OutlinedButton(
                               onPressed: _busy ||
                                       active == null ||
                                       !_openInWorkspace(active)
@@ -2674,6 +2860,9 @@ class ProjectsState extends State<ProjectsDialog> {
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_phases(active!)),
                               icon:const Icon(Icons.stacked_line_chart),label:const Text('XRD 多相对照')),
                           if(active?['kind']=='structure')
+                            FilledButton.tonalIcon(onPressed:_busy?null:()=>navigate('crystal'),
+                              icon:const Icon(Icons.view_in_ar_outlined),label:Text(widget.english?'3D measurement':'三维测量')),
+                          if(active?['kind']=='structure')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_crystalView(active!)),
                               icon:const Icon(Icons.view_in_ar_outlined),label:const Text('晶胞视角')),
                           if(active?['kind']=='structure')
@@ -2755,6 +2944,34 @@ class ProjectsState extends State<ProjectsDialog> {
                                   ],
                                 ),
                         ),
+            ];
+            final body = ListView(
+                key: ValueKey((_assetId, _result?['id'], _tab)),
+                children: [
+                  if (embedded && id == null && !_busy)
+                    ResearchStart(english: widget.english, create: importToSample,
+                      learn: widget.onLearn, tutorial: (kind) => _work(() => _tutorial(kind))),
+                  if(widget.practice case final Map lab)
+                    _practiceCard(lab)
+                  else if (_project?['tutorial'] case final Map guide)
+                    _guideCard(guide),
+                  if (!wide && (!layout.hideTree || layout.tabs.isEmpty))
+                    controls,
+                  if (widget.workspace != null)
+                    _workspaceCard(widget.workspace!, assets),
+                  if (id != null) ...[
+                    if (embedded&&active!=null)
+                      ExpansionTile(
+                        key:PageStorageKey(('sample-tools',active['id'])),
+                        tilePadding:EdgeInsets.zero,dense:true,
+                        leading: _openInWorkspace(active)?FilledButton.tonalIcon(
+                          onPressed:_busy?null:()=>_work(()=>_open(active['id'])),
+                          icon:const Icon(Icons.open_in_new,size:16),
+                          label:Text(widget.english?'Open in workspace':'在工作区打开')):null,
+                        title:Text(widget.english?'All sample tools':'全部样品工具',maxLines:1,overflow:TextOverflow.ellipsis),
+                        subtitle:Text((widget.english?'Next import · ':'下次导入 · ')+(_kinds[_kind]??_kind),
+                          maxLines:1,overflow:TextOverflow.ellipsis),children:tools)
+                    else ...tools,
                     if (active != null) ...[
                       if (active['kind'] == 'table' || _result?['operation'] == 'paper_table')
                         SheetRevisions(

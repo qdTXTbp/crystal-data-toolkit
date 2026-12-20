@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """/api/report —— 生成自包含的 HTML 分析报告（图片内嵌 base64，单文件可转发）。"""
 import base64
+from html import escape
 import os
 import tempfile
 import time
@@ -9,6 +10,7 @@ import jws2csv as J
 
 from .core import series, active_spectrum
 from .export_destination import export_target
+from .curve_query import clipped, describe, figure_options, options, selected_peaks, window
 
 
 def _stamp():
@@ -16,32 +18,35 @@ def _stamp():
 
 
 def report(q):
-    path = active_spectrum()
-    xlabel, ser = series(path)
-    if not ser:
-        raise ValueError("empty spectrum")
+    path = active_spectrum(q)
+    limits, style = window(q), options(q)
+    plot = figure_options(style, limits, q.get("mode", ["spectrum"])[0])
+    xlabel, traces = series(path, style.get("palette"), strict=True, all_traces=True)
+    ser = clipped(traces, limits, 3)
+    found = selected_peaks(ser[0], None, style)
+    receipt = describe(xlabel, limits, style)
     base = os.path.splitext(os.path.basename(path))[0]
 
     # 图：用与预览同一套渲染，保证"报告里的图就是屏幕上看到的图"
     with tempfile.TemporaryDirectory(prefix="crystal-report-") as directory:
         png = os.path.join(directory, "_report.png")
-        J.render_png(png, ser, base, xlabel or "Raman shift (cm-1)", "Intensity",
-                     plot=dict(J._plot_opts(None)), width=1600, height=1000)
+        J.render_png(png, ser, plot.get("title_text") or base,
+                     plot.get("x_label") or xlabel or "X", plot.get("y_label") or "Intensity",
+                     plot=plot, width=1600, height=1000)
         with open(png, "rb") as fh:
             img64 = base64.b64encode(fh.read()).decode("ascii")
 
     # 峰表
-    found = J.analyze_peaks(ser[0][1], ser[0][2], None)
     top = max([p.get("y", 0) for p in found] or [1]) or 1
     rows = []
     for i, p in enumerate(found, 1):
         rows.append(
-            "<tr><td>%d</td><td>%.2f</td><td>%.1f</td><td>%.1f</td><td>%.1f</td>"
-            "<td>%.1f</td><td>%.3f</td></tr>"
+            "<tr><td>%d</td><td>%.8g</td><td>%.8g</td><td>%.8g</td><td>%.8g</td>"
+            "<td>%.8g</td><td>%.4g</td></tr>"
             % (i, p.get("x", 0), p.get("y", 0), p.get("base", 0),
                p.get("prominence", 0), p.get("fwhm", 0), p.get("y", 0) / top))
 
-    style = str(q.get("style", ["journal"])[0])
+    scope = f"{limits[0]:.12g} – {limits[1]:.12g}" if limits else "全谱"
     title = base + " · 分析报告"
     html = """<!DOCTYPE html>
 <html lang="zh"><head><meta charset="utf-8"><title>%(title)s</title>
@@ -71,21 +76,30 @@ footer{margin-top:28px;color:#8a97a6;font-size:11.5px;border-top:1px solid #e3e8
 
 <h2>方法与复现</h2>
 <p>源文件：<code>%(src)s</code><br>
-找峰参数：最小间距 <code>12</code>，阈值 <code>7%%</code><br>
-渲染：随机版面的 PNG 1600×1000（与界面预览同一套 render_png）</p>
+横轴：%(axis)s，范围 <code>%(scope)s</code> %(unit)s<br>
+峰表来自首通道 <code>%(label)s</code>，区间内 %(count)d 个点。<br>
+找峰参数：最小间距 <code>%(dist).12g</code> %(unit)s，阈值 <code>%(threshold).12g%%</code><br>
+预处理：平滑窗口 %(smooth)d，基线 %(baseline)s，归一化 %(normalize)s。<br>
+渲染：PNG 1600×1000</p>
 
 <footer>本报告由晶体数据处理工具自动生成，图片已内嵌，单文件可转发。</footer>
 </body></html>""" % {
-        "title": title, "when": _stamp(), "ver": J._MANUAL_VERSION,
-        "style": style, "img": img64, "n": len(found),
-        "rows": "".join(rows), "src": os.path.basename(path),
+        "title": escape(title), "when": _stamp(), "ver": escape(str(J._MANUAL_VERSION)),
+        "style": escape(str(q.get("style", ["journal"])[0])), "img": img64, "n": len(found),
+        "rows": "".join(rows), "src": escape(os.path.basename(path)),
+        "axis": escape(xlabel or "未标注"), "scope": scope,
+        "unit": receipt["x_unit"] or "（单位未标注）",
+        "label": escape(str(ser[0][0])), "count": len(ser[0][1]),
+        "dist": receipt["dist"], "threshold": receipt["thresh"],
+        "smooth": plot["smooth_window"], "baseline": escape(str(plot["baseline"])),
+        "normalize": escape(str(plot["normalize"])),
     }
 
     name = "%s_报告_%s.html" % (base, time.strftime("%Y%m%d-%H%M%S"))
     out_dir = os.path.join(J.data_root(create=False), "分析结果")
     with export_target(out_dir, name) as (temporary, final):
         temporary.write_text(html, encoding="utf-8", newline="\n")
-    return {"path": str(final), "bytes": len(html.encode("utf-8")), "peaks": len(found)}
+    return {"path": str(final), "bytes": len(html.encode("utf-8")), "peaks": len(found), **receipt}
 
 
 ROUTES = {

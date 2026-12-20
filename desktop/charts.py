@@ -9,6 +9,8 @@
 """
 
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 
 from svgkit import (OKABE_ITO, FONT_STACK, PRESETS, nice_ticks, _esc, _fmt)
 
@@ -16,6 +18,17 @@ from svgkit import (OKABE_ITO, FONT_STACK, PRESETS, nice_ticks, _esc, _fmt)
 # v4.1：默认走 matplotlib（成熟引擎）；不可用时自动退回本文件的纯 SVG 实现。
 _BACKEND = "mpl"
 _MPL = None
+_NATIVE = ContextVar("desktop_native_svg", default=False)
+
+
+@contextmanager
+def native_svg():
+    """Use the SVG subset supported by svgpreview for this request only."""
+    token = _NATIVE.set(True)
+    try:
+        yield
+    finally:
+        _NATIVE.reset(token)
 
 
 def backend(name=None):
@@ -29,7 +42,7 @@ def backend(name=None):
 
 def _mpl():
     global _MPL
-    if _BACKEND != "mpl":
+    if _NATIVE.get() or _BACKEND != "mpl":
         return None
     if _MPL is None:
         try:
@@ -195,10 +208,17 @@ def heatmap_svg(matrix, x_range=None, y_range=None, title="",
     # 先双线性放大：原矩阵格子少时（面扫常见 13×21）直接画会是一块块色砖，
     # 放大后颜色过渡连续，观感接近商业绘图软件；values 仍按原始矩阵统计，颜色不被插值污染。
     _raw = [row[:] for row in matrix]
-    if smooth and int(smooth) > 1:
+    if any(len(row) != cols for row in _raw):
+        raise ValueError("热图各行的列数不一致。")
+    masked = any(v is None for row in _raw for v in row)
+    if masked and show_contours:
+        raise ValueError("缺失数据的热图不支持等高线。")
+    if not masked and smooth and int(smooth) > 1:
         matrix = _bilinear_upsample(_raw, int(smooth))
         rows, cols = len(matrix), len(matrix[0])
-    vals = [float(v) for row in _raw for v in row]
+    vals = [float(v) for row in _raw for v in row if v is not None]
+    if not vals:
+        raise ValueError("热图缺少有效数据。")
     lo, hi = min(vals), max(vals)
     span = (hi - lo) or 1.0
 
@@ -214,6 +234,8 @@ def heatmap_svg(matrix, x_range=None, y_range=None, title="",
     cw, ch = pw / cols, ph / rows
     for r in range(rows):
         for c in range(cols):
+            if matrix[r][c] is None:
+                continue
             t = (float(matrix[r][c]) - lo) / span
             # 行序与数据相反：第 0 行画在最上方
             x = pad_l + c * cw

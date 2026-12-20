@@ -16,6 +16,7 @@ import jws2csv as J
 
 from .core import series, active_spectrum, plot_from
 from .export_destination import export_target
+from .curve_query import clipped, describe, figure_options, options, selected_peaks, window
 
 
 def _save(filename, data):
@@ -30,15 +31,24 @@ def _stamp():
 
 def export(q):
     path = active_spectrum(q)
+    if q.get("type", ["line"])[0] != "line" and q.get("fmt", ["png"])[0] in {"png", "svg", "pdf"}:
+        from .routes_chart import chart, chart_export
+        params = {**q, "expected": [path]}
+        if q.get("save", ["0"])[0] in ("1", "true", "yes"):
+            return chart_export(params)
+        if q.get("fmt", ["png"])[0] != "png":
+            raise ValueError("SVG 或 PDF 需要使用 save=1 导出。")
+        return chart({**params, "fmt": ["png"]})
     with tempfile.TemporaryDirectory(prefix="crystal-export-") as directory:
         return _export(q, path, directory)
 
 
 def _export(q, path, directory):
     fmt = str(q.get("fmt", ["png"])[0]).lower()
+    limits, style = window(q), options(q)
     if fmt == "peaks":
         xlabel, ser = series(path)
-        peaks = J.analyze_peaks(ser[0][1], ser[0][2], None)
+        peaks = selected_peaks(ser[0], limits, style)
         top = max([p.get("y", 0) for p in peaks] or [1]) or 1
         tmp = os.path.join(directory, "_export_peaks.csv")
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
@@ -53,15 +63,14 @@ def _export(q, path, directory):
             data = fh.read()
         base = os.path.splitext(os.path.basename(path))[0]
         out = _save("%s_峰表_%s.csv" % (base, _stamp()), data)
-        return {"path": out, "bytes": len(data), "peaks": len(peaks), "fmt": "peaks"}
+        return {"path": out, "bytes": len(data), "peaks": len(peaks), "fmt": "peaks",
+                **describe(xlabel, limits, style)}
     if fmt not in ("png", "svg", "pdf", "csv", "xlsx"):
         raise ValueError("不支持的格式：%s" % fmt)
 
-    # v3：先取样式参数，配色要作用在 series 取色之前
-    _style = plot_from(q)
-    xlabel, ser = series(path, _style.get("palette"), strict=True, all_traces=True)
-    if not ser:
-        raise ValueError("empty spectrum")
+    xlabel, ser = series(path, style.get("palette"), strict=True, all_traces=True)
+    ser = clipped(ser, limits, 1 if fmt in ("csv", "xlsx") else 2)
+    receipt = {**describe(xlabel, limits, style), "points": len(ser[0][1])}
     base = os.path.splitext(os.path.basename(path))[0]
     if fmt == "xlsx":
         xs = ser[0][1]
@@ -73,24 +82,13 @@ def _export(q, path, directory):
         tmp = Path(directory) / "curve.xlsx"
         J._write_xlsx(str(tmp), spectrum, [xlabel or "x", *(row[0] for row in ser)], True)
         out = _save(name, tmp.read_bytes())
-        return {"path": out, "bytes": os.path.getsize(out), "fmt": fmt}
-    title = base
-    plot = dict(J._plot_opts(None))
-    try:
-        lo = q.get("xmin", [None])[0]
-        hi = q.get("xmax", [None])[0]
-        if lo not in (None, ""):
-            plot["x_min"] = float(lo)
-        if hi not in (None, ""):
-            plot["x_max"] = float(hi)
-    except Exception:      # noqa: BLE001
-        pass
-    for _k in ("palette", "preset"):
-        if _style.get(_k):
-            plot[_k] = _style[_k]
-
+        return {"path": out, "bytes": os.path.getsize(out), "fmt": fmt, **receipt}
+    plot = figure_options(style, limits, q.get("mode", ["spectrum"])[0])
+    title = plot.get("title_text") or base
+    xlabel = plot.get("x_label") or xlabel or "X"
+    ylabel = plot.get("y_label") or "Intensity"
     tmp = os.path.join(directory, "_export." + fmt)
-    if fmt == "png":
+    if fmt in ("png", "pdf"):
         pw, ph = 1800, 1200
         pre = plot.get("preset")
         if pre:
@@ -100,25 +98,34 @@ def _export(q, path, directory):
                 # 按 300 dpi 把 mm 换成像素，上限 4000 防内存爆
                 pw = min(4000, int(round(cfg["width_mm"] / 25.4 * 300)))
                 ph = min(4000, int(round(cfg["height_mm"] / 25.4 * 300)))
-        J.render_png(tmp, ser, title, xlabel or "X", "Intensity",
-                     plot=plot, width=pw, height=ph)
+        png = tmp if fmt == "png" else os.path.join(directory, "figure.png")
+        J.render_png(png, ser, title, xlabel, ylabel, plot=plot, width=pw, height=ph)
+        if fmt == "pdf":
+            from PIL import Image
+            with Image.open(png) as image:
+                image.convert("RGB").save(tmp, "PDF", resolution=300.0)
     elif fmt == "svg":
         import svgkit
-        # plot_svg 返回 (svg_text, info)，info 里是图例/坐标信息，这里只要文本
-        svg, _info = svgkit.plot_svg([(lab, xs, ys, col) for lab, xs, ys, col in ser],
-                                     title=title, xlabel=xlabel or "",
-                                     ylabel="Intensity",
-                                     preset=plot.get("preset"),
-                                     palette=plot.get("palette"))
+        curves = [(label, xs, J._process_signal(ys, plot, xs), color)
+                  for label, xs, ys, color in ser]
+        marks = []
+        if plot.get("annotate_peaks"):
+            for _, xs, ys, _ in curves:
+                marks.extend(J.analyze_peaks(xs, ys, plot, processed=True))
+        yrange = None
+        if "y_min" in style or "y_max" in style:
+            yrange = (style.get("y_min", min(min(s[2]) for s in curves)),
+                      style.get("y_max", max(max(s[2]) for s in curves)))
+            if yrange[1] <= yrange[0]:
+                raise ValueError("纵轴范围与当前强度不相交，请重新填写。")
+        svg, _info = svgkit.plot_svg(
+            curves, title=title if plot["show_title"] else "", xlabel=xlabel, ylabel=ylabel,
+            preset=plot.get("preset"), palette=plot.get("palette"), x_range=limits,
+            y_range=yrange, grid=plot["show_grid"], show_y_ticks=plot["show_y_ticks"],
+            tick_dir="in" if plot["tick_in"] else "out", minor_ticks=plot["minor_ticks"],
+            frame_box=plot["frame_box"], peak_marks=marks, full_resolution=True)
         with io.open(tmp, "w", encoding="utf-8") as fh:
             fh.write(svg)
-    elif fmt == "pdf":
-        from PIL import Image
-        J.render_png(tmp, ser, title, xlabel or "X", "Intensity",
-                     plot=plot, width=1800, height=1200)
-        with Image.open(tmp) as source:
-            img = source.convert("RGB")
-        img.save(tmp, "PDF", resolution=300.0)
     else:  # csv
         if any(row[1] != ser[0][1] or len(row[2]) != len(ser[0][1]) for row in ser):
             raise ValueError("共享横轴的 CSV 需要相同网格。请分别导出，或在样品库导出完整 SPC 序列。")
@@ -138,7 +145,7 @@ def _export(q, path, directory):
     if q.get("save", ["0"])[0] in ("1", "true", "yes"):
         name = "%s_%s.%s" % (base, _stamp(), fmt)
         out = _save(name, data)
-        return {"path": out, "bytes": len(data), "fmt": fmt}
+        return {"path": out, "bytes": len(data), "fmt": fmt, **receipt}
 
     if fmt != "png":
         raise ValueError("%s 格式请用 save=1 导出（原始响应只支持 png）" % fmt)

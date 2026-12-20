@@ -20,7 +20,7 @@ from workbench import distribution_docs, practice_files
 
 UI = ROOT/"flutter_ui"
 UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
-DOCS = ("专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
+DOCS = ("发行说明-v5.1.0.md", "专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
         "科研算法说明.md", "科研算法说明.html", "迁移指南.md", "验证报告-v5.0.md",
         "晶体与XRD独立验证.md", "XRD独立反射核对.csv", "色度参考验证.md", "升级进度-v5.0.md",
         "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
@@ -119,7 +119,9 @@ def version(manifest):
     parts = tuple(int(n or 0) for n in match.groups())
     if any(n > 65535 for n in parts):
         raise ValueError("Windows 版本号各段不得超过 65535。")
-    return ".".join(map(str, parts[:3 if parts[2] else 2])), ".".join(map(str, parts))
+    # Only the historical 5.0.0 release was published under a two-part tag.
+    label = "5.0" if parts[:3] == (5, 0, 0) else ".".join(map(str, parts[:3]))
+    return label, ".".join(map(str, parts))
 
 
 VERIFICATION_FILES = (PACKAGE/"verify_offline.ps1", ROOT/"docs"/"干净机核验.md",

@@ -9,7 +9,9 @@ const peakShapes = {
 };
 
 class PeakLimits extends StatefulWidget {
-  const PeakLimits({super.key, required this.row});
+  const PeakLimits(
+      {super.key, required this.row, this.axis = '', this.signal = ''});
+  final String axis, signal;
   final Map row;
   @override
   State<PeakLimits> createState() => _PeakLimitsState();
@@ -29,6 +31,13 @@ class _PeakLimitsState extends State<PeakLimits> {
       ]
   };
   String? issue;
+  String? invalidField;
+
+  @override
+  void initState() {
+    super.initState();
+    _validate();
+  }
 
   @override
   void dispose() {
@@ -41,7 +50,9 @@ class _PeakLimitsState extends State<PeakLimits> {
     super.dispose();
   }
 
-  void save() {
+  Map<String, dynamic>? _validate() {
+    issue = null;
+    invalidField = null;
     final bounds = <String, List<double>>{};
     for (final e in limits.entries) {
       final lo = e.value[0].text.trim(), hi = e.value[1].text.trim();
@@ -53,13 +64,14 @@ class _PeakLimitsState extends State<PeakLimits> {
           !a.isFinite ||
           !b.isFinite ||
           a >= b ||
-          initial == null ||
+          initial is! num ||
+          !initial.isFinite ||
           initial < a ||
           initial > b ||
           (e.key != 'center' && a <= 0)) {
-        setState(
-            () => issue = '${fields[e.key]}上下界需成对填写，包含初值且下限小于上限。峰高与半高宽须为正。');
-        return;
+        invalidField = e.key;
+        issue = '${fields[e.key]}上下界需成对填写，包含初值且下限小于上限。峰高与半高宽须为正。';
+        return null;
       }
       bounds[e.key] = [a, b];
     }
@@ -67,14 +79,24 @@ class _PeakLimitsState extends State<PeakLimits> {
     final r = double.tryParse(text);
     if (text.isNotEmpty &&
         (r == null || !r.isFinite || r <= 0 || bounds.containsKey('height'))) {
-      setState(() => issue = '面积比须为正，不能同时指定峰高上下界。');
-      return;
+      invalidField = 'ratio';
+      issue = '面积比须为正，不能同时指定峰高上下界。';
+      return null;
     }
-    Navigator.pop(context, <String, dynamic>{
+    return <String, dynamic>{
       if (shape != 'default') 'shape': shape,
       if (bounds.isNotEmpty) 'bounds': bounds,
       if (r != null) 'area_ratio': r,
-    });
+    };
+  }
+
+  void _changed(String _) => setState(() {
+        _validate();
+      });
+
+  void save() {
+    final options = _validate();
+    if (options != null) Navigator.pop(context, options);
   }
 
   @override
@@ -99,7 +121,7 @@ class _PeakLimitsState extends State<PeakLimits> {
                         ],
                         onChanged: (v) => setState(() => shape = v!)),
                     const Text('不约束的上下界请同时留空。共享半高宽时取各峰允许区间的交集。'),
-                    for (final e in fields.entries)
+                    for (final e in fields.entries) ...[
                       Row(children: [
                         for (int i = 0; i < 2; i++)
                           Expanded(
@@ -108,18 +130,28 @@ class _PeakLimitsState extends State<PeakLimits> {
                                   child: TextField(
                                       key: ValueKey('${e.key}-$i'),
                                       controller: limits[e.key]![i],
+                                      onChanged: _changed,
                                       decoration: InputDecoration(
+                                          suffixText: e.key == 'height'
+                                              ? widget.signal
+                                              : widget.axis,
                                           labelText:
                                               '${e.value}${i == 0 ? "下限" : "上限"}'))))
                       ]),
+                      if (invalidField == e.key)
+                        Text(issue!,
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.error)),
+                    ],
                     TextField(
                         key: const ValueKey('area-ratio'),
+                        onChanged: _changed,
                         controller: ratio,
                         decoration: const InputDecoration(
                             labelText: '峰面积 / 基准峰面积（选填）')),
                     const Text(
                         '基准峰是初始峰位最小的峰，其面积比请留空。填写后由面积比推导该分量峰高。移动或删除峰后请核对基准。'),
-                    if (issue != null)
+                    if (invalidField == 'ratio')
                       Text(issue!,
                           style: TextStyle(
                               color: Theme.of(context).colorScheme.error)),
@@ -131,6 +163,8 @@ class _PeakLimitsState extends State<PeakLimits> {
             TextButton(
                 onPressed: () => Navigator.pop(context),
                 child: const Text('取消')),
-            FilledButton(onPressed: save, child: const Text('应用约束'))
+            FilledButton(
+                onPressed: issue == null ? save : null,
+                child: const Text('应用约束'))
           ]);
 }

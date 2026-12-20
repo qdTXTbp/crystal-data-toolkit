@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'tool_drafts.dart';
 
 const microPath = '/api/desktop/gemology/microscopy';
 const microOp = 'microscopy';
@@ -41,6 +42,7 @@ class _MicroscopyState extends State<MicroscopyDialog> {
   List<Offset> points = [];
   int? editing;
   bool confirmed = false, busy = false;
+  int revision = 0;
   String? error;
   Map? preview;
 
@@ -49,11 +51,12 @@ class _MicroscopyState extends State<MicroscopyDialog> {
   static List<List<double>> encode(List<Offset> points) => [
         for (final p in points) [p.dx, p.dy]
       ];
-  int get limit => tool == 'angle'
-      ? 3
-      : tool == 'area'
-          ? 128
-          : 2;
+  static int pointLimit(String kind) => switch (kind) {
+        'angle' => 3,
+        'area' => 128,
+        _ => 2,
+      };
+  int get limit => pointLimit(tool);
   int get minimum => tool == 'area' ? 3 : limit;
   double? get reference => double.tryParse(length.text.trim());
   bool get ready =>
@@ -62,6 +65,97 @@ class _MicroscopyState extends State<MicroscopyDialog> {
       (reference ?? 0) > 0 &&
       reference!.isFinite;
   bool get clean => points.isEmpty && editing == null;
+
+  // Validate all points in original image pixels before adopting any of the
+  // draft. Never store the image itself, calculated values or a preview.
+  bool _validPoints(dynamic pairs, String kind, {bool complete = false}) {
+    final max = pointLimit(kind);
+    final min = kind == 'area' ? 3 : max;
+    return pairs is List &&
+        pairs.length <= max &&
+        (!complete || pairs.length >= min) &&
+        pairs.every((p) =>
+            p is List &&
+            p.length == 2 &&
+            p[0] is num &&
+            p[1] is num &&
+            p[0] >= 0 &&
+            p[0] <= native.width &&
+            p[1] >= 0 &&
+            p[1] <= native.height);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final data = ToolDraftScope.restore(context, 'micro') ??
+        ToolDraftScope.restore(context, microOp);
+    if (data == null ||
+        widget.source['photo_sha256'] is! String ||
+        data['photo_sha256'] != widget.source['photo_sha256']) return;
+    final mode = data['mode'], items = data['items'], index = data['editing'];
+    final scale = data['bar'];
+    if (mode is! String ||
+        !_names.containsKey(mode) ||
+        !const ['μm', 'mm', 'nm'].contains(data['unit']) ||
+        data['length'] is! String ||
+        data['source'] is! String ||
+        data['label'] is! String ||
+        data['confirmed'] is! bool ||
+        scale is! List ||
+        scale.length == 1 ||
+        !_validPoints(scale, 'scale') ||
+        !_validPoints(data['points'], mode) ||
+        items is! List ||
+        items.any((item) =>
+            item is! Map ||
+            item['kind'] == 'scale' ||
+            !_names.containsKey(item['kind']) ||
+            item['label'] is! String ||
+            !_validPoints(item['points'], item['kind'], complete: true)) ||
+        (index != null &&
+            (index is! int ||
+                index < 0 ||
+                index >= items.length ||
+                items[index]['kind'] != mode))) return;
+
+    length.text = data['length'];
+    source.text = data['source'];
+    label.text = data['label'];
+    unit = data['unit'];
+    tool = mode;
+    bar = decode(scale);
+    objects = List<Map>.from(items);
+    points = decode(data['points']);
+    editing = index;
+    confirmed = ready && data['confirmed'] == true;
+  }
+
+  void _publish() {
+    ToolDraftScope.read(context)?.onChanged({
+      'tool': 'micro',
+      'version': 1,
+      'photo_sha256': widget.source['photo_sha256'],
+      'length': length.text,
+      'source': source.text,
+      'unit': unit,
+      'confirmed': confirmed,
+      'bar': encode(bar),
+      'mode': tool,
+      'label': label.text,
+      'points': encode(points),
+      'editing': editing,
+      'items': [
+        for (final item in objects)
+          {
+            'kind': item['kind'],
+            'points': item['points'],
+            'label': item['label']
+          }
+      ],
+    });
+  }
+
   @override
   void dispose() {
     for (final controller in [length, source, label]) {
@@ -75,10 +169,12 @@ class _MicroscopyState extends State<MicroscopyDialog> {
   void edit(VoidCallback fn, {bool calibration = false}) {
     setState(() {
       fn();
+      revision++;
       if (calibration) confirmed = false;
       error = null;
       preview = null;
     });
+    _publish();
   }
 
   void cancelDraft() {
@@ -120,8 +216,11 @@ class _MicroscopyState extends State<MicroscopyDialog> {
   }
 
   Future<void> submit(bool save) async {
-    if (busy) return;
+    if (busy || !canCheck || (save && preview == null)) return;
+    final requested = revision;
+    FocusScope.of(context).unfocus();
     setState(() {
+      if (!save) preview = null;
       busy = true;
       error = null;
     });
@@ -139,19 +238,26 @@ class _MicroscopyState extends State<MicroscopyDialog> {
               'photo_sha256': widget.source['photo_sha256'],
               'items': objects,
             };
-      final result = await widget.api
-          .postJson(save ? '/api/desktop/project/analyze' : microPath, {
-        'project': widget.project,
-        'asset': widget.record['asset'],
-        'options': options,
-        if (save) ...{'parent': widget.record['id'], 'operation': microOp} else
-          'action': 'preview',
-      });
+      final result = await ToolDraftScope.whileBusy(
+          context,
+          () => widget.api
+                  .postJson(save ? '/api/desktop/project/analyze' : microPath, {
+                'project': widget.project,
+                'asset': widget.record['asset'],
+                'options': options,
+                if (save) ...{
+                  'parent': widget.record['id'],
+                  'operation': microOp
+                } else
+                  'action': 'preview',
+              }));
       if (!mounted) return;
       if (save) {
+        ToolDraftScope.read(context)?.onChanged(null);
         Navigator.pop(context, result);
         return;
       }
+      if (requested != revision) return;
       preview = result;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && scroll.hasClients) {
@@ -159,7 +265,7 @@ class _MicroscopyState extends State<MicroscopyDialog> {
         }
       });
     } catch (e) {
-      error = e.toString();
+      if (requested == revision) error = e.toString();
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -273,6 +379,7 @@ class _MicroscopyState extends State<MicroscopyDialog> {
             Expanded(
                 child: TextField(
                     controller: length,
+                    readOnly: busy,
                     decoration: const InputDecoration(labelText: '标尺实际长度'),
                     onChanged: (_) => edit(() {}, calibration: true))),
             const SizedBox(width: 8),
@@ -289,6 +396,7 @@ class _MicroscopyState extends State<MicroscopyDialog> {
           const SizedBox(height: 10),
           TextField(
               controller: source,
+              readOnly: busy,
               decoration: const InputDecoration(
                   labelText: '标尺来源和成像条件', hintText: '例如 图内标尺，明场，20×'),
               onChanged: (_) => edit(() {}, calibration: true)),
@@ -326,6 +434,8 @@ class _MicroscopyState extends State<MicroscopyDialog> {
           if (tool != 'scale')
             TextField(
                 controller: label,
+                readOnly: busy,
+                onChanged: (_) => edit(() {}),
                 decoration: InputDecoration(
                     labelText: editing == null
                         ? '对象名称（可选）'
@@ -390,13 +500,15 @@ class _MicroscopyState extends State<MicroscopyDialog> {
         ]);
   }
 
+  bool get canCheck =>
+      ready &&
+      confirmed &&
+      source.text.trim().isNotEmpty &&
+      objects.isNotEmpty &&
+      clean;
+
   @override
   Widget build(BuildContext context) {
-    final canCheck = ready &&
-        confirmed &&
-        source.text.trim().isNotEmpty &&
-        objects.isNotEmpty &&
-        clean;
     return Dialog(
         insetPadding: const EdgeInsets.all(14),
         child: ConstrainedBox(
@@ -443,8 +555,13 @@ class _MicroscopyState extends State<MicroscopyDialog> {
                       const Divider(),
                       Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
                         TextButton(
-                            onPressed:
-                                busy ? null : () => Navigator.pop(context),
+                            onPressed: busy
+                                ? null
+                                : () {
+                                    if (!ToolDraftScope.requestClose(context)) {
+                                      Navigator.pop(context);
+                                    }
+                                  },
                             child: const Text('关闭')),
                         OutlinedButton(
                             onPressed:

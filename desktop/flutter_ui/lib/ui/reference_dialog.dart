@@ -18,6 +18,7 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
   final tolerance = TextEditingController(text: '3');
   Map? response;
   String error = '';
+  String? queryIssue, toleranceIssue;
   bool busy = false;
 
   @override
@@ -30,21 +31,21 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
   void clear() => setState(() {
         response = null;
         error = '';
+        queryIssue = toleranceIssue = null;
       });
 
   Future<void> search() async {
     if (busy) return;
-    clear();
-    final value = double.tryParse(tolerance.text);
-    if (value == null ||
-        !value.isFinite ||
-        value < .01 ||
-        value > 50 ||
-        query.text.trim().isEmpty) {
-      setState(() => error = '请填写矿物名或编号，容差范围为 0.01–50 cm⁻¹。');
-      return;
-    }
-    setState(() => busy = true);
+    final value = double.tryParse(tolerance.text.trim());
+    setState(() {
+      response = null;
+      error = '';
+      queryIssue = query.text.trim().isEmpty ? '请输入矿物名或 RRUFF 编号。' : null;
+      toleranceIssue = value == null || !value.isFinite || value < .01 || value > 50
+          ? '容差范围为 0.01–50 cm⁻¹。' : null;
+      busy = queryIssue == null && toleranceIssue == null;
+    });
+    if (!busy) return;
     try {
       final data = await widget.api.postJson('/api/desktop/project/reference', {
         'project': widget.project,
@@ -54,7 +55,19 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
       });
       if (mounted) setState(() => response = data as Map);
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      final message = e.toString();
+      if (!mounted) return;
+      setState(() {
+        if (message.contains('缺少本地 RRUFF 拉曼数据包') ||
+            message.contains('尚未下载数据包')) {
+          error = '本机缺少 RRUFF 拉曼数据包，无法使用本地峰位索引。请在数据包管理中导入已有的拉曼 ZIP 后重试。';
+        } else if (message.contains('RRUFF') && message.contains('索引') &&
+            (message.contains('缺少') || message.contains('不存在'))) {
+          error = '缺少本地 RRUFF 索引，请核对数据包并离线补建。';
+        } else {
+          error = message;
+        }
+      });
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -90,6 +103,9 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
   Widget build(BuildContext context) {
     final data = response;
     final conditions = data?['conditions'];
+    final candidates = (data?['candidates'] as List? ?? const []).whereType<Map>();
+    final noHits = candidates.isNotEmpty &&
+        candidates.every((row) => row['pairs'] is List && (row['pairs'] as List).isEmpty);
     return AlertDialog(
         title: const Text('RRUFF 拉曼峰位证据'),
         content: SizedBox(
@@ -108,7 +124,8 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
                             enabled: !busy,
                             onChanged: (_) => clear(),
                             onSubmitted: (_) => search(),
-                            decoration: const InputDecoration(
+                            decoration: InputDecoration(
+                                errorText: queryIssue, errorMaxLines: 2,
                                 labelText: '矿物名或 RRUFF 编号',
                                 hintText: 'Quartz'))),
                     SizedBox(
@@ -118,8 +135,9 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
                             enabled: !busy,
                             onChanged: (_) => clear(),
                             onSubmitted: (_) => search(),
-                            decoration:
-                                const InputDecoration(labelText: '容差 ± cm⁻¹'))),
+                            decoration: InputDecoration(
+                                errorText: toleranceIssue, errorMaxLines: 3,
+                                labelText: '容差 ± cm⁻¹'))),
                     FilledButton(
                         onPressed: busy ? null : search,
                         child: const Text('检索本地库')),
@@ -145,8 +163,11 @@ class _ReferenceDialogState extends State<ReferenceDialog> {
                   Text(warning.toString(),
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
-                if (data['total'] == 0) const Text('该名称或编号在当前区间没有可比参考峰。'),
-                for (final row in data['candidates']) candidate(row),
+                if (data['total'] == 0)
+                  const Text('没有可比候选。请核对名称、编号和实测区间。仅凭这次查询无法确认索引是否完整。')
+                else if (noHits)
+                  const Text('峰位零命中。已有可比参考峰，但当前容差内没有配对。请核对波数校准和测量条件。'),
+                for (final row in candidates) candidate(row),
               ]
             ])),
         actions: [

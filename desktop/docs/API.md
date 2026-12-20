@@ -1155,3 +1155,30 @@ GET `/api/pick?kind=pls_model` 返回单选 JSON 的 paths。POST `/api/desktop/
 - `GET /api/structure/pick?index=0&view=…` 和 `GET /api/structure/measure?i=0&j=1&k=2&view=…` 接受可选的当前模型标识。若坐标或位点序列已变化则拒绝。内部使用从 0 开始的原子索引，界面编号从 1 开始。距离单位 Å，角度单位 °，以 j 为顶点。第四点 l 可求二面角。退化角显示未定义。
 - Windows 客户端在本机请求中发送 `X-Crystal-Export: choose`。明确的文件导出按 `server/export_prompt.py` 在处理前调用系统保存对话框，客户端不注入目标路径。取消时 HTTP 409 返回 `{"cancelled":"export"}`，不运行写出函数。普通输出在目标目录临时生成后以不覆盖方式发布。目录重名时保留旧文件并增加版本后缀，普通多文件批次使用独立的子目录。
 - 报告和大谱图的后台任务只在开始时选择位置。成功回执中的 `path` 或 `saved` 是选定文件，批处理的 `out` 是本批目录。已登记的项目输出仍在库内保存可核验的原副本。外部另存失败不删除已提交的项目记录。预览、纯文本响应和自动归档不弹窗。不发送该请求头的旧客户端沿用原行为。
+
+## v5.1.0 · 多窗口和光谱范围
+
+### 原件与曲线
+
+- 在支持文件校验的接口传入 `expected`，值为本次打开的原件路径。服务端对照当前文件，切换后拒绝旧请求。多谱的 `paths` 按选择顺序用竖线分隔后进行 URL 编码。显式列表不接受空项、重复路径和不支持的光谱，也不会追加未勾选项。多文件批处理仍使用 JSON 路径数组。
+- `GET /api/peaks`、`GET /api/fit` 和相应预览、导出使用闭区间 `lo/hi` 或 `xmin/xmax`。上下限须同时出现且有限递增。两组并存时必须一致。寻峰阈值 `thresh`（兼容 `pthr`）单位为百分比，`dist`（兼容 `pdist`）按横轴单位表示。示例 `/api/peaks?lo=400&hi=600&thresh=7&dist=12`。寻峰至少需 3 点，快速拟合至少需 8 点。清空范围才使用全谱。
+- 返回的 `xlabel`、`x_unit`、`window`、`thresh`、`dist` 供核对。未知单位为空字符串，全谱时 `window` 为 null。拟合另给出 `points`、`range`、`n`、`share`。XRD 未匹配的偏差保持空值。
+- `GET /api/desktop/project/catalog` 的结构条目带有 `sha256`。用于多相对照提交前复核参考 CIF。原有 `GET /api/structure/geometry` 的 `view_id` 标识当前坐标和位点序列，独立三维窗口只从打开时的几何快照计算有序点测量。
+
+### 导出历史
+
+`POST /api/desktop/project/outputs` 保留 `list` 和 `verify`。请求 `{"action":"verify","project":"…","output":"…"}` 可选传 `result`。内部归档维持原有摘要校验，另返回 `external_status`。
+
+| 状态 | 含义 |
+|---|---|
+| present | 本次另存的普通文件仍在，标识、大小及修改时间一致 |
+| changed | 文件标识或属性已改变 |
+| missing | 另存目标在原位置找不到 |
+| unavailable | 暂时不能读取文件状态 |
+| unknown | 没有本次会话记录，包括重启或记录淘汰 |
+
+外部副本只核对文件属性。服务进程在内存中按数据目录与输出编号保留最多 2048 条记录，外部路径不写入项目及备份。三维当前视角 PNG 使用原生另存对话框直接保存，不生成项目出版记录。
+
+### Windows 独立编辑器
+
+同一桌面程序的 `--research-window-v1` 是内部入口。启动参数不含样品数据和服务凭据。通过父子进程管道传递以 `RESEARCH1 ` 开头的 UTF-8 单行 JSON。主窗口处理请求编号、允许的操作、结果归属与版本核对，代发归档和出版请求。正常退出先确认草稿，再逐个检查 `freeze/frozen`，处理失败时发 `resume`。编辑器返回 `finished` 后只更新仍匹配的上下文。协议未对外开放端口。

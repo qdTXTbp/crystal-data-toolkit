@@ -43,6 +43,37 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
   final selected = <num, num>{};
   bool get manual => values['spikes'] == 'manual';
   String? error;
+  int revision = 0;
+  bool stale = false;
+
+  bool _used(String key) => switch (key) {
+        'window' => [values['smooth'], values['compare']]
+            .any((m) => ['sg', 'mean', 'median'].contains(m)),
+        'degree' => ['poly', 'adaptive'].contains(values['baseline']),
+        'sigma' => values['spikes'] != 'none',
+        _ => true,
+      };
+
+  String? _issue(String key) {
+    if (!_used(key)) return null;
+    final value = num.tryParse(fields[key]!.text.trim());
+    if (value == null || !value.isFinite) return '请输入有限数值。';
+    if (key == 'window') {
+      final sg = values['smooth'] == 'sg' || values['compare'] == 'sg';
+      final min = sg ? 5 : 3;
+      if (value < min || value > 101 || value % 2 != 1) {
+        return '请输入 $min–101 的奇数，且不超过谱长。';
+      }
+    }
+    if (key == 'degree' && (value % 1 != 0 || value < 1 || value > 6)) {
+      return '请输入 1–6 的整数。';
+    }
+    if (key == 'sigma' && (value < 1 || value > 100)) return '请输入 1–100 的阈值。';
+    if (key == 'step' && value < 0) return '重采样步长不得为负。';
+    return null;
+  }
+
+  bool get invalid => fields.keys.any((key) => _issue(key) != null);
 
   @override
   void initState() {
@@ -72,6 +103,8 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
   }
 
   void change(String key, dynamic v) => setState(() {
+        revision++;
+        stale = stale || preview != null || busy;
         if (const {'channel', 'sigma', 'spikes'}.contains(key)) {
           selected.clear();
         }
@@ -92,6 +125,9 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
       });
 
   Future<void> run() async {
+    if (busy || invalid) return;
+    final requested = revision;
+    FocusScope.of(context).unfocus();
     setState(() {
       busy = true;
       preview = null;
@@ -101,14 +137,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
     try {
       final opts = Map<String, dynamic>.of(values);
       for (final e in fields.entries) {
-        if ((e.key == 'sigma' && values['spikes'] == 'none') ||
-            (e.key == 'degree' &&
-                !['poly', 'adaptive'].contains(values['baseline'])) ||
-            (e.key == 'window' &&
-                ![
-                  values['smooth'],
-                  values['compare']
-                ].any((m) => ['sg', 'median', 'mean'].contains(m)))) continue;
+        if (!_used(e.key)) continue;
         final val = num.tryParse(e.value.text.trim());
         if (val == null || !val.isFinite)
           throw const FormatException('数值参数需填写有限数。');
@@ -133,15 +162,18 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
         'asset': widget.asset['id'],
         'options': opts
       }) as Map;
+      if (requested != revision) return;
       final bytes = base64Decode(result['image']);
       if (mounted)
         setState(() {
           changedSelection = false;
+          stale = false;
           preview = result;
           image = bytes;
         });
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted && requested == revision)
+        setState(() => error = e.toString());
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -168,7 +200,8 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
           key: ValueKey(key),
           enabled: !busy,
           controller: fields[key],
-          decoration: InputDecoration(labelText: title),
+          decoration: InputDecoration(
+              labelText: title, errorText: _issue(key), errorMaxLines: 2),
           onChanged: (v) => change(key, v)));
   @override
   Widget build(BuildContext context) {
@@ -201,9 +234,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
           '② 线性重采样步长（${widget.asset["kind"] == "uvvis" ? "nm" : "cm⁻¹"}，0 保留原坐标）'),
       choice('smooth', '③ 平滑或降噪', smooth),
       choice('compare', '同条件对照', const {'off': '关闭对照', ...smooth}),
-      if ([values['smooth'], values['compare']]
-          .any((e) => ['sg', 'mean', 'median'].contains(e)))
-        number('window', '窗口点数（奇数）'),
+      if (_used('window')) number('window', '窗口点数（奇数）'),
       choice('baseline', '④ 背景扣除', const {
         'none': '不扣背景',
         'linear': '端点连线',
@@ -267,7 +298,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
                         subtitle: Text('${p["before"]} → ${p["after"]}'))
               ])
       ] else if (!busy)
-        const Text('预览后可查看各步骤曲线、候选位置和处理前后强度。'),
+        Text(stale ? '参数已变更，请重新预览后保存。' : '预览后可查看各步骤曲线、候选位置和处理前后强度。'),
     ]);
     return AlertDialog(
         title: const Text('光谱预处理'),
@@ -293,9 +324,10 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('取消')),
           OutlinedButton(
-              onPressed: busy ? null : run, child: const Text('预览处理')),
+              onPressed: busy || invalid ? null : run,
+              child: const Text('预览处理')),
           FilledButton(
-              onPressed: preview == null || busy || changedSelection
+              onPressed: preview == null || invalid || busy || changedSelection
                   ? null
                   : () => Navigator.pop(
                       context, Map<String, dynamic>.from(preview!['options'])),

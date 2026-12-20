@@ -16,9 +16,9 @@ $engine = 'CrystalServer\CrystalServer.exe'
 $sample = 'docs\示例工程\科研工作台-合成示例-v50-8.crystalproject'
 $sampleHash = 'd725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341'
 # Standalone release pin. build_windows.release_version checks it against pubspec.
-$targetVersion = [version]'5.0.3.0'
+$targetVersion = [version]'5.1.0.0'
 $targetSemVer = $targetVersion.ToString(3)
-$targetRelease = if ($targetVersion.Build -eq 0) { $targetVersion.ToString(2) } else { $targetSemVer }
+$targetRelease = if ($targetSemVer -eq '5.0.0') { '5.0' } else { $targetSemVer }
 $targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
 $portable = "CrystalDataToolkit-v$targetRelease-windows-portable.zip"
 $installer = "CrystalDataToolkit-v$targetRelease-windows-setup.exe"

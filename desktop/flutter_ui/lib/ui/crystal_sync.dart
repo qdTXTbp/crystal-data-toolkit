@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'crystal_window.dart';
+import 'lattice.dart' show crystalIndices;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
 
@@ -384,26 +385,20 @@ class _CameraFieldsState extends State<_CameraFields> {
                             const SizedBox(height: 12),
                             TextFormField(
                                 initialValue: direction,
+                                autovalidateMode:
+                                    AutovalidateMode.onUserInteraction,
                                 decoration: const InputDecoration(
                                     labelText: '起始晶向 [u v w]',
                                     helperText: '例 001、1 -1 0，三个整数不能全为零'),
-                                validator: (v) {
-                                  final s = v!.trim();
-                                  final parts =
-                                      RegExp(r'^[0-9]{3}$').hasMatch(s)
-                                          ? s.split('')
-                                          : s.split(RegExp(r'\s+'));
-                                  final ints = parts
-                                      .map((k) => int.tryParse(k, radix: 10))
-                                      .toList();
-                                  return ints.length == 3 &&
-                                          ints.every((n) =>
-                                              n != null && n.abs() <= 999) &&
-                                          ints.any((n) => n != 0)
-                                      ? null
-                                      : '请输入三个有效指数。';
-                                },
-                                onSaved: (v) => direction = v!.trim()),
+                                validator: (v) =>
+                                    crystalIndices(v!, direction: true) == null
+                                        ? '请输入三个有效指数。'
+                                        : null,
+                                onSaved: (v) => direction =
+                                    RegExp(r'^[0-9]{3}$').hasMatch(v!.trim())
+                                        ? v.trim()
+                                        : crystalIndices(v, direction: true)!
+                                            .join(' ')),
                             DropdownButton<String>(
                                 value: palette,
                                 items: [
@@ -426,10 +421,13 @@ class _CameraFieldsState extends State<_CameraFields> {
                                   padding: const EdgeInsets.only(top: 10),
                                   child: TextFormField(
                                       initialValue: values[e.key].toString(),
+                                      autovalidateMode:
+                                          AutovalidateMode.onUserInteraction,
                                       decoration:
                                           InputDecoration(labelText: e.value),
                                       validator: (s) {
-                                        final v = double.tryParse(s!);
+                                        final v = double.tryParse(
+                                            s!.replaceAll('−', '-'));
                                         final z = e.key == 'zoom';
                                         if (v == null ||
                                             !v.isFinite ||
@@ -440,8 +438,9 @@ class _CameraFieldsState extends State<_CameraFields> {
                                               : '范围 −180° 至 180°';
                                         return null;
                                       },
-                                      onSaved: (s) =>
-                                          values[e.key] = double.parse(s!))),
+                                      onSaved: (s) => values[e.key] =
+                                          double.parse(
+                                              s!.replaceAll('−', '-')))),
                           ])))),
           actions: [
             TextButton(
@@ -449,7 +448,15 @@ class _CameraFieldsState extends State<_CameraFields> {
                 child: const Text('取消')),
             FilledButton(
                 onPressed: () {
-                  if (!form.currentState!.validate()) return;
+                  final invalid = form.currentState!.validateGranularly();
+                  if (invalid.isNotEmpty) {
+                    final field = invalid.first;
+                    WidgetsBinding.instance.addPostFrameCallback((_) {
+                      if (!field.mounted) return;
+                      Scrollable.ensureVisible(field.context, alignment: .15);
+                    });
+                    return;
+                  }
                   form.currentState!.save();
                   Navigator.pop(context, {
                     'direction': direction,

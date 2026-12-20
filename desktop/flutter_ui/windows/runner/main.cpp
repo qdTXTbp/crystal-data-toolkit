@@ -10,6 +10,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   auto command_line_arguments = GetCommandLineArguments();
   const bool panel = !command_line_arguments.empty() &&
                      command_line_arguments.front() == "--crystal-panel-v1";
+  const bool editor = !command_line_arguments.empty() &&
+                      command_line_arguments.front() == "--research-window-v1";
   std::wstring title = panel ? L"\u7ED3\u6784\u5BF9\u7167" :
       L"\u6676\u4F53\u6570\u636E\u5904\u7406\u5DE5\u5177";
   if (panel && command_line_arguments.size() == 2 &&
@@ -20,7 +22,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
   // Panel viewers use inherited anonymous pipes. Attaching to a console
   // would replace the private stdin/stdout handles on Windows.
-  if (!panel && !::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
+  if (!panel && !editor && !::AttachConsole(ATTACH_PARENT_PROCESS) && ::IsDebuggerPresent()) {
     CreateAndAttachConsole();
   }
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -30,7 +32,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
 
   FlutterWindow window(project, !panel);
   Win32Window::Point origin(10, 10);
-  Win32Window::Size size(panel ? 760 : 1280, panel ? 680 : 760);
+  Win32Window::Size size(panel ? 760 : editor ? 1120 : 1280, panel ? 680 : editor ? 700 : 760);
   if (!window.Create(title, origin, size)) {
     return EXIT_FAILURE;
   }

@@ -125,7 +125,16 @@ class DesktopExport(TestCase):
         items = list((self.data/"分析结果").glob("*.html"))
         self.assertEqual(len(items), 1)
         self.assertEqual(path.read_bytes(),items[0].read_bytes())
+        def check():
+            return self.request("/api/desktop/project/outputs", {
+                "action": "verify", "project": project, "output": record["output"]})
+        self.assertEqual(check()["external_status"], "present")
+        path.write_bytes(b"modified")
+        self.assertEqual(check()["external_status"], "changed")
         path.unlink()
+        status = check()
+        self.assertEqual((status["external_status"], status["status"]), ("missing", "verified"))
+        self.assertNotIn(str(self.folder), str(status))
         result = outputs.inspect(db, project, record["output"], self.data/"分析结果")
         self.assertEqual(result["status"], "verified")
 

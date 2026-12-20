@@ -92,6 +92,29 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
     'PXC': '恒波长 X 射线',
     'PNC': '恒波长中子',
   };
+  String? get waveIssue {
+    final value = double.tryParse(wave.trim());
+    if (value == null || !value.isFinite || value < .01 || value > 10) {
+      return '请填写 0.01–10 Å 的有效波长。';
+    }
+    final recorded = metadata['conditions']?['wavelength_angstrom'];
+    if (recorded is num && recorded > 0 &&
+        (value - recorded).abs() > 1e-6 * (value > recorded ? value : recorded)) {
+      return '与原件归档波长 $recorded Å 不一致，请重新核对。';
+    }
+    return null;
+  }
+
+  String? get tableIssue {
+    if (!reading || table == null || reflections == null) return null;
+    final sources = {for (final f in widget.tables) f['id']: f['sha256']};
+    if (table == reflections ||
+        sources[table] != null && sources[table] == sources[reflections]) {
+      return 'Powder CSV 与反射表内容相同，请改选独立的反射表，或选择不附加。';
+    }
+    return null;
+  }
+
   bool get canArchive =>
       result != null &&
       radiationNames.containsKey(radiationType) &&
@@ -121,6 +144,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
     if (busy ||
         !confirmed ||
         rangeError != null ||
+        waveIssue != null || tableIssue != null ||
         !refinementReady ||
         action == 'save' && !canArchive) return;
     setState(() {
@@ -339,11 +363,12 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final ready = reading
-        ? table != null && rangeError == null && refinementReady
-        : gsasStd ||
-            weights == 'counts' ||
-            weights == 'sigma' && sigma != null && sigma != channel;
+    final ready = waveIssue == null && tableIssue == null &&
+        (reading
+            ? table != null && rangeError == null && refinementReady
+            : gsasStd ||
+                weights == 'counts' ||
+                weights == 'sigma' && sigma != null && sigma != channel);
     return AlertDialog(
         title: const Text('GSAS-II 交换 · 实验性'),
         content: SizedBox(
@@ -388,7 +413,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                               enabled: !busy,
                               initialValue: wave,
                               decoration:
-                                  const InputDecoration(labelText: '单波长 λ (Å)'),
+                                  InputDecoration(labelText: '单波长 λ (Å)', errorText: waveIssue, errorMaxLines: 2),
                               onChanged: (v) => edit(() => wave = v)),
                           const SizedBox(height: 14),
                           if (reading) ...[
@@ -440,7 +465,9 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                 onChanged: (v) => edit(
                                     () => reflections = v == '' ? null : v),
                               ),
-                              if (reflections != null)
+                              if (tableIssue case final String message)
+                                Text(message, style: TextStyle(color: colors.error))
+                              else if (reflections != null)
                                 const Text(
                                     '支持常规 hkl，最多 12 相、5 万条反射。核对 d (Å) 与校正后 2θ (°)，不推断含量。'),
                             ],
@@ -513,7 +540,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                               subtitle: withRefinement
                                   ? const Text('已按原报告确认精修 CIF 的样品、数据块、物相和质量分数单位与本轮一致。')
                                   : null,
-                              onChanged: rangeError != null || !refinementReady
+                              onChanged: rangeError != null || waveIssue != null || tableIssue != null || !refinementReady
                                   ? null
                                   : (v) => setState(() {
                                         confirmed = v!;

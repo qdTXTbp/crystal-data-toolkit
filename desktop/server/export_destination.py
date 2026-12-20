@@ -1,4 +1,6 @@
 """A destination picked by the local UI belongs to one export only."""
+from collections import OrderedDict
+from threading import Lock
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -106,6 +108,30 @@ def export_target(default_dir, filename):
             raise FileExistsError("目标已存在，未覆盖原件。请重新选择文件名。") from exc
 
 
+# Never put external paths into project records, backups or portable reports.
+# Forget them on exit and limit the in-process cache for long workstation runs.
+_external = OrderedDict()
+_external_lock = Lock()
+
+
+def external_status(root, key):
+    with _external_lock:
+        saved = _external.get((Path(root).resolve(), key))
+    if saved is None:
+        return "unknown"
+    path, expected = saved
+    try:
+        current = path.lstat()
+        if (not stat.S_ISREG(current.st_mode) or not os.path.samestat(current, expected)
+                or current.st_size != expected.st_size or current.st_mtime_ns != expected.st_mtime_ns):
+            return "changed"
+        return "present"
+    except FileNotFoundError:
+        return "missing"
+    except OSError:
+        return "unavailable"
+
+
 def delivery(root):
     """Bind this job's local output root and choice before dispatching a worker.
 
@@ -139,6 +165,17 @@ def delivery(root):
                         if (target.tell() != before.st_size or
                                 (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
                             raise ValueError("导出文件在写入时发生了变化。")
+            key = result.get("output")
+            if isinstance(key, str) and key:
+                try:
+                    info = final.lstat()
+                except OSError:
+                    pass  # Delivery already succeeded. Do not report an export failure.
+                else:
+                    with _external_lock:
+                        _external[base, key] = final, info
+                        if len(_external) > 2048:
+                            _external.popitem(last=False)
             return {**result, "path": str(final)}
         except (ValueError, OSError) as exc:
             raise ValueError(f"工具中的文件已保留，但未保存到所选位置。{exc}") from exc
@@ -170,7 +207,8 @@ def run_interactive(method, path, handler, arg):
     # The picker can remain open while another document becomes active.
     # Never silently apply a name selected for one source to another.
     structure = path.startswith("/api/structure/")
-    spectrum = path in ("/api/report", "/api/export")
+    spectrum = path in ("/api/report", "/api/export") or (
+        path == "/api/chart/export" and "expected" in arg)
     source = cif_path() if structure else active_spectrum(arg) if spectrum else None
     model = STATE.get("edit_model") if structure else None
     if source:

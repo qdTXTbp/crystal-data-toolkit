@@ -11,18 +11,20 @@
 import base64
 import csv as _csv
 import io
+import math
 import os
 import tempfile
 
 import jws2csv as J
 
-from .core import STATE, SPECTRUM_EXT, series, active_spectrum
+from .core import STATE, _is_spectrum, series, active_spectrum
+from .curve_query import axis_key, clip, explicit_paths, figure_options, number, options, window
+from .export_destination import export_target
 
 
 def _paths(q):
-    raw = q.get("paths", [""])[0]
-    paths = [p for p in raw.split("|") if p]
-    if not paths:
+    paths = explicit_paths(q)
+    if paths is None:
         paths = list(STATE["files"])
         # 当前打开的那条谱排在最前：否则会先撞上数据包里读不了的第一个文件，
         # 报"文件里没有找到可用的数值数据"，用户看到的就是"点了没反应"。
@@ -30,53 +32,40 @@ def _paths(q):
         if act and act in paths:
             paths.remove(act)
             paths.insert(0, act)
-    paths = [p for p in paths if p.lower().endswith(SPECTRUM_EXT)]
+    paths = [p for p in paths if _is_spectrum(p)]
     if not paths:
         raise ValueError("没有可用的光谱文件")
     return paths
 
 
-def _loaded(paths, strict=False, with_skipped=False):
-    """读一组光谱。
-
-    默认跳过读不了的（数据包里常混着 PNG/索引 CSV/docx）。
-    以前默认 strict=True，只要第一条读不了就整条命令失败 —— 用户看到的是
-    "点了没反应"，其实后面几十条谱都是好的。
-    strict=True 只留给"必须全部成功"的场合。
-    """
-    out = []
-    skipped = []
-    for p in paths:
+def _loaded(paths, strict, limits):
+    """Reject individual failures in an explicit list instead of changing its membership."""
+    axis, out, skipped = None, [], []
+    for path in paths:
         try:
-            _xlabel, ser = series(p)
-            lab, xs, ys, _c = ser[0]
-            if len(xs) < 3:
-                raise ValueError("点数太少")
-            out.append((os.path.splitext(os.path.basename(p))[0], list(xs), list(ys)))
-        except Exception as exc:      # noqa: BLE001
+            label, ser = series(path, strict=True)
+            if strict and len(ser) != 1:
+                raise ValueError("多通道文件须先指定单一通道。")
+            if strict and out and axis_key(axis) != axis_key(label):
+                raise ValueError("横轴或单位不一致，请先统一所选谱的坐标与单位。")
+            _, xs, ys, _ = ser[0]
+            xs, ys = clip(xs, ys, limits, 3)
+            if not out:
+                axis = label
+            out.append((os.path.splitext(os.path.basename(path))[0], list(xs), list(ys)))
+        except (OSError, ValueError, IndexError, J.JwsError) as exc:
             if strict:
-                raise
-            skipped.append(os.path.basename(p))
+                raise ValueError(f"{os.path.basename(path)}：{exc}") from exc
+            skipped.append(os.path.basename(path))
     if not out:
         raise ValueError("选中的文件里没有可用的光谱")
-    return (out, skipped) if with_skipped else out
+    return axis or "X", out, skipped
 
 
-def _load1(path):
-    _x, ser = series(path)
-    lab, xs, ys, _c = ser[0]
-    return lab, list(xs), list(ys)
-
-
-def xs_of(ser):
-    return ser[0][1]
-
-
-def _render(ser, title, xlabel):
-    J.render_png(os.path.join(tempfile.gettempdir(), "_tool2.png"), ser,
-                 title, xlabel or "Raman shift (cm-1)", "Intensity",
+def _render(ser, title, xlabel, tmp):
+    J.render_png(tmp, ser, title, xlabel or "X", "Intensity",
                  plot=dict(J._plot_opts(None)), width=1600, height=1000)
-    return os.path.join(tempfile.gettempdir(), "_tool2.png")
+    return tmp
 
 
 def _b64(path):
@@ -85,171 +74,173 @@ def _b64(path):
 
 
 def tool(q):
+    with tempfile.TemporaryDirectory(prefix="crystal-tool-") as directory:
+        return _tool(q, os.path.join(directory, "preview.png"))
+
+
+def _tool(q, tmp):
     name = str(q.get("name", ["cluster"])[0]).lower()
-    paths = _paths(q)
-    out = os.path.join(J.data_root(), "分析结果")
-    os.makedirs(out, exist_ok=True)
-    tmp = os.path.join(tempfile.gettempdir(), "_tool.png")
+    limits = window(q)
+    style = options(q)
+    save = q.get("save", ["0"])[0] in ("1", "true", "yes")
+    if name in {"cluster", "overlay", "grid", "map", "subtract_k", "replace",
+                "identify_batch", "pair_batch"}:
+        paths = _paths(q)
+        strict = "paths" in q
+        if strict and name in ("replace", "subtract_k") and len(paths) != 2:
+            raise ValueError("请只勾选两条光谱，第一条为目标谱。")
+        axis, data, skipped = _loaded(paths, strict, None if name == "replace" else limits)
+        if name in ("cluster", "overlay", "map", "subtract_k", "replace") and len(data) < 2:
+            raise ValueError("此操作至少需要 2 条有效光谱。")
+    elif "paths" in q:
+        raise ValueError("此操作只使用当前文件，请清除多选。")
 
     if name == "cluster":
-        if len(paths) < 2:
-            raise ValueError("聚类至少要 2 条光谱")
-        res = J.cluster_spectra(_loaded(paths))
+        res = J.cluster_spectra(data)
         if not res:
             raise ValueError("这些光谱没有共同的波数区间，无法聚类")
         J.render_dendrogram(tmp, res["names"], res["merges"], "层次聚类树状图",
                             cut=res["cut"], groups=res["labels"])
         groups = {"簇%d" % cid: [res["names"][i] for i in mem]
                   for cid, mem in sorted(res["groups"].items())}
-        # 分组表也落一份，方便贴进报告
-        csv_path = os.path.join(out, "聚类分析_分组_%s.csv"
-                                % __import__("time").strftime("%Y%m%d-%H%M%S"))
-        with io.open(csv_path, "w", encoding="utf-8-sig", newline="") as fh:
-            w = _csv.writer(fh)
-            w.writerow(["文件", "簇号", "PC1", "PC2", "PC3"])
-            for i, nm in enumerate(res["names"]):
-                sc = (res["scores"][i] if i < len(res["scores"]) else []) + [0, 0, 0]
-                w.writerow([nm, res["labels"][i], round(sc[0], 4),
-                            round(sc[1], 4), round(sc[2], 4)])
+        csv_path = None
+        if save:
+            root = os.path.join(J.data_root(create=False), "分析结果")
+            with export_target(root, "聚类分析_分组.csv") as (tmp_csv, final):
+                with io.open(tmp_csv, "w", encoding="utf-8-sig", newline="") as fh:
+                    writer = _csv.writer(fh)
+                    writer.writerow(["文件", "簇号", "PC1", "PC2", "PC3"])
+                    for i, nm in enumerate(res["names"]):
+                        sc = (res["scores"][i] if i < len(res["scores"]) else []) + [0, 0, 0]
+                        writer.writerow([nm, res["labels"][i], *(round(v, 4) for v in sc[:3])])
+            csv_path = str(final)
         return {"name": name, "cut": round(res["cut"], 4),
                 "count": len(res["names"]), "groups": groups,
                 "csv": csv_path, "png_b64": _b64(tmp)}
 
     if name == "overlay":
-        # render_overlay 收 (标签, xs, ys) 三元组，颜色自己分配
-        ser = [(lab, xs, ys) for lab, xs, ys in _loaded(paths)]
-        J.render_overlay(tmp, ser, "多谱叠加（%d 条）" % len(ser), "", "Intensity",
-                         plot=dict(J._plot_opts(None)))
-        return {"name": name, "count": len(ser), "png_b64": _b64(tmp)}
+        J.render_overlay(tmp, data, "多谱叠加（%d 条）" % len(data), axis, "Intensity",
+                         plot=figure_options(style, limits))
+        return {"name": name, "count": len(data), "png_b64": _b64(tmp),
+                "files": [row[0] for row in data], "skipped": skipped}
 
     if name == "grid":
         import svgkit
         import svgpreview
         # plot_grid 收的是 [{series:[(标签,xs,ys,颜色)], title, xlabel, ylabel}, ...]
         panels = [{"series": [(lab, xs, ys, J.overlay_color(0))],
-                   "title": lab, "xlabel": "", "ylabel": "Intensity"}
-                  for lab, xs, ys in _loaded(paths)]
+                   "title": lab, "xlabel": axis, "ylabel": "Intensity", "x_range": limits}
+                  for lab, xs, ys in data]
         svg, _info = svgkit.plot_grid(panels, cols=min(3, max(1, len(panels))))
         svgpreview.render(svg, tmp, scale=2)
         return {"name": name, "count": len(panels), "png_b64": _b64(tmp)}
 
     if name == "map":
-        rows = int(q.get("rows", ["0"])[0] or 0)
-        metric = str(q.get("metric", ["main_peak"])[0])
-        data = _loaded(paths)
+        try:
+            rows = int(q.get("rows", ["0"])[0])
+        except (ValueError, TypeError):
+            raise ValueError("成像行数必须是整数。") from None
         n = len(data)
-        if n < 2:
-            raise ValueError("二维成像至少要 2 条点位光谱")
-        if rows <= 0:
+        if rows < 0 or rows > n:
+            raise ValueError("成像行数应为 1 到样品数之间的整数，或使用 0 自动分行。")
+        if rows == 0:
             rows = max(1, int(n ** 0.5))
         cols = (n + rows - 1) // rows
+        labels = {"main_peak": "主峰位", "intensity": "主峰强度",
+                  "fwhm": "主峰半高宽", "peaks": "峰数", "total": "总强度"}
+        metric = str(q.get("metric", ["main_peak"])[0])
+        if metric not in labels:
+            raise ValueError("请选择有效的成像指标。")
         vals = []
         for _lab, xs, ys in data:
-            if metric == "intensity":
-                vals.append(max(ys))
-            elif metric == "total":
-                vals.append(sum(ys))
-            elif metric == "fwhm" or metric == "peaks":
-                peaks = J.analyze_peaks(xs, ys, None)
-                vals.append(len(peaks) if metric == "peaks"
-                            else (peaks[0].get("fwhm", 0) if peaks else 0))
+            if metric in ("intensity", "total"):
+                signal = J._process_signal(ys, style, xs)
+                vals.append(max(signal) if metric == "intensity" else sum(signal))
+                continue
+            peaks = J.analyze_peaks(xs, ys, style)
+            strongest = max(peaks, key=lambda p: p["prominence"], default=None)
+            if metric == "peaks":
+                vals.append(len(peaks))
+            elif strongest:
+                vals.append(strongest.get("x" if metric == "main_peak" else "fwhm"))
             else:
-                peaks = J.analyze_peaks(xs, ys, None)
-                vals.append(peaks[0].get("x", 0) if peaks else 0)
-        grid_rows = []
-        for r in range(rows):
-            row = []
-            for c in range(cols):
-                k = r * cols + c
-                row.append(vals[k] if k < len(vals) else float("nan"))
-            grid_rows.append(row)
-        J.render_heatmap(tmp, grid_rows, "二维成像 · %s" % metric,
-                         {"main_peak": "主峰位", "intensity": "主峰强度",
-                          "fwhm": "半高宽", "peaks": "峰数",
-                          "total": "总强度"}.get(metric, metric))
+                vals.append(None)
+        if not any(v is not None for v in vals):
+            raise ValueError("所选区间没有可用的主峰，请更换指标或调整寻峰参数。")
+        # Keep all point positions: an unmeasured cell or absent peak is not zero.
+        cells = vals + [None] * (rows * cols - n)
+        matrix = [cells[i:i + cols] for i in range(0, len(cells), cols)]
+        J.render_heatmap(tmp, matrix, "二维成像 · " + labels[metric], labels[metric])
         return {"name": name, "rows": rows, "cols": cols, "count": n,
-                "png_b64": _b64(tmp)}
+                "metric": metric, "values": vals, "missing": vals.count(None),
+                "files": [row[0] for row in data], "skipped": skipped, "png_b64": _b64(tmp)}
 
     if name == "identify":
-        active = active_spectrum()
+        active = active_spectrum(q)
         _x, ser = series(active)
         _l, xs, ys, _c = ser[0]
-        res, total, verdict = J.identify_unknown((list(xs), list(ys)), None, top=8)
+        xs, ys = clip(xs, ys, limits, 3)
+        res, total, verdict = J.identify_unknown((list(xs), list(ys)), style, top=8)
         keep = ("name", "chemistry", "rruffid", "kind", "wavelength", "filetype",
                 "score", "f1", "corr", "angle", "matched", "peaks")
         cands = [{k: c.get(k) for k in keep if k in c} for c in res[:8]]
         return {"name": name, "total": total, "verdict": verdict, "candidates": cands}
 
     if name == "pair":
-        active = active_spectrum()
+        active = active_spectrum(q)
         refs = [os.path.join(J.ref_dir(), f) for f in sorted(os.listdir(J.ref_dir()))
                 if f.lower().endswith((".csv", ".txt", ".dat", ".jws", ".jrs"))]             if os.path.isdir(J.ref_dir()) else []
         if not refs:
             raise ValueError("参考谱库里还没有谱（工具数据/参考谱库）")
         _x, ser = series(active)
         _l, xs, ys, _c = ser[0]
-        try:
-            tol = float(q.get("tol", ["5"])[0])
-        except Exception:      # noqa: BLE001
-            tol = 5.0
-        res = J.pair_spectra((list(xs), list(ys)), refs, None, tol=tol, top=8)
+        xs, ys = clip(xs, ys, limits, 3)
+        tol = number(q, "tol", "匹配容差", 5.0)
+        if tol <= 0:
+            raise ValueError("匹配容差必须大于零。")
+        res = J.pair_spectra((list(xs), list(ys)), refs, style, tol=tol, top=8)
         out_rows = [{"name": r.get("name"), "score": r.get("score"),
                      "peak_score": r.get("peak_score"),
                      "matched": r.get("peak_matched"), "left": r.get("peak_left"),
                      "right": r.get("peak_right")} for r in res[:8]]
         return {"name": name, "refs": len(refs), "rows": out_rows}
 
-    if name == "subtract_k":
-        if len(paths) < 2:
-            raise ValueError("A − k·B 需要两条光谱（A 在前）")
-        _la, axs, ays = _load1(paths[0])
-        _lb, bxs, bys = _load1(paths[1])
-        try:
-            k = float(q.get("k", ["1"])[0])
-        except Exception:      # noqa: BLE001
-            k = 1.0
-        norm = str(q.get("norm", ["1"])[0]) in ("1", "true", "yes")
-        if norm:
-            na = max(ays) or 1.0
-            nb = max(bys) or 1.0
-            ays = [v / na for v in ays]
-            bys = [v / nb for v in bys]
-        ys = []
-        for x, ya in zip(axs, ays):
-            yb = J._interp_at(bxs, bys, x)
-            ys.append(ya - k * (yb if yb is not None else 0.0))
-        ser = [("A − %.2f·B" % k, axs, ys, J.overlay_color(0))]
-        return {"name": name, "k": k, "points": len(xs_of(ser)),
-                "png_b64": _b64(_render(ser, "A − %.2f·B" % k, ""))}
-
-    if name == "replace":
-        if len(paths) < 2:
-            raise ValueError("谱段替换需要两条光谱（第 1 条为目标谱）")
-        _la, axs, ays = _load1(paths[0])
-        _lb, bxs, bys = _load1(paths[1])
-        lo = float(str(q.get("lo", [""])[0] or 0))
-        hi = float(str(q.get("hi", [""])[0] or 0))
-        if hi <= lo:
-            raise ValueError("先给一个替换区间（lo, hi）")
-        out = []
-        for x, ya in zip(axs, ays):
-            if lo <= x <= hi:
-                yb = J._interp_at(bxs, bys, x)
-                out.append(yb if yb is not None else ya)
-            else:
-                out.append(ya)
-        ser = [("替换 %.0f–%.0f" % (lo, hi), axs, out, J.overlay_color(0))]
-        return {"name": name, "lo": lo, "hi": hi, "points": len(axs),
-                "png_b64": _b64(_render(ser, "谱段替换 %.0f–%.0f cm⁻¹" % (lo, hi), ""))}
+    if name in ("subtract_k", "replace"):
+        (_, axs, ays), (_, bxs, bys) = data[:2]
+        if bxs[0] > bxs[-1]:
+            bxs, bys = bxs[::-1], bys[::-1]
+        if name == "subtract_k":
+            k = number(q, "k", "扣除系数", 1.0)
+            if min(axs) < bxs[0] or max(axs) > bxs[-1]:
+                raise ValueError("参比谱未覆盖目标坐标，请将区间限制到共同范围。")
+            if str(q.get("norm", ["1"])[0]) in ("1", "true", "yes"):
+                na, nb = max(ays) or 1.0, max(bys) or 1.0
+                ays, bys = [v / na for v in ays], [v / nb for v in bys]
+            ys = [ya - k * J._interp_at(bxs, bys, x) for x, ya in zip(axs, ays)]
+            title, params = f"A − {k:.6g}·B", {"k": k}
+        else:
+            if not limits:
+                raise ValueError("先给一个替换区间（lo, hi）")
+            lo, hi = limits
+            if not any(lo <= x <= hi for x in axs):
+                raise ValueError("目标谱在替换区间内没有数据。")
+            if lo < bxs[0] or hi > bxs[-1]:
+                raise ValueError("参比谱未覆盖整个替换区间。")
+            ys = [J._interp_at(bxs, bys, x) if lo <= x <= hi else ya for x, ya in zip(axs, ays)]
+            title, params = f"替换 {lo:.6g}–{hi:.6g}", {"lo": lo, "hi": hi}
+        traces = [(title, axs, ys, J.overlay_color(0))]
+        return {"name": name, **params, "points": len(axs),
+                "png_b64": _b64(_render(traces, title, axis, tmp))}
 
     if name == "peak_search":
-        active = active_spectrum()
+        active = active_spectrum(q)
         table = str(q.get("table", [""])[0])
         if not table or not os.path.isfile(table):
             raise ValueError("先给一个参考峰位表（CSV：名称,峰位1,峰位2,…）")
         _x, ser = series(active)
         _l, xs, ys, _c = ser[0]
-        positions = [pk["x"] for pk in J.analyze_peaks(list(xs), list(ys), None)]
+        xs, ys = clip(xs, ys, limits, 3)
+        positions = [pk["x"] for pk in J.analyze_peaks(list(xs), list(ys), style)]
         if not positions:
             raise ValueError("这条谱没有识别到峰，无法检索")
         rows = J.search_reference_table(positions, table, 5.0)
@@ -260,8 +251,7 @@ def tool(q):
 
     if name == "identify_batch":
         rows_out = []
-        data, skipped = _loaded(paths, with_skipped=True)
-        res = J.batch_identify(data, None, top=3)
+        res = J.batch_identify(data, style, top=3)
         for r in res:
             best = (r.get("candidates") or [{}])[0]
             rows_out.append({"file": r.get("name"),
@@ -270,12 +260,12 @@ def tool(q):
                              "chemistry": best.get("chemistry"),
                              "rruffid": best.get("rruffid"),
                              "total": r.get("total")})
-        csv_path = os.path.join(out, "批量鉴定_%s.csv"
-                                % __import__("time").strftime("%Y%m%d-%H%M%S"))
-        try:
-            J.write_batch_identify_csv(csv_path, res, total_entries=(res[0] or {}).get("total", 0), top=3)
-        except Exception:      # noqa: BLE001
-            pass
+        csv_path = None
+        if save:
+            root = os.path.join(J.data_root(create=False), "分析结果")
+            with export_target(root, "批量鉴定.csv") as (tmp_csv, final):
+                J.write_batch_identify_csv(str(tmp_csv), res, total_entries=(res[0] or {}).get("total", 0), top=3)
+            csv_path = str(final)
         hit = sum(1 for r in rows_out if r["best"])
         return {"name": name, "count": len(rows_out), "rows": rows_out,
                 "csv": csv_path, "hit": hit}
@@ -293,7 +283,6 @@ def tool(q):
         except Exception:      # noqa: BLE001
             ref_set = [(os.path.splitext(os.path.basename(p))[0], *J.load_reference_spectrum(p)[1:])
                        for p in refs]
-        data, skipped = _loaded(paths, with_skipped=True)
         res = J.batch_pair(data, ref_set, tol=5.0)
         rows_out = []
         for r in res:
@@ -311,33 +300,39 @@ def tool(q):
         cal_path = str(q.get("cal", [""])[0])
         if not cal_path or not os.path.isfile(cal_path):
             raise ValueError("先给一条标定曲线（两列：浓度, 响应）")
+        if "expected" in q:
+            source = active_spectrum(q)
+            if os.path.samefile(source, cal_path):
+                raise ValueError("标定表不能与当前待测文件相同，请选择独立标定表。")
         label, ser = series(cal_path, calibration=True)
-        _l, cxs, cys, _c = ser[0]
-        pts = [(float(cxs[i]), float(cys[i])) for i in range(min(len(cxs), len(cys)))]
+        if len(ser) != 1:
+            raise ValueError("标定表应只包含两列数值，请指定唯一浓度和响应列。")
+        response, cxs, cys, _c = ser[0]
+        pts = [(float(x), float(y)) for x, y in zip(cxs, cys, strict=True)]
+        if any(not math.isfinite(v) for pair in pts for v in pair):
+            raise ValueError("标定表包含非有限浓度或响应。")
         cal = speclib.linear_calibration(pts)
-        out = {"name": name, "n": cal.get("n"),
-               "slope": round(cal["slope"], 6), "slope_err": round(cal["slope_err"], 6),
-               "intercept": round(cal["intercept"], 6),
-               "intercept_err": round(cal["intercept_err"], 6),
-               "r2": round(cal["r2"], 6), "s": round(cal["s"], 6),
-               "lod": round(cal["lod"], 6), "loq": round(cal["loq"], 6)}
-        yv = str(q.get("y", [""])[0])
-        if yv:
-            try:
-                y0 = float(yv)
-            except Exception:      # noqa: BLE001
-                raise ValueError("响应值要为数字")
-            pred = speclib.inverse_predict(y0, cal)
-            out["predict"] = {"y": y0, "x": round(pred["x"], 6),
-                              "x_err": round(pred["x_err"], 6)}
-        # 标定线图
+        keys = ("slope", "slope_err", "intercept", "intercept_err", "r2", "s", "lod", "loq")
+        if not all(math.isfinite(cal[k]) for k in keys) or abs(cal["slope"]) < 1e-12:
+            raise ValueError("标定斜率接近零或拟合无效，无法估算浓度和检出限。")
+        out = {"name": name, "n": cal["n"], "reportable": False,
+               "calibration": os.path.basename(cal_path), "response_column": response,
+               "concentration_column": label, "concentration_range": [min(cxs), max(cxs)],
+               "response_range": [min(cys), max(cys)], **{k: cal[k] for k in keys},
+               "warning": "仅预览标定拟合，未核验响应来源、单位和质控，不可作为定量结论。"}
+        if str(q.get("y", [""])[0]).strip():
+            y0 = number(q, "y", "响应值")
+            if min(cys) <= y0 <= max(cys):
+                pred = speclib.inverse_predict(y0, cal)
+                out["predict"] = {"y": y0, "x": pred["x"], "x_err": pred["x_err"],
+                                  "source": "explicit", "reportable": False}
+            else:
+                out["warning"] = "响应超出标定范围，不提供外推结果。"
         import charts
         import svgpreview
-        xs_line = [pts[0][0], pts[-1][0]]
-        ys_line = [cal["intercept"] + cal["slope"] * v for v in xs_line]
-        svg = charts.scatter_svg([(round(x, 4), round(y, 4)) for x, y in pts],
-                                 title="标定曲线  R²=%.4f" % cal["r2"],
-                                 xlabel="浓度", ylabel="响应")
+        with charts.native_svg():
+            svg = charts.scatter_svg(pts, title="标定预览  R²=%.4f" % cal["r2"],
+                                     xlabel=label or "浓度", ylabel=response or "响应")
         svgpreview.render(svg, tmp, scale=2)
         out["png_b64"] = _b64(tmp)
         return out

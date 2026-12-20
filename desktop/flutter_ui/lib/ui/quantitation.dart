@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'tool_drafts.dart';
 
 import '../api.dart';
 import 'calibration_history.dart';
@@ -103,6 +104,20 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         _concentration[item['asset']] = item['concentration'].toString();
       }
     }
+    final draft=ToolDraftScope.restore(context,'quant');
+    if(draft!=null){
+      if(!widget.locked&&widget.recipe==null){
+        _fields.addAll((draft['fields'] as Map).cast<String,String>());
+        _channel=draft['channel']; _signal=draft['signal'];
+        _feature=draft['feature']; _baseline=draft['baseline'];
+      }
+      for(final file in _files){
+        final id=file['id'];
+        if(_fixed.containsKey(id)||draft['hashes'][id]!=file['sha256'])continue;
+        if(draft['roles'][id]!=null)_role[id]=draft['roles'][id];
+        if(draft['levels'][id]!=null)_concentration[id]=draft['levels'][id];
+      }
+    }
   }
 
   void _priorAssignments() {
@@ -120,6 +135,12 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       _preview = null;
       _reviewed = null;
       _reviewedAsset = null;
+    });
+    ToolDraftScope.read(context)?.onChanged({
+      'tool':'quant','version':1,'fields':Map.of(_fields),'roles':Map.of(_role),
+      'levels':Map.of(_concentration),'signal':_signal,'channel':_channel,
+      'feature':_feature,'baseline':_baseline,
+      'hashes':{for(final f in _files)f['id']:f['sha256']}
     });
   }
 

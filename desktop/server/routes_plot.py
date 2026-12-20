@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """/api/preview | /api/structure"""
-from .core import (STATE, plot_from, preview, structure_png, structure_poly,
-                   active_spectrum)
+from .core import (preview, structure_png, structure_poly, active_spectrum)
+from .curve_query import options, window
 
 
 def _int(q, key, default):
@@ -21,11 +21,12 @@ def _float(q, key, default=None):
 
 def _preview(q):
     path = active_spectrum(q)
+    lo, hi = window(q) or (None, None)
     return preview(path, _int(q, "w", 1000), _int(q, "h", 640),
                    q.get("mode", ["spectrum"])[0],
-                   xmin=_float(q, "xmin"), xmax=_float(q, "xmax"),
+                   xmin=lo, xmax=hi,
                    meta=q.get("meta", ["0"])[0] in ("1", "true", "yes"),
-                   extra=plot_from(q))
+                   extra=options(q))
 
 
 def structure(q):

@@ -914,8 +914,11 @@ def project_outputs(body):
     if body["action"] == "list":
         return outputs.history(db, project)
     if body["action"] == "verify":
-        return outputs.inspect(db, project, body["output"], Path(settings.data_root()) / "分析结果",
-                               body.get("result"))
+        from .export_destination import external_status
+        root = Path(settings.data_root())
+        info = outputs.inspect(db, project, body["output"], root / "分析结果", body.get("result"))
+        info["external_status"] = external_status(root, body["output"])
+        return info
     raise ValueError("未知导出记录操作。")
 
 

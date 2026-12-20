@@ -30,10 +30,27 @@ class _CifIndexState extends State<CifIndex> {
     load(index: true);
   }
 
+  String? get rangeIssue {
+    for (final entry in keys.entries) {
+      final lower = text['${entry.key}-min']?.trim() ?? '';
+      final upper = text['${entry.key}-max']?.trim() ?? '';
+      final lo = double.tryParse(lower), hi = double.tryParse(upper);
+      if ((lower.isNotEmpty && (lo == null || !lo.isFinite)) ||
+          (upper.isNotEmpty && (hi == null || !hi.isFinite))) {
+        return '${entry.value} 请输入有限数值，或留空表示不限。';
+      }
+      if (lo != null && hi != null && lo > hi) {
+        return '${entry.value} 下限不能高于上限。';
+      }
+    }
+    return null;
+  }
+
   Future<Map> post(Map<String, dynamic> args) async =>
       await widget.api.postJson('/api/desktop/crystallography/index', args);
   Future<void> load(
       {bool index = false, bool rebuild = false, int start = 0}) async {
+    if (busy || rangeIssue != null) return;
     setState(() {
       busy = true;
       error = null;
@@ -52,14 +69,7 @@ class _CifIndexState extends State<CifIndex> {
         index = r['remaining'] > 0;
       }
       if (!mounted) return;
-      double? bound(String k) {
-        final value = text[k]?.trim() ?? '';
-        if (value.isEmpty) return null;
-        final n = double.tryParse(value);
-        if (n == null || !n.isFinite)
-          throw const FormatException('请输入有效的区间端点。');
-        return n;
-      }
+      double? bound(String k) => double.tryParse(text[k]?.trim() ?? '');
 
       final r = await post({
         'action': 'search',
@@ -92,7 +102,10 @@ class _CifIndexState extends State<CifIndex> {
           enabled: !busy,
           initialValue: text[k],
           decoration: InputDecoration(labelText: label),
-          onChanged: (v) => text[k] = v,
+          onChanged: (v) => setState(() {
+                text[k] = v;
+                error = null;
+              }),
           onFieldSubmitted: (_) => load()));
   @override
   Widget build(BuildContext context) => AlertDialog(
@@ -117,15 +130,17 @@ class _CifIndexState extends State<CifIndex> {
                       ])
                   ])
                 ]),
+                if (rangeIssue case final String issue)
+                  Text(issue, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 Wrap(
                     spacing: 10,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       FilledButton(
-                          onPressed: busy ? null : () => load(),
+                          onPressed: busy || rangeIssue != null ? null : () => load(),
                           child: const Text('检索')),
                       TextButton(
-                          onPressed: busy
+                          onPressed: busy || rangeIssue != null
                               ? null
                               : () => load(index: true, rebuild: true),
                           child: const Text('重建索引')),
@@ -133,12 +148,12 @@ class _CifIndexState extends State<CifIndex> {
                       if (offset > 0)
                         TextButton(
                             onPressed:
-                                busy ? null : () => load(start: offset - 50),
+                                busy || rangeIssue != null ? null : () => load(start: offset - 50),
                             child: const Text('上一页')),
                       if (offset + items.length < total)
                         TextButton(
                             onPressed:
-                                busy ? null : () => load(start: offset + 50),
+                                busy || rangeIssue != null ? null : () => load(start: offset + 50),
                             child: const Text('下一页'))
                     ]),
                 if (busy) const LinearProgressIndicator(),

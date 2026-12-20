@@ -6,7 +6,19 @@ class PeakSeeds extends StatelessWidget {
       {super.key,
       required this.rows,
       required this.changed,
-      required this.add});
+      required this.add,
+      this.rawInputs,
+      this.axis = '',
+      this.signal = ''});
+  final Expando<Map<String, String>>? rawInputs;
+  final String axis, signal;
+
+  String _boundText(String key, List bounds) {
+    final label = const {'center': '峰位', 'height': '峰高', 'fwhm': '半高宽'}[key]!;
+    final unit = key == 'height' ? signal : axis;
+    return '$label ${bounds.first}–${bounds.last} $unit'.trimRight();
+  }
+
   final List<Map<String, dynamic>> rows;
   final VoidCallback changed;
   final VoidCallback? add;
@@ -34,9 +46,14 @@ class PeakSeeds extends StatelessWidget {
                   SizedBox(
                       width: 100,
                       child: TextFormField(
-                          initialValue: row[field.key]?.toString(),
+                          initialValue: rawInputs?[row]?[field.key] ??
+                              row[field.key]?.toString(),
                           decoration: InputDecoration(labelText: field.value),
                           onChanged: (v) {
+                            final raw = rawInputs;
+                            if (raw != null) {
+                              (raw[row] ??= <String, String>{})[field.key] = v;
+                            }
                             row[field.key] = double.tryParse(v);
                             changed();
                           })),
@@ -51,13 +68,19 @@ class PeakSeeds extends StatelessWidget {
                     icon: const Icon(Icons.tune, size: 16),
                     label: Text([
                       peakShapes[row['shape']] ?? '峰型与约束',
-                      if (row['bounds'] != null) '已设上下界',
+                      if (row['bounds'] != null) ...[
+                        '已设上下界',
+                        for (final key in const ['center', 'height', 'fwhm'])
+                          if (row['bounds'][key] != null)
+                            _boundText(key, row['bounds'][key]),
+                      ],
                       if (row['area_ratio'] != null) '面积比 ${row["area_ratio"]}'
                     ].join(' · ')),
                     onPressed: () async {
                       final options = await showDialog<Map<String, dynamic>>(
                           context: context,
-                          builder: (_) => PeakLimits(row: row));
+                          builder: (_) =>
+                              PeakLimits(row: row, axis: axis, signal: signal));
                       if (options == null || !context.mounted) return;
                       row.removeWhere((k, v) =>
                           ['shape', 'bounds', 'area_ratio'].contains(k));

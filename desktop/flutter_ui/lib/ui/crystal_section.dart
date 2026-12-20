@@ -1,6 +1,45 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'tool_session.dart';
+import 'mol3d.dart';
+
+/// The projection is an orthonormal basis. Include its depth component.
+String sectionReadout(List rows, List<int> ids) {
+  if (ids.length < 2) return '请依次选择原子，第二个原子 B 为夹角顶点。';
+  final sites = <Atom3>[];
+  for (final id in ids) {
+    if (id < 1 || id > rows.length || rows[id - 1][0] != id)
+      return '原子序号已变化，请重新选择。';
+    final r = rows[id - 1];
+    sites.add(
+        Atom3(r[2], r[5].toDouble(), r[6].toDouble(), r[7].toDouble(), .4, 0));
+  }
+  final values = measureSnapshot(
+      StructGeometry(sites, []),
+      '?i=0&j=1' +
+          (sites.length > 2 ? '&k=2' : '') +
+          (sites.length > 3 ? '&l=3' : ''));
+  if (values.entries.any((v) => v.key.startsWith('d') && v.value < 1e-8)) {
+    return '选中原子有重合位置，请重新选择。';
+  }
+  String length(String key) => values[key].toStringAsFixed(3) + ' Å';
+  return [
+    'A–B ' + length('d12'),
+    if (sites.length > 2) ...[
+      'B–C ' + length('d23'),
+      '∠ABC（顶点 B） ' + values['angle'].toStringAsFixed(2) + '°'
+    ],
+    // workbench.coordination uses the opposite signed viewing direction
+    // from the free crystal viewer. Preserve the archived convention.
+    if (sites.length == 4) ...[
+      'C–D ' + length('d34'),
+      values['torsion'] == null
+          ? '相邻三点共线，二面角未定义'
+          : '二面角 ABCD ' + (-values['torsion']).toStringAsFixed(2) + '°'
+    ]
+  ].join('    ');
+}
 
 class SectionDialog extends StatefulWidget {
   const SectionDialog(
@@ -156,7 +195,30 @@ class _SectionDialogState extends State<SectionDialog> {
   Widget build(BuildContext context) => PopScope(
       canPop: !busy,
       child: AlertDialog(
-          title: const Text('晶面切片与原子测量 · 实验性'),
+          title:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(values['thickness']!.trim().isEmpty
+                ? '晶面法向全投影 · 原子测量'
+                : '晶面切片 · 原子测量'),
+            if (atoms.isNotEmpty)
+              Row(children: [
+                Expanded(
+                    child: SelectableText(sectionReadout(atoms, selected),
+                        style: Theme.of(context).textTheme.bodyMedium)),
+                IconButton(
+                    tooltip: '撤回最后一点',
+                    onPressed: selected.isEmpty || busy
+                        ? null
+                        : () => toggle(selected.last),
+                    icon: const Icon(Icons.undo)),
+                IconButton(
+                    tooltip: '清除选点',
+                    onPressed: selected.isEmpty || busy
+                        ? null
+                        : () => setState(selected.clear),
+                    icon: const Icon(Icons.clear))
+              ])
+          ]),
           content: SizedBox(
               width: 850,
               height: 630,
@@ -181,7 +243,7 @@ class _SectionDialogState extends State<SectionDialog> {
                                     child: const Text('更新切片'))
                               ]),
                           const Text(
-                              '原点为超胞中心，正偏移沿倒易法向。点选投影或列表按 A–D 顺序测量，重叠点请在列表选择。'),
+                              '实验性 · 原点为超胞中心，正偏移沿倒易法向。读数包含法向深度，重叠点请在列表选择。'),
                           if (busy) const LinearProgressIndicator(),
                           if (atoms.isNotEmpty) ...[
                             Text(summary),

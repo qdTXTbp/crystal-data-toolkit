@@ -127,14 +127,14 @@ def batch_start(body):
     with LOCK:
         if BATCH["running"]:
             raise ValueError("已有批次在跑")
-        paths = body.get("paths") or STATE["files"]
+        paths = body.get("paths", STATE["files"])
         if not paths:
             raise ValueError("没有要处理的文件")
         if not isinstance(paths, (list, tuple)) or any(
                 not isinstance(p, str) or not p.strip() or "\0" in p for p in paths):
             raise ValueError("请选择有效的批处理文件。")
-        formats = body.get("formats") or ["csv"]
-        if not isinstance(formats, (list, tuple)) or any(
+        formats = body.get("formats", ["csv"])
+        if not formats or not isinstance(formats, (list, tuple)) or any(
                 fmt not in ("csv", "png", "xlsx", "peaks", "fit") for fmt in formats):
             raise ValueError("请选择支持的批处理格式。")
         paths, formats = list(paths), list(formats)

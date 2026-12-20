@@ -74,6 +74,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
   String? _profileNote;
   Timer? _timer;
   String _folder = '', _template = '';
+  String? _candidate;
   bool _busy = false, _paused = false, _auto = false, _locked = false;
   bool _closed = false, _importing = false, _arming = false;
   bool _requireReceipt = false;
@@ -93,6 +94,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
   String tr(String zh, String en) => widget.english ? en : zh;
   bool get _alive => mounted && !_closed;
+  String get _technique =>
+      const {'raman': 'Raman', 'uvvis': 'UV–Vis–NIR', 'ir': 'IR'}[widget.kind] ?? widget.kind;
   bool get _editable => !_importing && !_arming && !_auto && !_locked && _folder.isNotEmpty;
   bool get _templateMissing => _template.isNotEmpty && !_templates.any((t) => t['id'] == _template);
   String _key(Map item) => (item['name'] as String).toLowerCase();
@@ -135,7 +138,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
   void _schedule() {
     _timer?.cancel();
-    if (!_alive || _paused || _folder.isEmpty || _busy) return;
+    if (!_alive || _paused || _folder.isEmpty || _busy || _candidate != null) return;
     _timer = Timer(const Duration(seconds: 4), () => _work(_scan));
   }
 
@@ -165,9 +168,19 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     if (!_alive || paths.isEmpty) return;
     final path = paths.single as String;
     if (path.trim().isEmpty) return;
+    // Picking is not permission to scan. Keep the current session intact
+    // until the user confirms the sample, technique and full directory.
+    setState(() => _candidate = path);
+  }
+
+  Future<void> _start(String path) async {
+    if (!_alive || _candidate != path) return;
+    setState(() {
+      _candidate = null;
+      _disarm();
+    });
     if (_normalize(path) != _normalize(_folder)) {
       setState(() {
-        _disarm();
         _folder = path;
         _items = [];
         _templates = [];
@@ -568,6 +581,41 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
     ]);
   }
 
+  Widget _reviewFolder(String path) {
+    final theme = Theme.of(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Text(tr('请核对接收范围', 'Review intake settings'), style: theme.textTheme.titleMedium),
+      const SizedBox(height: 12),
+      SelectableText('${tr("接收样品", "Receiving sample")} · ${widget.projectName}'),
+      SelectableText('${tr("技术", "Technique")} · $_technique'),
+      const SizedBox(height: 8),
+      Text(tr('监看目录', 'Folder to monitor'), style: theme.textTheme.labelLarge),
+      SelectableText(path, key: const ValueKey('intake-folder')),
+      const SizedBox(height: 12),
+      Text(tr('开始后每 4 秒检查所选目录的直接文件。自动导入默认关闭，监看不会连接或控制仪器。',
+          'Only files directly in this folder will be checked every 4 seconds. Auto-import starts off. Monitoring does not connect to or control the instrument.')),
+      if (_folder.isNotEmpty)
+        Text(tr('取消后保留原目录与监看设置。', 'Cancel to keep the previous folder and settings.')),
+      const SizedBox(height: 16),
+      Wrap(spacing: 8, runSpacing: 6, alignment: WrapAlignment.end, children: [
+        TextButton(
+          onPressed: _busy ? null : () {
+            setState(() => _candidate = null);
+            _schedule();
+          },
+          child: Text(tr('取消', 'Cancel'))),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : () => _work(_pick),
+          icon: const Icon(Icons.folder_open_outlined),
+          label: Text(tr('重选目录', 'Choose another folder'))),
+        FilledButton.icon(
+          onPressed: _busy ? null : () => _work(() => _start(path)),
+          icon: const Icon(Icons.play_arrow),
+          label: Text(tr('开始监看', 'Start monitoring'))),
+      ]),
+    ]);
+  }
+
   Widget _scope() {
     final colors = Theme.of(context).colorScheme;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -596,7 +644,7 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
         ],
       ]),
       if (_folder.isNotEmpty) ...[
-        SelectableText(_folder),
+        SelectableText('${tr("监看目录", "Folder")} · $_folder'),
         const SizedBox(height: 10),
         _settings(),
         Text(tr('若有「光谱文件名.acq.json」，必须选用匹配的档案并核对回执。需等待回执时，请先选择档案并勾选上方选项。',
@@ -625,7 +673,6 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
 
   @override
   Widget build(BuildContext context) {
-    final kind = const {'raman': 'Raman', 'uvvis': 'UV–Vis–NIR', 'ir': 'IR'}[widget.kind]!;
     final theme = Theme.of(context);
     return PopScope(canPop: !_busy, onPopInvokedWithResult: (didPop, result) {
       if (didPop) {
@@ -643,13 +690,17 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
               IconButton(icon: const Icon(Icons.close), tooltip: tr('关闭并停止', 'Close and stop'),
                 onPressed: _busy ? null : () => Navigator.pop(context)),
             ]),
-            Text('${widget.projectName} · $kind', maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleSmall),
+            if (_candidate case final String path)
+              Expanded(child: SingleChildScrollView(child: _reviewFolder(path)))
+            else ...[
+            Text('${tr("接收样品", "Receiving sample")} · ${widget.projectName}　${tr("技术", "Technique")} · $_technique',
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleSmall),
             const SizedBox(height: 8),
             ConstrainedBox(constraints: BoxConstraints(maxHeight: box.maxHeight * .48),
               child: SingleChildScrollView(primary: false, child: _scope())),
             const SizedBox(height: 8),
-            if (_busy) const LinearProgressIndicator() else const Divider(height: 4),
+            if (_busy && ModalRoute.of(context)?.isCurrent != false)
+              const LinearProgressIndicator() else const Divider(height: 4),
             Wrap(spacing: 10, children: [
               ChoiceChip(selected: _tab == 0, label: Text('${tr("文件", "Files")} · ${_items.length}'),
                 onSelected: (_) => setState(() => _tab = 0)),
@@ -661,11 +712,12 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
                     itemBuilder: (_, i) => Padding(padding: const EdgeInsets.symmetric(vertical: 6),
                       child: SelectableText(_history[i])))
                 : _items.isEmpty
-                    ? Center(child: Text(_folder.isEmpty ? tr('选择目录后开始监看。', 'Choose a folder to begin.')
+                    ? Center(child: Text(_folder.isEmpty ? tr('选择目录，核对接收范围后开始监看。', 'Choose a folder and review intake settings before monitoring.')
                         : tr('目录中还没有文件。', 'No files in this folder.')))
                     : ListView.separated(key: ValueKey(_folder), itemCount: _items.length,
                         itemBuilder: (_, i) => _row(_items[i]),
                         separatorBuilder: (_, i) => const Divider(height: 1))),
+            ],
           ]);
         })),
       )));

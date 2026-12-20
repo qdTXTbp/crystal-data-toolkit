@@ -4,6 +4,18 @@ import '../api.dart';
 const _catalogPath = '/api/desktop/paper/sources';
 const _packageNote = '引用其他样品后，导出单项目包会一并包含关联样品项目及其原件。分享前请核对范围。';
 
+String paperFieldCaption(Map field) {
+  final heading = (field['heading'] ?? field['key'] ?? '').toString();
+  final alias = (field['alias'] ?? '').toString().trim();
+  if (alias.isEmpty) return heading;
+  final suffix = (field['unit_suffix'] ??
+      RegExp(r' (\([^()]+\))$').firstMatch(heading)?.group(1) ?? '').toString().trim();
+  if (suffix.length < 3 || alias.endsWith(suffix)) return alias;
+  final unit = suffix.substring(1, suffix.length - 1);
+  if (['($unit)', '[$unit]', '（$unit）'].any(alias.endsWith)) return alias;
+  return '$alias $suffix';
+}
+
 /// Table settings refer to result IDs, never to a mutable editor buffer.
 class PaperTableDialog extends StatefulWidget {
   const PaperTableDialog(
@@ -173,7 +185,9 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
         for (final f in result['fields']) {
           final k = f['key'];
           if (first) selected.add(k);
-          columns[k] = {...f, ...?columns[k]};
+          // The verified source supplies headings and units. The editor owns
+          // only the name and decimal settings carried over from a revision.
+          columns[k] = {...?columns[k], ...f};
         }
         labels.addAll(Map<String, String>.from(result['labels']));
         preview = result;
@@ -197,6 +211,7 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
 
   Future<void> rename(String id, {bool column = false}) async {
     String text = column ? columns[id]!['alias'] ?? '' : labels[id] ?? '';
+    final original = column ? columns[id]!['heading'] ?? id : '';
     final result = await showDialog<String>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -206,7 +221,9 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
                     autofocus: true,
                     maxLength: column ? 60 : 80,
                     decoration: InputDecoration(
-                        helperText: column ? '保留原单位。留空恢复默认列名。' : '留空使用文件名和版本。'),
+                        labelText: column ? '新列名' : '样品显示名',
+                        helperMaxLines: 4,
+                        helperText: column ? '原列 · $original\n只需填写名称，沿用原单位。清空可恢复原列名。' : '留空使用文件名和版本。'),
                     onChanged: (v) => text = v),
                 actions: [
                   TextButton(
@@ -311,10 +328,10 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
       Expanded(
           child: TextButton(
               onPressed: () => rename(k, column: true),
-              child: Text(
-                  (f['alias'] ?? '').isEmpty ? f['heading'] ?? k : f['alias'],
+              child: Tooltip(message: '原列 · ${f['heading'] ?? k}', child: Text(
+                  paperFieldCaption(f),
                   maxLines: 2,
-                  overflow: TextOverflow.ellipsis))),
+                  overflow: TextOverflow.ellipsis)))),
       if (merged || paired)
         SizedBox(width: 92, child: Text(merged ? '并入估计值' : '按误差取位'))
       else
@@ -341,7 +358,7 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
   }
 
   Widget settings() => ListView(children: [
-        const Text('点击列名可改名，箭头调整列顺序。'),
+        const Text('点击列名可改名，原单位保持不变。箭头调整列顺序。'),
         Wrap(spacing: 6, children: [
           for (final e in {
             'separate': '分列',

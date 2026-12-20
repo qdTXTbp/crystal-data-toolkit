@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'preset_buttons.dart';
+import 'tool_drafts.dart';
 import 'publication_rules.dart';
 
 class FigurePanels extends StatefulWidget {
@@ -30,6 +31,7 @@ class FigurePanels extends StatefulWidget {
 }
 
 class _FigurePanelsState extends State<FigurePanels> {
+  bool _initializing = true;
   bool get workflow => widget.workflowLayout != null;
   late final ids = <String>[widget.initial];
   late final records = publicationRecords(widget.records, panels: true);
@@ -222,10 +224,28 @@ class _FigurePanelsState extends State<FigurePanels> {
   @override
   void initState() {
     super.initState();
-    final layout = widget.workflowLayout;
+    final draft = ToolDraftScope.restore(context, 'panels');
+    final Map? layout = widget.workflowLayout ?? draft?['layout'];
+    if (draft != null) {
+      final saved = [
+        for (final entry in layout!['panels']) entry['result'] as String
+      ];
+      if (saved.isEmpty ||
+          saved.length > 8 ||
+          saved.any((key) => !labels.containsKey(key))) {
+        grid();
+        message = '草稿所引用的结果版本不全，请核对后重新添加。';
+        _initializing = false;
+        return;
+      }
+    }
     if (layout != null && layout.isNotEmpty) {
       ids.clear();
       for (final p in layout['panels']) {
+        if (!workflow) {
+          ids.add(p['result']);
+          continue;
+        }
         ids.add('${p['item']}:${p['op']}');
       }
       apply(layout);
@@ -238,6 +258,7 @@ class _FigurePanelsState extends State<FigurePanels> {
     } else {
       grid();
     }
+    _initializing = false;
   }
 
   void edit(VoidCallback f) {
@@ -247,6 +268,9 @@ class _FigurePanelsState extends State<FigurePanels> {
       message = '';
       f();
     });
+    if (!workflow && !_initializing)
+      ToolDraftScope.read(context)?.onChanged(
+          {'tool': 'panels', 'version': 1, 'layout': spec(includeIds: true)});
   }
 
   void grid() {

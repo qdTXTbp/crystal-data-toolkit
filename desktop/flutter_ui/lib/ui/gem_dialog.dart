@@ -40,7 +40,24 @@ class _GemDialogState extends State<GemDialog> {
       setState(() => photo = paths.first as String);
   }
 
+  String? get measurementIssue {
+    for (final key in ['折射率下限', '折射率上限', '双折射实测值', '相对密度']) {
+      final raw = fields[key] ?? '';
+      if (raw.isEmpty) continue;
+      final value = double.tryParse(raw);
+      final zeroAllowed = key == '双折射实测值';
+      if (value == null || !value.isFinite || value < 0 || !zeroAllowed && value == 0) {
+        return '$key 请输入${zeroAllowed ? "非负数" : "正数"}，未知时留空。';
+      }
+    }
+    final lo = double.tryParse(fields['折射率下限'] ?? '');
+    final hi = double.tryParse(fields['折射率上限'] ?? '');
+    if (lo != null && hi != null && lo > hi) return '折射率下限不能高于上限。';
+    return null;
+  }
+
   Future<void> save() async {
+    if (measurementIssue != null) return;
     final result = await widget.api.postJson('/api/desktop/project/observe', {
       'project': widget.project,
       'fields': fields,
@@ -85,7 +102,10 @@ class _GemDialogState extends State<GemDialog> {
                                     labelText: label,
                                     border: const OutlineInputBorder(),
                                     isDense: true),
-                                onChanged: (v) => fields[label] = v.trim(),
+                                onChanged: (v) => setState(() {
+                                  fields[label] = v.trim();
+                                  error = null;
+                                }),
                               )),
                       ]),
                     ],
@@ -109,17 +129,15 @@ class _GemDialogState extends State<GemDialog> {
                                 : () => setState(() => photo = null),
                             icon: const Icon(Icons.close)),
                       ]),
-                    if (error != null)
-                      SelectableText(error!,
-                          style: TextStyle(
-                              color: Theme.of(context).colorScheme.error)),
                   ]))),
           actions: [
+            if ((measurementIssue ?? error) case final String issue)
+              Text(issue, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             TextButton(
                 onPressed: busy ? null : () => Navigator.pop(context),
                 child: const Text('取消')),
             FilledButton(
-                onPressed: busy ? null : () => run(save),
+                onPressed: busy || measurementIssue != null ? null : () => run(save),
                 child: Text(busy ? '正在保存…' : '保存观察表')),
           ]);
 }

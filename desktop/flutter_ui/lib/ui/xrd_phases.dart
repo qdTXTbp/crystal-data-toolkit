@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'tool_drafts.dart';
 import '../api.dart';
 import 'preset_buttons.dart';
 
@@ -25,6 +26,28 @@ class PhasesDialog extends StatefulWidget {
 }
 
 class _PhasesDialogState extends State<PhasesDialog> {
+  @override
+  void initState(){
+    super.initState();
+    final d=ToolDraftScope.restore(context,'xrd');
+    if(d==null)return;
+    channel=d['channel'];background=d['background'];variable=d['variable'];
+    fields.addAll((d['fields'] as Map).cast<String,dynamic>());
+    picked.clear();
+    for(final p in (d['picked'] as List).cast<Map>()){
+      if(widget.catalog.any((a)=>a['id']==p['id']&&a['project']==p['project'])){
+        picked[p['id']]=Map.of(p);
+      }else{error='部分参考相已变化，请重新选择并核对。';}
+    }
+  }
+  void _draft(){
+    ToolDraftScope.read(context)?.onChanged({
+      'tool':'xrd','version':1,'fields':Map.of(fields),'channel':channel,
+      'background':background,'variable':variable,
+      'picked':[for(final p in picked.values)Map.of(p)]
+    });
+  }
+  void _edit(VoidCallback update){setState(update);_draft();}
   late final Map meta = widget.asset['metadata'];
   late final Map old = widget.previous?['params'] ?? {};
   late final Map profile = old['instrument'] ?? {};
@@ -100,9 +123,49 @@ class _PhasesDialogState extends State<PhasesDialog> {
           key: ValueKey((key, revision)),
           initialValue: fields[key].toString(),
           decoration: InputDecoration(labelText: title),
-          onChanged: (v) => setState(() => fields[key] = v)));
+          onChanged: (v) => _edit(() => fields[key] = v)));
+  Map? _source(Map phase) => widget.catalog.whereType<Map>()
+      .where((a) => a['kind'] == 'structure' &&
+          a['id'] == phase['id'] && a['project'] == phase['project']).firstOrNull;
+
+  String? _duplicate(Map item) {
+    final hash = item['sha256'];
+    if (hash is! String || hash.isEmpty) return null;
+    for (final entry in picked.entries) {
+      if (entry.key == item['id']) continue;
+      final source = _source(entry.value);
+      if (source != null && source['sha256'] == hash) {
+        return '内容与已选 ${source["sample"]} · ${source["name"]} 相同，不能重复叠加。';
+      }
+    }
+    return null;
+  }
+
+  String? get _phaseIssue {
+    for (final phase in picked.values) {
+      final item = _source(phase);
+      if (item == null) return '原参考相已失效，请移除失效项后重新选择。';
+      final issue = _duplicate(item);
+      if (issue != null) return issue;
+    }
+    return null;
+  }
+
   void save() {
+    if (_phaseIssue != null) return;
     try {
+      final lo = xrdNumber(fields['lo'], analysis['lo']!);
+      final hi = xrdNumber(fields['hi'], analysis['hi']!);
+      if (hi - lo < 2 || lo < 1 || hi > 175 ||
+          lo < meta['range'][0] - 1e-9 || hi > meta['range'][1] + 1e-9) {
+        throw const FormatException('请选择实测范围内至少 2° 的区间，角度限于 1–175°。');
+      }
+      for (final phase in picked.values) {
+        final value = xrdNumber(phase['weight'], '显示权重');
+        if (value < .001 || value > 1000) {
+          throw const FormatException('显示权重应为 0.001–1000。');
+        }
+      }
       final options = {
         'instrument': instrument(),
         'channel': channel,
@@ -116,7 +179,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
       };
       Navigator.pop(context, options);
     } catch (e) {
-      setState(() => error = e.toString());
+      _edit(() => error = e.toString());
     }
   }
 
@@ -143,7 +206,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
                         domain: 'xrd',
                         api: widget.api,
                         value: preset(),
-                        apply: (p) => setState(() {
+                        apply: (p) => _edit(() {
                               revision++;
                               fields.addAll(Map<String, dynamic>.from(p));
                               variable = p['caglioti'] != null;
@@ -154,7 +217,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
                     FilterChip(
                         label: const Text('Caglioti 展宽'),
                         selected: variable,
-                        onSelected: (v) => setState(() => variable = v))
+                        onSelected: (v) => _edit(() => variable = v))
                   ]),
               Wrap(spacing: 12, children: [
                 for (final e in keys.entries)
@@ -177,7 +240,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
                                 value: i,
                                 child: Text('实测 · ${meta["channels"][i]}'))
                         ],
-                        onChanged: (i) => setState(() => channel = i!))),
+                        onChanged: (i) => _edit(() => channel = i!))),
                 DropdownButton<String>(
                     value: background,
                     items: [
@@ -188,7 +251,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
                       }.entries)
                         DropdownMenuItem(value: e.key, child: Text(e.value))
                     ],
-                    onChanged: (v) => setState(() => background = v!))
+                    onChanged: (v) => _edit(() => background = v!))
               ]),
               Wrap(spacing: 12, children: [
                 for (final e in analysis.entries) field(e.key, e.value)
@@ -205,14 +268,17 @@ class _PhasesDialogState extends State<PhasesDialog> {
                       itemCount: items.length,
                       itemBuilder: (_, i) {
                         final a = items[i], id = a['id'], p = picked[id];
+                        final duplicate = _duplicate(a);
                         return Row(key: ValueKey(id), children: [
                           Expanded(
                               child: CheckboxListTile(
                                   title: Text('${a["sample"]} · ${a["name"]}'),
+                                  subtitle: duplicate == null ? null : Text(duplicate),
                                   value: p != null,
-                                  onChanged: p == null && picked.length == 6
+                                  onChanged: p == null && (picked.length >= 6 || duplicate != null)
                                       ? null
-                                      : (checked) => setState(() {
+                                      : (checked) => _edit(() {
+                                            error = null;
                                             if (checked == true) {
                                               picked[id] = {
                                                 'project': a['project'],
@@ -231,18 +297,26 @@ class _PhasesDialogState extends State<PhasesDialog> {
                                     decoration: InputDecoration(
                                         labelText:
                                             '相 ${picked.keys.toList().indexOf(id) + 1} 权重'),
-                                    onChanged: (v) => p['weight'] = v))
+                                    onChanged: (v) => _edit(() {
+                                      p['weight'] = v;
+                                      error = null;
+                                    })))
                         ]);
                       }))
             ])),
         actions: [
-          if (error != null)
-            Text(error!,
+          if (picked.values.any((p) => _source(p) == null))
+            TextButton(onPressed: () => _edit(() {
+              picked.removeWhere((_, p) => _source(p) == null);
+              error = null;
+            }), child: const Text("移除失效项")),
+          if ((_phaseIssue ?? error) case final String issue)
+            Text(issue,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('取消')),
           FilledButton(
-              onPressed: picked.isEmpty ? null : save,
+              onPressed: picked.isEmpty || _phaseIssue != null ? null : save,
               child: const Text('计算并归档'))
         ]);
   }

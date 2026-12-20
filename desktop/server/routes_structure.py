@@ -1,12 +1,15 @@
 # -*- coding: utf-8 -*-
 """/api/cif（切换 CIF） | /api/xrd（粉末衍射模拟）"""
 import io
+import math
 import os
 import tempfile
+import threading
 
 import jws2csv as J
 
 from .core import STATE, active_spectrum, cif_path
+from .curve_query import axis_unit, clip, number, window
 
 try:
     import structurelib
@@ -59,14 +62,26 @@ def _powder_input(model, hi):
     return model
 
 
+def _active_model(q):
+    path, model = _model()
+    if "expected_cif" in q and path != q["expected_cif"][0]:
+        raise ValueError("当前晶体结构已切换，请重新选择 CIF。")
+    return path, model
+
+
+def _xrd_limits(q, fallback):
+    lo, hi = window(q) or fallback
+    if lo < 0 or hi > 180 or hi <= lo:
+        raise ValueError("请检查 2θ 区间，须在 0° 到 180° 以内且下限小于上限。")
+    return lo, hi
+
+
 def xrd(q):
-    p, model = _model()
-    try:
-        lo = float(q.get("lo", ["5"])[0])
-        hi = float(q.get("hi", ["90"])[0])
-        fwhm = float(q.get("fwhm", ["0.12"])[0])
-    except Exception:      # noqa: BLE001
-        lo, hi, fwhm = 5.0, 90.0, 0.12
+    p, model = _active_model(q)
+    lo, hi = _xrd_limits(q, (5.0, 90.0))
+    fwhm = number(q, "fwhm", "半高宽", 0.12)
+    if fwhm <= 0:
+        raise ValueError("半高宽必须大于零。")
     res = structurelib.powder_pattern(_powder_input(model, hi), two_theta=(lo, hi), fwhm=fwhm)
     def _hkl(r):
         try:
@@ -92,13 +107,22 @@ def xrd(q):
         raise ValueError("这个 CIF 在该角度范围内没有反射")
     svg = charts.stem_svg(xs, ys, title="XRD 模拟 · " + os.path.basename(p),
                           xlabel="2θ (°)", ylabel="相对强度")
-    tmp = os.path.join(tempfile.gettempdir(), "_xrd.png")
-    svgpreview.render(svg, tmp, scale=2)
-    with io.open(tmp, "rb") as fh:
-        return fh.read()
+    with tempfile.TemporaryDirectory(prefix="crystal-powder-") as folder:
+        tmp = os.path.join(folder, "simulation.png")
+        svgpreview.render(svg, tmp, scale=2)
+        with io.open(tmp, "rb") as fh:
+            return fh.read()
 
 
+_CMP_LOCK = threading.Lock()
 _CMP = {"key": None, "res": None, "meas": None, "sim": None, "png": None}
+
+
+def _rounded(value, digits=4):
+    if value is None:
+        return None
+    numeric = float(value)
+    return round(numeric, digits) if math.isfinite(numeric) else None
 
 
 def compare(q):
@@ -108,25 +132,28 @@ def compare(q):
     """
     if structurelib is None:
         raise RuntimeError("structurelib 不可用")
-    path = active_spectrum()
-    p, model = _model()
-
+    path = active_spectrum(q)
+    p, model = _active_model(q)
     _xlabel, ser = _series_of(path)
+    if axis_unit(_xlabel) not in ("", "°"):
+        raise ValueError("请先选择横轴为 2θ（°）的实测 XRD 数据。")
+    if not ser or len(ser) > 1:
+        raise ValueError("请选择一条实测 XRD 曲线。")
     _lab, xs, ys, _c = ser[0]
     if not xs:
         raise ValueError("实测谱是空的")
-    top = max(ys) or 1.0
+    lo, hi = _xrd_limits(q, (max(5.0, float(min(xs))), min(120.0, float(max(xs)))))
+    xs, ys = clip(xs, ys, (lo, hi), 3)
+    if xs[0] > xs[-1]:
+        xs, ys = xs[::-1], ys[::-1]
+    top = max(ys)
+    if top <= 0 or top == min(ys):
+        raise ValueError("当前区间缺少可用的衍射强度变化。")
     meas = {"two_theta": list(xs), "intensity": [100.0 * v / top for v in ys],
             "min": min(xs), "max": max(xs)}
-
-    lo = max(5.0, float(min(xs)))
-    hi = min(120.0, float(max(xs)))
-    if hi <= lo:
-        raise ValueError("实测谱的角度范围太小（最少要 2°）")
-    try:
-        tol = float(q.get("tol", ["0.3"])[0])
-    except Exception:      # noqa: BLE001
-        tol = 0.3
+    tol = number(q, "tol", "匹配容差", 0.3)
+    if tol <= 0:
+        raise ValueError("匹配容差必须大于零。")
     sim = structurelib.powder_pattern(_powder_input(model, hi), two_theta=(lo, hi), fwhm=0.12)
     # 444 条反射里有大量 1% 以下的弱峰，匹配时纯属拖慢：先按相对强度截断
     sim["reflections"] = [r for r in sim["reflections"] if r.get("rel", 0) >= 1.0]
@@ -139,37 +166,47 @@ def compare(q):
         fingerprint.update(len(series).to_bytes(8, "little"))
         fingerprint.update(array("d", series))
     key = (p, path, lo, hi, tol, fingerprint.digest())
-    if _CMP["key"] == key:
-        res, meas, sim = _CMP["res"], _CMP["meas"], _CMP["sim"]
+    with _CMP_LOCK:
+        cached = _CMP.copy() if _CMP["key"] == key else None
+    if cached:
+        res, meas, sim = cached["res"], cached["meas"], cached["sim"]
     else:
-        res = structurelib.match_powder(sim, meas, tol=tol)
-        _CMP.update({"key": key, "res": res, "meas": meas, "sim": sim, "png": None})
+        try:
+            res = structurelib.match_powder(sim, meas, tol=tol)
+        except structurelib.StructureError as exc:
+            if "no_overlap" in str(exc):
+                raise ValueError("实测与模拟的有效交叠点不足，请扩大角度区间。") from exc
+            raise
+        with _CMP_LOCK:
+            _CMP.update({"key": key, "res": res, "meas": meas, "sim": sim, "png": None})
 
     if q.get("fmt", ["json"])[0] == "png":
-        if _CMP["png"] is None:
-            import tempfile
-
-            out = os.path.join(tempfile.gettempdir(), "_xrd_match.png")
+        if cached and cached["png"] is not None:
+            return cached["png"]
+        if any(_rounded(res.get(k)) is None for k in ("r", "shift", "scale")):
+            raise ValueError("当前比对缺少有效拟合参数，无法绘制比对图。")
+        with tempfile.TemporaryDirectory(prefix="crystal-xrd-") as folder:
+            out = os.path.join(folder, "compare.png")
             structurelib.render_xrd_match(
                 out, meas, sim, res,
                 title="XRD 峰位比对 · " + os.path.basename(p))
             with open(out, "rb") as fh:
-                _CMP["png"] = fh.read()
-        return _CMP["png"]
+                image = fh.read()
+        with _CMP_LOCK:
+            if _CMP["key"] == key:
+                _CMP["png"] = image
+        return image
 
     matches = []
-    for m in res.get("matches", [])[:20]:
+    for m in res.get("matches") or []:
         matches.append({"h": m.get("h"), "k": m.get("k"), "l": m.get("l"),
-                        "pred": round(float(m.get("pred", 0)), 3),
-                        "obs": None if m.get("obs") is None else round(float(m["obs"]), 3),
-                        "delta": None if m.get("delta") is None else round(float(m["delta"]), 3)})
+                        "pred": _rounded(m.get("pred"), 3), "obs": _rounded(m.get("obs"), 3),
+                        "delta": _rounded(m.get("delta"), 3)})
     return {"cif": os.path.basename(p), "file": os.path.basename(path),
-            "r": round(float(res.get("r", 0)), 4),
+            "r": _rounded(res.get("r")), "range": [lo, hi], "tol": tol,
             "hit": res.get("hit"), "total": res.get("total"),
-            "shift": round(float(res.get("shift", 0)), 4),
-            "scale": round(float(res.get("scale", 0)), 4),
-            "mean_delta": None if res.get("mean_delta") is None
-            else round(float(res["mean_delta"]), 4),
+            "shift": _rounded(res.get("shift")), "scale": _rounded(res.get("scale")),
+            "mean_delta": _rounded(res.get("mean_delta")),
             "verdict": res.get("verdict"),
             "matches": matches}
 

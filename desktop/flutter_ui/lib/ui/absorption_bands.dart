@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'sample_browser.dart';
+import 'peak_review.dart' show FitSourcePlot;
 
 const bandPath = '/api/desktop/gemology/bands';
 const bandOp = 'absorption_bands';
@@ -23,9 +24,11 @@ class AbsorptionBandDialog extends StatefulWidget {
 
 class _BandState extends State<AbsorptionBandDialog> {
   late final Map input = widget.record['data'];
-  late final Map previous = widget.workflowUnit == null ? widget.record['params'] : widget.record;
+  late final Map previous =
+      widget.workflowUnit == null ? widget.record['params'] : widget.record;
   late final String axis = input['axis'];
-  late final String unit = widget.workflowUnit ?? (axis.contains('nm') ? 'nm' : 'cm⁻¹');
+  late final String unit =
+      widget.workflowUnit ?? (axis.contains('nm') ? 'nm' : 'cm⁻¹');
   late final num minimum =
       input['absorption_bands']?['x']?.first ?? input['rows'].first['x'];
   late final num maximum =
@@ -42,6 +45,107 @@ class _BandState extends State<AbsorptionBandDialog> {
   Map? preview;
   final key = GlobalKey();
   final scroll = ScrollController();
+  final highlightKey = GlobalKey();
+  late final Map? curve = _displayCurve();
+  int selected = 0, revision = 0;
+  bool stale = false;
+
+  // The original absorbance record and a re-opened band calculation store
+  // their curves differently. Preserve extrema for display; the area always
+  // comes from the server's full-resolution, baseline-corrected integration.
+  Map? _displayCurve() {
+    final series = input['absorption_bands'];
+    final rows = input['rows'] as List;
+    final count = series == null ? rows.length : (series['x'] as List).length;
+    if (count < 2) return null;
+    final x = <num>[], y = <num>[];
+    final step = (count / 1200).ceil();
+    for (int start = 0; start < count; start += step) {
+      int low = start, high = start;
+      num? bottom, top;
+      final end = (start + step).clamp(0, count);
+      for (int i = start; i < end; i++) {
+        final v = series == null ? rows[i]['absorbance'] : series['y'][i];
+        if (v is! num || !v.isFinite) return null;
+        if (bottom == null || v < bottom) {
+          low = i;
+          bottom = v;
+        }
+        if (top == null || v > top) {
+          high = i;
+          top = v;
+        }
+      }
+      for (final i in ({start, low, high, end - 1}.toList()..sort())) {
+        final value = series == null ? rows[i]['x'] : series['x'][i];
+        if (value is! num ||
+            !value.isFinite ||
+            (x.isNotEmpty && value <= x.last)) return null;
+        x.add(value);
+        y.add(series == null ? rows[i]['absorbance'] : series['y'][i]);
+      }
+    }
+    return {
+      'axis': axis,
+      'series': [
+        {'x': x, 'y': y}
+      ]
+    };
+  }
+
+  void _selectRow(int index) {
+    setState(() => selected = index);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && highlightKey.currentContext != null) {
+        Scrollable.ensureVisible(highlightKey.currentContext!, alignment: .1);
+      }
+    });
+  }
+
+  Widget _highlight(Map data) {
+    final item = data['windows'][selected];
+    final lo = item['lo'] as num, hi = item['hi'] as num;
+    final area = data['rows'][selected]['积分面积 (A · $unit)'];
+    return Container(
+      key: highlightKey,
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('点击下表任一行，查看对应的积分区间。',
+            style: Theme.of(context).textTheme.labelMedium),
+        SelectableText('第 ${selected + 1} 行 · 下限 $lo $unit　上限 $hi $unit'
+            '${area == null ? "" : "　积分面积 $area A · $unit"}'),
+        if (curve != null) ...[
+          Text('原始吸光度 A · 高亮区间 · ${linear ? "端点连线扣底" : "以零为基线"}'),
+          IgnorePointer(
+              child: FitSourcePlot(
+            source: curve!,
+            window: (lo.toDouble(), hi.toDouble()),
+            select: (_, __) {},
+          )),
+        ],
+      ]),
+    );
+  }
+
+  String? _windowIssue(Map<String, String> entry) {
+    final lo = double.tryParse(entry['lo']!.trim().replaceAll('−', '-'));
+    final hi = double.tryParse(entry['hi']!.trim().replaceAll('−', '-'));
+    if (lo == null || hi == null || !lo.isFinite || !hi.isFinite) {
+      return '请填写上下限，单位 $unit。';
+    }
+    if (hi <= lo) return '上限须大于下限。';
+    if (unit == 'nm' && lo <= 0) return '波长须为正。';
+    if (widget.workflowUnit == null && (lo < minimum || hi > maximum)) {
+      return '超出原谱 $minimum–$maximum $unit。';
+    }
+    return null;
+  }
+
   @override
   void dispose() {
     scroll.dispose();
@@ -55,6 +159,8 @@ class _BandState extends State<AbsorptionBandDialog> {
       };
   void edit(VoidCallback fn) => setState(() {
         fn();
+        revision++;
+        stale = stale || preview != null || busy;
         preview = null;
         error = null;
       });
@@ -80,9 +186,11 @@ class _BandState extends State<AbsorptionBandDialog> {
         ]
       };
   void applyTemplate() {
+    if (windows.any((w) => _windowIssue(w) != null)) return;
     try {
       final options = settings();
-      if (options['threshold'] < 0 || options['threshold'] > 100 ||
+      if (options['threshold'] < 0 ||
+          options['threshold'] > 100 ||
           options['distance'] < 0) {
         throw const FormatException('突出度须在 0–100%，间距不得为负。');
       }
@@ -98,8 +206,11 @@ class _BandState extends State<AbsorptionBandDialog> {
   }
 
   Future<void> run(bool save) async {
-    if (busy) return;
+    if (busy || (save && preview == null)) return;
+    FocusScope.of(context).unfocus();
+    final requested = revision;
     setState(() {
+      if (!save) preview = null;
       busy = true;
       error = null;
     });
@@ -117,26 +228,31 @@ class _BandState extends State<AbsorptionBandDialog> {
         Navigator.pop(context, response);
         return;
       }
+      if (revision != requested) return;
+      selected = 0;
+      stale = false;
       preview = response;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && key.currentContext != null)
           Scrollable.ensureVisible(key.currentContext!);
       });
     } catch (e) {
-      error = e.toString();
+      if (revision == requested) error = e.toString();
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   Widget field(String title, String value, ValueChanged<String> update,
-          {double width = 166}) =>
+          {double width = 166, String? issue}) =>
       SizedBox(
           width: width,
           child: TextFormField(
               key: ValueKey(title),
               initialValue: value,
-              decoration: InputDecoration(labelText: title),
+              readOnly: busy,
+              decoration: InputDecoration(
+                  labelText: title, errorText: issue, errorMaxLines: 3),
               onChanged: (v) => edit(() => update(v))));
   @override
   Widget build(BuildContext context) {
@@ -147,6 +263,11 @@ class _BandState extends State<AbsorptionBandDialog> {
             .where((e) => e['prominence'] != null)
             .toList();
     final colors = Theme.of(context).colorScheme;
+    final invalid = (!auto && windows.isEmpty) ||
+        windows.any((w) => _windowIssue(w) != null);
+    final linked = data != null &&
+        (data['windows'] as List).isNotEmpty &&
+        data['windows'].length == data['rows'].length;
     return AlertDialog(
         title: const Text('吸收带与特征窗口 · 实验性'),
         content: SizedBox(
@@ -160,13 +281,14 @@ class _BandState extends State<AbsorptionBandDialog> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           if (widget.workflowUnit != null)
-                            Text('工作流 · 横轴 $unit · 每份原谱都须覆盖指定窗口。输入单位在「吸光度换算」节点设置。')
+                            Text(
+                                '工作流 · 横轴 $unit · 每份原谱都须覆盖指定窗口。输入单位在「吸光度换算」节点设置。')
                           else
                             Text('$axis　$minimum – $maximum　·　原始单位 ${const {
-                            'absorbance': '吸光度 A',
-                            'fraction': 'T (0–1)',
-                            'percent': '%T'
-                          }[previous['unit']]}'),
+                              'absorbance': '吸光度 A',
+                              'fraction': 'T (0–1)',
+                              'percent': '%T'
+                            }[previous['unit']]}'),
                           const Text('使用当前版本的全部吸光度点。面积按实测间隔积分，跨采样点的端点作线性插值。'),
                           CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
@@ -200,7 +322,10 @@ class _BandState extends State<AbsorptionBandDialog> {
                                     'hi': '终点 ($unit)'
                                   }.entries)
                                     field(e.value, pair.value[e.key]!,
-                                        (v) => pair.value[e.key] = v),
+                                        (v) => pair.value[e.key] = v,
+                                        issue: e.key == 'hi'
+                                            ? _windowIssue(pair.value)
+                                            : null),
                                   IconButton(
                                       tooltip: '删除窗口',
                                       onPressed: () => edit(
@@ -214,6 +339,7 @@ class _BandState extends State<AbsorptionBandDialog> {
                                   : () => edit(() => windows.add(window({}))),
                               icon: const Icon(Icons.add),
                               label: const Text('添加指定窗口')),
+                          if (stale && !busy) const Text('参数已变更，请重新预览积分面积后归档。'),
                           if (data != null) ...[
                             const Divider(),
                             Text(data['summary'],
@@ -243,8 +369,12 @@ class _BandState extends State<AbsorptionBandDialog> {
                                               }))
                               ])
                             ],
+                            if (linked) _highlight(data),
                             RecordTable(
-                                key: ObjectKey(data), rows: data['rows'])
+                                key: ObjectKey(data),
+                                rows: data['rows'],
+                                selectedIndex: linked ? selected : null,
+                                onSelectRow: linked ? _selectRow : null)
                           ]
                         ])))),
         actions: [
@@ -259,13 +389,13 @@ class _BandState extends State<AbsorptionBandDialog> {
                 onPressed: !auto && windows.isEmpty ? null : applyTemplate,
                 child: const Text('应用参数'))
           else ...[
-          OutlinedButton(
-              onPressed:
-                  busy || (!auto && windows.isEmpty) ? null : () => run(false),
-              child: const Text('预览吸收带')),
-          FilledButton(
-              onPressed: busy || preview == null ? null : () => run(true),
-              child: const Text('归档结果')),
+            OutlinedButton(
+                onPressed: busy || invalid ? null : () => run(false),
+                child: const Text('预览吸收带')),
+            FilledButton(
+                onPressed:
+                    busy || invalid || preview == null ? null : () => run(true),
+                child: const Text('归档结果')),
           ]
         ]);
   }

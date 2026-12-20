@@ -990,3 +990,16 @@ Cospan 工作区 F:\new tool\desktop，短标签 exe502-version，Job ID dsh-261
 CrystalViewer 用当前模型打开，CrystalWalkView 只负责空白设计。不要再从“当前晶体”直接进入空白的 index.html。导出在本机 HTTP 分发时按明确的操作询问位置，目标不进入项目参数。新文件导出需要登记到 server/export_prompt.py，区分直接写出、项目副本和后台结果。
 
 Cospan 工作区 F:\new tool\desktop，短标签“三维点选合成用例503”，任务 dsh-261220080024-36a194，DeepSeek Flash 只读受限模式，状态 done。只发合成点设计说明，6 组期望值经独立复算均符合后纳入 tests/test_crystal_current.py。
+
+### 2026-12-20 · v5.1.0 多窗口工作台
+
+- 本轮从已发布的 `dev/v5.0.3`（67b3359c39ec173d9be75f37658e76f619dbcbb5）接续。源码仅在 `F:\new tool`，桌面代码位于 `desktop`。工作区旧 HEAD 与发布树不一致，请按目标版本树比较，不要在主工作区重置或全量暂存。保留原有四张未跟踪测试图。发行路径按 [5.1.0 说明](发行说明-v5.1.0.md) 核对。
+- `research_navigation.dart` 管理五个步骤和三个可配置的专业入口。自定义顺序、显示和自动展开随本机设置保存。Windows 工作台与编辑器通过 `tool_session.dart`、`tool_windows.dart` 和 `tool_window_view.dart` 协作。短对话框及课程实操保留原窗口。独立窗口按任务、样品、原件、来源版本区分，重复打开会唤回。关闭时可保留、继续或放弃。主窗口退出等待编辑器反馈。草稿保存在项目保护目录下的 `tool-drafts`，未归档的窗口设置不能替代迁移包。
+- `server/curve_query.py` 负责光谱文件、选择顺序、区间和单位规则。项目输出的本机另存状态与内部文件校验分别显示。API 参数和状态见 [接口记录](API.md)。不要把外部另存路径写入归档。定量确认不随草稿恢复，外部模型重新导入。
+- Cospan Job `dsh-261220104724-4a7dea`，标签 `win-drafts`，状态 `done`，工作区 `F:\new tool\desktop`，路由 `deepseek-official/deepseek-flash`。只读受限批次仅使用合成规则。8 组窗口身份对经复核后纳入 `flutter_ui/test/fixtures/tool_window_identity.json`，均通过。
+- Flutter 全套 528 项通过，改版号后另核对首页与导航 15 项。Python 按模块复核，含更新和课程 29 项、打包及启动器 34 项。单独运行 `tests/verify_research_windows.py` 指向本机构建的 `crystal_ui.exe`，隔离桌面验证同名文件的两个窗口、冻结和恢复、分别关闭。系统文件与文件夹选择及 HTTP 取消共 6 项通过。手册已核对 74 页及 223 个内部链接。
+- 后续重点为工作台初次加载期间的关闭响应、八种窗口逐一跨屏与高 DPI 复查、旧项目和实际打印。真实仪器、干净机和独立科研复核按本轮范围跳过。未逐条人工走完此前观察清单全部 68 条路径。
+
+#### 5.1.0 成品核验
+
+候选目录 `_desktop_build/candidate-v5.1.0-pwhqql30`。首次隔离启动检查中，一次主窗口关闭未能在 15 秒内结束。未改程序或延长时限，同一程序在独立临时库连续两次直接启停通过，随后重新执行完整核验通过，直接启动和 Start.exe 两次均正常退出。原因仍待定位，保留对冷启动中关闭操作的复查。校验清单 SHA-256 为 `cabc71fc0040b7ec05f3ba08522297f049c543a64f9bafaef108b51e23ae7b75`。

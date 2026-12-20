@@ -30,7 +30,7 @@ class NativeLauncher(unittest.TestCase):
         source = root / "manifest.yaml"
         source.write_bytes(cls.version)
         cls.data = {name: b"synthetic" for name in native.FILES}
-        cls.data[native.PROGRAM] = version_fixture(patch=2)
+        cls.data[native.PROGRAM] = version_fixture(major=5, minor=0, patch=2)
         cls.data[native.MANIFEST] = cls.version
         for name, content in cls.data.items():
             path = cls.target / "_desktop_build" / cls.candidate / "CrystalDataToolkit" / name

@@ -340,6 +340,10 @@ void main() {
       await t.tap(find.text('打开找峰'));
       await t.pump();
       await t.pump(const Duration(milliseconds: 400));
+      expect(find.text('扣底'), findsOneWidget);
+      await t.tap(find.byTooltip('上条提示'));
+      await t.pump();
+      expect(find.text('打开谱'), findsOneWidget);
       await t.tap(find.byTooltip('下条提示'));
       await t.pump();
       expect(find.text('扣底'), findsOneWidget);
