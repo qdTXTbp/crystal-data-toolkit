@@ -81,7 +81,7 @@ def input_record(asset):
         verify(asset["kind"], asset["sha256"], metadata)
     return {**{k: asset[k] for k in ("id", "name", "sha256", "kind")},
             "conditions": metadata.get("conditions", {}),
-            **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "instrument_text", "instrument_source") if k in metadata},
+            **{k: metadata[k] for k in ("opus", "jws", "spc", "jcamp", "xlsx", "instrument_text", "instrument_source") if k in metadata},
             "axis": metadata.get("axis"), "quality": metadata.get("quality"),
             **({"derivation":metadata["derivation"]} if metadata.get("derivation") else {})}
 
@@ -244,6 +244,14 @@ class Projects:
         asset["mapping"] = mapping
         conditions = measurement(conditions, kind)
         metadata = dict(analysis.inspect(asset), conditions=conditions)
+        if "xlsx" in metadata and kind == "table":
+            import re
+            info = metadata["xlsx"]
+            info["original_name"] = filename
+            label = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", info["sheet"])[:45]
+            tail = f" [XLSX {info['index']} {label}]{suffix}"
+            alias = PureWindowsPath(filename).stem[:200-len(tail)] + tail
+            asset["name"] = filename = name(alias, "含工作表名的文件名")
         if "jcamp" in metadata:
             block = metadata["jcamp"]
             block["original_name"] = filename

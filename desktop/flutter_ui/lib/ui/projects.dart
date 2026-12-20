@@ -8,6 +8,7 @@ import 'instrument_text.dart';
 import 'opus_import.dart';
 import 'jcamp_import.dart';
 import 'spc_import.dart';
+import 'xlsx_import.dart';
 import 'instrument_inbox.dart';
 import 'instrument_profiles.dart';
 import 'instrument_method.dart';
@@ -66,11 +67,20 @@ const _kinds = {
   'ir': '红外 · cm⁻¹',
   'xrd': '粉末 XRD · 2θ (°)',
   'structure': '晶体结构 · CIF',
+  'gsas_cif': 'GSAS-II 精修交换 CIF',
   'table': '普通表格',
 };
 String _opusHint(bool english) => english
     ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block. For OPUS series and SPC, choose up to 32 spectra on the same grid per batch.'
     : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。OPUS 序列和 SPC 可分批选择，每批最多 32 条同网格子谱。';
+
+String _gsasCifHint(bool english) => english
+    ? 'Archive a GSAS-II refinement CIF for review with the measured XRD profile. For structure analysis choose Crystal structure.'
+    : '导入 GSAS-II 精修交换 CIF 后，请从实测 XRD 打开精修复核。常规结构分析请选「晶体结构 · CIF」。';
+
+bool _openInWorkspace(Map asset) =>
+    !const {'gem', 'gsas_cif'}.contains(asset['kind']) &&
+    !(asset['kind'] == 'table' && asset['metadata']?['xlsx'] != null);
 
 const _gsasImportHint =
     'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
@@ -445,7 +455,8 @@ class ProjectsState extends State<ProjectsDialog> {
           for (final item in _kinds.entries)
             _importKindOption(ctx, item),
           Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}')),
+              child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}\n'
+                  '${xlsxHint(widget.english)}\n${_gsasCifHint(widget.english)}')),
           SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
         ]));
     if (!mounted || kind == null) return;
@@ -912,7 +923,7 @@ class ProjectsState extends State<ProjectsDialog> {
             title: Text('导入到 · ${_project!["name"]}'),
             children: [
               for (final item in _kinds.entries)
-                if (item.key != 'table')
+                if (item.key != 'table' && item.key != 'gsas_cif')
                   _importKindOption(ctx, item),
               Padding(
                   padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
@@ -933,7 +944,8 @@ class ProjectsState extends State<ProjectsDialog> {
       paths = [source['path']];
     } else {
       final picker = await api.getJson(switch (kind) {
-        'structure' => '/api/pick?kind=cif',
+        'structure' || 'gsas_cif' => '/api/pick?kind=cif',
+        'table' => '/api/pick?kind=project_table',
         'xrd' => '/api/pick?kind=xrd',
         _ when opusKinds.contains(kind) => '/api/pick?kind=spectroscopy',
         _ => '/api/pick',
@@ -941,6 +953,18 @@ class ProjectsState extends State<ProjectsDialog> {
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
+    final xlsxSelections = <String, Map<String, dynamic>>{};
+    if (kind == 'table') {
+      final files = paths.whereType<String>().where(isXlsxPath).toSet().toList();
+      for (final (index, path) in files.indexed) {
+        if (!mounted || id != projectId) return null;
+        final selection = await selectWorkbookSheets(
+            context: context, api: api, path: path, english: widget.english,
+            index: index + 1, count: files.length, digest: source?['sha256']);
+        if (selection == null || !mounted || id != projectId) return null;
+        xlsxSelections[path] = selection;
+      }
+    }
     final jcampSelections = <String, Map<String, String>>{};
     final jcampFiles = paths.whereType<String>().where(isJcampPath).toSet().toList();
     for (final (index, path) in jcampFiles.indexed) {
@@ -1015,6 +1039,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (source != null) 'workspace_sha256': source['sha256'],
       if (opusSelections.isNotEmpty) 'opus_selections': opusSelections,
       if (spcSelections.isNotEmpty) 'spc_selections': spcSelections,
+      if (xlsxSelections.isNotEmpty) 'xlsx_selections': xlsxSelections,
       if (jcampSelections.isNotEmpty) 'jcamp_selections': jcampSelections,
       ...?checked
     }) as Map<String, dynamic>;
@@ -1022,7 +1047,10 @@ class ProjectsState extends State<ProjectsDialog> {
     final added = reply['added'] as List;
     final String? active = added.isEmpty ? null : added.first['id'];
     final notice = [
-      '已接收 ${added.length} 个文件。',
+      if (xlsxSelections.isNotEmpty)
+        widget.english ? '${added.length} tables received.' : '已接收 ${added.length} 张表。'
+      else
+        '已接收 ${added.length} 个文件。',
       if (reply['issues'] != null) '问题清单 · ${reply['issues']}',
       ...(reply['errors'] as List).map((e) => e.toString()),
     ].join('\n');
@@ -1055,13 +1083,16 @@ class ProjectsState extends State<ProjectsDialog> {
     final opus = isOpusPath(source['path'].toString());
     final spc = isSpcPath(source['path'].toString());
     final jcamp = isJcampPath(source['path'].toString());
+    final workbook = _kind == 'table' && isXlsxPath(source['path'].toString());
     final compatible = source['structure'] == true
-        ? _kind == 'structure'
+        ? _kind == 'structure' ||
+            _kind == 'gsas_cif' && source['path'].toString().toLowerCase().endsWith('.cif')
         : jcamp
             ? jcampKinds.contains(_kind)
             : opus || spc
                 ? opusKinds.contains(_kind)
-                : _kind != 'structure' && (_kind != 'table' || source['text'] == true);
+                : !const {'structure', 'gsas_cif'}.contains(_kind) &&
+                    (_kind != 'table' || source['text'] == true || workbook);
     return Card(
         child: Padding(
             padding: const EdgeInsets.all(12),
@@ -1091,7 +1122,7 @@ class ProjectsState extends State<ProjectsDialog> {
                 const Text('新建或选择样品后即可归档。')
               else if (!compatible)
                 const Text('请在下方选择与文件格式相符的数据类型。')
-              else if (matches.isNotEmpty && !opus && !spc && !jcamp)
+              else if (matches.isNotEmpty && !opus && !spc && !jcamp && !workbook)
                 TextButton(
                     onPressed: _busy
                         ? null
@@ -1569,7 +1600,8 @@ class ProjectsState extends State<ProjectsDialog> {
     final project=id!;
     final tables=(_project!['assets'] as List).where((a)=>a['kind']=='table'&&a['suffix']=='.csv').toList();
     final saved=await showDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
-      builder:(_)=>GsasExchangeDialog(api:api,project:project,asset:asset,tables:tables));
+      builder:(_)=>GsasExchangeDialog(api:api,project:project,asset:asset,tables:tables,
+        refinementFiles:(_project!['assets'] as List).where((a)=>a['kind']=='gsas_cif').toList()));
     if(!mounted||saved==null||id!=project)return;
     await _pick(project);
     if(mounted&&id==project)setState(()=>_showResult(saved));
@@ -2190,6 +2222,10 @@ class ProjectsState extends State<ProjectsDialog> {
               '${row["signal"] == "" ? "未知信号" : row["signal"]} · ${row["code"] ?? "—"}'),
         const SizedBox(height: 8),
       ],
+      if (meta?['xlsx'] case final Map workbook)
+        SelectableText(xlsxSource(workbook, widget.english)),
+      if (active?['kind'] == 'gsas_cif')
+        Text(_gsasCifHint(widget.english)),
       if (meta?['jcamp'] case final Map jcamp)
         JcampDetails(block: jcamp, english: widget.english),
       if (meta?['spc'] case final Map spc)
@@ -2338,6 +2374,10 @@ class ProjectsState extends State<ProjectsDialog> {
                       Text(jcampHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
                     if (opusKinds.contains(_kind))
                       Text(_opusHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
+                    if (_kind == 'table')
+                      Text(xlsxHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
+                    if (_kind == 'gsas_cif')
+                      Text(_gsasCifHint(widget.english), style: Theme.of(context).textTheme.bodySmall),
                     if (_kind == 'xrd')
                       Text(_gsasImportHint, style: Theme.of(context).textTheme.bodySmall),
                     Wrap(
@@ -2406,7 +2446,7 @@ class ProjectsState extends State<ProjectsDialog> {
                           OutlinedButton(
                               onPressed: _busy ||
                                       active == null ||
-                                      active['kind'] == 'gem'
+                                      !_openInWorkspace(active)
                                   ? null
                                   : () => _work(() => _open(active['id'])),
                               child: const Text('在工作区打开')),
@@ -2542,10 +2582,11 @@ class ProjectsState extends State<ProjectsDialog> {
                             if (derivedLabel != null) derivedLabel,
                             _kinds[asset['kind']] ?? asset['kind'].toString()
                           ].join(' · ')),
-                          onTap: _busy
+                          onTap: _busy || !_openInWorkspace(asset)
                               ? null
                               : () => _work(() => _open(asset['id'] as String)),
-                          trailing: asset['kind'] == 'table' || asset['metadata']?['large'] == true
+                          trailing: const {'table', 'gsas_cif'}.contains(asset['kind']) ||
+                                  asset['metadata']?['large'] == true
                               ? null
                               : PopupMenuButton<String>(
                                   enabled: !_busy,

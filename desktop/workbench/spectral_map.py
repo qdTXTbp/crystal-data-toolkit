@@ -8,7 +8,7 @@ METRICS={"position":"峰位","height":"峰高","area":"积分面积","width":"�
 
 
 def read(asset,params):
-    it=iter(analysis.tabular(asset["content"],asset["suffix"]))
+    it=iter(analysis.table_rows(asset))
     layout=params["layout"]
     header=next(it,None) if params["header"] else None
     cols=[n-1 for n in params["columns"]]

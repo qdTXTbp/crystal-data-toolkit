@@ -653,6 +653,14 @@ def describe(record, title, cfg, outputs):
             from .gsas_exchange import reflections_csv
             outputs["gsas-reflections.csv"]=reflections_csv(data["gsas_reflections"])
             caption+=f"\nGSAS-II 反射明细见 gsas-reflections.csv，共 {len(data['gsas_reflections'])} 条。"
+        if data.get("gsas_phases"):
+            outputs["gsas-phases.csv"] = csv_result({"rows": data["gsas_phases"]})
+            outputs["gsas-sites.csv"] = csv_result({"rows": data["gsas_sites"]})
+            unit = {"fraction": "质量分数由 0–1 换算为 %", "percent": "质量分数原单位 %",
+                    "none": "仅结构，无质量分数"}[params["mass_unit"]]
+            caption += (f"\n外部精修 pdCIF · {params['refinement_block']} · {unit}。"
+                        "晶胞与位点见 gsas-phases.csv、gsas-sites.csv。缺失的标准不确定度留空。"
+                        "精修模型及定量结论待独立复核。")
         caption+=f"\nGSAS-II 单谱 Powder CSV · λ = {params['wavelength']:g} Å · 2θ (°) · 差值为实测减计算。"
     if data.get("line_width"):
         detail=data["line_width"]

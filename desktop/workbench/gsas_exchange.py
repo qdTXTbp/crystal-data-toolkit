@@ -261,6 +261,44 @@ def calculate(db, asset, options, inputs):
         warnings.append(f"d 与校正后 2θ 的一致性筛查容差 {ANGLE_TOLERANCE}°，另计导出舍入，不用于判定精度或物相含量。")
         if metrics["谱内反射数"] < len(details) or any(not p["谱内反射数"] for p in phases):
             warnings.append("部分反射或相不在实测范围内，仅绘制谱内刻线，反射明细保留完整记录。")
+    fields = ("refinement", "refinement_sha256", "refinement_block", "mass_unit", "same_refinement")
+    if any(k in options for k in fields):
+        from . import gsas_pdcif
+        key = options.get("refinement")
+        if not isinstance(key, str) or not key or options.get("same_refinement") is not True:
+            raise ValueError("请选择精修交换 CIF，并核对样品、仪器、数据块与同轮精修报告。")
+        report = db.asset(asset["project"], key)
+        if report["kind"] != "gsas_cif" or report["suffix"] != ".cif":
+            raise ValueError("请从当前样品中选择 GSAS-II 精修交换 CIF。")
+        if report["sha256"] != options.get("refinement_sha256"):
+            raise ValueError("精修 CIF 与预览的原件不一致。")
+        inputs.append(input_record(report))
+        result = gsas_pdcif.read(report["content"], options.get("refinement_block"),
+                                options.get("mass_unit"), params["wavelength"])
+        phases, sites = result["phases"], result["sites"]
+        by_name = {p["相名"]: p for p in phases}
+        # Keep the reflection file's order and its phase # for the tick plot.
+        if "phase_summary" in params:
+            ordered = params["phase_summary"]
+            if len(ordered) != len(by_name) or {p["相名"] for p in ordered} != set(by_name):
+                raise ValueError("反射表与精修 CIF 物相名称不一致，请核对是否来自同一精修。")
+        else:
+            ordered = [{"相名": p["相名"]} for p in phases]
+        counts = {name: 0 for name in by_name}
+        for site in sites:
+            counts[site["相名"]] += 1
+        rows = []
+        for item in ordered:
+            p = by_name[item["相名"]]
+            row = {**item, "CIF 相号": p["相号"], "空间群": p["空间群"], "位点数": counts[p["相名"]]}
+            if options["mass_unit"] != "none":
+                row.update({k: p[k] for k in ("质量分数 (%)", "标准不确定度 (%)")})
+            rows.append(row)
+        data.update(rows=rows, gsas_phases=phases, gsas_sites=sites)
+        params.update({k: options[k] for k in fields})
+        metrics.update({"精修相数": len(phases), "精修位点数": len(sites)})
+        data["summary"] += f" · pdCIF {len(phases)} 相 {len(sites)} 位点"
+        warnings.extend(result["warnings"])
     return params, data
 
 

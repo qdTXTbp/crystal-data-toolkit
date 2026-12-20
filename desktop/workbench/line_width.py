@@ -79,7 +79,7 @@ def width_table(asset,options,params,per_peak=False):
             any(type(k) is not int or not 1<=k<=4096 for k in columns) or len(set(columns))!=n):
         raise ValueError(f"应指定 {n} 个不同的列号，从 1 开始。")
     params.update(columns=columns,header=header,unit=unit)
-    it=iter(analysis.tabular(asset["content"],asset["suffix"]))
+    it=iter(analysis.table_rows(asset))
     if header:
         labels = next(it, [])
         if max(columns) > len(labels):

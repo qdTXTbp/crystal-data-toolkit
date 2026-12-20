@@ -177,6 +177,9 @@ def draft(db, asset, action, state=None, *, expected=None, versioned=False):
 
 
 def original(asset, meta):
+    if asset.get("suffix") == ".xlsx":
+        from .excel_tables import extract
+        return extract(asset)[0]
     if "sheet" in meta:
         return list(csv.reader(io.StringIO(asset["content"].decode("utf-8-sig"),newline=""),strict=True))
     return [row for _,row in records(asset["content"])]

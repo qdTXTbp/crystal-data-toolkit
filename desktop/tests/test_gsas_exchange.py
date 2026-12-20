@@ -69,6 +69,32 @@ class Exchange(TestCase):
             self.assertIn("figure.svg",z.namelist())
             self.assertEqual(z.read("gsas-profile.csv"),data)
 
+    def test_pdcif_provenance_publication_and_replay(self):
+        folder = Path(__file__).parents[1]/"docs"/"示例工程"
+        item = self.db.import_file(self.p, "model.cif", "gsas_cif",
+                                   (folder/"GSAS-精修示意.cif").read_bytes())
+        ref = self.db.asset(self.p, item["id"])
+        options = dict(self.opt, table=self.table(CSV), refinement=item["id"],
+                       refinement_sha256=ref["sha256"], refinement_block="demo_pwd_0",
+                       mass_unit="fraction", same_refinement=True)
+        for change in [dict(mass_unit="percent"), dict(refinement_sha256="old"),
+                       dict(same_refinement=False), dict(refinement_block="phase_2")]:
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.db.calculate(self.p, self.a, adapter.OP, {**options, **change})
+        preview = routes.gsas_exchange(dict(self.body, action="preview", options=options))
+        self.assertEqual(preview["gsas_site_count"], 4)
+        self.assertEqual(preview["gsas_phases"][0]["质量分数 (%)"], 62.5)
+        self.assertFalse(self.db.overview(self.p)["results"])
+        body = dict(self.body, operation=adapter.OP)
+        rec = routes.project_analyze(dict(body, options=preview["params"]))
+        self.assertEqual(rec["params"]["provenance"]["inputs"][-1]["sha256"], ref["sha256"])
+        self.assertEqual(rec["data"]["gsas_sites"], preview["gsas_sites"])
+        self.assertEqual(routes.project_analyze(dict(body, parent=rec["id"]))["data"], rec["data"])
+        with ZipFile(BytesIO(publication.build(rec, "test", {}))) as z:
+            self.assertIn("Model B", z.read("gsas-phases.csv").decode("utf-8-sig"))
+            self.assertEqual(len(z.read("gsas-sites.csv").splitlines()), 5)
+            self.assertIn("gsas-profile.csv", z.namelist())
+
     def test_mismatch_and_malformed(self):
         for old,new in [(b"20,100",b"20.01,100"),(b"20,100",b"20,101"),(b"PXC",b"PNT"),
                         (b"1.540600",b"1.541"),(b"1,99",b"-1,99"),(b"1,99",b"1,nan"),

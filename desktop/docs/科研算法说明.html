@@ -45,13 +45,14 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <a href="#m12">12　单变量光谱外标与独立质控</a>
 </nav></aside><div>
 <section id="m1"><h2><span>01</span>光谱坐标、缺测和大文件</h2>
+<p>XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。</p>
 <p>普通曲线接受 3–150,000 个采样点、1–32 个强度通道。横坐标严格单调，降序数据连同强度一起反转计算。非有限值、重复或折返坐标会被拒绝。离散索引峰表请按普通表格导入。</p>
 <p>拉曼位移及红外波数用 cm⁻¹，UV–Vis–NIR 波长用正值 nm，粉末 XRD 横坐标用 0–180° 的 2θ。反向显示不会把波数换成波长。</p>
 <p>JCAMP-DX 一维谱的坐标和差分还原　参照 IUPAC 交换规范，逐块独立处理。XYPOINTS 的数对分别乘 XFACTOR 和 YFACTOR。XYDATA 的 FIRSTX、LASTX 与 DELTAX 已为物理值，行首原码乘 XFACTOR 后与预期坐标比较，偏差超过四分之一个步长时拒绝。首末值及点数齐全时用 (LASTX − FIRSTX)/(NPOINTS − 1) 恢复有向网格，检查声明步长。DIF 在原码域累加，DUP 的计数含已读项，随后乘 YFACTOR。前一行以差分结束时，下一行的首值与上一行末值必须相同且仅保留一次。缺值不补零，点数不匹配不截断。参见合成示例与限制。</p>
 <p>仪器文本的行号与光谱网格　XYDATA 标记产生内部选列表头，点列沿用文件物理行号。先对原始数据核对 NPOINTS、FIRSTX、LASTX 和有向 DELTAX，再按已选列执行掩蔽或插值。步长比较使用相对容差 0.001、绝对容差 1e-8。导出时按原始列号匹配声明单位，重新核对归档记录并逐行对应。DPT 不自动补充缺失的测量声明。旧版多谱平均、相减和相似度入口要求相同横轴声明和相同坐标网格，方向相反时同步反转信号与横轴。现有入口只取第一条可用信号，需先核对信号种类。见仪器文本练习。</p>
 <p>大谱预览与分析曲线分开处理。导出区间按实测点截取。要继续常规分析，请选出 3–150,000 个实测点后派生曲线，核对记录中的实际端点与来源摘要。不得将显示抽稀点用作全谱分析输入。</p>
 <p class="check"><strong>手算核对　</strong>输入 (3,30)、(2,20)、(1,10)，计算序列从 (1,10) 开始。只反转横坐标会使峰与强度错配。</p>
-<footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py<br>核对入口　tests/test_large_spectrum.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py、workbench/excel_tables.py<br>核对入口　tests/test_large_spectrum.py、tests/test_excel_tables.py</footer></section>
 <section id="m2"><h2><span>02</span>尖峰、平滑、基线和导数</h2>
 <p>先校验原件，再检测尖峰。检测至少需 7 点，候选宽度上限为 2 点。标记模式保留读数，修复模式在原坐标上用未标记点线性插值，端点不外推。真实窄峰也可能被标记，须核对重复测量。</p>
 <p>人工尖峰复核按原件摘要、通道、阈值和原始读数定位。处理方案对照逐条保留原网格，差值为同网格原谱减扣底谱，在归一化和求导前计算。形状模式只按各条处理谱的最大绝对值缩放显示。</p>
@@ -97,6 +98,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p class="check"><strong>手算核对　</strong>边长 5 Å 的立方晶胞体积为 125 Å³，(200) 面间距为 2.5 Å，[010] 位于该面内。</p>
 <footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py</footer></section>
 <section id="m8"><h2><span>08</span>粉末 XRD 物相对照与晶胞精修</h2>
+<p>GSAS-II 交换 CIF 逐块解析相与位点。质量分数和标准不确定度按所选量纲同时换算为百分数，如 0.625(4) 对应 62.5% 与 0.4 个百分点。总量偏差超过 0.1 个百分点即拒绝，不作归一化。单波长核对容差 0.00005 Å，仅作文件一致性检查。相名匹配反射表，分数坐标保留原值，缺失标准不确定度留空。未独立复算物相定量或精修协方差。</p>
 <p>单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。</p>
 <p>模拟点数和最佳对齐的重叠点数分别记为 simulated_points 和 alignment_points。显示曲线只保留包络时，比对仍用完整模拟数据。旧版曾对部分密集模拟网格抽点，重新计算时峰位偏移或相关系数可能有变化。该缩放用于对齐，不直接代表晶胞精修值。</p>
 <p>GSAS-II 恒波长导出表以 2θ 减 Zero，取半角 θ，核对 Q = 4π sin θ / λ（Å⁻¹）。可选反射表再核对 2d sin θ 与 λ。分相刻线和正权重点的未加权 RMSE 仅供复核，不能据此推断含量或精修收敛。</p>
@@ -106,7 +108,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p>已索引峰的拟合量是 2θ（度）。以 q = 1/d² = hᵀ G* h 表示倒易度量，预测 2θ = 2 arcsin(λ√q/2) 换算为度后加零点。先作倒易空间线性初估，再在角度域做 Gauss–Newton 迭代。波长用 Å。</p>
 <p>给定 u(2θ) 时按该标准不确定度缩放残差，否则等权，以残差估计方差。至少保留 1 个残差自由度。重复等价反射、秩不足、度量不正定或不收敛时停止。缺少外部标准差且残差接近机器精度时，不报告假精确的不确定度。未计波长、样品位移等系统误差。</p>
 <p class="check"><strong>手算核对　</strong>d = 2 Å、λ = 2 Å、零点 +0.05°，预测 2θ 为 60.05°。一条反射不足以独立精修晶胞和零点。</p>
-<footer>实现文件　workbench/analysis.py、workbench/xrd_phases.py、workbench/cell_refinement.py、workbench/gsas_exchange.py、workbench/gsas_reflections.py、workbench/gsas_std.py<br>核对入口　tests/test_powder_alignment_grid.py、tests/test_xrd_phases.py、tests/test_cell_refinement.py、tests/test_gsas_exchange.py、tests/test_gsas_reflections.py、tests/test_gsas_std.py、tests/test_gsas_reference.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/xrd_phases.py、workbench/cell_refinement.py、workbench/gsas_exchange.py、workbench/gsas_reflections.py、workbench/gsas_std.py、workbench/gsas_pdcif.py<br>核对入口　tests/test_powder_alignment_grid.py、tests/test_xrd_phases.py、tests/test_cell_refinement.py、tests/test_gsas_exchange.py、tests/test_gsas_reflections.py、tests/test_gsas_std.py、tests/test_gsas_reference.py、tests/test_gsas_pdcif.py</footer></section>
 <section id="m9"><h2><span>09</span>仪器展宽、Scherrer 和 Williamson–Hall</h2>
 <p>记录仪器、波长、校准范围、形状因子 K 及单相孤立峰条件。峰位为 2θ 度，实测与仪器 FWHM 同用度或同用弧度。高斯修正取 √(β观²−β仪²)，洛伦兹修正取 β观−β仪。观测宽度必须超过仪器宽度和判别余量之和，使用校准残差时余量至少为两倍校准 RMSE。</p>
 <p>将校正宽度 β 转为弧度，θ 取衍射角的一半。λ 用 Å 时，Scherrer D = Kλ/(10 β cos θ)，输出 nm。该模型估计相干衍射尺寸，不能直接等同显微颗粒直径。</p>

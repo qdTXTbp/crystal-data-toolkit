@@ -9,7 +9,8 @@ INTRO = ("本说明记录当前程序的计算口径。实验性结果须以独�
 
 # title, implementation modules, corresponding test modules, notes, hand check
 SECTIONS = (
-    ("光谱坐标、缺测和大文件", "analysis large_spectrum", "large_spectrum", (
+    ("光谱坐标、缺测和大文件", "analysis large_spectrum excel_tables", "large_spectrum excel_tables", (
+        "XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。",
         "普通曲线接受 3–150,000 个采样点、1–32 个强度通道。横坐标严格单调，降序数据连同强度一起反转计算。非有限值、重复或折返坐标会被拒绝。离散索引峰表请按普通表格导入。",
         "拉曼位移及红外波数用 cm⁻¹，UV–Vis–NIR 波长用正值 nm，粉末 XRD 横坐标用 0–180° 的 2θ。反向显示不会把波数换成波长。",
         "JCAMP-DX 一维谱的坐标和差分还原　参照 IUPAC 交换规范，逐块独立处理。XYPOINTS 的数对分别乘 XFACTOR 和 YFACTOR。XYDATA 的 FIRSTX、LASTX 与 DELTAX 已为物理值，行首原码乘 XFACTOR 后与预期坐标比较，偏差超过四分之一个步长时拒绝。首末值及点数齐全时用 (LASTX − FIRSTX)/(NPOINTS − 1) 恢复有向网格，检查声明步长。DIF 在原码域累加，DUP 的计数含已读项，随后乘 YFACTOR。前一行以差分结束时，下一行的首值与上一行末值必须相同且仅保留一次。缺值不补零，点数不匹配不截断。参见合成示例与限制。",
@@ -54,7 +55,8 @@ SECTIONS = (
         "同位点混占只画代表原子时，计量仍须累加各物种的占位率。经典 (001) 截段重算混占和分数坐标，保留截段内的笛卡尔位置。衍射使用独立物种位置，同一位置占位率之和超过 1 + 10⁻⁶ 时拒绝计算，不自动归一化。",
         "键长畸变用平均绝对偏差除以平均长度。体积按邻位凸包计算，只处理 4–16 个非共面邻位。图上旋转、投影与裁切不改变结构参数。",
     ), "边长 5 Å 的立方晶胞体积为 125 Å³，(200) 面间距为 2.5 Å，[010] 位于该面内。"),
-    ("粉末 XRD 物相对照与晶胞精修", "analysis xrd_phases cell_refinement gsas_exchange gsas_reflections gsas_std", "powder_alignment_grid xrd_phases cell_refinement gsas_exchange gsas_reflections gsas_std gsas_reference", (
+    ("粉末 XRD 物相对照与晶胞精修", "analysis xrd_phases cell_refinement gsas_exchange gsas_reflections gsas_std gsas_pdcif", "powder_alignment_grid xrd_phases cell_refinement gsas_exchange gsas_reflections gsas_std gsas_reference gsas_pdcif", (
+        "GSAS-II 交换 CIF 逐块解析相与位点。质量分数和标准不确定度按所选量纲同时换算为百分数，如 0.625(4) 对应 62.5% 与 0.4 个百分点。总量偏差超过 0.1 个百分点即拒绝，不作归一化。单波长核对容差 0.00005 Å，仅作文件一致性检查。相名匹配反射表，分数坐标保留原值，缺失标准不确定度留空。未独立复算物相定量或精修协方差。",
         "单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。",
         "模拟点数和最佳对齐的重叠点数分别记为 simulated_points 和 alignment_points。显示曲线只保留包络时，比对仍用完整模拟数据。旧版曾对部分密集模拟网格抽点，重新计算时峰位偏移或相关系数可能有变化。该缩放用于对齐，不直接代表晶胞精修值。",
         "GSAS-II 恒波长导出表以 2θ 减 Zero，取半角 θ，核对 Q = 4π sin θ / λ（Å⁻¹）。可选反射表再核对 2d sin θ 与 λ。分相刻线和正权重点的未加权 RMSE 仅供复核，不能据此推断含量或精修收敛。",

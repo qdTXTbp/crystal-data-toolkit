@@ -122,7 +122,11 @@ def worker(spec,data):
 
 
 def parsed(spec,asset):
-    ensure(asset["kind"]=="table" and len(asset["content"])<=4*1024*1024,"解析扩展需要不超过 4 MiB 的仪器表。")
+    ensure(asset["kind"]=="table", "解析扩展需要仪器表。")
+    if asset.get("suffix") == ".xlsx":
+        from .excel_tables import extension_text
+        asset = {"content": extension_text(asset).encode("utf-8")}
+    ensure(len(asset["content"])<=4*1024*1024,"解析扩展需要不超过 4 MiB 的仪器表。")
     try:
         text=asset["content"].decode("utf-8-sig")
     except UnicodeDecodeError:

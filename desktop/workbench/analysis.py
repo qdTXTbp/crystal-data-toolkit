@@ -18,7 +18,7 @@ import xrdlib
 
 KINDS = {
     "gem": "宝石观察", "uvvis": "UV–Vis–NIR", "raman": "拉曼", "ir": "红外", "xrd": "粉末 XRD",
-    "structure": "晶体结构", "table": "数据表",
+    "structure": "晶体结构", "table": "数据表", "gsas_cif": "GSAS-II 精修交换 CIF",
 }
 TEXT = curve_import.TEXT
 BINARY = {".jws", ".spc", ".jdx", ".dx"}
@@ -227,6 +227,14 @@ def inspect(asset):
     if kind == "gem" and suffix == ".json":
         import json
         return {"observation":json.loads(asset["content"])["fields"]}
+    if kind == "gsas_cif":
+        if suffix != ".cif":
+            raise ValueError("请导入 GSAS-II 导出的精修交换 .cif。")
+        from .gsas_pdcif import preview as blocks
+        return blocks(asset["content"])
+    if kind == "table" and suffix == ".xlsx":
+        from . import excel_tables
+        return excel_tables.inspect(asset)
     if kind == "structure" and suffix in STRUCTURE:
         st = read_structure(asset)
         return {"cell": st["cell"], "sites": len(st["sites"]), "space_group": st["sg_name"],
@@ -279,8 +287,19 @@ def inspect(asset):
     raise ValueError(f"文件格式 {suffix or '（无扩展名）'} 与所选数据类型不匹配。")
 
 
+def table_rows(asset):
+    if asset.get("suffix") == ".xlsx" and asset.get("kind") == "table":
+        from .excel_tables import extract
+        return iter(extract(asset)[0])
+    return tabular(asset["content"], asset["suffix"])
+
+
 def table_preview(asset):
-    rows = list(islice(tabular(asset["content"], asset["suffix"]), 101))
+    if asset.get("suffix") == ".xlsx":
+        from .excel_tables import inspect as inspect_sheet
+        details = inspect_sheet(asset)
+        return {k: details[k] for k in ("rows", "truncated")}
+    rows = list(islice(table_rows(asset), 101))
     return {"rows": [row[:64] for row in rows[:100]], "truncated": len(rows) > 100 or
             any(len(row) > 64 for row in rows)}
 
@@ -319,6 +338,11 @@ def selected_series(asset, options, curve=None):
 
 
 def preview(asset, options):
+    if asset["kind"] == "gsas_cif":
+        info = inspect(asset)
+        return dict(rows=[["数据块", "物相数", "λ (Å)"]] +
+                    [[b["block"], str(b["phases"]), str(b.get("wavelength") or "—")] for b in info["blocks"]],
+                    truncated=False)
     if asset["kind"] == "table":
         return table_preview(asset)
     if asset["kind"] == "structure":

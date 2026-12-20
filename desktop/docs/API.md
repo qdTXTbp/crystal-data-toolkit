@@ -1083,3 +1083,14 @@ POST `/api/desktop/instruments/inbox` 的 scan 与 import 支持相同的 profil
 - POST `/api/desktop/tables/paper` 预览和 project/analyze 的 paper_table 参数可选 source_projects，键为外部结果 ID，值为所属项目 ID。首项限本项目。跨项目与定量来源逐项存 project、sample 和输出摘要。公开三线表可配对 predicted 与 uncertainty，明确为反算标准误。组分或单位不同拒绝。模型不同警告并逐项列示。归档项目包的关联项目范围随来源扩展。
 - contrast 的 options.stack 可设 step 与 order。step 必填非零，绝对值小于 10¹⁰⁰。order 为完整一基顺序，含排除项。每个面板跳过排除项后按次序从 0 起乘步长。显示量另存 display_offsets，未改动原始统计。
 - POST `/api/desktop/assistant` 的 draft 可传零基 channel 或在提示中用一基通道编号，两者不符时停止。响应含 spec 与 source（原件编号及摘要，光谱另有 channel 和 label）。先寻峰再拟合时 fit.from=peaks，寻峰参数只放在 peaks。本地仪器方法、PLS1 与厂商结果对照草稿核对附件或来源模型，外发仍须逐次确认。
+
+### XLSX 普通工作表与 GSAS-II 精修交换 CIF
+
+以下路径沿用 POST /api/desktop/。原数值曲线入口仍要求单一工作表。普通表格走独立选择流程。
+
+- project/xlsx 接收 path，返回 name、sha256 和 items。每项含 sheet、从 1 开始的数据表 index 和 state（visible、hidden、veryHidden）。仅列出数据工作表，未验证单元格。
+- project/import 在 kind=table 时对每个 XLSX 指定 xlsx_selections。键为 paths 中的原始路径，值为同一文件的 sha256 与 sheets 数组。每本选 1–32 张，单个原件 ≤32 MiB，文件大小乘所选表数 ≤128 MiB，工作簿展开 ≤96 MiB。原件不变，每张表分别返回 added 或 errors，名称、摘要或选择列表不符则整本拒绝。每张表最多 150001 行、128 列、300 万格，内容总计 ≤32 MiB。公式、错误、合并单元格及空表不作为普通表导入。原件包含全部未选中内容。
+- 每表 metadata.xlsx 存 original_name、sheet、index、count、state、rows、columns，mapping.xlsx_sheet 指向原表名。表格、面扫、晶胞精修、线宽处理和解析扩展只读取所选表。扩展收到 CSV 文本，最多 4 MiB。project/source 按原表行号分页。
+- project/import 另支持 kind=gsas_cif 和 UTF-8 .cif。metadata.blocks 每项含 block、phases、wavelength、quantitative。导入仅建立索引。单波长常规核结构限定 8 MiB、最多 12 相与 3000 个位点。普通结构仍用 structure。
+- crystallography/gsas 的 preview 和 project/analyze 的 gsas_profile 共享原 options。可额外传 refinement（同项目精修资产 ID）、refinement_sha256、refinement_block、mass_unit 和人工确认 same_refinement=true。mass_unit 取 fraction、percent 或仅无定量单相可用的 none。保留原 Powder CSV 核验。相号独立，反射表按相名精确关联。质量分数与不确定度同倍率转换，合计与 100% 的偏差最多 0.1 个百分点，波长差最多 0.00005 Å。
+- 预览返回 gsas_phases、前 100 行 gsas_sites、gsas_site_count。归档的 data 保留完整两表，params.provenance.inputs 包含交换 CIF。出版包另含 gsas-phases.csv、gsas-sites.csv。仅复核外部结果，缺失标准不确定度留空，不读 GPX 或执行脚本。

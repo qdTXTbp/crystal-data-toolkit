@@ -887,3 +887,13 @@ GitHub、CNB 的 dev/v5.0 同步到 78f0e6d096895e0c9be7eb29c311a718800c826e，�
 - 接续 78f0e6d。workbench/jws_exchange.py、paper_sources.py、spectral_views.py、assistant_evidence.py 等已接工作台，接口见 API 末节，用户入口见手册。跨项目结果引用随项目包带入关联项目，历史输出仍只链接本项目结果，外部版本详见来源清单。定量三线表按 analyte 与 unit 检查，反算标准误不等于完整不确定度。
 - 源码复核并并行实现。Cospan 受限只读 F:\new tool\desktop，deepseek-official/deepseek-flash，xt52-jws · dsh-261220030814-b6d9c6 · done，返回 2 份合成升降方向教学对照表，按规则核对后用于 tests/test_instrument_signals.py。未传真实数据。助手、堆叠、三线表、JWS 用例待运行，未启动测试或构建。
 - 对照原蓝图确认下一轮优先补普通科研表的 XLSX 多工作表选择与可追溯导入（现有单表数值曲线入口保留），以及 GSAS-II 定量结果与结构精修位点/占位版本的本地接入及核对。不可将显示权重解释为质量分数。真实仪器、原厂授权与专业独立复核待补。完成功能后统一回归和整理交付件。
+
+### JWS 与跨项目制表、堆叠和助手同步回执
+
+GitHub 与 CNB 的 dev/v5.0 已同步至 16bc9eb721f21fe60515e39239b55448a5a8a776，树 a71fb5f63a74c394e35a37b52dfed7cad0245e89，README 6e12c882082d6948d61a06e3e1f344b6e2515c58。本批 33 份文件。main、v4.1、实际暂存区和本地四张图片未改。下一步按上节列出的 XLSX 与 GSAS-II 缺口推进。普通表格源码入口见 analysis.inspect、tables.original、server/routes_desktop.py 和 projects.dart，保留旧单工作表数值曲线。
+
+### 2026-12-20 · XLSX 多工作表和 GSAS-II 精修交换
+
+- 以 dev/v5.0 的 16bc9eb7 为基线。桌面工作目录 F:\new tool\desktop。普通表走 excel_tables、project/xlsx、xlsx_import，旧单表曲线保持原路。GSAS-II 用 gsas_pdcif 与 gsas_exchange，反射表与外部相表分开编号。详见 API 和示例工程。源码审阅，未运行应用、测试、分析器或构建。
+- Cospan 受限只读任务 xt53-workbook · dsh-261220031854-89f9f0 · done · F:\new tool\desktop · deepseek-official/deepseek-flash。仅提供合成规则，核对两表各六行的编号、数值、方向和备注后生成教学工作簿。未传真实研究数据。
+- 后续将 tests/test_excel_tables.py、test_gsas_pdcif.py、test_gsas_exchange.py 和 Flutter 导入流程纳入统一测试。需实测多块交换、原始仪器报告、外部精修协方差与物相定量独立基准。PDF、绿色版及安装器继续留到统一交付。新功能尚未通过回归，保持实验性。

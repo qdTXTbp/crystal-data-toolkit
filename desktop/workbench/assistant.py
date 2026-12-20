@@ -164,6 +164,10 @@ def method_text(result,kind):
         if p.get("excluded_ranges"):
             span = "、".join(f"{lo}–{hi}°" for lo,hi in p["excluded_ranges"])
             info+=f"。2θ 排除区 {span} 按原件行序定位，不参与 RMSE"
+        if p.get("refinement_sha256"):
+            info += "。按人工确认的同轮 pdCIF 提取晶胞、分数坐标、占位及报告的标准不确定度"
+            if p.get("mass_unit") in ("fraction", "percent"):
+                info += "。外部相质量分数按报告单位换算至百分数，未重新归一化，待独立验证"
         if p.get("reflections_sha256"):
             info+=f"。按外部反射表的相号分列 {len(p['phase_summary'])} 相刻线，需人工核对是否来自同轮精修，不据此判断物相含量"
         return info

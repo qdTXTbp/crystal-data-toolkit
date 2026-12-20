@@ -392,6 +392,14 @@ def project_jcamp_export(body):
     return analysis.jcamp.export_block(store(), body["project"], body["asset"], folder)
 
 
+def project_xlsx(body):
+    from workbench import excel_tables
+    path = Path(body.get("path") or "")
+    if path.suffix.lower() != ".xlsx":
+        raise ValueError("请选择 .xlsx 工作簿。")
+    return dict(name=path.name, **excel_tables.preview(_read_asset(path)))
+
+
 def project_jcamp(body):
     path = Path(body.get("path") or "")
     if path.suffix.lower() not in analysis.jcamp.SUFFIXES:
@@ -427,6 +435,17 @@ def project_add(body):
             mapping = body.get("mapping")
             if raw == body.get("checked_path") and hashlib.sha256(content).hexdigest() != body.get("sha256"):
                 raise ValueError("预览后文件已变更，请重新检查。")
+            if body.get("kind") == "table" and path.suffix.lower() == ".xlsx":
+                from workbench import excel_tables
+                choices = body.get("xlsx_selections")
+                choice = choices.get(raw) if isinstance(choices, dict) else None
+                for title in excel_tables.selections(content, choice):
+                    try:
+                        added.append(db.import_file(project, path.name, "table", content,
+                                                    {"xlsx_sheet": title}, body.get("conditions")))
+                    except (ValueError, LookupError) as exc:
+                        errors.append(f"{path.name} · {title}：{exc}")
+                continue
             if body.get("kind") in analysis.AXIS and path.suffix.lower() in curve_import.TEXT:
                 from workbench.large_spectrum import read
                 if read(content, body["kind"], mapping) is None:
@@ -629,6 +648,8 @@ def gsas_exchange(body):
     params,data=adapter.calculate(db,asset,options,[input_record(asset)])
     image=publication.render(data,[],[],publication.style({"width":145}),preview=True)["figure.png"]
     return dict(params=params,summary=data["summary"],warnings=data["warnings"],
+                gsas_phases=data.get("gsas_phases", []), gsas_sites=data.get("gsas_sites", [])[:100],
+                gsas_site_count=len(data.get("gsas_sites", [])),
                 plot=base64.b64encode(image).decode("ascii"))
 
 
@@ -712,9 +733,10 @@ def project_observe(body):
 def project_open(body):
     db = store()
     project = db.overview(body.get("project"))
-    project["assets"] = [a for a in project["assets"] if a["kind"] != "gem"]
+    project["assets"] = [a for a in project["assets"] if a["kind"] not in ("gem", "gsas_cif")
+                         and not (a["kind"] == "table" and a["suffix"] == ".xlsx")]
     if not project["assets"]:
-        raise ValueError("请从分析记录查看宝石观察表。")
+        raise ValueError("请在样品内查看宝石观察、精修交换 CIF 或 XLSX 工作表。")
     with PROJECT_LOCK:
         paths = [_materialize(db, project["id"], item) for item in project["assets"]]
         eligible = [(item["id"], path) for item, path in zip(project["assets"], paths)]
@@ -805,7 +827,13 @@ def project_source(body):
                     sites=analysis.crystal_table(asset,"sites",structure)[1]["rows"])
     if asset["kind"] == "gem":
         return dict(reply, fields=json.loads(asset["metadata"])["observation"])
-    if "sheet" in json.loads(asset["metadata"]):
+    if asset["kind"] == "gsas_cif":
+        rows = enumerate(analysis.preview(asset, {})["rows"], 1)
+        source = "GSAS-II 精修交换 CIF 数据块索引，物相和位点在 XRD 精修谱复核中查看。"
+    elif asset["kind"] == "table" and asset["suffix"] == ".xlsx":
+        rows = enumerate(analysis.table_rows(asset), 1)
+        source = f"XLSX · {asset['mapping']['xlsx_sheet']} · 底层值，保留工作表行号与空格。"
+    elif "sheet" in json.loads(asset["metadata"]):
         import csv, io
         rows = enumerate(csv.reader(io.StringIO(asset["content"].decode("utf-8-sig"),newline="")),1)
         source = "派生数据表，原件保持不变。"
@@ -1007,6 +1035,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/opus"): project_opus,
     ("POST", "/api/desktop/project/opus/export"): project_opus_export,
     ("POST", "/api/desktop/project/issues"): project_issues,
+    ("POST", "/api/desktop/project/xlsx"): project_xlsx,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,
     ("GET", "/api/desktop/project/result"): project_log,

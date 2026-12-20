@@ -41,11 +41,13 @@ class GsasExchangeDialog extends StatefulWidget {
       required this.api,
       required this.project,
       required this.asset,
-      required this.tables});
+      required this.tables,
+      this.refinementFiles = const []});
   final Api api;
   final String project;
   final Map asset;
   final List tables;
+  final List refinementFiles;
   @override
   State<GsasExchangeDialog> createState() => _GsasExchangeState();
 }
@@ -56,6 +58,23 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
   int? sigma;
   String? table, reflections, weights, error;
   Map? result;
+  String? refinement, refinementBlock, massUnit;
+  Map? get refinementAsset => widget.refinementFiles
+      .whereType<Map>()
+      .where((a) => a['id'] == refinement)
+      .firstOrNull;
+  Iterable<Map> get blocks =>
+      ((refinementAsset?['metadata']?['blocks'] as List?) ?? const [])
+          .whereType<Map>();
+  Map? get selectedBlock =>
+      blocks.where((b) => b['block'] == refinementBlock).firstOrNull;
+  bool get withRefinement => reading && refinement != null;
+  bool get refinementReady =>
+      !withRefinement ||
+      selectedBlock != null &&
+          refinementAsset?['sha256'] is String &&
+          massUnit != null;
+
   late final Map metadata = widget.asset['metadata'];
   late final bool gsasStd = isGsasStdPath(
       (widget.asset['suffix'] ?? widget.asset['name']).toString());
@@ -102,6 +121,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
     if (busy ||
         !confirmed ||
         rangeError != null ||
+        !refinementReady ||
         action == 'save' && !canArchive) return;
     setState(() {
       busy = true;
@@ -128,6 +148,15 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
           if (reading) 'table': table,
           if (reading && ranges.isNotEmpty) 'excluded_ranges': ranges,
           if (reading && reflections != null) 'reflections': reflections,
+          if (withRefinement) ...{
+            'refinement': refinement,
+            'refinement_sha256': saving
+                ? result!['params']['refinement_sha256']
+                : refinementAsset!['sha256'],
+            'refinement_block': refinementBlock,
+            'mass_unit': massUnit,
+            'same_refinement': confirmed,
+          },
           if (saving) ...{
             'source_sha256': result!['params']['source_sha256'],
             'table_sha256': result!['params']['table_sha256'],
@@ -143,6 +172,11 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
       if (saving) {
         Navigator.pop(context, response);
         return;
+      }
+      if (withRefinement &&
+          response['params']?['refinement_sha256'] !=
+              refinementAsset!['sha256']) {
+        throw const FormatException('精修 CIF 与预览的原件不一致，请重新选择。');
       }
       result = response;
     } catch (e) {
@@ -178,11 +212,135 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
             }
           }));
 
+  List<Widget> refinementControls(BuildContext context) {
+    final hint = Theme.of(context).textTheme.bodySmall;
+    if (widget.refinementFiles.isEmpty) {
+      return [
+        Text('如需复核物相含量与位点，请先按「GSAS-II 精修交换 CIF」导入同轮报告。', style: hint),
+      ];
+    }
+    final quantitative = selectedBlock?['quantitative'];
+    return [
+      const SizedBox(height: 14),
+      DropdownButtonFormField<String>(
+        key: ValueKey('gsas-cif-$table'),
+        initialValue: refinement ?? '',
+        isExpanded: true,
+        decoration: const InputDecoration(labelText: '可选的精修交换 CIF · pdCIF'),
+        items: [
+          const DropdownMenuItem(value: '', child: Text('不附加精修 CIF')),
+          for (final item in widget.refinementFiles)
+            DropdownMenuItem(
+              value: item['id'],
+              child: Text(
+                '${item['name']} · ${item['sha256'].toString().substring(0, 8)}',
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (value) => edit(() {
+          refinement = value == '' ? null : value;
+          refinementBlock = massUnit = null;
+        }),
+      ),
+      if (withRefinement) ...[
+        const SizedBox(height: 14),
+        DropdownButtonFormField<String>(
+          key: ValueKey('gsas-block-$refinement'),
+          initialValue: refinementBlock,
+          isExpanded: true,
+          decoration: const InputDecoration(labelText: '本轮 Histogram 对应的数据块'),
+          items: [
+            for (final entry in blocks)
+              DropdownMenuItem(
+                value: entry['block'],
+                child: Text(
+                  '${entry['block']} · ${entry['phases']} 相 · '
+                  '${entry['wavelength'] == null ? '未列波长' : "${entry['wavelength']} Å"}',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: (value) => edit(() {
+            refinementBlock = value;
+            massUnit = null;
+          }),
+        ),
+        if (blocks.isEmpty) const Text('精修 CIF 缺少可用的数据块，请检查导出的原件。'),
+        if (selectedBlock != null) ...[
+          const SizedBox(height: 14),
+          DropdownButtonFormField<String>(
+            key: ValueKey('gsas-unit-$refinement-$refinementBlock'),
+            initialValue: massUnit,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: '原报告的质量分数单位'),
+            items: [
+              if (quantitative != false) ...const <DropdownMenuItem<String>>[
+                DropdownMenuItem(value: 'fraction', child: Text('分数 · 0–1')),
+                DropdownMenuItem(value: 'percent', child: Text('百分数 · 0–100 %')),
+              ],
+              if (quantitative == false ||
+                  quantitative == null && selectedBlock?['phases'] == 1)
+                const DropdownMenuItem(value: 'none', child: Text('无定量 · 仅复核结构')),
+            ],
+            onChanged: (value) => edit(() => massUnit = value),
+          ),
+          Text(
+            quantitative == false
+                ? '未报告含量，不能将单相视为 100%。'
+                : '请与 GSAS-II 原报告对照后选择，不能仅凭字段名中的 % 判断单位。',
+            style: hint,
+          ),
+        ],
+      ],
+    ];
+  }
+
+  List<Widget> refinementPreview(BuildContext context, Map data) {
+    final phases = data['gsas_phases'] as List? ?? const [];
+    final sites = data['gsas_sites'] as List? ?? const [];
+    final count = data['gsas_site_count'] ?? sites.length;
+    return [
+      const Divider(),
+      Text('外部精修报告 · $refinementBlock',
+          style: Theme.of(context).textTheme.titleSmall),
+      const Text('以下数据来自所选精修 CIF，仅供复核。不能作为物相鉴定结论。'),
+      if (phases.isNotEmpty) ...[
+        const Text('物相与晶胞'),
+        for (final phase in phases) refinementRow(phase),
+      ],
+      if (sites.isNotEmpty)
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text('分数坐标与占位 · 预览 ${sites.length} / $count 个位点'),
+          children: [
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 260),
+              child: ListView.separated(
+                primary: false,
+                shrinkWrap: true,
+                itemCount: sites.length,
+                itemBuilder: (_, index) => refinementRow(sites[index]),
+                separatorBuilder: (_, __) => const Divider(),
+              ),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  Widget refinementRow(Map row) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: SelectableText(row.entries
+            .map((e) => '${e.key} ${e.value ?? "—"}')
+            .join('  ·  ')),
+      );
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final ready = reading
-        ? table != null && rangeError == null
+        ? table != null && rangeError == null && refinementReady
         : gsasStd ||
             weights == 'counts' ||
             weights == 'sigma' && sigma != null && sigma != channel;
@@ -251,7 +409,12 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                               overflow: TextOverflow.ellipsis))
                                   ],
                                   onChanged: (v) => edit(() {
-                                        if (table != v) reflections = null;
+                                        if (table != v) {
+                                          reflections = null;
+                                          refinement = null;
+                                          refinementBlock = null;
+                                          massUnit = null;
+                                        }
                                         table = v;
                                       })),
                             if (table != null && widget.tables.length > 1) ...[
@@ -265,7 +428,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                         '可选的反射表 · reflection list CSV file'),
                                 items: [
                                   const DropdownMenuItem(
-                                      value: '', child: Text('仅复核整谱')),
+                                      value: '', child: Text('不附加反射表')),
                                   for (final item in widget.tables)
                                     if (item['id'] != table)
                                       DropdownMenuItem(
@@ -284,6 +447,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                             const Text(
                                 '支持恒波长 PXC / PNC，单个 Histogram。不会读取 GPX 或执行外部程序。'),
                             if (table != null) ...[
+                              ...refinementControls(context),
                               const SizedBox(height: 12),
                               TextField(
                                   key: const ValueKey('gsas-exclusions'),
@@ -346,7 +510,10 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                               title: Text(reading
                                   ? '已核对同一原件、同轮精修、2θ (°) 和仪器配置中的辐射类型、波长 (Å)'
                                   : '已核对仪器配置中的辐射类型、波长 (Å)、2θ (°) 和原始强度权重，未使用扣底或归一化数据'),
-                              onChanged: rangeError != null
+                              subtitle: withRefinement
+                                  ? const Text('已按原报告确认精修 CIF 的样品、数据块、物相和质量分数单位与本轮一致。')
+                                  : null,
+                              onChanged: rangeError != null || !refinementReady
                                   ? null
                                   : (v) => setState(() {
                                         confirmed = v!;
@@ -380,6 +547,8 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                 for (final phase in phases)
                                   SelectableText(
                                       '相 ${phase['相号']} · ${phase['相名']} · 谱内反射 ${phase['谱内反射数']} / ${phase['反射数']}'),
+                              if (withRefinement)
+                                ...refinementPreview(context, r['data'] ?? r),
                               for (final warning in r['warnings'])
                                 Text(warning),
                               if (r['plot'] != null)

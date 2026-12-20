@@ -185,7 +185,7 @@ def table_lines(asset,options,params):
             or type(header) is not bool):
         raise ValueError("请为 h、k、l、2θ 和可选的 u(2θ) 指定不同的列号，从 1 开始。")
     params.update(columns=cols,header=header)
-    it=iter(analysis.tabular(asset["content"],asset["suffix"]))
+    it=iter(analysis.table_rows(asset))
     if header:
         next(it,None)
     rows=[]

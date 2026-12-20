@@ -179,6 +179,11 @@ def pick(_q):
     elif kind == "dir":
         title = "选择数据包 / 目录"
         ftypes = [("所有文件", "*.*")]
+    elif kind == "project_table":
+        from workbench import analysis
+        title = "选择普通表格"
+        ftypes = [("科研表格", " ".join("*" + s for s in sorted(analysis.TEXT | {".xlsx"}))),
+                  ("Excel 工作簿", "*.xlsx"), ("所有文件", "*.*")]
     elif kind == "csv":
         # 标定曲线 / 峰位表 / 参考谱：界面里要的是"选一个表格"，不是整谱
         title = "选择表格文件（CSV/TXT）"
