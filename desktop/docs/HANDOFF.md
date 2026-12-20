@@ -707,3 +707,16 @@ GitHub 和 CNB 的 dev/v5.0 均为 73f71c9114305a43fa05d91c61ea9220d348865b，�
 GitHub、CNB dev/v5.0 均已确认 8bbdbf367560745df409474927c1625dc0d949ff，README cfe626e79d56018e6b4a1c3b6edd1b9c6d8cbd91。公开 OPUS 样本在 flutter_ui/build/opus-ref-34bb7。已清理参考 wheel 和复验后未运行的 v4.1 临时 ZIP。
 
 workbench/jws_metadata.py 为新入库检查，原读取器继续服务旧项目。保留原通道名，附信号代码和步长来源，批量与工作流核对顺序。[合成核对](验证报告-v5.0.md)覆盖项目报告、错误点数和交换通道。未验证实机、额外通道类型和完整条件。继续从工作台光谱定量与报告推进，已有 speclib.linear_calibration 和经典工具路由可供复用。
+
+### JWS 同步回执
+
+GitHub 与 CNB 的 dev/v5.0 均为 30062abf38852ac3d242d545be0e45678c554ba2，树 3c5306ad702f4e8000b80db1e39854067e68d770，README a58adbeca363c0811be57c5d1979df6a47256a8b。GitHub 常规连接重置后使用 Git 数据接口复现相同树与提交，校验后快进，远端读取核对通过。main、v4.1、实际暂存区均保留。此回执随下批同步。
+
+## 2026-12-20 · 光谱定量、报告与第 32 课
+
+最新安排为先完成功能开发，再统一测试和微调。按此前发布安排，大版本功能齐备后发布，小版本集中回归与修补。不要逐项循环测试或重建旧候选。
+
+- workbench/quantitation.py 连接现有 speclib 标定与反算、spectral_bands 全谱窗口和条件核对。project/analyze 保存 quantitation，独立预览路由见 API.md。Flutter 入口为样品的「光谱定量」。同项目选择标准、空白、质控及未知样，按结果版本导出。workbench/quantitation_plot.py 提供校准图、残差及附件。该功能仍属实验性。
+- 应用内手册源文件是 workbench/handbook.py 和 lessons.py，课程目标核对位于 quantitation_lab.py。已同步离线 Markdown、HTML、65 页 PDF 与 packaging/handbook.json。以后仅在功能和文档齐备时统一更新印刷版。
+- DeepSeek xt50-quant36，Cospan dsh-261220001543-c152bc，F:\new tool\desktop，deepseek-official/deepseek-flash，restricted、readonly、done。仅发送虚构规则，8 组标定输入均通过规则审查，收录在 tests/quantitation_cases.json。完整测试留待后续统一执行。此前已核对合成教学链路和出版输出，详见验证报告。
+- 下一步继续多变量模型、分组交叉验证、独立测试集和仪器漂移。保留原 15 项和厂商方法兼容、仪器联动等未完工作。不要把实验性校准结果用于正式鉴定。

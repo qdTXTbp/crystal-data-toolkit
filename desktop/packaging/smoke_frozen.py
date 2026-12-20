@@ -108,7 +108,7 @@ def run(stage):
             version=read("desktop/updates",{"action":"status"})["current"]
             check("local version metadata only",version in (health["version"],health["version"]+".0"))
             course=read("desktop/learning",{"action":"catalog"})
-            check("offline course catalog",len(course["chapters"])==28 and len(course["lessons"])==31 and
+            check("offline course catalog",len(course["chapters"])==29 and len(course["lessons"])==32 and
                   {"identifier","methods","review_fit"}<={v["key"] for v in course["lessons"]})
             check("extension registry empty",read("desktop/extensions",{"action":"catalog"})["installed"]==[])
             copied = scratch/"教学 工程.crystalproject"

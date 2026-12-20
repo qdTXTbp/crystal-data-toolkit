@@ -10,6 +10,7 @@ import 'peak_review.dart';
 import 'fit_dialog.dart';
 import 'fit_parameters.dart';
 import 'joint_fit.dart';
+import 'quantitation.dart';
 import 'spectral_stats.dart';
 import 'spectral_options.dart';
 import 'publication.dart';
@@ -96,6 +97,7 @@ const _methods = {
   'preprocess': '光谱预处理',
   'fit': '分峰拟合',
   'joint_fit': '联合拟合',
+  quantitationOp: '光谱定量',
   'spectral_map':'光谱面扫描',
   'spectral_stats':'光谱统计',
   'simulate': 'XRD 模拟',
@@ -610,7 +612,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final feedback=_feedback;
     final success=feedback?['ok']==true;
     final action=const {'peaks':'打开找峰','cell':'生成晶胞参数表','baselines':'打开基线比较',
-      'sheet_table':'编辑练习表','spectral_stats':'对照处理方案','publication':'预览与导出','repeat':'按原参数复算',
+      quantitationOp:'打开光谱定量','sheet_table':'编辑练习表','spectral_stats':'对照处理方案','publication':'预览与导出','repeat':'按原参数复算',
       'protect':'打开项目保护','extension':'打开扩展管理','assistant':'打开科研助手','workflow':'打开科研工作流','contrast':'打开样品对照'}[lab['method']]??_methods[lab['method']]??'开始实操';
     return Card(color:cs.secondaryContainer,child:Padding(padding:const EdgeInsets.all(12),child:
       Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
@@ -1087,6 +1089,28 @@ class ProjectsState extends State<ProjectsDialog> {
   Future<void> _analyze(Map<String, dynamic> asset, String method,
       {Map<String, dynamic>? parent}) async {
     final projectId = id!;
+    if (method == quantitationOp) {
+      List files = _project!['assets'];
+      if (_inLesson && widget.practice?['key'] == quantitationOp) {
+        // Only the six originals issued for this exercise may enter the lesson.
+        final ids = (widget.practice!['state']['quantitation_assets'] as List? ?? const [])
+            .whereType<String>().toSet();
+        files = files.where((a) => ids.contains(a['id']) && a['kind'] == 'raman').toList();
+        if (ids.length != 6 || files.length != 6 || !ids.contains(asset['id'])) {
+          throw const FormatException('定量练习需要本课的 6 份合成光谱，请从学习中心重新进入实操。');
+        }
+      }
+      final saved = await _toolDialog<Map<String, dynamic>>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) => QuantitationDialog(
+              api: api, project: projectId, asset: asset,
+              assets: files, english: widget.english, parent: parent));
+      if (!mounted || saved == null || id != projectId) return;
+      await _pick(projectId);
+      if (mounted && id == projectId) setState(() => _showResult(saved));
+      return;
+    }
     if (method == 'absorption' && isReflectanceSource(asset)) {
       throw const FormatException(reflectionWarning);
     }
@@ -1535,7 +1559,8 @@ class ProjectsState extends State<ProjectsDialog> {
         PhaseReadout(key:ValueKey(record['id']),view:view),
       if(data['line_width']!=null) WidthSummary(data:data),
       if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
-      if (data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
+      if (data[quantitationOp] != null ||
+          data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
           data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
         ComparisonPreview(
@@ -1545,7 +1570,7 @@ class ProjectsState extends State<ProjectsDialog> {
             result: record['id'],
             description: data['summary']),
       if (data['grid_plot'] != null) GridReadout(grid: data['grid_plot']),
-      if (data['metrics'] is Map)
+      if (data['metrics'] is Map && record['operation'] != quantitationOp)
         SelectableText((data['metrics'] as Map)
             .entries
             .map((e) => '${e.key}: ${e.value}')
@@ -1608,6 +1633,9 @@ class ProjectsState extends State<ProjectsDialog> {
         PeakReview(key: ValueKey(record['id']), data: data)
       else if (record['operation'] == 'absorption')
         PeakReview(key: ValueKey(record['id']), data: {...data, 'rows': []})
+      else if (record['operation'] == quantitationOp)
+        QuantitationTable(key: ValueKey(record['id']), data: data,
+            unit: record['params']['unit'], english: widget.english)
       else if (data['rows'] is List)
         RecordTable(key: ValueKey(record['id']), rows: data['rows']),
       Wrap(spacing: 8, children: [
@@ -1710,7 +1738,7 @@ class ProjectsState extends State<ProjectsDialog> {
             icon: const Icon(Icons.dashboard_customize_outlined),
             label: const Text('多子图排版')),
         if (asset != null &&
-            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map'}
+            const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', quantitationOp}
                 .contains(record['operation']))
           TextButton.icon(
               onPressed: _busy
@@ -1994,6 +2022,11 @@ class ProjectsState extends State<ProjectsDialog> {
                           if(active?['kind']=='table')
                             OutlinedButton.icon(onPressed:_busy?null:()=>_work(()=>_refine(active!)),
                               icon:const Icon(Icons.straighten),label:const Text('索引峰表精修')),
+                          if (active != null && const {'ir', 'raman', 'uvvis'}.contains(active['kind']))
+                            OutlinedButton.icon(
+                                onPressed: _busy ? null : () => _work(() => _analyze(active, quantitationOp)),
+                                icon: const Icon(Icons.science_outlined),
+                                label: Text(widget.english ? 'Spectral quantitation' : '光谱定量')),
                           if (isReflectanceSource(active))
                             const Text(reflectionWarning),
                           if(active?['kind']=='uvvis')
@@ -2064,6 +2097,8 @@ class ProjectsState extends State<ProjectsDialog> {
                                                     .contains(asset['kind']))
                                                   'absorption',
                                                 if (asset['kind'] != 'xrd') 'preprocess',
+                                                if (const {'ir', 'raman', 'uvvis'}.contains(asset['kind']))
+                                                  quantitationOp,
                                                 'peaks',
                                                 'baselines',
                                                 'fit'

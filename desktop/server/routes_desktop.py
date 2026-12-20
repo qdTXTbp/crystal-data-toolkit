@@ -71,6 +71,14 @@ def fit_catalog(body):
     return catalog(store(),body["project"],body["asset"])
 
 
+def quantitation_preview(body):
+    from workbench.quantitation import calculate
+    db = store()
+    anchor = db.asset(body["project"], body["asset"])
+    _, data, _ = calculate(db, anchor, body.get("options"))
+    return data
+
+
 def spectrum_preview(body):
     import base64
     from workbench import preprocessing,publication
@@ -633,7 +641,7 @@ def project_analyze(body):
     parent = body.get("parent")
     if parent:
         previous = db.result(body["project"], parent)
-        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report")) and
+        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report","quantitation")) and
                 not (previous["operation"]=="preprocess" and body.get("operation") in ("peaks","fit"))):
             options = {**previous["params"], **options}
         options.pop("provenance", None)
@@ -840,6 +848,7 @@ ROUTES = {
     ("POST", "/api/desktop/tables/paper"): paper_preview,
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
+    ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,
     ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,
     ("POST", "/api/desktop/documents"): desktop_documents,
     ("POST", "/api/desktop/figures"): desktop_figures,

@@ -197,6 +197,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
     if data.get("microscopy"):
         micro=data["microscopy"]
         height=max(60,min(270,width*micro["height"]/micro["width"]))
+    if data.get("quantitation"):
+        height=max(117,width*.9)
     if data.get("line_width") or data.get("gsas_profile") or data.get("absorption_bands"):
         height=max(115,width*.85)
     if data.get("section"):
@@ -274,6 +276,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             draw(fig,data,cfg)
         elif data.get("gsas_profile"):
             from .gsas_exchange import draw
+            draw(fig,data,cfg)
+        elif data.get("quantitation"):
+            from .quantitation_plot import draw
             draw(fig,data,cfg)
         elif data.get("line_width"):
             from .line_width import draw
@@ -517,6 +522,13 @@ def describe(record, title, cfg, outputs):
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
           any(c.get("opacity",1)<1 for c in data.get("series",[])) else []),
         *["需复核 · "+w for w in data.get("warnings",[])]])
+    if data.get("quantitation"):
+        from .quantitation_plot import method
+        caption += "\n" + "\n".join(method(data))
+        outputs["quantitation-model.json"] = pack(dict(
+            experimental=True, result=record["id"], version=trace.get("version"),
+            quantitation=data["quantitation"], metrics=data["metrics"], axis=data["axis"],
+            warnings=data.get("warnings", []), inputs=source, samples=params["samples"])).encode()
     if data.get("display_offsets"):
         caption += "\n" + plot_marks.offset_note(data)
     if data.get("plot_limits") and data.get("sheet_plot"):
@@ -690,15 +702,21 @@ def build(record, project_name, options, preview=False):
         return outputs["figure.png"]
     caption = describe(record, title, cfg, outputs)
     from html import escape
+    quant_note = ""
+    quant_report = ""
+    if data.get("quantitation"):
+        from .quantitation_plot import report, status
+        quant_note = status(data)
+        quant_report = report(data)
     outputs["report.html"] = (
         '<!doctype html><html lang="zh"><meta charset="utf-8"><title>' + escape(title)
         + '</title><style>body{font-family:sans-serif;margin:2em}table{border-collapse:collapse;'
           'border-block:2px solid}th,td{padding:.45em;text-align:left}th{border-bottom:1px solid}'
           'pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}</style>'
         + '<h1>' + escape(title) + '</h1><img src="figure.svg" alt="结果图">'
-        + report_tables(data, cfg["decimals"]) + '<pre>' + escape(caption) + '</pre></html>'
+        + quant_report + report_tables(data, cfg["decimals"]) + '<pre>' + escape(caption) + '</pre></html>'
     ).encode()
-    note=" ".join(filter(None,[(paper or {}).get("note",""),cfg.get("footnote","")]))
+    note=" ".join(filter(None,[quant_note,(paper or {}).get("note",""),cfg.get("footnote","")]))
     outputs.update({"caption.txt":caption.encode(),"record.json":pack(record).encode(),
                     "table.csv":csv_result(data),"table.tex":latex(head,rows,title,cfg["decimals"],note),
                     "tables.tex":standalone(title,head,rows,stats_head,stats_rows,cfg["decimals"],note),

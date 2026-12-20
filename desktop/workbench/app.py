@@ -20,11 +20,14 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
+LABELS = {"quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
 
 
 def csv_result(data):
     rows = data.get("rows", [])
+    if data.get("quantitation"):
+        from .quantitation_plot import csv_rows
+        rows = csv_rows(data)
     columns = list(dict.fromkeys(key for row in rows for key in row))
     if not columns:
         return "没有可导出的记录\n".encode("utf-8-sig")
@@ -77,9 +80,13 @@ def result_report(store, project, overview=None):
         digits = batch.get("publication", {}).get("decimals", 4)
         tables = report_tables(data, digits)
         warnings = " · ".join(escape(str(v)) for v in data.get("warnings", []))
-        metrics = escape(pack(data["metrics"])) if "metrics" in data else ""
+        metrics = "<p>" + escape(pack(data["metrics"])) + "</p>" if "metrics" in data else ""
         photo = ""
-        if data.get("microscopy") or data.get("absorption_bands") or data.get("colorimetry") or data.get("gem_report"):
+        if data.get("quantitation"):
+            from .quantitation_plot import report
+            metrics = report(data)
+        if (data.get("microscopy") or data.get("absorption_bands") or data.get("colorimetry")
+                or data.get("gem_report") or data.get("quantitation")):
             import base64
             from .publication import build
             annotated=base64.b64encode(build(result,overview["name"],{},preview=True)).decode("ascii")
@@ -91,7 +98,7 @@ def result_report(store, project, overview=None):
             f"<section><h2>{LABELS[result['operation']]}</h2>"
             f"<p>{escape(sources[result['asset']])} · {escape(result['created'])} · "
             f"计算引擎 {escape(result['engine'])}</p>"
-            f"<p>{escape(data['summary'])}</p><p>{metrics}</p><p>{warnings}</p>{photo}"
+            f"<p>{escape(data['summary'])}</p>{metrics}<p>{warnings}</p>{photo}"
             f"<pre>{escape(json.dumps(params, ensure_ascii=False, indent=2))}</pre>"
             f"{tables}</section>"
         )

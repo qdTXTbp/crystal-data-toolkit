@@ -891,3 +891,31 @@ POST /api/desktop/figures 仍接受 linked.x 和 linked.y，null 表示总范围
 ## JASCO JWS 通道来源
 
 project/import 新存档样品的 metadata.jws 和结果来源 inputs[].jws 包含 points、start、end、step、derived_step、axis_code、axis、signals。每个信号保存零基 channel、原始 code 和可解释时的 signal，未知标签为空串。当前布局只解释前三个通道的类型码，其后 code 为 null。有效步长缺失时按端点和点数计算并标记。原 channels 名称及旧记录保持不变。方法模板和工作流按横轴及按序信号代码核对兼容性。
+
+## 光谱定量与质控（实验性）
+
+`POST /api/desktop/spectroscopy/quantitation` 传 project、asset、options，返回预览数据，不创建结果。asset 须属于 samples。样品必须在同一项目中且属于同一种光谱技术，支持普通谱和大谱。使用项目内原件 ID，不能在请求中传入响应值或模型系数。
+
+```json
+{
+  "project":"sample-set","asset":"u",
+  "options":{
+    "analyte":"X","unit":"mg/L","signal":"counts","channel":0,
+    "lo":460,"hi":468,"feature":"height","baseline":"linear",
+    "tolerance_pct":10,"confirmed":true,
+    "samples":[
+      {"asset":"b","role":"blank"},
+      {"asset":"s1","role":"standard","concentration":1},
+      {"asset":"s3","role":"standard","concentration":3},
+      {"asset":"s6","role":"standard","concentration":6},
+      {"asset":"q","role":"qc","concentration":4},
+      {"asset":"u","role":"unknown"}
+    ]
+  }
+}
+```
+
+- 选取 3–100 份原件，至少三个不同的非负标准浓度。仅 standard 与 qc 填 concentration。qc 参考浓度为正。重复原谱、已知仪器条件冲突、窗口超界、窗口内或端点涉及修补值均拒绝。confirmed 表示已人工核对单位和条件一致。
+- signal 可为 absorbance、percent、fraction、counts、intensity。percent 和 fraction 在计算前转换成吸光度。channel 从零计。baseline 为 linear 或 none。feature 为 height 或 area。tolerance_pct 为回收率相对 100% 的允许偏差，取值大于 0 且不超过 100。
+- 响应含 rows、metrics、quantitation、summary、warnings。quantitation.readings 按输入顺序记录原始窗口响应，rows.response 已减空白均值。qc_status 取 pass、missing 或 fail。质控缺失或失败时所有未知样 predicted 为空，超范围仅拦截相应未知样。空值不能解释为零。quantitation.model_sha256 为训练配置与训练原件摘要。
+- 保存时向 `POST /api/desktop/project/analyze` 发送相同请求并加 `operation="quantitation"`，服务器从归档重新计算。重算可传 parent 引用同一主原件的定量结果，省略 options 原样复算，改动时传完整 options。使用现有 CSV、JSON、项目分析报告与出版包入口。

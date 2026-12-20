@@ -2,6 +2,7 @@ import 'package:crystal_ui/ui/learning_center.dart';
 import 'package:crystal_ui/ui/lesson_models.dart';
 import 'package:crystal_ui/ui/learning_experiments.dart';
 import 'package:crystal_ui/ui/projects.dart';
+import 'package:crystal_ui/ui/quantitation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'tutorial_test.dart' show DemoApi;
@@ -69,7 +70,74 @@ class StudyApi extends DemoApi {
   }
 }
 
+class _QuantLessonApi extends StudyApi {
+  @override
+  Future<dynamic> getJson(String path) async {
+    if (!path.contains('/project?id=')) return super.getJson(path);
+    return <String, dynamic>{
+      'id': 'p',
+      'name': 'demo',
+      'assets': [
+        for (final name in ['未知', '标准1', '标准3', '标准6', '空白', '质控4', '其他'])
+          <String, dynamic>{
+            'id': name,
+            'name': '定量练习-$name.csv',
+            'kind': 'raman',
+            'metadata': {
+              'axis': 'cm⁻¹',
+              'channels': ['counts'],
+              'range': [450, 480]
+            },
+          }
+      ],
+      'results': [],
+    };
+  }
+}
+
 void main() {
+  testWidgets('quantitation warm-up responds to QC failure and reset',
+      (t) async {
+    await t.pumpWidget(const MaterialApp(
+        home: Scaffold(body: LessonModel(lesson: quantitationOp))));
+    expect(find.textContaining('回收率 100%'), findsOneWidget);
+    await t.drag(find.byType(Slider), const Offset(500, 0));
+    await t.pumpAndSettle();
+    expect(find.textContaining('质控未通过'), findsOneWidget);
+    await t.tap(find.byTooltip('重新尝试'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('回收率 100%'), findsOneWidget);
+  });
+
+  testWidgets('practice dialog receives only the issued spectra', (t) async {
+    await t.binding.setSurfaceSize(const Size(1440, 1000));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = _QuantLessonApi();
+    addTearDown(api.close);
+    const ids = ['未知', '标准1', '标准3', '标准6', '空白', '质控4'];
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: ProjectsDialog(api: api, practice: {
+      ...lab,
+      'key': quantitationOp,
+      'method': quantitationOp,
+      'chapter': quantitationOp,
+      'title': '用标准样反算未知浓度',
+      'state': {'project': 'p', 'asset': '未知', 'quantitation_assets': ids},
+    }))));
+    await t.pumpAndSettle();
+    await t.tap(find.text('打开光谱定量'));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final dialog =
+        t.widget<QuantitationDialog>(find.byType(QuantitationDialog));
+    expect(dialog.asset['id'], '未知');
+    expect(dialog.assets.map((v) => v['id']), ids);
+    await t.tap(find.text('取消'));
+    await t.pumpAndSettle();
+    expect(api.verified, 0);
+  });
+
   testWidgets('welcome opens the selected learning track or the handbook',
       (t) async {
     final visits = <String?>[];

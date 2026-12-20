@@ -138,7 +138,7 @@ aside,.why{padding:12px 16px;background:#e5efff;border-left:3px solid #1758d1;bo
 nav,header button,.jump,.why span,.screen{display:none}.print{display:inline}.continuation{display:block;break-before:page}
 small{letter-spacing:1px}.brand{width:15mm;height:15mm;margin:3mm 1mm 0 4mm}header small{color:#1758d1}
 .contents{display:grid;grid-template-columns:1fr 1fr;gap:20px;border-top:2px solid #1758d1;margin-top:24px}
-.contents a{display:flex;justify-content:space-between;color:#132748;text-decoration:none;font-size:9.5pt;line-height:1.55;border-bottom:1px solid #d9e3f1}.contents a b{font:10pt/1.55 Arial;color:#21529d}
+.contents a{display:flex;justify-content:space-between;color:#132748;text-decoration:none;font-size:9.5pt;line-height:1.44;border-bottom:1px solid #d9e3f1}.contents a b{font:10pt/1.44 Arial;color:#21529d}
 .contents h3{color:#1758d1}
 article h2{font-size:21pt;border-bottom:2px solid #21529d;padding-bottom:12px}
 h3{font-size:13pt;margin:16px 0 4px}

@@ -28,8 +28,8 @@ class Learning(TestCase):
 
     def test_library(self):
         data=self.act("catalog")
-        self.assertEqual(len(data["lessons"]),31)
-        self.assertEqual(len(data["chapters"]),28)
+        self.assertEqual(len(data["lessons"]),32)
+        self.assertEqual(len(data["chapters"]),29)
         self.assertEqual(self.db.list(),[])
         self.assertEqual(len({v["key"] for v in LABS}),len(LABS))
         for item in data["lessons"]:
@@ -39,7 +39,7 @@ class Learning(TestCase):
             path=Path(self.act("export")["path"])
             self.assertEqual(path.read_bytes(),learning_docs.html())
             self.assertNotEqual(path,Path(self.act("export")["path"]))
-            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),31)
+            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),32)
         docs=Path(__file__).resolve().parents[1]/"docs"
         self.assertEqual((docs/"专业使用说明书.md").read_text(encoding="utf8"),learning_docs.markdown())
         self.assertEqual((docs/"工具实操课程.md").read_text(encoding="utf8"),learning_docs.markdown(True))
@@ -122,6 +122,15 @@ class Learning(TestCase):
         if key=="paired":
             items=[dict(id=v["id"]) for v in self.db.overview(p)["assets"] if v["name"].startswith("联合")]
             return self.db.calculate(p,a,method,dict(mode="treatment",items=items))
+        if key=="quantitation":
+            samples = []
+            for asset, (role, ref) in zip(c["quantitation_assets"], [
+                    ("blank", None), ("standard", 1), ("standard", 3), ("standard", 6),
+                    ("qc", 4), ("unknown", None)]):
+                samples.append(dict(asset=asset, role=role, **({"concentration": ref} if ref else {})))
+            return self.db.calculate(p, a, method, dict(analyte="X", unit="mg/L", signal="counts",
+                feature="height", baseline="linear", lo=460, hi=468, channel=0, tolerance_pct=10,
+                confirmed=True, samples=samples))
         if key=="methods":
             refs=[dict(id=v["id"],version=v["params"]["provenance"]["version"],
                        output_sha256=v["params"]["provenance"]["output_sha256"])

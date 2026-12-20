@@ -148,6 +148,15 @@ class _LessonModelState extends State<LessonModel> {
   Widget build(BuildContext context) {
     final k = math.max(0, selection);
     switch (widget.lesson) {
+      case 'quantitation':
+        final result = setting ?? 4.0;
+        final recovery = (result / 4 * 100).round();
+        final pass = recovery >= 90 && recovery <= 110;
+        return card(
+            '质控样标称 4 mg/L。拖动反算浓度，观察回收率能否通过 ±10% 容差。',
+            slider(3.2, 4.8, 20, result, '${result.toStringAsFixed(2)} mg/L'),
+            '反算 ${result.toStringAsFixed(2)} mg/L，回收率 $recovery%。'
+            '${pass ? "质控通过。还需确认未知样在标定范围内。" : "质控未通过，暂不报告未知样浓度。"}');
       case 'map':
         return map();
       case 'replay':

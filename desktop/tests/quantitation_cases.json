@@ -1,0 +1,10 @@
+[
+  {"id":"pass_alpha","standards":[[1,9],[3,15],[6,24]],"blank":4,"qc":[4,18],"unknown":21,"qc_pass":true,"prediction":5},
+  {"id":"pass_bravo","standards":[[1,10],[6,20],[12,32]],"blank":5,"qc":[10,28],"unknown":22,"qc_pass":true,"prediction":7},
+  {"id":"pass_charlie","standards":[[2,13],[5,28],[10,53]],"blank":1,"qc":[9,48],"unknown":33,"qc_pass":true,"prediction":6},
+  {"id":"pass_delta","standards":[[5,10],[10,15],[15,20],[25,30]],"blank":3,"qc":[21,26],"unknown":17,"qc_pass":true,"prediction":12},
+  {"id":"fail_high","standards":[[2,13],[4,21],[8,37]],"blank":2,"qc":[5,33],"unknown":29,"qc_pass":false,"prediction":null},
+  {"id":"fail_low","standards":[[3,16],[7,28],[10,37]],"blank":3,"qc":[8,19],"unknown":25,"qc_pass":false,"prediction":null},
+  {"id":"pass_unknown_above","standards":[[1,11],[4,17],[7,23],[9,27]],"blank":4,"qc":[6,21],"unknown":33,"qc_pass":true,"prediction":null},
+  {"id":"pass_unknown_below","standards":[[4,19],[7,28],[11,40],[14,49]],"blank":5,"qc":[8,31],"unknown":13,"qc_pass":true,"prediction":null}
+]

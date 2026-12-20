@@ -314,6 +314,9 @@ class Projects:
         elif operation=="extension":
             from .extensions import calculate
             params,data=calculate(self,asset,options,previous)
+        elif operation=="quantitation":
+            from .quantitation import calculate
+            params, data, inputs = calculate(self, asset, options)
         elif operation=="gem_report":
             from .gem_report import calculate
             params,data,inputs=calculate(self,asset,options,previous)

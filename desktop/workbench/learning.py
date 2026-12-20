@@ -29,6 +29,9 @@ def state(store,key):
     if not row or row["kind"]!=BY_KEY[key]["kind"]:
         raise ValueError("请从学习中心开始本课。")
     result=dict(row)
+    if key=="quantitation":
+        from .quantitation_lab import sources
+        result["quantitation_assets"] = sources(store, result["project"])
     if key=="methods":
         with store.connect() as db:
             seed=db.execute("""SELECT id FROM results WHERE project=? AND asset=?
@@ -68,6 +71,9 @@ def start(store,lab):
         guide=tutorial.progress(store,group["project"]) if group else tutorial.create(store,kind)
         project=guide["project"]
         asset=guide["asset"]
+        if key=="quantitation":
+            from .quantitation_lab import create
+            asset = create(store, project)
         if key=="ticks":
             asset=store.result(project,guide["result"])["params"]["measured"]
         elif key=="group":
@@ -243,6 +249,9 @@ def valid(store,lab,context,record,folder=None,copy=None):
         return False
     if key not in ("worksheet","identifier","fieldbook","spread") and record["asset"]!=context["asset"]:
         return False
+    if key=="quantitation":
+        from .quantitation_lab import verify
+        return verify(store, context, record)
     if key=="plugin":
         from .extension_contract import EXAMPLES,checksum
         from .analysis import selected_series

@@ -18,6 +18,13 @@ HEADERS = {
 
 def headers(data, keys):
     names = dict(HEADERS)
+    if data.get("quantitation"):
+        q = data["quantitation"]
+        unit, response = q["unit"], q["response_unit"]
+        names.update(name="原件", role="用途", reference=f"参考浓度 ({unit})",
+                     response=f"响应 ({response})", predicted=f"反算浓度 ({unit})",
+                     uncertainty=f"反算标准误估计 ({unit})", recovery_pct="回收率 (%)",
+                     residual=f"标准样响应残差 ({response})", status="定量状态")
     if data.get("spectral_stats") or data.get("scan"):
         scan=data.get("scan",{})
         if scan:
@@ -78,6 +85,8 @@ def matrix(data):
         measurements.update(("x", "y"))
 
     def value(key, raw):
+        if key == "role" and data.get("quantitation"):
+            return {"standard": "标准样", "blank": "空白", "qc": "质控样", "unknown": "未知样"}.get(raw, raw)
         if key in measurements and type(raw) is int:
             return float(raw)
         # Convert only plain CIF numbers. Keep uncertainties, placeholders and IDs intact.
