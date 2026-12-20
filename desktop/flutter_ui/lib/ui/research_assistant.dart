@@ -59,6 +59,8 @@ class _AssistantState extends State<ResearchAssistant> {
   Map? data;
   final question = TextEditingController();
   final model = TextEditingController();
+  int? _channel;
+  List get _channels => widget.asset?['metadata']?['channels'] as List? ?? const [];
   late final String? example = _examples[widget.asset?['kind']];
   late final flow = TextEditingController(text: example);
   @override
@@ -99,6 +101,7 @@ class _AssistantState extends State<ResearchAssistant> {
           'project': widget.project,
           if (action == 'draft') ...{
             'asset': widget.asset!['id'],
+            if (_channel != null) 'channel': _channel,
             'query': flow.text.trim()
           } else ...{
             'result': widget.result,
@@ -235,7 +238,23 @@ class _AssistantState extends State<ResearchAssistant> {
           const Text('要起草工作流或写图注，请在项目中选中原件或分析结果，再打开科研助手。')
       ];
   List<Widget> draft() => [
-        const Text('从第一个通道起草。仅识别常用步骤和参数，请核对未识别的要求和默认值。'),
+        if (_channels.isNotEmpty)
+          DropdownButton<int>(
+            key: const ValueKey('assistant-draft-channel'),
+            isExpanded: true,
+            value: _channel ?? -1,
+            items: [
+              const DropdownMenuItem(value: -1, child: Text('按输入的通道编号，未指定时用第 1 通道')),
+              for (final (i, label) in _channels.indexed)
+                DropdownMenuItem(value: i,
+                  child: Text('第 ${i + 1} 通道 · $label', overflow: TextOverflow.ellipsis)),
+            ],
+            onChanged: busy ? null : (value) => setState(() {
+              _channel = value == -1 ? null : value;
+              reset();
+            }),
+          ),
+        const Text('仅识别常用步骤和参数，请核对未识别的要求和默认值。'),
         field(flow, '按顺序输入处理步骤'),
         Wrap(spacing: 10, children: [
           go('生成流程草稿', Icons.account_tree_outlined),
@@ -244,11 +263,19 @@ class _AssistantState extends State<ResearchAssistant> {
                   ? null
                   : () => setState(() {
                         flow.text = example!;
+                        _channel = null;
                         reset();
                       }),
               child: const Text('恢复示例'))
         ]),
         if (data != null) ...[
+          if (data!['source'] case final Map source)
+            SelectableText([
+              if (source['channel'] is int) '第 ${source["channel"] + 1} 通道 · ${source["label"]}',
+              '原件 SHA-256 · ${source["sha256"]}',
+            ].join('\n')),
+          if ((data!['spec']['nodes'] as List).any((n) => n['op'] == 'fit' && n['from'] == 'peaks'))
+            const Text('寻峰后将暂停，请从峰表复核并选择拟合初值。'),
           for (final n in [
             ...data!['spec']['nodes'],
             ...?data!['spec']['output']

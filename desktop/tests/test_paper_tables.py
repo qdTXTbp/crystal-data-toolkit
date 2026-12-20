@@ -60,6 +60,29 @@ class PaperTables(unittest.TestCase):
     def save(self,**kwargs):
         return self.db.calculate(self.project,self.a["asset"],"paper_table",dict(self.params,**kwargs))
 
+    def test_external_sample_preserves_owner_and_source_version(self):
+        from workbench import paper_sources, project_package
+        home, original = self.project, self.original
+        other = self.db.create("other")["id"]
+        self.project = other
+        self.original = self.db.import_file(other,"original.csv","table",self.raw)["id"]
+        external = self.make("3.67","0.01")
+        self.project, self.original = home, original
+        rows = paper_sources.catalog(self.db,dict(project=home,result=self.a["id"],query="other"))
+        self.assertEqual([r["id"] for r in rows["items"]],[external["id"]])
+        options = dict(sources=[self.a["id"],external["id"]],labels={})
+        with self.assertRaises((ValueError,LookupError)):
+            self.save(**options)
+        output = self.save(**options,source_projects={external["id"]:other})
+        paper_sources.verify(self.db,output)
+        row = output["data"]["paper_table"]["sources"][-1]
+        self.assertEqual((row["project"], row["sample"],row["version"]),(other,"other",1))
+        with self.db.connect() as conn:
+            self.assertIn(other,project_package.scope(conn,home)[0])
+            conn.execute("UPDATE results SET data='{}' WHERE id=?",(external["id"],))
+        with self.assertRaises(ValueError):
+            paper_sources.verify(self.db,output)
+
     def test_preview_save_export(self):
         from server import routes_desktop as api
         with patch.object(api,"store",return_value=self.db),patch.object(

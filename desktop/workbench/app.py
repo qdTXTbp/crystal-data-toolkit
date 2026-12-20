@@ -144,6 +144,9 @@ def _instrument_summary(asset):
 
 def verify_calibration(store, result):
     """Check the source model and any attached workflow before reusing a result."""
+    if result["operation"] == "paper_table":
+        from .paper_sources import verify
+        verify(store, result)
     if result["operation"] in ("quantitation", "pls") and (
             "quant_group" in result["data"] or "quant_group" in result["params"]["provenance"]):
         from .workflow_quantitation import verify_record

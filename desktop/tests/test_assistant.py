@@ -47,7 +47,8 @@ class Assistant(TestCase):
         g=self.act("draft",asset=self.a,query=q)["spec"]
         self.assertEqual(g,workflows.validate(g))
         self.assertEqual(g["nodes"][1]["options"],dict(spikes="repair",smooth="sg",window=7,baseline="linear"))
-        self.assertEqual(g["nodes"][3]["options"],dict(threshold=7,distance=12,lo=450,hi=480))
+        self.assertEqual(g["nodes"][2], {"op":"peaks", "from":"preprocess", "options":dict(threshold=7,distance=12)})
+        self.assertEqual(g["nodes"][3], {"op":"fit", "from":"peaks", "options":dict(lo=450,hi=480)})
         self.assertEqual(g["output"][2]["options"]["formats"],["html","pdf"])
         self.assertEqual(queries.draft("structure",dict(query="CIF 晶胞参数和模拟衍射 波长 1.5406"))["nodes"][2]["options"]["wavelength"],1.5406)
         self.assertEqual(queries.draft("gem",dict(query="宝石观察"))["nodes"][-1]["op"],"gem")
@@ -56,6 +57,41 @@ class Assistant(TestCase):
                 self.act("draft",asset=self.a,query=bad)
         with self.db.connect() as db:
             self.assertEqual(db.execute("SELECT COUNT(*) FROM workflow_templates").fetchone()[0],0)
+
+    def test_draft_channel_and_review(self):
+        raw = b"Raman shift (cm-1),A,B\n460,0,1\n461,1,0\n462,0,2\n463,1,0\n464,0,1\n"
+        asset = self.db.import_file(self.p, "two.csv", "raman", raw)["id"]
+        result = self.act("draft", asset=asset, query="第2通道，寻峰，拟合")
+        self.assertEqual(result["spec"]["channel"], 1)
+        self.assertEqual(result["source"]["sha256"], sha256(raw).hexdigest())
+        self.assertEqual(result["source"]["channel"], 1)
+        self.assertEqual(result["spec"]["nodes"][-1]["from"], "peaks")
+        standalone = self.act("draft", asset=asset, query="高斯拟合，阈值 7", channel=1)
+        self.assertEqual(standalone["spec"]["nodes"][-1]["options"]["threshold"], 7)
+        for query, channel in (("第2通道寻峰", 0), ("寻峰", 2), ("寻峰", True), ("拟合后寻峰", 1)):
+            with self.subTest(query=query, channel=channel), self.assertRaises(ValueError):
+                self.act("draft", asset=asset, query=query, channel=channel)
+        self.https.assert_not_called()
+
+    def test_instrument_digest_and_identity_stay_local(self):
+        from workbench import instrument_methods
+        path = self.db.path.parent / "private-method.csv"
+        raw = b"parameter,value\ntechnique,private-parameter\n"
+        path.write_bytes(raw)
+        config = dict(project=self.p, asset=self.a, path=str(path), title="private-title",
+                      vendor="other", model="private-model")
+        preview = instrument_methods.handle(self.db, config)
+        record = instrument_methods.handle(self.db, dict(config, save=True, review_sha256=preview["review_sha256"]))
+        path.unlink()
+        note = self.act("note", result=record["id"])
+        self.assertIn("公开参数交换表", note["text"])
+        self.assertEqual(note["trace"]["instrument_method"]["sha256"], sha256(raw).hexdigest())
+        self.assertNotIn("private-parameter", pack(note))
+        self.assertTrue(any("固件" in warning for warning in note["warnings"]))
+        preview = self.act("preview", result=record["id"], include_metrics=True)
+        self.assertNotIn("private-", preview["payload"])
+        self.assertNotIn(sha256(raw).hexdigest(), preview["payload"])
+        self.https.assert_not_called()
 
     def test_local_source(self):
         before=self.db.asset(self.p,self.a)["content"]

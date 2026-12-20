@@ -1075,3 +1075,11 @@ POST `/api/desktop/instruments/inbox` 的 scan 与 import 支持相同的 profil
 - scan 的 items 可带 acquisition，含 run、started、observed、status、sha256（原始回执字节）、可选 method_sha256 和唯一匹配时的 method_result、method_title、method_output_sha256。光谱尚未出现时可展示同名回执，不能导入。状态 running 等待，timeout、failed、cancelled 报错。
 - import 带回执时须提交 receipt_sha256 和既有 sha256。要求原件与回执共同稳定。保存 metadata.instrument_source.acquisition 和校验用回执文本。项目概览与结果输入不返回回执原文。恢复时核对原件、回执字节及方法链接，不依赖本机档案或采集目录。
 - POST `/api/desktop/instruments/profiles` 使用 `{action:"capabilities",kind:"uvvis"}`，kind 亦可为 ir 或 raman。返回本机当前版本 items，每条包括档案身份、permissions、enabled、blocked、can_receive、can_query、can_control 和 counts（files、receipts、methods、comparisons、rebuild_pass、rebuild_fail、reports、batches、queries）。无许可证明编号、设备地址、路径及样品清单。can_control 固定为 false。
+
+### 通道交换、跨样品论文表、对照堆叠和助手草稿
+
+- POST `/api/desktop/project/jws/export` 接收 project、asset。核对归档代码、点数与坐标，以原始方向生成每通道 JDX、points.csv 与 signals.json。清单格式 crystal.jws-signals/1，顶层通道号及 CSV 点号从 1 开始，原始 source.jws 维持零基。未知代码在交换文件中以问号标记。返回 path、output、points、channels 和 warnings。
+- POST `/api/desktop/paper/sources` 传当前 project 和首个来源 result，按同操作搜索其他项目。query 检索项目名或文件名，offset 从 0 开始，每页 50 条。include 只查列出的最多 32 个结果 ID。返回 items、more。目录仅供选择，合并时再核对轴、单位、列与版本。
+- POST `/api/desktop/tables/paper` 预览和 project/analyze 的 paper_table 参数可选 source_projects，键为外部结果 ID，值为所属项目 ID。首项限本项目。跨项目与定量来源逐项存 project、sample 和输出摘要。公开三线表可配对 predicted 与 uncertainty，明确为反算标准误。组分或单位不同拒绝。模型不同警告并逐项列示。归档项目包的关联项目范围随来源扩展。
+- contrast 的 options.stack 可设 step 与 order。step 必填非零，绝对值小于 10¹⁰⁰。order 为完整一基顺序，含排除项。每个面板跳过排除项后按次序从 0 起乘步长。显示量另存 display_offsets，未改动原始统计。
+- POST `/api/desktop/assistant` 的 draft 可传零基 channel 或在提示中用一基通道编号，两者不符时停止。响应含 spec 与 source（原件编号及摘要，光谱另有 channel 和 label）。先寻峰再拟合时 fit.from=peaks，寻峰参数只放在 peaks。本地仪器方法、PLS1 与厂商结果对照草稿核对附件或来源模型，外发仍须逐次确认。

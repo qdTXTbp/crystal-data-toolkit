@@ -38,7 +38,7 @@ def envelope(body,facts):
     options=["conditions","units","replicates","source","limits"]
     if facts["kind"] in ("structure","xrd"):
         options.append("crystal")
-    if facts["method"] == "quantitation":
+    if facts["method"] in ("quantitation", "pls", "vendor_comparison"):
         options.append("calibration")
     if facts["method"] in ("fit","joint_fit"):
         options.append("residual")

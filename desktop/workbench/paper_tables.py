@@ -22,6 +22,8 @@ def fields_for(record):
     if not keys or record["operation"]=="paper_table":
         raise ValueError("请选择包含表格行的原始分析结果。")
     pairs={}
+    if record["operation"]=="quantitation" and {"predicted","uncertainty"} <= set(keys):
+        pairs["predicted"]="uncertainty"
     if record["operation"]=="fit":
         pairs={k:k+"_err" for k in keys if k+"_err" in keys}
     if "raw_y" in keys and "raw_y_error" in keys:
@@ -96,7 +98,15 @@ def compose(db, project, asset, options, inputs, *, preview=False):
     if (not isinstance(ids,list) or not 1<=len(ids)<=32 or
             any(not isinstance(k,str) for k in ids) or len(set(ids))!=len(ids)):
         raise ValueError("请选择 1–32 个不同的结果版本。")
+    from . import paper_sources
+    owners=paper_sources.owners(project,ids,options)
     first=db.result(project,ids[0])
+    models=set()
+    qualified=bool(owners) or first["operation"] in ("quantitation","pls")
+    samples={}
+    if qualified:
+        with db.connect() as conn:
+            samples=dict(conn.execute("SELECT id,name FROM projects"))
     if first["asset"]!=asset["id"]:
         raise ValueError("首个结果必须属于当前数据文件。")
     schema=fields_for(first)
@@ -133,17 +143,19 @@ def compose(db, project, asset, options, inputs, *, preview=False):
     total=0
     required=list(dict.fromkeys(k for s in visible for k in (s["key"],combine.get(s["key"])) if k))
     verified_inputs={v["id"]:v for v in inputs}
-    def verify(item):
+    def verify(item, fallback):
         key=item["id"]
+        owner=item.get("project",fallback)
         if key not in verified_inputs:
-            owner=item.get("project",project)
             verified_inputs[key]=input_record(db.asset(owner,key))
             verified_inputs[key]["project"]=owner
             inputs.append(verified_inputs[key])
-        if item["sha256"]!=verified_inputs[key]["sha256"]:
+        if (owner!=verified_inputs[key].get("project",project)
+                or item["sha256"]!=verified_inputs[key]["sha256"]):
             raise ValueError("来源文件与结果记录不一致。")
     for index,source_id in enumerate(ids,1):
-        record=first if index==1 else db.result(project,source_id)
+        owner=owners.get(source_id,project)
+        record=first if index==1 else db.result(owner,source_id)
         data=record["data"]
         trace=record["params"].get("provenance",{})
         checksum=sha256(pack(data).encode()).hexdigest()
@@ -151,6 +163,11 @@ def compose(db, project, asset, options, inputs, *, preview=False):
             raise ValueError(f"第 {index} 个结果的校验值不一致。")
         if record["operation"]!=first["operation"] or data.get("axis")!=first["data"].get("axis"):
             raise ValueError("只可合并同一分析方法、相同横轴物理量与单位的结果。")
+        if qualified and (trace.get("output_sha256")!=checksum or not trace.get("version")):
+            raise ValueError("跨样品或定量合并须使用可追溯的结果版本。")
+        calibration=paper_sources.calibration(db,record,first)
+        if calibration:
+            models.add(calibration["model_sha256"])
         available=fields_for(record)
         for k in required:
             if k not in available or schema[k]["heading"]!=available[k]["heading"] or (
@@ -161,11 +178,11 @@ def compose(db, project, asset, options, inputs, *, preview=False):
             raise ValueError(f"第 {index} 个结果的不确定度显示规则不一致，请统一列设置或指定合并格式。")
         if any(data.get(k)!=first["data"].get(k) for k in ("ylabel","ylabel_right","normalization")):
             raise ValueError("纵轴单位或归一化条件不同，不能直接合并。")
-        source=asset if record["asset"]==asset["id"] else db.asset(project,record["asset"])
+        source=asset if record["asset"]==asset["id"] else db.asset(owner,record["asset"])
         source_info=input_record(source)
-        verify(source_info)
+        verify(source_info,owner)
         for item in trace.get("inputs",[]):
-            verify(item)
+            verify(item,owner)
         ancestor=source
         lineage=[]
         visited={source["id"]}
@@ -177,11 +194,13 @@ def compose(db, project, asset, options, inputs, *, preview=False):
             if parent in visited:
                 raise ValueError("表格版本链存在重复来源。")
             visited.add(parent)
-            verify({"id":parent,"sha256":sheet["source_sha256"]})
+            verify({"id":parent,"sha256":sheet["source_sha256"]},owner)
             lineage.append(dict(id=parent,sha256=sheet["source_sha256"]))
-            ancestor=db.asset(project,parent)
+            ancestor=db.asset(owner,parent)
         version=trace.get("version")
         default=f"{index} · {source['name'][:54]} v{version or '?'}"
+        if owners:
+            default=f"{index} · {samples[owner][:28]} · {source['name'][:32]} v{version}"
         label=text(given.get(source_id,default),80,"样品名称")
         if label in labels.values():
             raise ValueError("样品名称重复，请区分文件或版本。")
@@ -190,6 +209,10 @@ def compose(db, project, asset, options, inputs, *, preview=False):
         sources.append(dict(result=source_id,version=version,method=record["operation"],
                             asset=record["asset"],name=source["name"],sha256=source_info["sha256"],
                             output_sha256=checksum,ancestors=lineage,label=label,first=total+1,count=count))
+        if qualified:
+            sources[-1].update(project=owner,sample=samples[owner])
+        if calibration:
+            sources[-1]["calibration"]=calibration
         total+=count
         if total*(len(required)+3)>3000000 or total>1000000:
             raise ValueError("合并结果过大，请减少样品或列数。")
@@ -236,16 +259,29 @@ def compose(db, project, asset, options, inputs, *, preview=False):
             raise ValueError("数据表行数与结果不符。")
         if absent:
             warnings.append(f"{label} · {absent} 个估计值缺少不确定度，仅显示估计值。")
-    if len(ids)>1:
+    if owners:
+        warnings.append("此表引用其他项目。导出项目包将同时带出关联项目，请先核对共享范围。")
+    if models:
+        q=first["data"][first["operation"]]
+        warnings.append(f"定量组分 {q['analyte']}，单位 {q['unit']}。各行保留原始质控判定，未报告的浓度不补零。")
+        if len(models)>1:
+            warnings.append("此表包含不同的标定模型，仅逐项列示，不能据此合并估计或推断可比性。")
+        if "predicted" in combine:
+            warnings.append("反算浓度的配对误差仅为单次响应标准误估计，未涵盖配标、空白及系统误差。")
+    elif len(ids)>1:
         warnings.append("按选择顺序逐行合并，行号不代表峰配对。比较前请核对实验条件和处理参数。")
     if mode!="separate" and not combine:
         warnings.append("未找到可配对的误差列，保留独立列。")
     spec=dict(sources=ids,labels=labels,fields=fields,mode=mode,digits=digits,title=title,note=note)
+    if owners:
+        spec["source_projects"]=owners
     if preview:
         return dict(fields=list(schema.values()),headings=headings,rows=list(shown),count=total,
                     warnings=warnings,labels=labels,combined=combine)
     info=dict(title=title,note=note,sources=sources,headings=headings,combined=combine,
               raw_head=[headings[0],"结果 ID","源行号",*[schema[k]["heading"] for k in required]],raw_rows=raw)
+    if qualified:
+        info["qualified_sources"]=True
     if mode=="sheet":
         info["sheet_uncertainty"]={k:schema[k]["uncertainty"] for k in combine}
     return spec,dict(summary=f"{title} · {len(ids)} 个结果 · {total} 行",rows=shown,

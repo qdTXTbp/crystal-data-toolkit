@@ -1,4 +1,5 @@
 """Local research drafts, with optional consent-bound prioritisation of checks."""
+import json
 import math
 from hashlib import sha256
 from pathlib import Path
@@ -86,6 +87,9 @@ def verified(store,body):
                 or any(origin.get(k)!=cfg.get(k) for k in ("lo","hi","channel","compare"))):
             raise ValueError("派生谱段与原谱区间来源不一致，请重新派生。")
     verify_calibration(store, result)
+    if result["operation"] in ("instrument_method", "vendor_comparison", "pls"):
+        from .assistant_evidence import verify
+        result = dict(result, local_checks=verify(store, result, primary["kind"]))
     if result["operation"]=="joint_fit":
         references=result["params"]["sources"]
         if len(references)!=len(inputs):
@@ -116,6 +120,9 @@ def method_text(result,kind):
         if op=="peaks" and not p.get("preparation"):
             text+=f"，基线 {p['baseline']}"
         return text
+    if op in ("instrument_method", "vendor_comparison", "pls"):
+        from .assistant_evidence import method_text as local_method
+        return local_method(result)
     if op == "quantitation":
         from .quantitation_plot import method
         return " ".join(method(result["data"], figure=False))
@@ -258,6 +265,28 @@ def describe(result,asset,intent):
             warnings.append("请核对初始标定与本次沿用版本，并确认本批质控与原标准独立。")
         if q["qc_status"] != "pass":
             warnings.append("本批独立质控缺失或未通过，不能报告未知样浓度。")
+        reconstruction = q.get("reconstruction")
+        if reconstruction and reconstruction["status"] != "pass":
+            warnings.append("本地重建曲线超出允许浓度差，即使质控通过也不能报告未知样浓度或沿用该模型。")
+    if op == "pls":
+        from .assistant_evidence import blocked
+        q = data["pls"]
+        if blocked(q):
+            warnings.append("PLS1 验证或质控条件不满足。请核对分组折外 Q²、独立测试和本批质控，不报告未知样浓度。")
+        if q.get("source"):
+            warnings.append("请核对初始 PLS1 模型、锁定的测试集与本批质控是否独立。")
+        withheld = sum(row["role"] == "unknown" and row.get("predicted") is None for row in data["rows"])
+        if withheld:
+            warnings.append(f"{withheld} 份未知样未报告浓度，请逐项核对谱域、浓度范围和停报原因。")
+    if op == "vendor_comparison":
+        from .assistant_evidence import blocked
+        if blocked(result.get("local_checks", {})):
+            warnings.append("原定量结果存在未通过的验证、质控或重建条件，配对差异仅供排查。")
+    if op == "instrument_method":
+        missing_identity = [label for k, label in (("model","机型"), ("software","软件版本"), ("firmware","固件版本"))
+                            if not data["method"].get(k)]
+        if missing_identity:
+            warnings.append("仪器方法未登记" + "、".join(missing_identity) + "，请对照原厂记录。")
     if op == "series_trend":
         warnings.append("帧间趋势不能直接解释成反应速率或浓度变化。请复核采集间隔与测量条件。")
     if op=="spectrum_window":
@@ -310,7 +339,7 @@ def describe(result,asset,intent):
     warnings=list(dict.fromkeys(str(w) for w in warnings))
     title=f"{analysis.KINDS[kind]} · {LABELS[op]}"
     method=method_text(result,kind)
-    if op != "quantitation" and "channel" in p and type(p["channel"]) is int:
+    if op not in ("quantitation", "pls") and "channel" in p and type(p["channel"]) is int:
         method=f"第 {p['channel']+1} 通道，"+method
     if origin.get("method") == "beam_correction":
         method = (f"输入为校正派生谱，来源 v{origin['version']}，{origin['unit']}，"
@@ -351,6 +380,10 @@ def describe(result,asset,intent):
         from .quantitation_plot import lineage
         trace["quantitation"] = lineage(data)
         trace["method_details"] = method
+    if op in ("instrument_method", "vendor_comparison", "pls"):
+        from .assistant_evidence import local_trace
+        trace[op] = local_trace(result)
+        trace["method_details"] = method
     if result.get("source_fits"):
         trace["source_fits"]=result["source_fits"]
     if origin.get("method")=="spectrum_window":
@@ -390,7 +423,16 @@ def _handle(store,body):
         if not isinstance(body.get("asset"),str):
             raise ValueError("请选择原件。")
         asset=store.asset(body["project"],body["asset"])
-        return dict(spec=assistant_queries.draft(asset["kind"],body))
+        spec = assistant_queries.draft(asset["kind"],body)
+        proof = input_record(asset)
+        source = dict(asset=asset["id"], sha256=proof["sha256"])
+        if asset["kind"] in analysis.AXIS:
+            channels = json.loads(asset["metadata"]).get("channels", [])
+            channel = spec["channel"]
+            if channel >= len(channels):
+                raise ValueError("请求的通道不在所选原件中，请先核对通道编号。")
+            source.update(channel=channel, label=channels[channel])
+        return dict(spec=spec, source=source)
     if not isinstance(body.get("result"),str) or not isinstance(body.get("intent"),str):
         raise ValueError("请选择已归档结果和草稿类型。")
     result,asset=verified(store,body)

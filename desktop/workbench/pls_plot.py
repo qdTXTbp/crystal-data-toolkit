@@ -26,7 +26,7 @@ def status(data):
             "归一化距离大于 1 表示超出模型适用域。空白项和破折号不代表零。")
 
 
-def method(data):
+def method(data, *, figure=True):
     q, m = data["pls"], data["metrics"]
     scaling = "启用" if q["scale"] else "关闭"
     return [
@@ -47,8 +47,9 @@ def method(data):
         f"独立测试 RMSEP 上限 {_number(q['max_rmsep'])} {q['unit']}，"
         f"质控回收率允许偏差 ±{_number(q['tolerance_pct'])}%。"
         "归一化距离为光谱重构均方根误差除以折外标准谱残差估计的参考上限。",
-        "上图按参考浓度对照校准拟合值、折外预测值与独立测试预测值。虚线表示预测值与参考值相等。"
-        "下图为校准和独立测试的预测值减参考值。标准样残差使用校准拟合值。质控与未知样见表。",
+        *(["上图按参考浓度对照校准拟合值、折外预测值与独立测试预测值。虚线表示预测值与参考值相等。"
+           "下图为校准和独立测试的预测值减参考值。标准样残差使用校准拟合值。质控与未知样见表。"]
+          if figure else []),
         "本地 PLS1 模型与厂商专有方法文件不兼容。模型 SHA-256 " + q["model_sha256"],
     ]
 

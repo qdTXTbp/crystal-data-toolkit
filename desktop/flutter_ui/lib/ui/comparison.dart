@@ -40,6 +40,111 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
   String? error;
   String direction = '001', palette = 'accessible';
   bool grayscale = false;
+  double? stackStep;
+  List<String> stackOrder = const [];
+
+  // Publish keeps the primary specimen first for provenance. Drawing order is
+  // independent, so selecting a specimen from another project first is safe.
+  List<String> get orderedIds => [
+        for (final id in stackOrder)
+          if (selected.containsKey(id)) id,
+        for (final id in selected.keys)
+          if (!stackOrder.contains(id)) id,
+      ];
+
+  Future<void> configureStack() async {
+    final catalog = {for (final item in widget.items) item['id'] as String: item};
+    final ids = orderedIds.where((id) => (selected[id]?['exclude'] ?? '') == '').toList();
+    if (ids.length < 2) {
+      setState(() => error = '请先勾选至少两条未排除的曲线。');
+      return;
+    }
+    final units = {
+      for (final id in ids)
+        (catalog[id]!['conditions']?['intensity_unit'] as String? ?? '').trim()
+    };
+    if (!normalize && (units.length != 1 || const {
+      '', '未知', '未注明', '未记录', 'unknown', 'n/a', 'na', '?', '-', '—'
+    }.contains(units.first.toLowerCase()))) {
+      setState(() => error = '原始强度堆叠须明确同一单位。可先启用独立归一化。');
+      return;
+    }
+    final unit = normalize ? '无量纲' : units.first;
+    var input = stackStep?.toString() ?? (normalize ? '1.2' : '');
+    String? issue;
+    final step = await showDialog<double>(
+        context: context,
+        builder: (context) => StatefulBuilder(
+            builder: (context, update) {
+              void move(int from, int to) =>
+                  update(() => ids.insert(to, ids.removeAt(from)));
+              return AlertDialog(
+                title: const Text('等距堆叠与纵向偏移'),
+                content: SizedBox(
+                    width: 510,
+                    height: 420,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(normalize
+                          ? '各谱先除以自身最大绝对强度，再按下列顺序平移。'
+                          : '请确认原始强度单位、测量设置与响应可比。'),
+                      Text(facets
+                          ? '每个分面单独从零开始。至少一组需有两条曲线。'
+                          : '首条不平移，后续逐条累加步长。正值向上，负值向下。'),
+                      const SizedBox(height: 10),
+                      TextFormField(
+                        key: const ValueKey('contrast-stack-step'),
+                        initialValue: input,
+                        autofocus: true,
+                        decoration: InputDecoration(
+                            labelText: '纵向步长 ΔY ($unit)', errorText: issue),
+                        onChanged: (value) {
+                          input = value;
+                          if (issue != null) update(() => issue = null);
+                        },
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(child: ListView.builder(
+                          itemCount: ids.length,
+                          itemBuilder: (_, i) {
+                            final item = catalog[ids[i]]!;
+                            return ListTile(
+                              key: ValueKey(ids[i]),
+                              contentPadding: EdgeInsets.zero,
+                              leading: Text('${i + 1}'),
+                              title: Text('${item["sample"]} · ${item["name"]}',
+                                  maxLines: 2, overflow: TextOverflow.ellipsis),
+                              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                                IconButton(tooltip: '上移曲线', icon: const Icon(Icons.arrow_upward),
+                                    onPressed: i == 0 ? null : () => move(i, i - 1)),
+                                IconButton(tooltip: '下移曲线', icon: const Icon(Icons.arrow_downward),
+                                    onPressed: i == ids.length - 1 ? null : () => move(i, i + 1)),
+                              ]),
+                            );
+                          })),
+                      const Text('已排除的谱不占位置。偏移只用于绘图，不改变峰顶强度或分组统计。'),
+                    ])),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () {
+                        final v = double.tryParse(input.trim());
+                        if (v == null || !v.isFinite || v == 0 || v.abs() >= 1e100) {
+                          update(() => issue = '请输入非零、有限且绝对值小于 10¹⁰⁰ 的数值。');
+                          return;
+                        }
+                        Navigator.pop(context, v);
+                      },
+                      child: const Text('应用堆叠'))
+                ],
+              );
+            }));
+    if (!mounted || step == null) return;
+    setState(() {
+      stackStep = step;
+      stackOrder = ids;
+      error = null;
+    });
+  }
   bool get structure => kind == 'structure';
   int get limit => structure ? 6 : 32;
   bool get gem => kind == 'gem';
@@ -95,6 +200,14 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                 'field': field,
                 'normalize': !gem && normalize,
                 if (!gem) 'palette': grayscale ? 'mono' : 'accessible',
+                if (!gem && stackStep != null)
+                  'stack': {
+                    'step': stackStep,
+                    'order': [
+                      for (final id in orderedIds)
+                        items.indexWhere((v) => v['id'] == id) + 1
+                    ]
+                  },
                 'facets': !gem && facets
               },
       });
@@ -142,7 +255,10 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                       };
                     } else {
                       selected.remove(id);
+                      stackOrder = stackOrder.where((key) => key != id).toList();
                     }
+                    if (selected.length < 2) stackStep = null;
+                    error = null;
                   })),
       if (current != null && !structure)
         Row(children: [
@@ -196,6 +312,9 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                         : (v) => setState(() {
                               kind = v!;
                               selected.clear();
+                              stackStep = null;
+                              stackOrder = const [];
+                              error = null;
                               group = 'project';
                             })),
                 if (structure) ...[
@@ -242,8 +361,11 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                   FilterChip(
                       label: const Text('独立归一化'),
                       selected: normalize,
-                      onSelected:
-                          busy ? null : (v) => setState(() => normalize = v)),
+                      onSelected: busy ? null : (v) => setState(() {
+                        normalize = v;
+                        stackStep = null;
+                        error = null;
+                      })),
                 if (!gem && !structure)
                   FilterChip(
                       label: const Text('按组分面'),
@@ -257,6 +379,23 @@ class _ComparisonDialogState extends State<ComparisonDialog> {
                       onSelected:
                           busy ? null : (v) => setState(() => grayscale = v)),
               ]),
+              if (!gem && !structure)
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  OutlinedButton.icon(
+                      key: const ValueKey('contrast-stack'),
+                      icon: const Icon(Icons.stacked_line_chart),
+                      label: const Text('堆叠与偏移'),
+                      onPressed: busy || selected.length < 2 ? null : configureStack),
+                  if (stackStep != null)
+                    InputChip(
+                        label: Text('ΔY 步长 $stackStep · ${normalize ? "无量纲" : "原始单位"}'),
+                        deleteButtonTooltipMessage: '取消堆叠，恢复叠加显示',
+                        onDeleted: busy ? null : () => setState(() {
+                          stackStep = null;
+                          stackOrder = const [];
+                          error = null;
+                        })),
+                ]),
               Text(structure
                   ? '选择 2–6 个 CIF。当前样品排在首位，其余按勾选顺序排列。锁定晶向、比例尺和元素图例。'
                   : gem

@@ -7,6 +7,9 @@ FIELDS = {"text":("x","y"), "line":("x",), "arrow":("x","y"), "band":("x","end")
 
 def offset_note(data):
     """Keep plotted ordinates distinct from measurements even outside the UI."""
+    if data.get("spectral_view", {}).get("stack"):
+        from .spectral_views import stack_note
+        return stack_note(data)
     notes = []
     for spec in data.get("display_offsets", []):
         axis = "右轴" if spec["side"] == "right" else "左轴"

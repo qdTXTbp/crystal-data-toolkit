@@ -158,6 +158,19 @@ class ReconstructedLine(TestCase):
         with self.assertRaises(ValueError):
             linear_model.verify_source(self.db, child)
 
+    def test_quantitative_table_keeps_uncertainty_and_rejects_mixed_analytes(self):
+        first = self.save(dict(self.opts, method_result=self.archive()))
+        other = self.save(dict(self.opts, analyte="Y"))
+        args = dict(mode="bracket", fields=[dict(key="name"),dict(key="predicted")])
+        with self.assertRaises(ValueError):
+            self.db.calculate(self.project, self.anchor["id"], "paper_table",
+                              dict(args, sources=[first["id"],other["id"]]))
+        table = self.db.calculate(self.project,self.anchor["id"],"paper_table",
+                                  dict(args, sources=[first["id"]]))
+        data = table["data"]["paper_table"]
+        self.assertEqual(data["combined"]["predicted"],"uncertainty")
+        self.assertEqual(data["sources"][0]["calibration"]["analyte"],"X")
+
     def test_original_calibration_without_method_remains_reusable(self):
         first = self.db.calculate(self.project, self.anchor["id"], "quantitation", self.opts)
         child = self.save(self.reuse(first))

@@ -34,6 +34,9 @@ def compare(db, primary, options, inputs, record_input):
     items=options["items"]
     group=options.get("group","project")
     kind=primary["kind"]
+    if "stack" in options and (kind not in analysis.AXIS or type(options.get("normalize", False)) is not bool
+                               or type(options.get("facets", False)) is not bool):
+        raise ValueError("堆叠仅适用于光谱或衍射曲线，请核对独立归一化和分面设置。")
     if kind == "structure":
         from .crystal_views import compare as project_cells
         return project_cells(db, primary, options, inputs, record_input)
@@ -121,4 +124,7 @@ def compare(db, primary, options, inputs, record_input):
         data.update(series=series,axis=analysis.AXIS[kind],ylabel="归一化强度" if normalized else next(iter(units)),
                     facets=bool(options.get("facets")),comparison=True,
                     spectral_view=spectral_views.layout(series, options))
-    return {k:v for k,v in options.items() if k in ("items","field","group","normalize","facets","palette")},data
+    params = {k:v for k,v in options.items() if k in ("items","field","group","normalize","facets","palette")}
+    if "stack" in options:
+        params["stack"] = spectral_views.stack(data, options["stack"], normalized)
+    return params, data

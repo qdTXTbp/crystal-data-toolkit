@@ -21,7 +21,7 @@ def status(data):
     return f"厂商读数对照（实验性） · {coverage}。逐样差值仅供复核，不证明方法等效。"
 
 
-def method(data):
+def method(data, *, figure=True):
     """Explain direction, coverage and the saved decision rule for every export."""
     q, m = data["vendor_comparison"], data["metrics"]
     unit = q["unit"]
@@ -37,8 +37,9 @@ def method(data):
         lines += [
             f"有效配对的平均偏差 {_number(m['bias'])} {unit}，均方根误差 {_number(m['rmse'])} {unit}，"
             f"平均绝对误差 {_number(m['mae'])} {unit}，最大绝对差 {_number(m['max_abs'])} {unit}。",
-            "上图虚线表示两种读数相同。下图以零为基准，短横线标出有效配对的正负容差限。",
         ]
+        if figure:
+            lines.append("上图虚线表示两种读数相同。下图以零为基准，短横线标出有效配对的正负容差限。")
         if m["paired"] == 1:
             lines.append("仅有一对有效读数，不能判断跨样品的偏差趋势。")
     else:

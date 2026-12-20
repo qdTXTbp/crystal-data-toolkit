@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 
+const _catalogPath = '/api/desktop/paper/sources';
+const _packageNote = '引用其他样品后，导出单项目包会一并包含关联样品项目及其原件。分享前请核对范围。';
+
 /// Table settings refer to result IDs, never to a mutable editor buffer.
 class PaperTableDialog extends StatefulWidget {
   const PaperTableDialog(
@@ -24,7 +27,12 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
   late final Map previous = revising ? widget.record['params'] : {};
   late final ids =
       List<String>.from(previous['sources'] ?? [widget.record['id']]);
+  late final owners =
+      Map<String, String>.from(previous['source_projects'] ?? {});
   late final labels = Map<String, String>.from(previous['labels'] ?? {});
+  // Only explicitly saved or renamed labels override the server's per-sample
+  // defaults. Adding a project or reordering rows can change those defaults.
+  late final pinnedLabels = labels.keys.toSet();
   late final title = TextEditingController(text: previous['title'] ?? '样品分析结果');
   late final note = TextEditingController(text: previous['note'] ?? '');
   late String mode = previous['mode'] ?? 'separate';
@@ -67,11 +75,12 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
     });
   }
 
-  Map<String, dynamic> spec() => {
+  Map<String, dynamic> spec({bool saving = false}) => {
         'sources': ids.toList(),
+        if (owners.isNotEmpty) 'source_projects': Map<String, String>.of(owners),
         'labels': {
           for (final id in ids)
-            if (labels.containsKey(id)) id: labels[id]
+            if (saving ? labels.containsKey(id) : pinnedLabels.contains(id)) id: labels[id]
         },
         'mode': mode,
         'digits': digits,
@@ -88,6 +97,55 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
           ]
       };
 
+  void register(Map r) {
+    final key = r['id'] as String;
+    byId[key] = {
+      ...r,
+      'params': {'provenance': {'version': r['version']}}
+    };
+    names[r['asset']] = r['filename'];
+  }
+
+  Future<void> restoreSources() async {
+    final missing = owners.keys.where((k) => !byId.containsKey(k)).toList();
+    if (missing.isEmpty) return;
+    final result = await widget.api.postJson(_catalogPath, {
+      'project': widget.project,
+      'result': ids.first,
+      'include': missing,
+    });
+    if (!mounted) return;
+    for (final item in result['items'] as List) {
+      if (missing.contains(item['id']) && item['project'] == owners[item['id']]) {
+        register(item);
+      }
+    }
+    if (!owners.keys.every(byId.containsKey)) {
+      throw const FormatException('部分关联样品或版本不可用。请移除缺失项或恢复关联项目后再预览。');
+    }
+  }
+
+  Future<void> addExternal() async {
+    if (busy || ids.length >= 32) return;
+    final items = await showDialog<List<Map>>(
+        context: context,
+        builder: (_) => _PaperSources(
+            api: widget.api,
+            project: widget.project,
+            result: ids.first,
+            selected: ids.toSet()));
+    if (!mounted || items == null || items.isEmpty) return;
+    edit(() {
+      for (final item in items) {
+        final key = item['id'] as String;
+        if (ids.contains(key) || item['project'] == widget.project) continue;
+        register(item);
+        owners[key] = item['project'];
+        ids.add(key);
+      }
+    });
+  }
+
   Future<void> submit(bool save) async {
     if (busy) return;
     setState(() {
@@ -95,13 +153,15 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
       error = '';
     });
     try {
+      await restoreSources();
+      if (!mounted) return;
       final key = {'project': widget.project, 'asset': widget.record['asset']};
       if (save) {
         final reply =
             await widget.api.postJson('/api/desktop/project/analyze', {
           ...key,
           'operation': 'paper_table',
-          'options': spec(),
+          'options': spec(saving: true),
           if (revising) 'parent': widget.record['id']
         });
         if (mounted) Navigator.pop(context, Map<String, dynamic>.from(reply));
@@ -130,7 +190,9 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
 
   String source(String id) {
     final r = byId[id];
-    return '${names[r?['asset']] ?? id} · v${r?['params']?['provenance']?['version'] ?? "?"} · ${r?['created'] ?? ''}';
+    if (r == null && owners.containsKey(id)) return '其他样品 · 待核对结果 $id';
+    final sample = owners.containsKey(id) ? '${r?["sample"]} · ' : '';
+    return '$sample${names[r?['asset']] ?? id} · v${r?['params']?['provenance']?['version'] ?? "?"} · ${r?['created'] ?? ''}';
   }
 
   Future<void> rename(String id, {bool column = false}) async {
@@ -159,8 +221,10 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
       if (column) {
         columns[id]!['alias'] = result;
       } else if (result.isEmpty) {
+        pinnedLabels.remove(id);
         labels.remove(id);
       } else {
+        pinnedLabels.add(id);
         labels[id] = result;
       }
     });
@@ -169,12 +233,22 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
   Widget sources() {
     final candidates = byId.keys
         .where((id) =>
+            (byId[id]!['project'] ?? widget.project) == widget.project &&
             byId[id]!['operation'] == byId[ids.first]?['operation'] &&
             !ids.contains(id))
         .toList();
     return ListView(children: [
       Text('已选 ${ids.length} / 32 · 首项为当前来源',
           style: Theme.of(context).textTheme.titleSmall),
+      Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton.icon(
+              key: const ValueKey('paper-add-external'),
+              onPressed: busy || ids.length >= 32 ? null : addExternal,
+              icon: const Icon(Icons.playlist_add_outlined),
+              label: const Text('从其他样品添加结果'))),
+      if (owners.isNotEmpty) Text(_packageNote,
+          style: TextStyle(color: Theme.of(context).colorScheme.primary)),
       for (final (i, id) in ids.indexed)
         ListTile(
             dense: true,
@@ -194,6 +268,8 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
                     tooltip: '移除样品',
                     onPressed: () => edit(() {
                           ids.remove(id);
+                          owners.remove(id);
+                          pinnedLabels.remove(id);
                           labels.remove(id);
                         }),
                     icon: const Icon(Icons.remove_circle_outline))
@@ -399,4 +475,162 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
                       child: const Text('保存三线表'))
                 ])
               ]))));
+}
+
+class _PaperSources extends StatefulWidget {
+  const _PaperSources({
+    required this.api,
+    required this.project,
+    required this.result,
+    required this.selected,
+  });
+
+  final Api api;
+  final String project, result;
+  final Set<String> selected;
+
+  @override
+  State<_PaperSources> createState() => _PaperSourcesState();
+}
+
+class _PaperSourcesState extends State<_PaperSources> {
+  final query = TextEditingController();
+  final items = <Map>[];
+  final chosen = <String, Map>{};
+  bool busy = false, more = false;
+  String error = '', applied = '';
+  int offset = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  @override
+  void dispose() {
+    query.dispose();
+    super.dispose();
+  }
+
+  Future<void> load({bool next = false}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      error = '';
+      if (!next) {
+        items.clear();
+        offset = 0;
+        more = false;
+        applied = query.text.trim();
+      }
+    });
+    try {
+      final reply = await widget.api.postJson(_catalogPath, {
+        'project': widget.project,
+        'result': widget.result,
+        'query': applied,
+        'offset': offset,
+      });
+      if (!mounted) return;
+      final page = (reply['items'] as List).cast<Map>();
+      final known = {for (final existing in items) existing['id']};
+      for (final item in page) {
+        if (item['project'] == widget.project ||
+            widget.selected.contains(item['id']) || !known.add(item['id'])) {
+          continue;
+        }
+        items.add(item);
+      }
+      offset += page.length;
+      more = reply['more'] == true && page.isNotEmpty;
+    } catch (e) {
+      if (mounted) error = e.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Widget candidate(Map item) {
+    final key = item['id'] as String;
+    final picked = chosen.containsKey(key);
+    final full = widget.selected.length + chosen.length >= 32;
+    return CheckboxListTile(
+        key: ValueKey('paper-other-$key'),
+        value: picked,
+        title: Text('${item["sample"]} · ${item["filename"]}'),
+        subtitle: Text([
+          'v${item["version"]}',
+          if ((item['analyte'] ?? '') != '') item['analyte'],
+          if ((item['unit'] ?? '') != '') item['unit'],
+          item['created']
+        ].join(' · ')),
+        onChanged: busy || (!picked && full) ? null : (value) {
+          setState(() {
+            if (value == true) {
+              chosen[key] = item;
+            } else {
+              chosen.remove(key);
+            }
+          });
+        });
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+      title: const Text('从其他样品添加同类结果'),
+      content: SizedBox(
+          width: 640,
+          height: 490,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text(_packageNote),
+            const SizedBox(height: 8),
+            TextField(
+                controller: query,
+                maxLength: 200,
+                enabled: !busy,
+                textInputAction: TextInputAction.search,
+                onSubmitted: (_) => load(),
+                decoration: InputDecoration(
+                    labelText: '搜索样品或原件文件名',
+                    suffixIcon: IconButton(
+                        tooltip: '搜索',
+                        onPressed: busy ? null : () => load(),
+                        icon: const Icon(Icons.search)))),
+            if (busy) const LinearProgressIndicator(),
+            if (error.isNotEmpty)
+              Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            Expanded(
+                child: items.isEmpty && !busy && error.isEmpty && !more
+                    ? const Center(child: Text('其他样品中没有可添加的同类结果。'))
+                    : ListView.builder(
+                        key: ValueKey(applied),
+                        itemCount: items.length,
+                        itemBuilder: (_, i) => candidate(items[i]))),
+            if (more)
+              TextButton(
+                  onPressed: busy ? null : () => load(next: true),
+                  child: const Text('加载更多')),
+            Text('按勾选顺序合并 · 含当前样品共 ${widget.selected.length + chosen.length} / 32 项。预览时核对方法与单位。'),
+            if (chosen.isNotEmpty)
+              SizedBox(
+                  height: 44,
+                  child: ListView(scrollDirection: Axis.horizontal, children: [
+                    for (final entry in chosen.entries)
+                      Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: InputChip(
+                              label: Text('${entry.value["sample"]} · ${entry.value["filename"]} · v${entry.value["version"]}'),
+                              onDeleted: () => setState(() => chosen.remove(entry.key)))),
+                  ])),
+          ])),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消')),
+        FilledButton(
+            onPressed: busy || chosen.isEmpty
+                ? null : () => Navigator.pop(context, chosen.values.toList()),
+            child: Text('添加所选（${chosen.length}）')),
+      ]);
 }

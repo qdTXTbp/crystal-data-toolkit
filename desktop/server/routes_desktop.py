@@ -147,6 +147,11 @@ def spectrum_preview(body):
                 candidates=hits[:100],count=len(hits),image=base64.b64encode(image).decode("ascii"))
 
 
+def paper_sources(body):
+    from workbench.paper_sources import catalog
+    return catalog(store(),body)
+
+
 def paper_preview(body):
     from workbench.paper_tables import compose
     from workbench.store import input_record
@@ -368,6 +373,12 @@ def project_opus_export(body):
     from workbench.spc_export import export_opus
     folder = Path(settings.data_root()) / "分析结果"
     return export_opus(store(), body["project"], body["asset"], folder)
+
+
+def project_jws_export(body):
+    from workbench import jws_exchange
+    folder = Path(settings.data_root()) / "分析结果"
+    return jws_exchange.export(store(), body["project"], body["asset"], folder)
 
 
 def project_text_export(body):
@@ -878,7 +889,10 @@ def project_publication(q):
     folder = Path(settings.data_root()) / "分析结果"
     folder.mkdir(parents=True, exist_ok=True)
     target = folder / f"图表_{record['operation']}_{record['id']}.zip"
-    source_links = [(s["result"],None) for s in record["data"].get("paper_table",{}).get("sources",[])]
+    # Foreign results remain in sources.json and the table's provenance.
+    # The local output history only opens results in this project.
+    source_links = [(s["result"],None) for s in record["data"].get("paper_table",{}).get("sources",[])
+                    if s.get("project", project) == project]
     output, key = outputs.save_registered(db, project, "publication", target,
                                           [(record["id"], None),*source_links], payload)
     return {"path": str(output), "bytes": len(payload), "result": record["id"], "output": key}
@@ -986,6 +1000,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/check"): project_check,
     ("POST", "/api/desktop/project/spc"): project_spc,
     ("POST", "/api/desktop/project/spc/export"): project_spc_export,
+    ("POST", "/api/desktop/project/jws/export"): project_jws_export,
     ("POST", "/api/desktop/project/text/export"): project_text_export,
     ("POST", "/api/desktop/project/jcamp"): project_jcamp,
     ("POST", "/api/desktop/project/jcamp/export"): project_jcamp_export,
@@ -999,6 +1014,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/analyze"): project_analyze,
     ("POST", "/api/desktop/tables"): desktop_tables,
     ("POST", "/api/desktop/tables/paper"): paper_preview,
+    ("POST", "/api/desktop/paper/sources"): paper_sources,
     ("POST", "/api/desktop/spectroscopy/trend"): series_trend,
     ("POST", "/api/desktop/spectroscopy/beam"): beam_correction,
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,

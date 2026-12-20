@@ -1108,9 +1108,10 @@ class ProjectsState extends State<ProjectsDialog> {
             ])));
   }
 
-  Future<void> _exportTextSignals(String asset) async {
+  Future<void> _exportSignals(String asset, {bool jws = false}) async {
     final project = id!;
-    final reply = await api.postJson('$base/project/text/export', {
+    final format = jws ? 'jws' : 'text';
+    final reply = await api.postJson('$base/project/$format/export', {
       'project': project, 'asset': asset,
     });
     if (!mounted || id != project) return;
@@ -1710,9 +1711,14 @@ class ProjectsState extends State<ProjectsDialog> {
             ListTile(
                 title: Text(
                     "${s['label']} · 第 ${s['first']}–${s['first'] + s['count'] - 1} 行"),
-                subtitle: Text("${s['name']} · v${s['version']}"),
-                onTap:
-                    _busy ? null : () => _work(() => _readResult(s['result'])))
+                subtitle: Text([
+                  if (s['sample'] != null) s['sample'],
+                  s['filename'] ?? s['name'],
+                  "v${s['version']}"
+                ].join(' · ')),
+                onTap: _busy ||
+                        (s['project'] ?? record['params']?['source_projects']?[s['result']] ?? id) != id
+                    ? null : () => _work(() => _readResult(s['result'])))
         ])
       ],
       if(record['operation']==gemReportOp)
@@ -2433,9 +2439,18 @@ class ProjectsState extends State<ProjectsDialog> {
                                     ? 'One JDX file per mapped signal, CSV with source lines and JSON with provenance and gap handling'
                                     : '按归档选列分别写出 JDX，附原始行号 CSV、来源与缺失处理记录 JSON',
                                 child: OutlinedButton.icon(
-                                    onPressed: _busy ? null : () => _work(() => _exportTextSignals(active['id'])),
+                                    onPressed: _busy ? null : () => _work(() => _exportSignals(active['id'])),
                                     icon: const Icon(Icons.file_download_outlined),
                                     label: Text(widget.english ? 'Export mapped signals (ZIP)' : '导出已选信号（ZIP）'))),
+                          if (active != null && active['suffix'] == '.jws')
+                            Tooltip(
+                                message: widget.english
+                                    ? 'Original scan order, one JDX per channel, full CSV and source codes'
+                                    : '按原始扫描方向逐通道写出 JDX，附全点 CSV、信号代码与来源清单',
+                                child: OutlinedButton.icon(
+                                    onPressed: _busy ? null : () => _work(() => _exportSignals(active['id'], jws: true)),
+                                    icon: const Icon(Icons.folder_zip_outlined),
+                                    label: Text(widget.english ? 'Export all JWS channels (ZIP)' : '导出 JWS 全通道（ZIP）'))),
                           if (active != null && meta?['jcamp'] is Map)
                             Tooltip(
                                 message: widget.english

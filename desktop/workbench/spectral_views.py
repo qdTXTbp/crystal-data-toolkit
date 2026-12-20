@@ -33,6 +33,66 @@ def layout(curves, options):
                 panels=list(panels.values()))
 
 
+def stack(data, spec, normalized):
+    """Keep data.series unchanged. Its numbers refer to the original item list."""
+    if not isinstance(spec, dict) or spec.keys() - {"step", "order"}:
+        raise ValueError("堆叠设置仅接受偏移步长和曲线顺序。")
+    step = spec.get("step")
+    if type(step) not in (int, float) or not 0 < abs(step) < 1e100:
+        raise ValueError("等距堆叠需要非零、有限且绝对值小于 10¹⁰⁰ 的纵向步长。")
+    numbers = list(range(1, len(data["rows"])+1))
+    order = spec.get("order", numbers)
+    if (not isinstance(order, list) or len(order) != len(numbers)
+            or any(type(i) is not int for i in order) or sorted(order) != numbers):
+        raise ValueError("曲线顺序须包含全部记录，每个编号仅一次。")
+    unit = "无量纲" if normalized else data["ylabel"]
+    if not normalized and unit.strip().casefold() in {
+            "", "未知", "未注明", "未记录", "unknown", "n/a", "na", "?", "-", "—"}:
+        raise ValueError("按原始强度堆叠需明确同一纵轴单位，或改用独立归一化。")
+
+    view = data["spectral_view"]
+    curves = data["series"]
+    rank = {number: i for i, number in enumerate(order)}
+    panels = view["panels"]
+    if all(len(indices) < 2 for indices in panels):
+        raise ValueError("至少一个面板需要两条未排除的曲线。请取消分面或调整分组。")
+    # Excluded records keep their table numbers but never occupy an offset.
+    offsets, ranges = [], []
+    for panel, indices in enumerate(panels, 1):
+        indices.sort(key=lambda i: rank[curves[i]["number"]])
+        for pos, i in enumerate(indices):
+            curve = curves[i]
+            delta = pos * float(step) if pos else 0.
+            lo, hi = min(curve["y"]), max(curve["y"])
+            low, high = lo + delta, hi + delta
+            if (not math.isfinite(low) or not math.isfinite(high)
+                    or lo != hi and low == high or delta and (low, high) == (lo, hi)):
+                raise ValueError("偏移与信号量级相差过大，请调整步长或独立归一化。")
+            offsets.append(dict(panel=panel, number=curve["number"], position=pos+1,
+                                offset=delta, unit=unit))
+            ranges.append({"y": (low, high)})
+    view["ylim"] = limits(ranges, "y", .08)
+    if not all(math.isfinite(v) for v in view["ylim"]) or view["ylim"][0] >= view["ylim"][1]:
+        raise ValueError("堆叠后纵轴范围无效，请调整步长或独立归一化。")
+    view["stack"] = dict(step=float(step), unit=unit, normalized=normalized)
+    data["display_offsets"] = offsets
+    data["summary"] += f" · 等距堆叠 ΔY 步长 {step:+g} {unit}（仅显示）"
+    return dict(step=float(step), order=order)
+
+
+def stack_note(data):
+    view = data["spectral_view"]
+    spec = view["stack"]
+    scale = "各条原谱先除以自身最大绝对强度" if spec["normalized"] else "按原始强度绘图"
+    rows = []
+    for entry in data["display_offsets"]:
+        value = f"{entry['offset']:+}".removesuffix(".0")
+        rows.append(f"面板 {entry['panel']} 曲线 {entry['number']} ΔY={value}")
+    return (f"等距堆叠 · {scale}，再按以下顺序逐条纵向偏移（{spec['unit']}）。"
+            "每个面板从零开始，跳过已排除的记录。原件、峰顶强度与分组统计未经平移。\n"
+            + "，".join(rows))
+
+
 def compact(text, limit):
     if len(text) <= limit:
         return text
@@ -52,6 +112,7 @@ def height(view, cfg):
 def draw(fig, data, cfg):
     view = data["spectral_view"]
     panels = view["panels"]
+    offsets = {entry["number"]: entry["offset"] for entry in data.get("display_offsets", [])}
     axes = fig.subplots(len(panels), 1, sharex=True, sharey=True, squeeze=False)[:, 0]
     for ax, indices in zip(axes, panels):
         for index in indices:
@@ -63,7 +124,12 @@ def draw(fig, data, cfg):
             label = f'{curve["number"]} · {compact(curve["sample"], 10)}'
             if polarization:
                 label += " · " + compact(polarization, 6)
-            line, = ax.plot(curve["x"], curve["y"], color=color, lw=cfg["line"],
+            ys = curve["y"]
+            if offsets:
+                delta = offsets[curve["number"]]
+                ys = [v + delta for v in ys]
+                label = f'{curve["number"]} · {compact(curve["sample"], 6)} ΔY{delta:+.5g}'
+            line, = ax.plot(curve["x"], ys, color=color, lw=cfg["line"],
                             marker=style["marker"], markersize=4, markeredgewidth=.85,
                             markerfacecolor="white", markevery=(index*step//8 % step, step),
                             label=label)
@@ -80,4 +146,7 @@ def draw(fig, data, cfg):
     axes[-1].set_xlim(*view["xlim"][::-1] if cfg["reverse"] else view["xlim"])
     axes[-1].set_ylim(*view["ylim"])
     axes[-1].set_xlabel(data["axis"])
-    fig.supylabel(data["ylabel"], fontsize=cfg["font"])
+    ylabel = data["ylabel"]
+    if offsets:
+        ylabel += f' · 堆叠步长 {view["stack"]["step"]:+.5g}'
+    fig.supylabel(ylabel, fontsize=cfg["font"])

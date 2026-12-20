@@ -118,9 +118,16 @@ def workbook(head, rows, title, digits, caption, stats, paper=None):
     if paper:
         write_sheet(book.create_sheet("原始数值"),paper["raw_head"],paper["raw_rows"],raw=True)
         fields=["label","result","version","method","name","asset","sha256","output_sha256","first","count"]
-        write_sheet(book.create_sheet("行来源"),
-                    ["样品","结果 ID","版本","方法","文件","原件 ID","原件 SHA-256","结果 SHA-256","起始行","行数"],
-                    [[item[k] for k in fields] for item in paper["sources"]])
+        labels=["样品","结果 ID","版本","方法","文件","原件 ID","原件 SHA-256","结果 SHA-256","起始行","行数"]
+        if paper.get("qualified_sources"):
+            fields.extend(["project","sample"])
+            labels.extend(["来源项目 ID","来源样品"])
+        values=[[item[k] for k in fields] for item in paper["sources"]]
+        if paper["sources"] and paper["sources"][0].get("calibration"):
+            labels.extend(["待测组分","浓度单位","模型 SHA-256","质控"])
+            for row, item in zip(values, paper["sources"], strict=True):
+                row.extend(item["calibration"][k] for k in ("analyte","unit","model_sha256","qc_status"))
+        write_sheet(book.create_sheet("行来源"),labels,values)
     if stats:
         write_sheet(book.create_sheet("分组统计"), *matrix({"rows": stats}))
     stream=BytesIO()
@@ -699,6 +706,11 @@ def describe(record, title, cfg, outputs):
             caption+="\n表注 "+paper["note"]
         for s in paper["sources"]:
             caption+=f"\n{s['label']} · 第 {s['first']}–{s['first']+s['count']-1} 行 · 结果 {s['result']} v{s['version']}"
+            if s.get("project"):
+                caption+=f" · 来源样品 {s['sample']}（{s['project']}）"
+            if s.get("calibration"):
+                cal=s["calibration"]
+                caption+=f" · {cal['analyte']}（{cal['unit']}） · 质控 {cal['qc_status']} · 模型 {cal['model_sha256']}"
     if data.get("difference"):
         profile = difference_csv(data)
         if profile is None:

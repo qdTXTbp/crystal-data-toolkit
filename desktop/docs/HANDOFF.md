@@ -877,3 +877,13 @@ GitHub、CNB 的 dev/v5.0 同步到 c2680ac3542859e4d6a5aa9aac889e130032eed1，�
 - 接续 c2680ac。详见[采集回执与仪器能力](采集回执与仪器能力.md)、API 末节。已接入监看目录、样品详情、方法链接、项目恢复、批量及工作流报告、校正派生谱和定量条件检查。本机能力清单汇总当前档案版本的接收、定量重建、结果对照、输出和历史状态读数。未接入未经验证的控制或专有程序执行。
 - 并行完成接收 UI、仪器能力清单与测试草稿。Cospan 受限只读工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，xt51-acquisition51 · dsh-261220025748-6b1076 · done。仅提供合成字段与教学 SPC 摘要。四份回执已按字段、数量及内容复核并纳入示例。
 - 仅源码核对。tests/test_acquisition_receipts.py 中 13 项草稿未运行。仍需统一验证原文件与回执先后顺序、自动接收、跨版本项目恢复、项目包、报告与工作流、真实机型和授权。当前只处理已获许可的文件交换。功能完成后集中测试与微调，再重新生成 PDF、回执和正式 Windows 交付物。
+
+### 采集回执能力同步回执
+
+GitHub、CNB 的 dev/v5.0 同步到 78f0e6d096895e0c9be7eb29c311a718800c826e，树 07e613d342167d8f200c33c4eea80c1d99a4dc25，README 34c4f247885978236d88f8017dcf0929c6e9f334。33 文件。保留 main、v4.1、实际暂存区和本地四张图片。未运行测试或打包。
+
+### JWS 全通道交换、堆叠对照、跨项目论文表与助手
+
+- 接续 78f0e6d。workbench/jws_exchange.py、paper_sources.py、spectral_views.py、assistant_evidence.py 等已接工作台，接口见 API 末节，用户入口见手册。跨项目结果引用随项目包带入关联项目，历史输出仍只链接本项目结果，外部版本详见来源清单。定量三线表按 analyte 与 unit 检查，反算标准误不等于完整不确定度。
+- 源码复核并并行实现。Cospan 受限只读 F:\new tool\desktop，deepseek-official/deepseek-flash，xt52-jws · dsh-261220030814-b6d9c6 · done，返回 2 份合成升降方向教学对照表，按规则核对后用于 tests/test_instrument_signals.py。未传真实数据。助手、堆叠、三线表、JWS 用例待运行，未启动测试或构建。
+- 对照原蓝图确认下一轮优先补普通科研表的 XLSX 多工作表选择与可追溯导入（现有单表数值曲线入口保留），以及 GSAS-II 定量结果与结构精修位点/占位版本的本地接入及核对。不可将显示权重解释为质量分数。真实仪器、原厂授权与专业独立复核待补。完成功能后统一回归和整理交付件。

@@ -52,6 +52,35 @@ def jws():
 
 
 class InstrumentSignals(TestCase):
+    def test_jws_full_native_exchange(self):
+        from hashlib import sha256
+        from zipfile import ZipFile
+        from workbench import jws_exchange
+        expected = {"up":"point_index,x,channel_1,channel_2,channel_3\n1,500.0,0.0,3.0,6.0\n2,501.0,1.0,4.0,7.0\n3,502.0,2.0,5.0,8.0","down":"point_index,x,channel_1,channel_2,channel_3\n1,502.0,0.0,3.0,6.0\n2,501.0,1.0,4.0,7.0\n3,500.0,2.0,5.0,8.0"}
+        with TemporaryDirectory(dir=Path.cwd()) as folder:
+            root = Path(folder)
+            db = Projects(root / "jws.sqlite")
+            project = db.create("合成仪器交换")["id"]
+            for order in ("up", "down"):
+                data = bytearray(jws()["content"])
+                if order == "down":
+                    struct.pack_into("<3d", data, 1536+24, 502., 500., -1.)
+                asset = db.import_file(project, order+".jws", "uvvis", bytes(data))
+                result = jws_exchange.export(db, project, asset["id"], root)
+                with ZipFile(result["path"]) as archive:
+                    manifest = json.loads(archive.read("signals.json"))
+                    self.assertEqual(archive.read("points.csv").decode("utf-8-sig").strip().splitlines(),
+                                     expected[order].splitlines())
+                    self.assertEqual([c["signal"] for c in manifest["channels"]],
+                                     ["ABSORBANCE", "FLUORESCENCE", "?"])
+                    self.assertEqual(manifest["source"]["sha256"], sha256(data).hexdigest())
+                    self.assertEqual(set(manifest["sha256"]), {"points.csv", "channel_1.jdx",
+                                                               "channel_2.jdx", "channel_3.jdx"})
+                    for name, digest in manifest["sha256"].items():
+                        self.assertEqual(sha256(archive.read(name)).hexdigest(), digest)
+                    self.assertIn(b"##YUNITS=?", archive.read("channel_3.jdx"))
+                    self.assertTrue(result["warnings"])
+
     def test_jcamp_reads_units_without_renaming_series_or_rescaling(self):
         for suffix in (".jdx", ".dx"):
             asset = jcamp("##xunits=nm\r##Y Units = <%R>  $$ mirror\r##YFACTOR=0.1", suffix)

@@ -7,6 +7,7 @@ from . import workflows
 from .store import name
 
 ALIASES = {
+    "quantitation":"光谱定量 外标 重建 标准曲线 回收率 质控 pls1 交叉验证 rmsep",
     "start":"新手 入门 语言 安装 组件", "projects":"样品库 项目 版本 原件",
     "import":"导入 csv 列映射 大谱图 百万点 频谱区间", "sheets":"公式 工作表 行列", "plots":"制图 曲线 绘图",
     "spectra":"寻峰 找峰 峰距 阈值", "preprocessing":"去尖峰 尖峰 重采样 平滑 降噪 扣底 基线 sg asls snip",
@@ -24,6 +25,10 @@ ALIASES = {
     "assistant":"科研助手 deepseek ollama 发送确认",
 }
 TERMS = [
+    ("分组交叉验证","pls1 交叉验证 q2","同一实物的重复扫描不能分散到训练折与验证折。Q² 表示折外预测表现，仍需独立测试和本批质控。"),
+    ("预测误差","rmsecv rmsep","RMSECV 取自交叉验证，RMSEP 取自独立测试集。请核对参考浓度单位、分组、误差上限和谱域。"),
+    ("方法重建","外标重建 重建外标 端点偏差","把本地响应还原到同一空白尺度，按参考方法反算两端浓度。两端偏差在限值内时仍须独立质控通过，不能据此宣称等效。"),
+    ("厂商结果对照","厂商对照 厂商结果","差值取本地预测减外部读数。核对测次、组分、单位、有效配对数量及容差。厂商读数并非独立真值。"),
     ("半高宽 / FWHM","fwhm 半高宽","峰高一半处左右交点的横轴间距。检查横轴单位与背景，重叠峰宜对每个拟合分量分别读取。"),
     ("RMSE","rmse 均方根误差","残差平方平均值的平方根，单位与强度一致。比较同一区间和同一强度尺度，另看残差有无系统偏差。"),
     ("AIC / BIC","aic bic","在拟合同一组观测、同一误差模型时比较候选模型，较小者优先。检查自由度、约束和相关性后再决定峰数。"),
@@ -71,6 +76,22 @@ def search(body):
                               lessons=[v["title"] for v in LABS if v["chapter"]==key])))
     hits.sort(key=lambda h:-h[0])
     return dict(terms=terms,hits=[v for _,v in hits[:3]])
+
+
+def _channel(q, body, kind):
+    chosen = body.get("channel", 0)
+    if type(chosen) is not int or chosen < 0:
+        raise ValueError("请选择有效的原谱通道。")
+    if "通道" in q:
+        match = re.search(r"第\s*([0-9]+)\s*个?\s*通道|通道\s*([0-9]+)(?![0-9.])", q)
+        if (kind not in (*workflows.SPECTRA, "xrd") or not match or q.count("通道") != 1
+                or re.match(r"\s*(?:和|与|及|至|到|、|,|[-–—~])\s*(?:第\s*)?[0-9]", q[match.end():])):
+            raise ValueError("请仅指定一个光谱通道，例如第 2 通道。")
+        declared = int(match[1] or match[2]) - 1
+        if declared < 0 or "channel" in body and chosen != declared:
+            raise ValueError("输入的通道编号与选择不符，通道编号从 1 开始。")
+        chosen = declared
+    return chosen
 
 
 def draft(kind,body):
@@ -126,8 +147,13 @@ def draft(kind,body):
     parent="preprocess" if len(nodes)>1 else "quality"
     common=compact(threshold=numeric("阈值"),distance=numeric("峰距"))
     fit=re.search("分峰|拟合",q)
-    if re.search("找峰|寻峰|峰表",q) or (common and not fit):
+    peak_request = re.search("找峰|寻峰|峰表", q)
+    if peak_request and fit and (peak_request.start() > fit.start() or re.search("并行|分别|独立", q)):
+        raise ValueError("草稿支持先寻峰再复核拟合。其他连接方式请在工作流编辑器设置。")
+    if peak_request or (common and not fit):
         add("peaks",common,parent)
+        parent = "peaks"
+        common = {}  # Peak review supplies the fit seeds. Search settings belong to peaks alone.
     limits={}
     if "区间" in q:
         pairs=re.findall(r"区间\s*([+-]?\d+(?:\.\d+)?)\s*(?:到|至|[-–—~])\s*([+-]?\d+(?:\.\d+)?)",q)
@@ -149,7 +175,7 @@ def draft(kind,body):
         raise ValueError("未识别匹配当前原件的分析步骤，请按示例改写。")
     if ("区间" in q and nodes[-1]["op"] not in ("fit","simulate")) or re.search("共享|固定|约束|重采样|插值|导数|指定峰",q):
         raise ValueError("草稿不支持该参数，请在对应专业分析工具中设置。")
-    spec=dict(schema=1,kind=kind,channel=0,nodes=nodes)
+    spec=dict(schema=1,kind=kind,channel=_channel(q,body,kind),nodes=nodes)
     if re.search("报告|附表|导出|pdf|word|docx|latex|html",q):
         typ=pick("报告",[("comparison","对照"),("supplement","附表"),("experiment","实验报告")])
         formats=["html"]+[k for k,pat in [("pdf","pdf"),("docx","word|docx"),("tex","latex")] if re.search(pat,q)]
