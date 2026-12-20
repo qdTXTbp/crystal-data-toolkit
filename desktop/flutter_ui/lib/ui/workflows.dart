@@ -6,6 +6,7 @@ import 'sample_browser.dart';
 import 'workflow_groups.dart';
 import 'workflow_canvas.dart';
 import 'report_dialog.dart';
+import 'report_exchange.dart';
 import 'workflow_peaks.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
@@ -586,6 +587,24 @@ class _FlowState extends State<WorkflowDialog> {
     if (mounted && value != null) setState(() => output = value);
   }
 
+  Future<void> exchangeOutput() async {
+    final snapshot = jsonEncode(spec);
+    final branch = await showDialog<List>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => ReportExchangeDialog(
+            api: widget.api, spec: jsonDecode(snapshot)));
+    if (!mounted || branch == null) return;
+    if (jsonEncode(spec) != snapshot) {
+      setState(() => error = '工作流已更改，请重新预览报告模板。');
+      return;
+    }
+    setState(() {
+      output = branch;
+      error = null;
+    });
+  }
+
   bool get grouped => output?.first['op'] == 'statistics';
   List? get reportBranch => grouped ? output!.sublist(1) : output;
 
@@ -659,6 +678,11 @@ class _FlowState extends State<WorkflowDialog> {
                         onPressed: () => setState(() => output = null),
                         icon: const Icon(Icons.link_off))
                   ],
+                  OutlinedButton.icon(
+                      key: const ValueKey('exchange-report-template'),
+                      onPressed: busy ? null : exchangeOutput,
+                      icon: const Icon(Icons.swap_horiz_outlined),
+                      label: const Text('交换报告模板')),
                   if (grouped)
                     const Text('请保存模板后从“多样品工作流”执行统计、预览和导出。')
                   else if (finished && !dirty)

@@ -1,0 +1,13 @@
+<parameters>
+  <parameter section="report" name="schema" value="crystal.report/1"/>
+  <parameter section="report" name="technique" value="gem"/>
+  <parameter section="report" name="channel" value="1"/>
+  <parameter section="report" name="operation" value="gem"/>
+  <parameter section="report" name="kind" value="supplement"/>
+  <parameter section="report" name="formats" value="html|tex"/>
+  <parameter section="report" name="width" value="85"/>
+  <parameter section="report" name="dpi" value="300"/>
+  <parameter section="report" name="mono" value="false"/>
+  <parameter section="report" name="group_by" value="point"/>
+  <parameter section="report" name="field" value="相对密度"/>
+</parameters>

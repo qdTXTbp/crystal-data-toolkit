@@ -91,6 +91,11 @@ def instrument_method(body):
     return handle(store(), body)
 
 
+def instrument_linear(body):
+    from workbench.method_reconstruction import recipe
+    return recipe(store(), body)
+
+
 def instrument_history(body):
     from workbench.instrument_methods import history
     return history(store(), body)
@@ -526,6 +531,11 @@ def assistant(body):
     return handle(store(), body)
 
 
+def report_template(body):
+    from workbench.report_exchange import handle
+    return handle(body)
+
+
 def workflows(body):
     from workbench.workflows import handle
     return handle(store(), body)
@@ -955,6 +965,7 @@ ROUTES = {
     ("POST", "/api/desktop/extensions"): extensions,
     ("POST", "/api/desktop/assistant"): assistant,
     ("POST", "/api/desktop/workflows"): workflows,
+    ("POST", "/api/desktop/workflows/report-template"): report_template,
     ("POST", "/api/desktop/workflows/groups"): workflow_groups,
     ("POST", "/api/desktop/gemology/references"): gem_reference,
     ("POST", "/api/desktop/gemology/report"): gem_report_preview,
@@ -995,6 +1006,7 @@ ROUTES = {
     ("POST", "/api/desktop/instruments/inbox"): instrument_inbox,
     ("POST", "/api/desktop/instruments/method"): instrument_method,
     ("POST", "/api/desktop/instruments/methods"): instrument_history,
+    ("POST", "/api/desktop/instruments/linear"): instrument_linear,
     ("POST", "/api/desktop/instruments/method/export"): instrument_export,
     ("POST", "/api/desktop/spectroscopy/pls"): pls_preview,
     ("POST", "/api/desktop/spectroscopy/drift"): calibration_drift,

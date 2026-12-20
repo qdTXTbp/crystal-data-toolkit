@@ -1060,3 +1060,10 @@ samples 每项含 asset 和 role，角色限 qc、unknown，必须恰好覆盖�
 保存结果沿用 quantitation 或 pls。params.provenance.quant_group 与 data.quant_group 记录 group、template、template_version、spec_sha256、kind、channel、input_stage=original 及 members（asset、run、revision、sha256、results）。params.source_result 指向直接来源。原生通道索引从 0 开始。返回给工作流的 rows 仅列本批成员，未通过条件的未知样 predicted 为 null。
 
 summary 动作在存在整批定量记录时增加 quantitations，与报告 token 绑定。包内 `workflow.json` 增加对应明细、子包摘要及 quantitation_csv_sha256，`workflow-quantitation.csv` 按存档顺序列示。报告导出和中断恢复使用同一版预览。未保存整批定量时沿用既有报告结构。
+
+### 归档交换方法重建线性外标与单独交换报告模板
+
+- POST `/api/desktop/instruments/linear` 仅接收 `{project,result}`。只读复查项目内仪器方法的输出摘要、关联谱、附件和全部字段。返回 [crystal.linear/1](仪器外标重建.md) 参数、零基 channel、asset、method_result、version、title、filename、vendor、model、software、firmware、sha256 与 output_sha256。文件通道从 1 起。
+- POST `/api/desktop/spectroscopy/quantitation` 预览时 options 在原有字段基础上加 method_result，使用方法原件作锚点。与 source_result 互斥。沿用现有保存接口并传 review_sha256，调整样品可用同一重建方法的上版定量结果为 parent。方法设置、端点范围与空白策略不符时拒绝，必须有独立 QC。
+- data.quantitation.reconstruction 在方法快照上增加 delta_low、delta_high、worst_delta、status（pass 或 fail）。status 只判曲线，qc_status 判质控。任一失败均抑制未知预测并禁止沿用。后续只传 source_result，保留原核对结果与来源链，不更改普通模型摘要算法。
+- POST `/api/desktop/workflows/report-template` 只接收 `{action:"export",spec}` 或 `{action:"preview",spec,text}`。支持 [crystal.report/1](报告模板交换.md) JSON 与公开 CSV、TSV、XML 表，最多 64 KiB UTF-8。返回 text（规范 JSON）、sha256（text 的 UTF-8 摘要）、kind、channel、summary、removed_footnote、output。服务仅返回规范输出节点，调用方显式应用并另存工作流版本。无文件写入、样品传输或执行授权。

@@ -43,7 +43,9 @@ def target(doc, href, bundled, root=ROOT):
     dest = posixpath.normpath(posixpath.join("docs", posixpath.dirname(doc), name))
     if dest == ".." or dest.startswith("../"):
         raise ValueError(f"{doc} 的链接超出源码范围")
-    if dest.startswith("docs/") and dest[5:] in bundled:
+    # A link to a teaching folder is local only if its files are explicitly bundled.
+    if dest.startswith("docs/") and (dest[5:] in bundled or
+            dest.startswith("docs/示例工程/") and any(f.startswith(dest[5:]+"/") for f in bundled)):
         return dest[5:], None
     directory, _, leaf = dest.partition("/")
     if (directory not in {"docs", "flutter_ui", "tests", "workbench", "server", "packaging"}

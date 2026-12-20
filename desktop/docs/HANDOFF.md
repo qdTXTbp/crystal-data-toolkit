@@ -856,3 +856,14 @@ GitHub 和 CNB 的 dev/v5.0 已同步至 12028b1e7f374d7db151bc5aee71895f9ec184d
 - workbench/workflow_quant_report.py 与报告主流程保留全部已存版本、逐件状态、CSV、编号子包、断点续写和输出历史。Flutter 入口为 workflow_groups、workflow_quantitation 和 report_dialog。并行完成界面、报告与测试草稿。
 - Cospan Job dsh-261220023308-7a3592，短标签 xt50-qflow49，done，工作区 F:\new tool\desktop，deepseek-official/deepseek-flash，restricted / readonly。仅发送虚构数值公式。核对全部 9 行、45 个强度后拆分为[五份合成练习谱](示例工程/整批定量)。
 - 按先完成功能的安排，tests/test_workflow_quantitation.py 与 tests/test_workflow_quant_report.py 只起草，未运行。还需在统一阶段核对并发归档、旧项目恢复、模型复用、失效报告、打印与打包。手册文字和离线 HTML 已更新，PDF 后续统一生成。
+
+### 整批定量与工作流报告同步回执
+
+GitHub 与 CNB 的 dev/v5.0 已同步至 7c4c28d7f90c0e67bd33b551a32d84190568565a，树 a3c2ecb8e04e95ec51ba0cdff235e7c2294635be，README 8bf84909760d50a1c9c4bd76dd7e6ad5aea1df6c。GitHub 整树请求超时后改为分段写树，核对最终树与本机相同再更新分支。本批 33 份文件，main、v4.1、实际暂存区及本地四张图片未改。下一步按四层整合方案和原 15 个方向复查尚缺的实际操作入口，优先处理原方法、厂商报告复用或采集接入缺口。避免重复做已完成的计算和界面。
+
+### 公开方法重建和报告输出分支交换（开发源码）
+
+- 阅读[重建外标](仪器外标重建.md)、[模板交换](报告模板交换.md)和 API 末节。入口位于已存仪器方法和工作流编辑器。workbench/method_reconstruction.py 与 report_exchange.py 复用现有方法、线性外标与输出节点。核对原件、附件、方法参数、曲线端点、独立质控和后续复用链。专有方法与宏只作外部资料，未经验证的控制动作继续禁用。
+- Codex 并行完成界面、报告、测试草稿与核心逻辑。Cospan 只读受限工作区 F:\new tool\desktop，deepseek-official/deepseek-flash。xt50-method50 · dsh-261220024601-1e43fd · done，生成 2 份合成方法输入。xt50-report50 · dsh-261220024959-dcd7b3 · done，生成 2 份合成报告表。仅传字段规则。四份按格式和内容核对后纳入示例，尚未在应用运行。
+- 同步算法说明生成源与前几批 Markdown 增补，重生成离线 HTML 和手册 Markdown。打包脚本列出 14 份专项说明和 34 份合成附件，目录链接只认可显式纳入的子项。PDF 与回执待功能齐备后统一生成。
+- 仅源码复核。tests/test_method_reconstruction.py、tests/test_report_exchange.py 为待执行草稿。未运行测试、分析器或构建。后续检查仪器能力记录与采集交接、真实授权前提、分发资料依赖和剩余功能缺口。待统一阶段复核界面、归档恢复、出版输出、打包与迁移。

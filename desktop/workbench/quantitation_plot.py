@@ -9,8 +9,29 @@ _SIGNALS = {"absorbance": "吸光度", "intensity": "强度", "counts": "计数"
 def lineage(data):
     """References for the local report and export manifest, never the optional AI request."""
     q = data["quantitation"]
-    return dict(model_sha256=q["model_sha256"], source=q.get("source"),
-                tolerance_pct=q["tolerance_pct"], qc_status=q["qc_status"])
+    trace = dict(model_sha256=q["model_sha256"], source=q.get("source"),
+                 tolerance_pct=q["tolerance_pct"], qc_status=q["qc_status"])
+    if q.get("reconstruction"):
+        trace["reconstruction"] = q["reconstruction"]
+    return trace
+
+
+def reconstruction_lines(ref):
+    """Show archived, signed concentration differences independently of the current QC."""
+    unit = ref["unit"]
+    vendor = f" · {ref['vendor']}" if ref.get("vendor") else ""
+    verdict = ("偏差在限值内" if ref["status"] == "pass" else "偏差超限，停止报告未知样浓度")
+    return [
+        f"本地重建 · {ref['title']}{vendor}。交换方法记录 {ref['method_result']}，"
+        f"关联原件 {ref['asset']}。未执行厂商方法，曲线核对不能证明方法等效。",
+        "交换文件 SHA-256 " + ref["sha256"],
+        f"参考曲线扣空白后的响应 y = {ref['slope']:.10g} x {ref['intercept']:+.10g}，"
+        f"参考空白扣除量 {ref['blank_mean']:.10g}。"
+        "将本地拟合响应加回本地空白再减去参考空白，按参考曲线反算浓度后减去原标准浓度。",
+        f"低端 {ref['low']:.10g} {unit} 的浓度差 {ref['delta_low']:+.10g} {unit}，"
+        f"高端 {ref['high']:.10g} {unit} 的浓度差 {ref['delta_high']:+.10g} {unit}。"
+        f"最大绝对差 {ref['worst_delta']:.10g} {unit}，限值 {ref['max_delta']:.10g} {unit}。{verdict}。",
+    ]
 
 
 def status(data):
@@ -18,6 +39,9 @@ def status(data):
     lo, hi = q["range"]
     source = q.get("source")
     mode = f"沿用 v{source['version']}，未重新拟合" if source else "本次标定"
+    ref = q.get("reconstruction")
+    if ref:
+        mode += " · 本地重建曲线偏差在限值内" if ref["status"] == "pass" else " · 重建超限，不报告未知样浓度"
     return (f"实验性定量 · {mode} · 本批{_QC[q['qc_status']]} · 校准范围 {lo:g}–{hi:g} {q['unit']}。"
             "缺少质控、质控未通过或超范围时不报告未知样浓度。空白单元格不代表零。")
 
@@ -48,13 +72,20 @@ def method(data, *, figure=True):
         f"y = {m['slope']:.8g} x {m['intercept']:+.8g}，标定 R² = {m['r2']:.6g}，"
         f"残差标准差 {m['s']:.8g} {q['response_unit']}。",
     ])
+    ref = q.get("reconstruction")
+    if ref:
+        lines.extend(reconstruction_lines(ref))
     inverse = q.get("inverse_stats")
     if inverse:
         lines.append(f"标准样平均响应 {inverse['mean_y']:.8g} {q['response_unit']}，"
                      f"标准浓度离差平方和 Sxx = {inverse['sxx']:.8g} ({q['unit']})²。"
                      "反算标准误仅估计单次响应的模型误差，未合并配标、空白和仪器系统误差。")
     if figure:
-        lines.append("上图仅展示标准样及校准范围内的质控样，下图为标准样实测响应减去拟合响应。")
+        if ref:
+            lines.append("上图实线为本地校准线，虚线为参考曲线加回参考空白再扣本地空白后的响应。"
+                         "散点为标准样及范围内的质控样，下图残差以本地拟合为准。")
+        else:
+            lines.append("上图仅展示标准样及校准范围内的质控样，下图为标准样实测响应减去拟合响应。")
     controls = sum(r["role"] == "qc" for r in data["rows"])
     lines.extend([
         f"本批独立质控样 {controls} 份，回收率允许偏差 ±{q['tolerance_pct']:g}%。"
@@ -95,6 +126,15 @@ def csv_rows(data):
     if source:
         context.update(source_result=source["result"], source_version=source["version"],
                        source_sha256=source["output_sha256"], origin_result=source["origin"])
+    ref = q.get("reconstruction")
+    if ref:
+        context.update(method_result=ref["method_result"], method_sha256=ref["sha256"],
+                       method_title=ref["title"], method_vendor=ref.get("vendor"),
+                       local_slope=data["metrics"]["slope"], local_intercept=data["metrics"]["intercept"],
+                       local_blank_mean=q["blank_mean"])
+        context.update({"reconstruction_" + k: ref[k] for k in (
+            "status", "low", "high", "delta_low", "delta_high", "worst_delta", "max_delta",
+            "slope", "intercept", "blank_mean")})
     return [{k: "'" + v if isinstance(v, str) and v.lstrip().startswith(("=", "+", "-", "@")) else v
              for k, v in {**row, **context}.items()} for row in data["rows"]]
 
@@ -121,10 +161,20 @@ def draw(fig, data, cfg):
     source = q.get("source")
     mode = f"沿用 v{source['version']}" if source else "本次标定"
     title = f"{analyte}\n实验性 · {mode} · {_QC[q['qc_status']]} · R² {m['r2']:.5g}"
-    fig.suptitle(title, fontsize=font, color=ink if q["qc_status"] == "pass" else accent)
+    ref = q.get("reconstruction")
+    ok = q["qc_status"] == "pass"
+    if ref:
+        ok = ok and ref["status"] == "pass"
+        title += "\n本地重建 · " + ("偏差在限值内" if ref["status"] == "pass" else "偏差超限，停止报告")
+    fig.suptitle(title, fontsize=font, color=ink if ok else accent)
     x = [r["reference"] for r in standards]
     main.plot([lo, hi], [m["intercept"] + m["slope"] * v for v in (lo, hi)],
               color=ink, lw=cfg["line"], label="校准线")
+    if ref:
+        # Both lines share the local blank convention. Neither extends beyond the standards.
+        shift = ref["blank_mean"] - q["blank_mean"]
+        main.plot([lo, hi], [ref["intercept"] + ref["slope"] * v + shift for v in (lo, hi)],
+                  color=accent, ls="--", lw=cfg["line"], label="参考线")
     main.plot(x, [r["response"] for r in standards], "o", ms=marker, color=blue,
               markeredgecolor="white", markeredgewidth=.4, label="原标准" if source else "标准")
     if checks:
@@ -143,6 +193,7 @@ def draw(fig, data, cfg):
     residual.xaxis.set_major_locator(MaxNLocator(4 if cfg["width"] < 105 else 6))
     if cfg["legend"]:
         main.legend(loc="lower center", bbox_to_anchor=(.5, 1), frameon=False,
-                    fontsize=font, ncol=3, handlelength=1.4, handletextpad=.4, columnspacing=.9)
+                    fontsize=font, ncol=2 if ref and cfg["width"] < 115 else 4 if ref else 3,
+                    handlelength=1.4, handletextpad=.4, columnspacing=.9)
     if cfg["reverse"]:
         main.invert_xaxis()

@@ -25,8 +25,14 @@ def describe(group, record, index):
     method = data[op]
     items = group["items"]
     order = {item["asset"]: i for i, item in enumerate(items, 1)}
-    blocked = method["qc_status"] != "pass" or (op == "pls" and
-              (method["test_status"] != "pass" or bool(method["gates"])))
+    ref = method.get("reconstruction")
+    gates = list(method.get("gates", []))
+    if op == "quantitation":
+        if method["qc_status"] != "pass":
+            gates.append("质控未通过" if method["qc_status"] == "fail" else "缺少质控")
+        if ref and ref["status"] != "pass":
+            gates.append("重建曲线偏差超限")
+    blocked = bool(gates) or method["qc_status"] != "pass" or (op == "pls" and method["test_status"] != "pass")
     rows = []
     for sample, row in zip(params["samples"], data["rows"], strict=True):
         if sample["role"] not in ("qc", "unknown"):
@@ -40,10 +46,8 @@ def describe(group, record, index):
     rows.sort(key=lambda row: row["item"])
     if [r["asset"] for r in rows] != [item["asset"] for item in items]:
         raise ValueError("定量记录未逐一覆盖工作流任务中的全部原件。")
-    gates = method.get("gates", [])
-    if op == "quantitation" and blocked:
-        gates = ["质控未通过" if method["qc_status"] == "fail" else "缺少质控"]
     return dict(result=record["id"], version=trace["version"], operation=op,
+                **({"reconstruction": ref} if ref else {}),
                 source=method["source"], model_sha256=method["model_sha256"],
                 output_sha256=trace["output_sha256"], record_sha256=fingerprint(record),
                 analyte=method["analyte"], unit=method["unit"], range=method["range"],
@@ -64,17 +68,24 @@ def csv_bytes(entries):
 
     stream = StringIO(newline="")
     out = csv.writer(stream)
+    refs = {}
+    if any(entry.get("reconstruction") for entry in entries):
+        refs = {"method_result": "交换方法记录", "title": "交换方法名称", "vendor": "厂商",
+                "sha256": "交换文件 SHA-256", "status": "重建偏差判定",
+                "low": "低端浓度", "high": "高端浓度", "delta_low": "低端浓度差",
+                "delta_high": "高端浓度差", "worst_delta": "最大绝对浓度差", "max_delta": "浓度差限值"}
     out.writerow(["定量子包", "结果", "版本", "方法", "组分", "浓度单位", "任务序号", "原件编号", "文件名",
                   "实物组", "用途", "参考浓度", "预测浓度", "回收率 (%)", "状态", "质控", "独立测试",
-                  "停止报告原因", "来源结果", "来源版本", "模型 SHA-256", "结果 SHA-256", "实验性"])
+                  "停止报告原因", "来源结果", "来源版本", "模型 SHA-256", "结果 SHA-256", "实验性", *refs.values()])
     for entry in entries:
         source = entry["source"]
+        comparison = [entry.get("reconstruction", {}).get(k) for k in refs]
         for row in entry["rows"]:
             out.writerow(map(inert, [entry["package"], entry["result"], entry["version"], entry["label"],
                 entry["analyte"], entry["unit"], row["item"], row["asset"], row["name"], row.get("group"),
                 row["role"], row["reference"], row["predicted"], row["recovery_pct"], row["status"],
                 entry["qc_status"], entry["test_status"], "、".join(entry["gates"]), source["result"],
-                source["version"], entry["model_sha256"], entry["output_sha256"], "是"]))
+                source["version"], entry["model_sha256"], entry["output_sha256"], "是", *comparison]))
     return stream.getvalue().encode("utf-8-sig")
 
 
@@ -91,6 +102,10 @@ def chapter(entries, section, para, table, fmt):
              f'标定范围 {fmt(lo)}–{fmt(hi)} {entry["unit"]}，'
              f'质控回收率允许偏差 ±{fmt(entry["tolerance_pct"])}%。'
              f'本批质控{verdict[entry["qc_status"]]}。')
+        if entry.get("reconstruction"):
+            from .quantitation_plot import reconstruction_lines
+            for line in reconstruction_lines(entry["reconstruction"]):
+                para(line)
         if entry["operation"] == "pls":
             para(f'独立测试{verdict[entry["test_status"]]}。' +
                  ("停止报告未知样浓度，" + "、".join(entry["gates"]) + "。" if entry["gates"] else ""))

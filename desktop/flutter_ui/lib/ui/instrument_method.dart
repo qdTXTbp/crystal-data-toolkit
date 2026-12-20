@@ -361,8 +361,8 @@ class _InstrumentMethodDialogState extends State<InstrumentMethodDialog> {
               LinearProgressIndicator(value: _busy ? null : preview == null ? .5 : 1),
               const SizedBox(height: 10),
               Text(tr(
-                  '仅供归档和对照。不会执行原方法。仪器控制在获得授权并完成实机核验前保持禁用。',
-                  'For archiving and comparison only. Original methods are never executed. Instrument control stays disabled until authorized and verified on hardware.'),
+                  '归档后，可按符合规范的参数表在本地重建线性外标。不会执行原方法。仪器控制在获得授权并完成实机核验前保持禁用。',
+                  'Compatible parameter tables can be used to rebuild a local linear calibration after archiving. Original methods are never executed. Instrument control stays disabled until authorized and verified on hardware.'),
                   style: theme.textTheme.bodySmall),
               const SizedBox(height: 12),
               Expanded(child: preview == null ? _settings() : _review(preview)),
@@ -439,18 +439,20 @@ class _MethodDetails extends StatelessWidget {
   }
 }
 
-/// Export a saved copy to disk only. Never open the file or send it to a device.
+/// Only archived parameters can be used locally. Never execute an attachment.
 class InstrumentMethodSummary extends StatefulWidget {
   const InstrumentMethodSummary({
     super.key,
     required this.api,
     required this.record,
     required this.english,
+    this.reconstruct,
   });
 
   final Api api;
   final Map record;
   final bool english;
+  final VoidCallback? reconstruct;
 
   @override
   State<InstrumentMethodSummary> createState() => _InstrumentMethodSummaryState();
@@ -503,6 +505,12 @@ class _InstrumentMethodSummaryState extends State<InstrumentMethodSummary> {
           '保存的记录不会执行原方法。导出的文件可能包含私人信息，请在分享前检查。',
           'The original method is never executed. Review exported files for private information before sharing.')),
       Wrap(spacing: 10, runSpacing: 6, children: [
+        if (method['mode'] == 'exchange' && widget.reconstruct != null)
+          FilledButton.tonalIcon(
+              key: const ValueKey('method-reconstruct'),
+              onPressed: _busy ? null : widget.reconstruct,
+              icon: const Icon(Icons.science_outlined),
+              label: Text(tr('重建线性外标', 'Rebuild linear calibration'))),
         OutlinedButton.icon(
             onPressed: _busy ? null : () => _export('json'),
             icon: const Icon(Icons.data_object),

@@ -136,7 +136,7 @@ def handle(db, body):
         previous = record["data"]["method"]
         params.update(reference=record["id"], reference_title=previous["title"],
                       reference_sha256=record["params"]["provenance"]["output_sha256"])
-    warnings = ["仅记录和比较参数，不执行方法，不校验厂商授权或仪器状态。"]
+    warnings = ["归档只记录和比较参数。符合规范的交换表可另行重建外标，不执行厂商方法，不校验授权或仪器状态。"]
     profile = source.get("instrument_source", {}).get("profile")
     if profile:
         params.update(profile_id=profile["id"], profile_revision=profile["revision"])

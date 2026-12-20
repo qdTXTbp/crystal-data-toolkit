@@ -143,6 +143,8 @@ def verify_calibration(store, result):
         from .workflow_quantitation import verify_record
         verify_record(store, result)
     if result["operation"] == "quantitation" and (result["data"]["quantitation"].get("source")
+                                                   or "reconstruction" in result["data"]["quantitation"]
+                                                   or "method_result" in result["params"]
                                                    or result["params"].get("source_result")):
         from .linear_model import verify_source
         verify_source(store, result)

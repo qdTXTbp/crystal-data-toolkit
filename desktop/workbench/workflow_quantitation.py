@@ -3,6 +3,7 @@ from hashlib import sha256
 import json
 
 from . import linear_model, pls, quantitation, workflows as wf, workflow_groups as groups
+from .method_reconstruction import reusable
 from .calibration_drift import _verified
 from .store import input_record, pack
 
@@ -70,7 +71,8 @@ def _catalog(db, project, snapshot):
         entry = dict(record)
         entry.update(params=json.loads(entry["params"]), data=json.loads(entry["data"]))
         method, trace, fixed = _locked(entry)
-        if method["channel"] != snapshot["channel"] or len(fixed)+len(snapshot["members"]) > 100:
+        if (not reusable(method) or method["channel"] != snapshot["channel"]
+                or len(fixed)+len(snapshot["members"]) > 100):
             continue
         models.append(dict(id=entry["id"], version=trace["version"], operation=entry["operation"],
                            retained=len(fixed), **{k:method[k] for k in (*_KEYS[entry["operation"]],
@@ -167,8 +169,9 @@ def _validate_link(db, project, snapshot, op, params, data, inputs):
         raise ValueError("批量任务与原始定量模型、参数或来源不一致。")
     if op == "pls" and current["model"] != method["model"]:
         raise ValueError("PLS1 模型系数不符。")
-    if op == "quantitation" and data["metrics"] != source["data"]["metrics"]:
-        raise ValueError("外标系数不符。")
+    if op == "quantitation" and (data["metrics"] != source["data"]["metrics"]
+            or current.get("reconstruction") != method.get("reconstruction") or not reusable(method)):
+        raise ValueError("外标系数或重建来源不符。")
     samples = params["samples"][len(fixed):]
     if ([s["asset"] for s in samples] != [m["asset"] for m in snapshot["members"]]
             or {s["role"] for s in samples} != {"qc", "unknown"}):

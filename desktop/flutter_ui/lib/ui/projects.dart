@@ -1245,7 +1245,7 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _analyze(Map<String, dynamic> asset, String method,
-      {Map<String, dynamic>? parent, bool locked = false}) async {
+      {Map<String, dynamic>? parent, bool locked = false, Map? instrument}) async {
     final projectId = id!;
     if (method == beamCorrectionOp || method == seriesTrendOp) {
       final saved = await _toolDialog<Map<String, dynamic>>(
@@ -1262,6 +1262,24 @@ class ProjectsState extends State<ProjectsDialog> {
       return;
     }
     if (method == quantitationOp || method == plsOp) {
+      Map? recipe;
+      final methodId = instrument?['id'] ?? parent?['params']?['method_result'];
+      if (!locked && method == quantitationOp && methodId != null) {
+        final archived = instrument?['data']?['method'] ?? parent?['data']?[quantitationOp]?['reconstruction'];
+        final reply = await api.postJson('/api/desktop/instruments/linear',
+            {'project': projectId, 'result': methodId});
+        if (!mounted || id != projectId) return;
+        if (reply is! Map || reply['method_result'] != methodId ||
+            reply['asset'] != asset['id'] || reply['technique'] != asset['kind'] ||
+            reply['sha256'] == null || reply['sha256'] != archived?['sha256'] ||
+            reply['output_sha256'] != (instrument?['params']?['provenance']?['output_sha256'] ??
+                archived?['output_sha256'])) {
+          throw FormatException(widget.english
+              ? 'The archived method or its spectrum has changed. Reopen the method.'
+              : '方法档案或关联光谱不一致，请重新打开仪器方法记录。');
+        }
+        recipe = reply;
+      }
       List files = _project!['assets'];
       if (_inLesson && widget.practice?['key'] == quantitationOp) {
         // Only the six originals issued for this exercise may enter the lesson.
@@ -1280,7 +1298,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   assets: files, english: widget.english, parent: parent, locked: locked)
               : QuantitationDialog(api: api, project: projectId, asset: asset,
                   assets: files, english: widget.english, parent: parent,
-                  locked: locked, history: _project!['results'] ?? const []));
+                  recipe: recipe, locked: locked, history: _project!['results'] ?? const []));
       if (!mounted || saved == null || id != projectId) return;
       await _pick(projectId);
       if (mounted && id == projectId) setState(() => _showResult(saved));
@@ -1633,6 +1651,8 @@ class ProjectsState extends State<ProjectsDialog> {
         .where((a) => a['id'] == record['asset'])
         .firstOrNull;
     final changes = trace?['changes'] as Map?;
+    final model = data[quantitationOp];
+    final reconstruction = model?['reconstruction'];
     final versions = versionChoices(record, _project?['results'] ?? const []);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(data['summary'].toString(),
@@ -1745,7 +1765,9 @@ class ProjectsState extends State<ProjectsDialog> {
       if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
       if (record['operation'] == 'instrument_method')
         InstrumentMethodSummary(key: ValueKey(record['id']), api: api, record: record,
-            english: widget.english),
+            english: widget.english,
+            reconstruct: asset == null || _inLesson || _busy ? null : () =>
+                _work(() => _analyze(asset, quantitationOp, instrument: record))),
       if (data[beamCorrectionOp] != null || data[quantitationOp] != null || data[plsOp] != null || data[vendorComparisonOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
@@ -1845,7 +1867,14 @@ class ProjectsState extends State<ProjectsDialog> {
               onPressed: _busy ? null : () => _work(() => _deriveSeriesOutput(record)),
               icon: const Icon(Icons.add_chart_outlined),
               label: Text(widget.english ? 'Create derived spectrum' : '生成派生谱')),
-        if (asset != null && record['operation'] == quantitationOp && !_inLesson)
+        if (reconstruction?['method_result'] case final String methodId)
+          TextButton.icon(
+              onPressed: _busy ? null : () => _work(() => _readResult(methodId)),
+              icon: const Icon(Icons.description_outlined),
+              label: Text(widget.english ? 'Open instrument method' : '查看仪器方法档案')),
+        if (asset != null && record['operation'] == quantitationOp && !_inLesson &&
+            (reconstruction == null || reconstruction['status'] == 'pass' &&
+                model['qc_status'] == 'pass'))
           FilledButton.tonalIcon(
               onPressed: _busy ? null : () => _work(() =>
                   _analyze(asset, quantitationOp, parent: record, locked: true)),
@@ -1980,7 +2009,7 @@ class ProjectsState extends State<ProjectsDialog> {
                     }),
             icon: const Icon(Icons.dashboard_customize_outlined),
             label: const Text('多子图排版')),
-        if (asset != null &&
+        if (asset != null && (reconstruction == null || record['params']?['method_result'] != null) &&
             const {'peaks', 'fit', 'simulate', 'baselines', 'sheet_grid', 'preprocess', 'spectral_map', beamCorrectionOp, seriesTrendOp, quantitationOp, plsOp}
                 .contains(record['operation']))
           TextButton.icon(
@@ -1989,7 +2018,9 @@ class ProjectsState extends State<ProjectsDialog> {
                   : () => _work(() =>
                       _analyze(asset, record['operation'], parent: record)),
               icon: const Icon(Icons.tune),
-              label: Text(record['operation'] == quantitationOp
+              label: Text(reconstruction != null
+                  ? (widget.english ? 'Edit samples and rebuild' : '调整样品并重建外标')
+                  : record['operation'] == quantitationOp
                   ? (widget.english ? 'Edit and refit' : '调整参数并重新拟合')
                   : record['operation'] == seriesTrendOp && widget.english
                       ? 'Recalculate as a new version' : '调整参数生成新版本')),

@@ -199,6 +199,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         height=max(60,min(270,width*micro["height"]/micro["width"]))
     if data.get("quantitation"):
         height=max(117,width*.9)
+        if data["quantitation"].get("reconstruction"):
+            height += 16
     if data.get("pls"):
         height=max(127,width*.94)
     if data.get("vendor_comparison"):

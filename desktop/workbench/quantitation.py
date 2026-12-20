@@ -28,17 +28,8 @@ def _number(value, label):
     return float(value)
 
 
-def _inputs(options, anchor):
-    if not isinstance(options, dict) or options.get("confirmed") is not True:
-        raise ValueError("请先确认所有光谱的信号、仪器设置、光程和测量条件可比。")
-    if set(options) - {*_METHOD, "confirmed", "tolerance_pct", "samples", "source_result"}:
-        raise ValueError("定量参数含未识别字段，请重新核对方法。")
-    params = {"confirmed": True}
-    if "source_result" in options:
-        source = options["source_result"]
-        if not isinstance(source, str) or not source.strip():
-            raise ValueError("请指定同一项目内保存的线性外标结果。")
-        params["source_result"] = source
+def _settings(options):
+    params = {}
     for key, label in (("analyte", "待测组分"), ("unit", "浓度单位")):
         if not isinstance(options.get(key), str):
             raise ValueError(f"请填写{label}。")
@@ -56,6 +47,24 @@ def _inputs(options, anchor):
         params[key] = _number(options.get(key), label)
     if params["lo"] >= params["hi"] or not 0 < params["tolerance_pct"] <= 100:
         raise ValueError("区间起点须小于终点，回收率容差须大于 0 且不超过 100%。")
+    return params
+
+
+def _inputs(options, anchor):
+    if not isinstance(options, dict) or options.get("confirmed") is not True:
+        raise ValueError("请先确认所有光谱的信号、仪器设置、光程和测量条件可比。")
+    if set(options) - {*_METHOD, "confirmed", "tolerance_pct", "samples", "source_result", "method_result"}:
+        raise ValueError("定量参数含未识别字段，请重新核对方法。")
+    if "method_result" in options and "source_result" in options:
+        raise ValueError("重建交换方法与沿用已存模型不能同时选择。")
+    params = {"confirmed": True}
+    for key in ("source_result", "method_result"):
+        if key in options:
+            source = options[key]
+            if not isinstance(source, str) or not source.strip():
+                raise ValueError("请指定同一项目内保存的线性外标结果或仪器方法。")
+            params[key] = source
+    params.update(_settings(options))
     samples = options.get("samples")
     if not isinstance(samples, list) or not 3 <= len(samples) <= 100:
         raise ValueError("同项目一次需要 3–100 份光谱。")
@@ -336,6 +345,18 @@ def calculate(db, anchor, options):
         metrics, details = _fit(rows, params["tolerance_pct"], warnings, frozen)
         if frozen:
             details["source"] = frozen["source"]
+            if frozen.get("reconstruction"):
+                details["reconstruction"] = frozen["reconstruction"]
+        elif "method_result" in params:
+            from .method_reconstruction import compare
+            details["reconstruction"] = compare(db, anchor, params, inputs, metrics, details)
+            if details["reconstruction"]["status"] != "pass":
+                warnings.append("重建曲线的浓度偏差超限，不报告未知样浓度，不允许沿用模型。")
+                for row in rows:
+                    if row["role"] == "unknown":
+                        row.update(predicted=None, uncertainty=None, status="重建偏差超限")
+        if "reconstruction" in details:
+            warnings.append("按公开交换参数在本地重建，端点对照不能证明与厂商方法等效。")
     except (OverflowError, ZeroDivisionError) as exc:
         raise ValueError("标定计算超出有效数值范围，请检查浓度及信号量级。") from exc
     response_unit = _SIGNALS[params["signal"]]
@@ -347,6 +368,8 @@ def calculate(db, anchor, options):
     quality = {"missing": "缺少质控", "fail": "质控未通过", "pass": "质控通过"}[details["qc_status"]]
     predicted = sum(row["role"] == "unknown" and row["predicted"] is not None for row in rows)
     source_text = f"沿用 v{details['source']['version']}（未重拟合） · " if frozen else ""
+    if "reconstruction" in details:
+        source_text += ("重建偏差限内" if details["reconstruction"]["status"] == "pass" else "重建偏差超限") + " · "
     summary = (f"{params['analyte']} · 线性外标（实验性） · {source_text}{details['levels']} 个标准浓度 · "
                f"R² {metrics['r2']:.6g} · {quality} · {predicted} 份未知样给出预测")
     data = dict(axis=analysis.AXIS[anchor["kind"]], summary=summary, warnings=warnings,

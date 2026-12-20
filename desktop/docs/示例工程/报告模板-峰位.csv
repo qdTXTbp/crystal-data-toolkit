@@ -1,0 +1,13 @@
+section,parameter,value
+report,schema,crystal.report/1
+report,technique,raman
+report,channel,1
+report,operation,peaks
+report,kind,comparison
+report,formats,html|pdf|docx
+report,width,170
+report,dpi,600
+report,mono,true
+report,group_by,direction
+report,lo,460
+report,hi,468

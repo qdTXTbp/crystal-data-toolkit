@@ -21,7 +21,8 @@ def _source(db, project, key):
         raise ValueError("请从已保存的光谱定量或 PLS1 结果发起对照。")
     params, data = record["params"], record["data"]
     method = data[record["operation"]]
-    if record["operation"] == "quantitation" and method.get("source"):
+    if record["operation"] == "quantitation" and (
+            method.get("source") or "reconstruction" in method or "method_result" in params):
         from .linear_model import verify_source
         verify_source(db, record)
     trace = params["provenance"]

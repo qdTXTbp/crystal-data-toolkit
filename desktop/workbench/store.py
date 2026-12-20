@@ -421,6 +421,9 @@ class Projects:
         elif operation=="quantitation":
             from . import quantitation
             params, data, inputs = quantitation.calculate(self, asset, options)
+            if "method_result" in params and (not review_sha256 or
+                    parent and previous["params"].get("method_result") != params["method_result"]):
+                raise ValueError("请从同一仪器方法预览并复核重建偏差和独立质控后保存。")
             if "source_result" in params and (not review_sha256 or (parent and parent != params["source_result"])):
                 raise ValueError("沿用模型须从对应来源预览，核对新一批质控与预测后再保存。")
             if review_sha256 is not None:
@@ -615,6 +618,12 @@ class Projects:
             if quant_group is not None:
                 from .workflow_quantitation import check_write
                 check_write(db, project, quant_group, operation, params, data, inputs)
+            if operation == "quantitation" and "reconstruction" in data[operation]:
+                ref = data[operation]["reconstruction"]
+                origin = db.execute("""SELECT data FROM results WHERE project=? AND id=? AND asset=?
+                    AND operation='instrument_method'""", (project, ref["method_result"], ref["asset"])).fetchone()
+                if not origin or hashlib.sha256(origin["data"].encode()).hexdigest() != ref["output_sha256"]:
+                    raise ValueError("重建关联的仪器方法已变化，请重新预览。")
             if operation == "quantitation" and "source_result" in params:
                 from .linear_model import check_history
                 check_history(db, project, data[operation]["model_sha256"], params, inputs)

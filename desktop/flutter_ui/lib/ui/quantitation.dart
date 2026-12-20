@@ -28,14 +28,16 @@ class QuantitationDialog extends StatefulWidget {
       required this.assets,
       required this.english,
       this.parent,
+      this.recipe,
       this.history = const [],
-      this.locked = false}) : assert(!locked || parent != null);
+      this.locked = false}) : assert(!locked || parent != null && recipe == null);
   final Api api;
   final String project;
   final Map asset;
   final List assets;
   final bool english;
   final Map? parent;
+  final Map? recipe;
   final List history;
   final bool locked;
   @override
@@ -76,7 +78,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
           .whereType<Map>()
           .where((a) => a['kind'] == widget.asset['kind'] && a['id'] != _anchor)
     ];
-    final Map previous = widget.parent?['params'] ?? const {};
+    final Map previous = widget.recipe ?? widget.parent?['params'] ?? const {};
     for (final key in ['analyte', 'unit', 'lo', 'hi', 'tolerance_pct']) {
       _fields[key] =
           previous[key]?.toString() ?? (key == 'tolerance_pct' ? '10' : '');
@@ -90,7 +92,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     } else {
       _role[_anchor] = 'unknown';
     }
-    for (final item in previous['samples'] ?? const []) {
+    for (final item in widget.parent?['params']?['samples'] ?? const []) {
       if (widget.locked) {
         if (!const {'blank', 'standard'}.contains(item['role'])) continue;
         _fixed[item['asset']] = item;
@@ -152,6 +154,18 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   }
 
   Map<String, dynamic> _method() {
+    if (widget.recipe case final Map recipe) {
+      if (recipe['asset'] != _anchor || recipe['technique'] != widget.asset['kind'] ||
+          recipe['method_result'] is! String || _channel < 0 || _channel >= _channels.length) {
+        throw FormatException(tr('方法、原件或通道不匹配，请核对方法档案。',
+            'Method, spectrum or channel mismatch. Check the archived method.'));
+      }
+      return {
+        for (final key in const ['method_result', 'analyte', 'unit', 'signal', 'channel',
+          'lo', 'hi', 'feature', 'baseline', 'tolerance_pct'])
+          key: recipe[key],
+      };
+    }
     if (widget.locked) {
       final source = widget.parent!;
       final params = source['params'];
@@ -238,6 +252,18 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     if (levels.length < 3)
       throw FormatException(tr('至少需要 3 个不同的标准浓度。',
           'Use at least three distinct standard concentrations.'));
+    if (widget.recipe case final Map recipe) {
+      final sorted = levels.toList()..sort();
+      if (sorted.first != recipe['low'] || sorted.last != recipe['high']) {
+        throw FormatException(tr('标准浓度范围须与原方法一致。', 'Match both ends of the original calibration range.'));
+      }
+      if (!samples.any((s) => s['role'] == 'qc')) {
+        throw FormatException(tr('重建时请提供独立质控样。', 'Rebuilding requires independent QC.'));
+      }
+      if (samples.any((s) => s['role'] == 'blank') != (recipe['blank'] == 'mean')) {
+        throw FormatException(tr('空白设置与原方法不符。', 'Blank selection must match the archived method.'));
+      }
+    }
     if (samples.length > 100)
       throw FormatException(tr('最多可选 100 份文件。', 'Select at most 100 files.'));
     if (!_confirmed)
@@ -291,7 +317,12 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         final digest = reply['review_sha256'];
         final model = reply[quantitationOp];
         final expected = widget.parent?['data']?[quantitationOp]?['model_sha256'];
+        final recipe = widget.recipe ?? widget.parent?['data']?[quantitationOp]?['reconstruction'];
         if (digest is! String || digest.isEmpty || model is! Map ||
+            recipe != null && (model['reconstruction']?['method_result'] != recipe['method_result'] ||
+                model['reconstruction']?['sha256'] != recipe['sha256'] ||
+                model['reconstruction']?['output_sha256'] != recipe['output_sha256'] ||
+                !const {'pass', 'fail'}.contains(model['reconstruction']?['status'])) ||
             widget.locked && (model['source']?['result'] != options['source_result'] ||
                 expected != null && model['model_sha256'] != expected)) {
           throw FormatException(tr('标定预览缺少核对信息或来源不符，请重新预览。',
@@ -359,21 +390,37 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         .join(' · ');
   }
 
+  String _assignmentGuide(Map recipe) {
+    final range = '${recipe["low"]} – ${recipe["high"]} ${recipe["unit"]}';
+    return [
+      tr('至少 3 个标准浓度，最低和最高浓度须为 $range。须有独立质控样。',
+          'Use at least 3 standard levels spanning exactly $range and include independent QC.'),
+      recipe['blank'] == 'mean'
+          ? tr('选择本批空白，扣除其平均响应。', 'Select blanks for this batch. Their mean response will be subtracted.')
+          : tr('原方法不扣空白。', 'No blank subtraction.'),
+    ].join(' ');
+  }
+
   Widget _lockedMethod() {
-    final record = widget.parent!;
-    final model = record['data']?[quantitationOp] ?? const {};
-    final version = record['params']?['provenance']?['version'] ?? '?';
+    final record = widget.parent;
+    final recipe = widget.recipe;
+    final model = widget.locked ? record?['data']?[quantitationOp] ?? const {} : const {};
+    final version = record?['params']?['provenance']?['version'] ?? '?';
     final signal = _signals[_signal];
-    final metrics = record['data']?['metrics'];
+    final metrics = widget.locked ? record?['data']?['metrics'] : null;
     final standards = _fixed.values.where((s) => s['role'] == 'standard').length;
     return ListView(children: [
       ListTile(contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.lock_outline),
-          title: Text('${_fields["analyte"]} · ${_fields["unit"]} · v$version'),
-          subtitle: Text(tr('沿用已保存的线性外标。方法、回收率容差、空白和标准样均已锁定，不重新拟合。',
+          title: Text(['${_fields["analyte"]}', '${_fields["unit"]}', if (widget.locked) 'v$version'].join(' · ')),
+          subtitle: Text(recipe != null
+              ? tr('锁定参数表中的方法和限值，使用本地标准样重新拟合。此操作不会执行厂商软件。',
+                  'Method and limits are locked. Local standards are refitted without running vendor software.')
+              : tr('沿用已保存的线性外标。方法、回收率容差、空白和标准样均已锁定，不重新拟合。',
               'Saved linear calibration. Method, QC tolerance, blanks and standards are locked. No refit.'))),
       SelectableText([
-        '${tr("标准样", "Standards")} $standards · ${tr("空白", "Blanks")} ${_fixed.length - standards}',
+        if (widget.locked)
+          '${tr("标准样", "Standards")} $standards · ${tr("空白", "Blanks")} ${_fixed.length - standards}',
         if (metrics != null)
           '${tr("斜率", "Slope")} ${metrics["slope"]} · ${tr("截距", "Intercept")} ${metrics["intercept"]} · R² ${metrics["r2"]}',
         if (model['range'] case final List range)
@@ -385,14 +432,20 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         '${tr("质控回收率容差", "QC recovery tolerance")} ±${_fields["tolerance_pct"]}%',
         if (model['model_sha256'] != null) 'Model SHA-256  ${model["model_sha256"]}',
       ].join('\n')),
+      if (recipe != null)
+        _Reconstruction(recipe: recipe, english: widget.english)
+      else if (model['reconstruction'] case final Map original)
+        _Reconstruction(recipe: original, english: widget.english),
       const Divider(),
-      Text(tr('下一步选择本批质控和未知样。旧质控不得复用，旧未知样可重新选为未知样。无合格新质控只保存诊断，不报告未知浓度。',
+      if (recipe != null)
+        Text(_assignmentGuide(recipe))
+      else Text(tr('下一步选择本批质控和未知样。旧质控不得复用，旧未知样可重新选为未知样。无合格新质控只保存诊断，不报告未知浓度。',
           'Select current QC and unknowns next. Prior QC cannot be reused. Prior unknowns may be selected only as unknowns. Without passing new QC, only diagnostics are saved.')),
     ]);
   }
 
   Widget _settings() {
-    if (widget.locked) return _lockedMethod();
+    if (widget.locked || widget.recipe != null) return _lockedMethod();
     final range = widget.asset['metadata']?['range'];
     return ListView(key: const PageStorageKey('quant-settings'), children: [
       Text(tr('以同类原谱建立线性标定。核实每份样品的单位、通道和区间。',
@@ -499,7 +552,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
             for (final e in _roles.entries)
               if (widget.locked
                   ? e.key == 'exclude' || e.key == 'unknown' || e.key == 'qc' && !_oldUnknown.contains(id)
-                  : id != _anchor || e.key != 'exclude')
+                  : (id != _anchor || e.key != 'exclude') &&
+                      (widget.recipe?['blank'] != 'none' || e.key != 'blank'))
                 e.key: tr(e.value.$1, e.value.$2)
           }, (v) {
             _role[id] = v;
@@ -555,6 +609,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                           if (widget.locked)
                             Text(tr('已固定空白和标准样。请选择本批质控或未知样。旧未知样仅可继续作为未知样。',
                                 'Blanks and standards are fixed. Add QC or unknowns. Prior unknowns may only stay unknown.'))
+                          else if (widget.recipe case final Map recipe)
+                            Text(_assignmentGuide(recipe))
                           else Text(tr('至少 3 个标准浓度。空白取平均响应后扣除，质控浓度须在标定范围内。',
                               'Use at least 3 standard levels. The mean blank is subtracted. QC must fall within the calibration range.')),
                           Text(tr('缺少合格质控样或超出范围时，未知样不报告定量值。',
@@ -580,7 +636,10 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
           dense: true,
-          title: Text(tr('已核对所有入选文件的信号、通道、光程及测量条件一致。',
+          title: Text(widget.recipe != null
+              ? tr('已核对原方法、容差、样品用途、浓度与单位，确认所有信号、通道、光程及测量条件可比。',
+                  'I checked the method, limits, roles, concentrations and units. Signals, channels, path lengths and acquisition settings are comparable.')
+              : tr('已核对所有入选文件的信号、通道、光程及测量条件一致。',
               'I checked that all selected files have matching signals, channels, path lengths and acquisition settings.')),
           value: _confirmed,
           onChanged: (v) => setState(() {
@@ -643,7 +702,9 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                             Expanded(
                                 child: Text(
                                     widget.locked ? tr('沿用线性外标预测 · 实验性', 'Predict with saved calibration · Experimental')
-                                        : tr('光谱定量 · 实验性', 'Spectral quantitation · Experimental'),
+                                        : widget.recipe != null
+                                            ? tr('重建线性外标 · 实验性', 'Rebuild linear calibration · Experimental')
+                                            : tr('光谱定量 · 实验性', 'Spectral quantitation · Experimental'),
                                     style: theme.textTheme.titleLarge)),
                             IconButton(
                                 onPressed:
@@ -720,6 +781,51 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   }
 }
 
+class _Reconstruction extends StatelessWidget {
+  const _Reconstruction({required this.recipe, required this.english});
+  final Map recipe;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    String tr(String zh, String en) => english ? en : zh;
+    String value(String key) {
+      final v = recipe[key];
+      return v is double ? v.toStringAsPrecision(7) : v.toString();
+    }
+    final theme = Theme.of(context);
+    final passed = recipe['status'] == 'pass';
+    final unit = recipe['unit'];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SizedBox(height: 8),
+      SelectableText('${tr("原方法", "Archived method")} · ${recipe["title"]} · v${recipe["version"]}',
+          style: theme.textTheme.titleSmall),
+      SelectableText([
+        [recipe['filename'], recipe['vendor'], recipe['model'], recipe['software'], recipe['firmware']]
+            .where((item) => item != null && item != '').join(' · '),
+        '${tr("原斜率", "Original slope")} ${recipe["slope"]} · '
+            '${tr("截距", "Intercept")} ${recipe["intercept"]} · '
+            '${tr("扣除空白", "Blank offset")} ${recipe["blank_mean"]}',
+        '${tr("原范围", "Original range")} ${recipe["low"]} – ${recipe["high"]} $unit · '
+            '${tr("浓度差限值", "Concentration difference limit")} ±${recipe["max_delta"]} $unit',
+        'SHA-256  ${recipe["sha256"]}',
+      ].join('\n')),
+      if (recipe['status'] != null) ...[
+        SelectableText('${tr("低端差", "Low Δ")} ${value("delta_low")} · '
+            '${tr("高端差", "High Δ")} ${value("delta_high")} · '
+            '${tr("最大绝对差", "Max |Δ|")} ${value("worst_delta")} $unit'),
+        Text(passed
+            ? tr('曲线偏差在限值内。定量仍须通过本批质控。', 'Curve differences within limits. Batch QC must also pass.')
+            : tr('曲线偏差超限。仅保存诊断，不报告未知样浓度，不能复用。', 'Curve difference exceeds the limit. Diagnostics only. Predictions and reuse are blocked.'),
+            style: TextStyle(color: passed ? theme.colorScheme.primary : theme.colorScheme.error)),
+      ] else
+        Text(tr('按原方法反算本地曲线两个端点的浓度。偏差超限或质控未通过，仅保存诊断。',
+            'Check both endpoints of the local curve against the archived equation. Only diagnostics can be saved if the difference exceeds the limit or QC fails.')),
+      const SizedBox(height: 8),
+    ]);
+  }
+}
+
 class QuantitationTable extends StatelessWidget {
   const QuantitationTable(
       {super.key,
@@ -767,6 +873,12 @@ class QuantitationTable extends StatelessWidget {
       'intercept_err': tr('截距标准误', 'Intercept SE')
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (method['reconstruction'] case final Map recipe) ...[
+        _Reconstruction(recipe: recipe, english: english),
+        if (method['qc_status'] != 'pass')
+          Text(tr('本批质控未通过或缺失，无法用此版本预测。', 'QC failed or is missing. Prediction with this version is disabled.'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ],
       if (method['source'] case final Map source) ...[
         Text(tr('已锁定线性外标 · 来源 v${source["version"]} · 未重新拟合',
             'Locked calibration · Source v${source["version"]} · No refit'),

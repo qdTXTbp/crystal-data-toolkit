@@ -64,6 +64,13 @@ def sections(store,project,key):
         metrics["标定与质控"] = {k: q[k] for k in (
             "unit", "response_unit", "range", "levels", "blank_count", "blank_mean",
             "inverse_stats", "tolerance_pct", "qc_count", "qc_status") if k in q}
+        if q.get("reconstruction"):
+            ref = q["reconstruction"]
+            summary["外标模式"] = "沿用重建模型" if q.get("source") else "本地重建"
+            source["交换方法"] = {k: ref[k] for k in ("method_result", "title", "sha256", "asset")}
+            metrics["重建曲线核对"] = {k: ref[k] for k in (
+                "slope", "intercept", "blank_mean", "low", "high", "unit",
+                "delta_low", "delta_high", "worst_delta", "max_delta", "status")}
         # The input trace is anchor-first. Only params.samples follows the recorded row order.
         labels = {"standard": "标准样", "blank": "空白", "qc": "本批质控", "unknown": "未知样"}
         for sample, row in zip(params["samples"], data["rows"], strict=True):

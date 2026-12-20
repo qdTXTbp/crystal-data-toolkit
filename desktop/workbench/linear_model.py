@@ -3,7 +3,7 @@ import json
 import math
 from statistics import fmean
 
-from . import quantitation as linear
+from . import quantitation as linear, method_reconstruction as rebuild
 from .calibration_drift import _verified
 
 _TRAIN = {"standard", "blank"}
@@ -57,11 +57,14 @@ def verify_source(store, record):
         parent = store.result(record["project"], link["result"])
         base, trace, previous = _archive(parent)
         if (link != _link(parent, base, trace)
+                or "method_result" in record["params"] or not rebuild.reusable(base)
+                or q.get("reconstruction") != base.get("reconstruction")
                 or training != {k: v for k, v in previous.items() if v[0]["role"] in _TRAIN}
                 or any(q[k] != base[k] for k in (*_LOCK, "model_sha256", "range", "blank_mean"))
                 or record["data"]["metrics"] != parent["data"]["metrics"]):
             raise ValueError("沿用模型与来源的版本、摘要或系数不符。")
         record, q = parent, base
+    rebuild.verify(store, record)
 
 
 def _material(proof):
@@ -107,8 +110,10 @@ def inverse_stats(standards):
 def load(store, anchor, params, inputs, readings):
     source = store.result(anchor["project"], params["source_result"])
     q, trace, archived = _archive(source)
-    if "source" in q:
+    if "source" in q or "reconstruction" in q or "method_result" in source["params"]:
         verify_source(store, source)
+    if not rebuild.reusable(q):
+        raise ValueError("原交换方法重建偏差或独立质控未通过，不能沿用此结果。")
     if any(params[k] != q[k] for k in _LOCK):
         raise ValueError("沿用外标模型时不能改变方法、单位或质控容差。请另行标定。")
     training = {k: v for k, v in archived.items() if v[0]["role"] in _TRAIN}
@@ -129,4 +134,5 @@ def load(store, anchor, params, inputs, readings):
             or q["blank_count"] != len(blanks) or q["blank_mean"] != (fmean(blanks) if blanks else 0.)
             or stats != q.get("inverse_stats", stats)):
         raise ValueError("原标定范围、反算信息或空白不一致。")
-    return dict(cal={**metrics, **stats}, blank=q["blank_mean"], source=_link(source, q, trace))
+    return dict(cal={**metrics, **stats}, blank=q["blank_mean"], source=_link(source, q, trace),
+                reconstruction=q.get("reconstruction"))

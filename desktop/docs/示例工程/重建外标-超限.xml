@@ -1,0 +1,22 @@
+<method>
+<parameter section="linear" name="schema" value="crystal.linear/1"/>
+<parameter section="linear" name="technique" value="raman"/>
+<parameter section="linear" name="axis" value="cm-1"/>
+<parameter section="linear" name="analyte" value="X"/>
+<parameter section="linear" name="unit" value="mg/L"/>
+<parameter section="linear" name="signal" value="counts"/>
+<parameter section="linear" name="channel" value="1"/>
+<parameter section="linear" name="lo" value="460"/>
+<parameter section="linear" name="hi" value="468"/>
+<parameter section="linear" name="feature" value="height"/>
+<parameter section="linear" name="baseline" value="linear"/>
+<parameter section="linear" name="tolerance_pct" value="10"/>
+<parameter section="linear" name="blank" value="mean"/>
+<parameter section="linear" name="blank_mean" value="4"/>
+<parameter section="linear" name="low" value="1"/>
+<parameter section="linear" name="high" value="6"/>
+<parameter section="linear" name="slope" value="3"/>
+<parameter section="linear" name="intercept" value="2.6"/>
+<parameter section="linear" name="max_delta" value="0.05"/>
+<parameter section="linear" name="equation" value="response=m*c+b"/>
+</method>
