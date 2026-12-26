@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/theme.dart';
 import 'package:crystal_ui/ui/research_navigation.dart';
+import 'package:crystal_ui/ui/studio_hub.dart' show CommandDirectory;
 import 'package:crystal_ui/ui/tool_session.dart';
 import 'package:crystal_ui/ui/tool_window_view.dart';
 import 'package:crystal_ui/ui/mol3d.dart';
@@ -91,8 +92,8 @@ void main() {
     addTearDown(() => t.binding.setSurfaceSize(null));
     final api = _NoSpectrum()..empty = false;
     final home = GlobalKey<ProjectsState>();
-    await t.pumpWidget(MaterialApp(
-        home: Scaffold(body: ProjectsDialog(key: home, api: api))));
+    await t.pumpWidget(
+        MaterialApp(home: Scaffold(body: ProjectsDialog(key: home, api: api))));
     await t.pumpAndSettle();
     final open = home.currentState!.navigate('inbox');
     await t.pump();
@@ -122,29 +123,52 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byTooltip('搜索工具 · Ctrl+K'));
       await t.pumpAndSettle();
-      final search = find
-          .descendant(of: find.byType(Dialog), matching: find.byType(TextField))
-          .first;
-      for (final term in ['三维测量', 'PLS1', '科研工作流', '导出历史']) {
+      final directory = find.byType(CommandDirectory);
+      final search = find.descendant(
+          of: directory, matching: find.byKey(const Key('directory-search')));
+      expect(search.hitTestable(), findsOneWidget);
+      // The command title, owner and availability hint are separate widgets.
+      // Look at the first three actual rows, independent of punctuation.
+      for (final (term, id) in [
+        ('三维测量', 'crystal'),
+        ('PLS1', 'pls'),
+        ('科研工作流', 'workflow'),
+        ('导出历史', 'outputs'),
+      ]) {
         await t.enterText(search, term);
         await t.pumpAndSettle();
-        final results = t
-            .widgetList<Text>(find.descendant(
-                of: find.byType(Dialog), matching: find.byType(Text)))
-            .map((v) => v.data ?? '')
-            .where((s) => s.contains(' · '))
-            .take(3);
-        expect(results.any((s) => s.contains(term)), isTrue, reason: term);
+        final results = find.descendant(
+            of: directory,
+            matching: find.byWidgetPredicate((w) =>
+                w is Material &&
+                w.key is ValueKey<String> &&
+                (w.key as ValueKey<String>).value.startsWith('cmd-')));
+        final keys = t.widgetList<Material>(results).take(3).map((w) => w.key);
+        final key = ValueKey('cmd-$id');
+        expect(keys, contains(key), reason: term);
+        final row = find.descendant(of: directory, matching: find.byKey(key));
+        expect(row.hitTestable(), findsOneWidget, reason: term);
+        final title = term == 'PLS1' ? 'PLS1 定量' : term;
+        expect(
+            find.descendant(of: row, matching: find.text(title)).hitTestable(),
+            findsOneWidget,
+            reason: term);
       }
       await t.enterText(search, 'no matching item 79241');
       await t.pumpAndSettle();
       final calls = api.calls.length;
       await t.testTextInput.receiveAction(TextInputAction.done);
       await t.pumpAndSettle();
-      expect(find.textContaining('无匹配项'), findsOneWidget);
+      expect(find.textContaining('没有匹配的命令').hitTestable(), findsOneWidget);
+      expect(search.hitTestable(), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(directory, findsOneWidget);
       expect(api.calls.length, calls);
+      expect(api.actions, isEmpty);
     } finally {
       await t.pumpWidget(const SizedBox.shrink());
+      await t.pumpAndSettle();
       dir.deleteSync(recursive: true);
     }
   });

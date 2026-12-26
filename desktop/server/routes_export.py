@@ -14,9 +14,10 @@ from types import SimpleNamespace
 
 import jws2csv as J
 
-from .core import series, active_spectrum, plot_from
+from .core import series, active_spectrum
 from .export_destination import export_target
-from .curve_query import clipped, describe, figure_options, options, selected_peaks, window
+from .curve_query import (check_export, clipped, describe, export_scope, figure_options,
+                          options, selected_peaks, window)
 
 
 def _save(filename, data):
@@ -27,6 +28,48 @@ def _save(filename, data):
 
 def _stamp():
     return time.strftime("%Y%m%d-%H%M%S")
+
+
+def _curve_data(path, fmt, limits, style):
+    if fmt == "peaks":
+        xlabel, traces = series(path)
+        return xlabel, clipped(traces[:1], limits, 3)
+    if fmt not in ("png", "svg", "pdf", "csv", "xlsx"):
+        raise ValueError("不支持的格式：%s" % fmt)
+    xlabel, traces = series(path, style.get("palette"), strict=True, all_traces=True)
+    traces = clipped(traces, limits, 1 if fmt in ("csv", "xlsx") else 2)
+    if fmt in ("csv", "xlsx"):
+        xs = traces[0][1]
+        if any(row[1] != xs or len(row[2]) != len(xs) for row in traces):
+            if fmt == "xlsx":
+                raise ValueError("Excel 图表要求各通道使用相同的横坐标。")
+            raise ValueError("共享横轴的 CSV 需要相同网格。请分别导出，或在样品库导出完整 SPC 序列。")
+    return xlabel, traces
+
+
+def curve_summary(q):
+    """Read only. No export plan, destination picker or file is created."""
+    chart = "type" in q
+    scope = export_scope(q, chart=chart)
+    path, fmt = active_spectrum(q), str(q.get("fmt", ["png"])[0]).lower()
+    limits, style = window(q), options(q)
+    if chart:
+        from .routes_chart import _spectra, _ternary
+        if fmt not in ("png", "svg", "pdf"):
+            raise ValueError("只支持 png / svg / pdf")
+        kind = q["type"][0]
+        if kind == "ternary":
+            if limits:
+                raise ValueError("三元图使用整张成分表，请清除区间。")
+            _, n = _ternary(q, path)
+            check_export({**q, "confirmation": [scope["confirmation"]]}, chart=True)
+            return {**scope, **describe("", None, style), "counts": [n]}
+        xlabel, traces = _spectra(q, kind, path, limits)
+    else:
+        xlabel, traces = _curve_data(path, fmt, limits, style)
+    check_export({**q, "confirmation": [scope["confirmation"]]}, chart=chart)
+    return {**scope, **describe(xlabel, limits, style),
+            "counts": [len(xs) for _, xs, _, _ in traces]}
 
 
 def export(q):
@@ -46,9 +89,11 @@ def export(q):
 def _export(q, path, directory):
     fmt = str(q.get("fmt", ["png"])[0]).lower()
     limits, style = window(q), options(q)
+    check_export(q)
+    xlabel, ser = _curve_data(path, fmt, limits, style)
+    receipt = {**describe(xlabel, limits, style), "points": len(ser[0][1])}
     if fmt == "peaks":
-        xlabel, ser = series(path)
-        peaks = selected_peaks(ser[0], limits, style)
+        peaks = selected_peaks(ser[0], None, style)
         top = max([p.get("y", 0) for p in peaks] or [1]) or 1
         tmp = os.path.join(directory, "_export_peaks.csv")
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
@@ -62,25 +107,19 @@ def _export(q, path, directory):
         with open(tmp, "rb") as fh:
             data = fh.read()
         base = os.path.splitext(os.path.basename(path))[0]
+        check_export(q)
         out = _save("%s_峰表_%s.csv" % (base, _stamp()), data)
         return {"path": out, "bytes": len(data), "peaks": len(peaks), "fmt": "peaks",
-                **describe(xlabel, limits, style)}
-    if fmt not in ("png", "svg", "pdf", "csv", "xlsx"):
-        raise ValueError("不支持的格式：%s" % fmt)
-
-    xlabel, ser = series(path, style.get("palette"), strict=True, all_traces=True)
-    ser = clipped(ser, limits, 1 if fmt in ("csv", "xlsx") else 2)
-    receipt = {**describe(xlabel, limits, style), "points": len(ser[0][1])}
+                **receipt}
     base = os.path.splitext(os.path.basename(path))[0]
     if fmt == "xlsx":
         xs = ser[0][1]
-        if any(row[1] != xs or len(row[2]) != len(xs) for row in ser):
-            raise ValueError("Excel 图表要求各通道使用相同的横坐标。")
         spectrum = SimpleNamespace(x_values=lambda: xs, channel_number=len(ser),
                                    y_data=[row[2] for row in ser])
         name = "%s_%s.xlsx" % (base, _stamp())
         tmp = Path(directory) / "curve.xlsx"
         J._write_xlsx(str(tmp), spectrum, [xlabel or "x", *(row[0] for row in ser)], True)
+        check_export(q)
         out = _save(name, tmp.read_bytes())
         return {"path": out, "bytes": os.path.getsize(out), "fmt": fmt, **receipt}
     plot = figure_options(style, limits, q.get("mode", ["spectrum"])[0])
@@ -127,8 +166,6 @@ def _export(q, path, directory):
         with io.open(tmp, "w", encoding="utf-8") as fh:
             fh.write(svg)
     else:  # csv
-        if any(row[1] != ser[0][1] or len(row[2]) != len(ser[0][1]) for row in ser):
-            raise ValueError("共享横轴的 CSV 需要相同网格。请分别导出，或在样品库导出完整 SPC 序列。")
         with io.open(tmp, "w", encoding="utf-8-sig", newline="") as fh:
             w = _csv.writer(fh)
             w.writerow([xlabel or "x"] + [lab for lab, _x, _y, _c in ser])
@@ -144,6 +181,7 @@ def _export(q, path, directory):
 
     if q.get("save", ["0"])[0] in ("1", "true", "yes"):
         name = "%s_%s.%s" % (base, _stamp(), fmt)
+        check_export(q)
         out = _save(name, data)
         return {"path": out, "bytes": len(data), "fmt": fmt, **receipt}
 
@@ -154,4 +192,5 @@ def _export(q, path, directory):
 
 ROUTES = {
     ("GET", "/api/export"): export,
+    ("GET", "/api/curve/summary"): curve_summary,
 }

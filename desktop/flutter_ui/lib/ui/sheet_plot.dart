@@ -86,6 +86,9 @@ class SheetPlot extends StatefulWidget {
       required this.selected,
       required this.pick,
       this.selectedColumn,
+      this.selectRows,
+      this.highlight,
+      this.rowBounds,
       this.onFrame,
       this.pickColumn,
       this.editMark,
@@ -103,6 +106,9 @@ class SheetPlot extends StatefulWidget {
   final bool header;
   final int selected;
   final int? selectedColumn;
+  final ValueChanged<Set<int>>? selectRows;
+  final Set<int>? highlight;
+  final (int,int)? rowBounds;
   // Comparison mode owns both viewports. Gesture values are in axis space.
   final void Function(Rect frame, bool reset)? onFrame;
   final ValueChanged<int>? pickColumn, edit;
@@ -516,7 +522,9 @@ class _SheetPlotState extends State<SheetPlot> {
             .map((entry) =>
                 '${frameNames[entry.key]} ${entry.value.map((v) => double.parse(v.toStringAsPrecision(7))).join(" – ")}')
             .join(' · ');
-    final help = dragMode
+    final help = widget.selectRows!=null
+        ? '拖动框选图点，表格同步定位原始行。未命中及缺失值不会加入选区。'
+        : dragMode
         ? moving?.description ??
             (markHint.isEmpty
                 ? '拖动文字、箭头、参考线、阴影区或其边缘。放大图可移到四角。退出后恢复平移。'
@@ -588,7 +596,8 @@ class _SheetPlotState extends State<SheetPlot> {
             box.maxWidth - (rightValue == null ? 36 : 72), box.maxHeight - 24);
         final chart = _Chart(area, view!, traces, Theme.of(context).colorScheme,
             selected, xAxis, yAxis, rightValue, moving?.preview ?? marks,
-            selectedLeft: trace != null && marks.left.contains(trace.column));
+            selectedLeft: trace != null && marks.left.contains(trace.column),
+            highlight:widget.highlight,rowBounds:widget.rowBounds);
         final cross = cursor ?? chart.selectionCursor;
         void update(Rect next, {bool reset = false}) {
           if (widget.onFrame != null) {
@@ -705,7 +714,7 @@ class _SheetPlotState extends State<SheetPlot> {
                       }
                     },
                     onPanStart: (d) {
-                      if (HardwareKeyboard.instance.isShiftPressed) {
+                      if (widget.selectRows!=null||HardwareKeyboard.instance.isShiftPressed) {
                         start = d.localPosition;
                       } else if (dragMode) {
                         moving = _MarkDrag.hit(chart, d.localPosition);
@@ -734,9 +743,26 @@ class _SheetPlotState extends State<SheetPlot> {
                     onPanEnd: (_) {
                       final next = moving?.preview?.items;
                       setState(() {
-                        if (start != null && drag != null)
-                          zoom(Rect.fromPoints(
-                              chart.value(start!), chart.value(drag!)));
+                        if (start != null && drag != null) {
+                          if(widget.selectRows!=null){
+                            final target=chart.at(start!);
+                            final box=Rect.fromPoints(start!,drag!).intersect(target.area);
+                            final result=<int>{};
+                            final inner=chart.inset;
+                            for(final line in target.traces){
+                              for(final p in line.points.entries){
+                                final pt=target.pixel(p.value);
+                                if(!box.isEmpty && box.inflate(.0001).contains(pt) && !target.blank(pt) &&
+                                    (target.zoomed || inner?.area.contains(pt)!=true)){
+                                  result.add(p.key);
+                                }
+                              }
+                            }
+                            widget.selectRows!(result);
+                          }else{
+                            zoom(Rect.fromPoints(chart.value(start!), chart.value(drag!)));
+                          }
+                        }
                         start = drag = null;
                         if (moving != null) markHint = moving!.error;
                         moving = null;
@@ -765,7 +791,9 @@ class _SheetPlotState extends State<SheetPlot> {
 class _Chart extends CustomPainter {
   _Chart(this.area, this.view, this.traces, this.colors, this.selected,
       this.xAxis, this.yAxis, this.rightValue, this.marks,
-      {this.zoomed = false, this.selectedLeft = false});
+      {this.zoomed = false, this.selectedLeft = false,this.highlight,this.rowBounds});
+  final Set<int>? highlight;
+  final (int,int)? rowBounds;
   final bool selectedLeft;
   Offset? get selectionCursor {
     final point = selected;
@@ -801,7 +829,7 @@ class _Chart extends CustomPainter {
         yAxis,
         null,
         marks,
-        zoomed: true);
+        zoomed: true,highlight:highlight,rowBounds:rowBounds);
   }
 
   int? hitCurve(Offset p) {
@@ -940,6 +968,9 @@ class _Chart extends CustomPainter {
     canvas.save();
     canvas.clipRect(area.inflate(1));
     if (!zoomed) drawMarks(canvas, true);
+    final focus=Paint()..color=colors.primary.withValues(alpha:.27);
+    final hi=rowBounds;
+    final bins=<int>{};
     for (final trace in traces) {
       final path = Path();
       int? last;
@@ -949,6 +980,13 @@ class _Chart extends CustomPainter {
         ..strokeWidth = .9;
       for (final entry in trace.points.entries) {
         final p = pixel(entry.value);
+        if((highlight?.contains(entry.key)==true||
+            hi!=null&&entry.key>=hi.$1&&entry.key<=hi.$2) && area.contains(p)){
+          // Compress only the translucent paint. The chosen row indices
+          // always come from the full, unsampled traces.
+          final bin=(p.dx/3).floor()*1000000+(p.dy/3).floor();
+          if (bins.add(bin))canvas.drawCircle(p,4,focus);
+        }
         final error = trace.errors[entry.key];
         if (error != null) {
           final low = (entry.value.dy - error.$1) / view.height * area.height;
@@ -1122,6 +1160,7 @@ class _Chart extends CustomPainter {
       old.view != view ||
       old.area != area ||
       old.selected != selected ||
+      old.highlight!=highlight || old.rowBounds!=rowBounds ||
       old.selectedLeft != selectedLeft ||
       old.colors != colors;
 }

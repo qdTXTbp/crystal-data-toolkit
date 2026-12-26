@@ -46,7 +46,7 @@ class BootApi extends ResearchLibrary {
       return <String, dynamic>{
         'files': [],
         'theme': 'light',
-        'version': '5.1.0',
+        'version': '5.2.0',
       };
     if (path == '/api/cif') return <String, dynamic>{};
     return super.getJson(path);
@@ -78,12 +78,16 @@ void main() {
     expect(workspace.hitTestable(), findsOneWidget);
     final state = t.state<ProjectsState>(find.byType(ProjectsDialog));
     expect(find.byKey(const Key('header-logo')), findsOneWidget);
-    expect(find.text('v5.1.0  /  科研工作台'), findsOneWidget);
+    expect(find.text('v5.2.0  /  科研工作台'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
-    await t.tap(find.text('数据').first);
+    await t.tap(find.byKey(const Key('area-data')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('directory-search')), '快速文件');
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('cmd-files')));
     await t.pumpAndSettle();
     expect(workspace.hitTestable(), findsNothing);
-    await t.tap(find.text('科研工作台').first);
+    await t.tap(find.byKey(const Key('area-home')));
     await t.pumpAndSettle();
     expect(t.state<ProjectsState>(find.byType(ProjectsDialog)), same(state));
     expect(workspace.hitTestable(), findsOneWidget);

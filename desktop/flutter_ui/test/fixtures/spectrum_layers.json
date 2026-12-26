@@ -1,0 +1,16 @@
+[
+  {"id":"ok","a":["raman","cm⁻¹","counts",100,900],"b":["raman","cm⁻¹","counts",200,1000],"allow":true},
+  {"id":"raman_nested_counts","a":["raman","cm⁻¹","counts",100,600],"b":["raman","cm⁻¹","counts",200,500],"allow":true},
+  {"id":"ir_partial_overlap_transmittance","a":["ir","cm⁻¹","%T",400,1200],"b":["ir","cm⁻¹","%T",800,1800],"allow":true},
+  {"id":"xrd_self_compare_arbitrary_units","a":["xrd","°","a.u.",10,80],"b":["xrd","°","a.u.",10,80],"allow":true},
+  {"id":"uvvis_absorbance_partial_overlap","a":["uvvis","nm","A",200,500],"b":["uvvis","nm","A",350,700],"allow":true},
+  {"id":"uvvis_transmittance_nested","a":["uvvis","nm","%T",250,650],"b":["uvvis","nm","%T",300,400],"allow":true},
+  {"id":"raman_touch_endpoint","a":["raman","cm⁻¹","counts",100,300],"b":["raman","cm⁻¹","counts",300,600],"allow":false},
+  {"id":"raman_separated_ranges","a":["raman","cm⁻¹","counts",100,200],"b":["raman","cm⁻¹","counts",300,400],"allow":false},
+  {"id":"ir_raman_shared_x_axis_mixed","a":["ir","cm⁻¹","counts",400,800],"b":["raman","cm⁻¹","counts",500,900],"allow":false},
+  {"id":"raman_missing_intensity_unit","a":["raman","cm⁻¹","",100,900],"b":["raman","cm⁻¹","counts",200,1000],"allow":false},
+  {"id":"ir_intensity_unit_mismatch","a":["ir","cm⁻¹","%T",400,1800],"b":["ir","cm⁻¹","A",500,1700],"allow":false},
+  {"id":"uvvis_transmission_absorbance_exclusive","a":["uvvis","nm","%T",200,400],"b":["uvvis","nm","A",250,450],"allow":false},
+  {"id":"raman_both_missing_intensity_units","a":["raman","cm⁻¹","",100,800],"b":["raman","cm⁻¹","",200,900],"allow":false},
+  {"id":"xrd_separated_ranges","a":["xrd","°","a.u.",10,30],"b":["xrd","°","a.u.",40,70],"allow":false}
+]

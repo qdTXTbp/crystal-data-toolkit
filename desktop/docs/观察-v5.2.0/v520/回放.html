@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>晶体数据处理工具 · v5.2.0 开发快照回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#122744;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1400px;margin:auto;padding:12px 18px}header,nav,.scrub,footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+h1{margin:0;font-size:19px;font-weight:650}header{justify-content:space-between}p{margin:0}
+small,footer{font-size:13px;color:#455a74}a{color:#124caa;text-underline-offset:4px}
+button,select{border:1px solid #b4c4da;border-radius:6px;background:white;color:#142e52;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#1559bc}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #cb6105;outline-offset:3px}
+#play{background:#1454b3;border-color:#1454b3;color:white;min-width:83px}
+nav{margin:11px 0}nav a{margin-left:auto}#slider{flex:1;accent-color:#1454b3;min-width:120px}
+#counter{min-width:65px;text-align:right;font-variant-numeric:tabular-nums}
+figure{margin:0;background:#e1e9f3;border:1px solid #cfdae8;border-radius:8px;padding:6px}
+figure a{display:flex;align-items:center;justify-content:center;min-height:170px;height:calc(100vh - 244px);max-height:768px}
+img{display:block;object-fit:contain;width:100%;height:100%}
+.scrub{margin:7px 0;flex-wrap:nowrap}#line{font-size:16px;font-weight:600}footer{justify-content:space-between;margin-top:5px}
+@media(max-width:740px){main{padding:10px}figure a{height:auto}img{height:auto}nav a{margin-left:0}button,select{padding:6px 9px}}
+</style>
+<main>
+<header><h1>晶体数据处理工具 · v5.2.0 开发快照</h1><small>Windows · Flutter 调试渲染 · 合成教学样本与公开实测谱</small></header>
+<nav aria-label="回放控制">
+<select id="group" aria-label="查看任务"></select>
+<button id="previous">上一帧</button><button id="play">播放</button><button id="next">下一帧</button>
+<a href="记录.json">动作与核验记录</a>
+</nav>
+<figure><a id="open" href="StandardRaman-01-home.webp" target="_blank" rel="noopener"><img id="shot" src="StandardRaman-01-home.webp" alt="空库工作台首页"></a></figure>
+<div class="scrub"><input id="slider" type="range" min="1" max="108" value="1" aria-label="选择帧"><output id="counter">1 / 108</output></div>
+<p id="line" aria-live="polite"></p>
+<footer><span id="details"></span><span>左右键翻帧 · 点图查看原尺寸 · 每 2.5 秒一帧，时间来自各自的脚本</span></footer>
+<noscript>请打开同目录中的 WebP 图片和记录文件。</noscript>
+</main>
+<script>
+'use strict';
+const frames=[
+  ["空库拉曼 · 普通","StandardRaman",1,"普通模式首页，隔离库为空，语言已设为中文。","StandardRaman-01-home.webp",1328,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",2,"从首页建立拉曼教学样品，合成原谱 801 点。","StandardRaman-02-source.webp",2887,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",3,"选择预处理，核对基线方法与作用范围。","StandardRaman-03-prepare.webp",3463,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",4,"预览端点连线扣底，当前原件保持只读。","StandardRaman-04-preview.webp",5545,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",5,"应用预处理，生成未归档的处理谱。","StandardRaman-05-apply.webp",6030,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",6,"在处理谱上打开找峰。","StandardRaman-06-peaks.webp",6477,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",7,"预览显示 464 和 608 cm⁻¹ 两个峰。","StandardRaman-07-peak-preview.webp",7282,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",8,"应用后出现找峰草稿。","StandardRaman-08-peak-apply.webp",7713,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",9,"归档为找峰 v2，上游为此次预处理结果。","StandardRaman-09-archive.webp",9234,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",10,"选择 CSV 前复核范围、测量单位和来源。","StandardRaman-10-csv-dialog.webp",9666,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",11,"导出 801 点 CSV，隔离副本与所选文件逐字节一致。","StandardRaman-11-csv.webp",10560,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",12,"再次打开同一选区的导出预检。","StandardRaman-12-svg-dialog.webp",10982,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",13,"导出 801 点 SVG，逐点比对与 CSV 一致。","StandardRaman-13-svg.webp",11918,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",14,"打开导出历史查看两份新文件。","StandardRaman-14-history.webp",12377,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",15,"展开 SVG，引用找峰 v2。","StandardRaman-15-expand.webp",12761,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",16,"核验项目副本和隔离目录中的文件。","StandardRaman-16-verified.webp",13121,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",17,"关闭核验结果后仍在同一条历史记录。","StandardRaman-17-close.webp",13494,1366,768],
+  ["空库拉曼 · 普通","StandardRaman",18,"打开所引用的结果，服务返回同一结果编号和版本。","StandardRaman-18-result.webp",13918,1366,768],
+  ["导入与对照 · 普通","StandardIntake",4,"选择拉曼单位检查 600 点 CSV。","StandardIntake-04-checked.webp",8499,1366,768],
+  ["导入与对照 · 普通","StandardIntake",5,"确认后打开 demo.csv，保留原始文件。","StandardIntake-05-csv.webp",11424,1366,768],
+  ["导入与对照 · 普通","StandardIntake",7,"红外原件含 3 个 JCAMP 块，其中 2 个可用。","StandardIntake-07-jcamp.webp",13622,1366,768],
+  ["导入与对照 · 普通","StandardIntake",9,"读取 b2，13 点。原件仍为完整三块文件。","StandardIntake-09-ir.webp",15703,1366,768],
+  ["导入与对照 · 普通","StandardCompare",9,"为另一份合成样品填写强度单位 a.u.。","StandardCompare-09-units.webp",7958,1366,768],
+  ["导入与对照 · 普通","StandardCompare",14,"叠加两份不同样品，分别为 600 和 801 点。","StandardCompare-14-source.webp",11194,1366,768],
+  ["导入与对照 · 普通","StandardMissingUnit",12,"同一对原件未补强度单位时，未生成叠加。","StandardMissingUnit-12-source.webp",9143,1366,768],
+  ["拟合 · 普通","StandardFit",6,"手动选择 437.5–485 cm⁻¹，共 96 点。","StandardFit-06-selected.webp",7985,1366,768],
+  ["拟合 · 普通","StandardFit",7,"局部拟合预览。峰中心 464.0051 cm⁻¹，残差 96 点。","StandardFit-07-preview.webp",11206,1366,768],
+  ["拟合 · 普通","StandardFit",9,"归档拟合 v1，复核原件摘要和结果数据。","StandardFit-09-archive.webp",13290,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",8,"选入 55 个点，与旧版直接 SVG 路线使用相同起止值。","StandardExport-08-selected.webp",8095,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",11,"导出预检区分请求范围和实际采样点范围。","StandardExport-11-svg-dialog.webp",10008,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",12,"CSV 与 SVG 均为 55 点，横、纵坐标逐点一致。","StandardExport-12-svg-saved.webp",11046,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",15,"另选 510–700 cm⁻¹，当前范围变成 127 点。","StandardExport-15-other-scope.webp",12949,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",17,"从历史中展开上一次的原件选区 SVG。","StandardExport-17-expand.webp",13831,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",18,"核验文件与路径，选择的是隔离目录中的导出文件。","StandardExport-18-verified.webp",14233,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",20,"定位原件后回到第 1 通道，127 点已恢复成 55 点。","StandardExport-20-located.webp",15951,1366,768],
+  ["选区导出与追溯 · 普通","StandardExport",21,"重新打开导出预检，原始请求上下限及实际采样范围均一致。","StandardExport-21-inspect-scope.webp",16487,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",4,"把已知几何参考扩成 2×1×1 超胞。","StandardCrystal1366-04-expanded.webp",4862,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",10,"按 A、B、C 次序选点，两段各 2 Å，夹角 90°。","StandardCrystal1366-10-abc.webp",8455,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",16,"在同一模型点选四个原子，二面角 −45°。","StandardCrystal1366-16-fourth.webp",12630,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",17,"撤销最近一点，保留先前固定的三点测量。","StandardCrystal1366-17-undo.webp",13563,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",22,"再次选中第四点，切换投影后归档。","StandardCrystal1366-22-archived.webp",18277,1366,768],
+  ["晶体与 XRD · 普通","StandardCrystal1366",28,"堇青石按 1.5 Å 厚度切片，132 位点中保留 28 个。","StandardCrystal1366-28-section.webp",24182,1366,768],
+  ["晶体与 XRD · 普通","StandardAlNi1366",4,"选入铝、镍两个参考相。原件为 2201 点合成衍射谱。","StandardAlNi1366-04-ni.webp",3794,1366,768],
+  ["晶体与 XRD · 普通","StandardAlNi1366",5,"归档 13 组反射，核对 GSAS-II 本地参考。","StandardAlNi1366-05-archived.webp",4434,1366,768],
+  ["显微标尺与 ROI · 普通","StandardPhoto",7,"从学习中心进入显微标尺合成图练习。","StandardPhoto-07-photo.webp",9645,1366,768],
+  ["显微标尺与 ROI · 普通","StandardPhoto",13,"100 μm 标尺对应 199.58 像素。","StandardPhoto-13-confirmed.webp",13592,1366,768],
+  ["显微标尺与 ROI · 普通","StandardPhoto",24,"复核 AB 线长 120 μm，四边形 7200 μm²。","StandardPhoto-24-review.webp",19788,1366,768],
+  ["显微标尺与 ROI · 普通","StandardPhoto",25,"提交测量，核对原图、标尺和两条记录。","StandardPhoto-25-archived.webp",21486,1366,768],
+  ["出版与报告 · 普通","StandardPublication",10,"从刚归档的拟合进入单图排版。","StandardPublication-10-layout.webp",15571,1366,768],
+  ["出版与报告 · 普通","StandardPublication",11,"复核版面、引用版本、范围及隔离保存位置。","StandardPublication-11-choose.webp",16278,1366,768],
+  ["出版与报告 · 普通","StandardPanels",13,"拟合与找峰两项结果加入多子图。","StandardPanels-13-preview-panels.webp",19770,1366,768],
+  ["出版与报告 · 普通","StandardPanels",14,"保存前核对引用，实际图表包内 14 个条目均通过摘要校验。","StandardPanels-14-choose.webp",20737,1366,768],
+  ["出版与报告 · 普通","StandardReport",11,"样品报告预览，核对两条引用和版面。","StandardReport-11-preview-report.webp",18302,1366,768],
+  ["出版与报告 · 普通","StandardReport",12,"确认位置后保存 HTML。文件包含两项结果摘要和版面摘要。","StandardReport-12-choose.webp",18968,1366,768],
+  ["实测拉曼 · 普通","StandardDiamond",6,"公开金刚石谱预览。主峰 1331.45 cm⁻¹，区间内 143 点。","StandardDiamond-06-preview.webp",11093,1366,768],
+  ["实测拉曼 · 普通","StandardQuartz",6,"公开石英谱预览。主峰 464.08 cm⁻¹，区间内 86 点。","StandardQuartz-06-preview.webp",7348,1366,768],
+  ["工具与工作流 · 普通","StandardDirectory",3,"Ctrl+K 打开命令搜索。","StandardDirectory-03-search.webp",4944,1366,768],
+  ["工具与工作流 · 普通","StandardDirectory",4,"搜索旧名“图形流程”，命中“科研工作流”。","StandardDirectory-04-alias.webp",5758,1366,768],
+  ["工具与工作流 · 普通","StandardDirectory",5,"进入与刚才所选原件关联的工作流。","StandardDirectory-05-workflow.webp",7523,1366,768],
+  ["工具与工作流 · 普通","StandardDirectory",7,"从左侧专业工具入口打开目录。","StandardDirectory-07-tools.webp",9630,1366,768],
+  ["工具与工作流 · 普通","StandardDirectory",9,"用“物相对照”搜索多相 XRD。当前原件为拉曼谱，界面提示需要粉末衍射谱。","StandardDirectory-09-phases.webp",11066,1366,768],
+  ["批量任务 · 普通","StandardBatch1366",5,"取消选中的批量任务并检查状态。","StandardBatch1366-05-cancelled.webp",4730,1366,768],
+  ["批量任务 · 普通","StandardBatch1366",8,"复核重试任务。","StandardBatch1366-08-review.webp",6041,1366,768],
+  ["批量任务 · 普通","StandardBatch1366",15,"用经核准的输入执行新任务。","StandardBatch1366-15-done.webp",14688,1366,768],
+  ["批量任务 · 普通","StandardBatch1366",26,"从历史选择两次任务，对照 380–630 与 400–600 nm。","StandardBatch1366-26-differences.webp",22273,1366,768],
+  ["逻辑窗口 · 普通","StandardDisplay",19,"910×512。起止数值分行显示，当前文档名与关闭按钮均完整。","StandardDisplay-19-1366-150.webp",21279,910,512],
+  ["逻辑窗口 · 普通","StandardDisplay",20,"683×384。下方可见 55 点选区和两条提醒。上方保留来源、叠加和视图入口。","StandardDisplay-20-1366-200.webp",22857,683,384],
+  ["宽屏 · 普通","StandardRaman1920",9,"1920×1080 下归档预处理与找峰，峰位与 1366×768 一致。","StandardRaman1920-09-archive.webp",14812,1920,1080],
+  ["宽屏 · 普通","StandardCrystal1920",28,"1920×1080 下复核堇青石切片。","StandardCrystal1920-28-section.webp",27349,1920,1080],
+  ["专业模式","ExpertRaman",3,"通过首页模式菜单切换为专业模式。","ExpertRaman-03-expert.webp",3822,1366,768],
+  ["专业模式","ExpertRaman",11,"专业模式下完成预处理与找峰归档。","ExpertRaman-11-archive.webp",13824,1366,768],
+  ["专业模式","ExpertIntake",11,"红外 JCAMP 选择 b2。","ExpertIntake-11-ir.webp",13192,1366,768],
+  ["专业模式","ExpertCompare",16,"叠加原始样品与另一份教学光谱。","ExpertCompare-16-source.webp",18442,1366,768],
+  ["专业模式","ExpertFit",9,"96 点局部拟合预览。","ExpertFit-09-preview.webp",27921,1366,768],
+  ["专业模式","ExpertCrystal1366",18,"专业模式下选取四点核验二面角。","ExpertCrystal1366-18-fourth.webp",14848,1366,768],
+  ["专业模式","ExpertPhoto",26,"相同显微标尺下复核线长与多边形面积。","ExpertPhoto-26-review.webp",13982,1366,768],
+  ["专业模式","ExpertAlNi1366",7,"铝镍合成谱双相对照归档。","ExpertAlNi1366-07-archived.webp",8319,1366,768],
+  ["专业模式","ExpertExport",23,"核验路径并定位后，预检仍为 55 点。","ExpertExport-23-inspect-scope.webp",28282,1366,768],
+  ["专业模式","ExpertPanels",16,"复核双面板图及保存位置。","ExpertPanels-16-choose.webp",15289,1366,768],
+  ["专业模式","ExpertReport",13,"样品报告预览。","ExpertReport-13-preview-report.webp",13509,1366,768],
+  ["专业模式","ExpertBatch1366",28,"对照历史任务的区间参数。","ExpertBatch1366-28-differences.webp",26232,1366,768],
+  ["专业模式","ExpertDisplay",22,"专业模式 683×384。范围与提醒在图下方，“全部文档”可找到当前原件和关闭命令。","ExpertDisplay-22-1366-200.webp",23710,683,384],
+  ["专业模式","ExpertDirectory",7,"用旧名打开科研工作流，复查流程节点。","ExpertDirectory-07-workflow.webp",6455,1366,768],
+  ["专业模式","ExpertDirectory",11,"搜索旧名“物相对照”，查看所需数据类型和横轴。","ExpertDirectory-11-phases.webp",9253,1366,768],
+  ["显微工作台 · 普通","StandardMicro1366",4,"从命令目录导入合成标尺图。此时仅预览，尚未保存为观察。","StandardMicro1366-04-preview.webp",4812,1366,768],
+  ["显微工作台 · 普通","StandardMicro1366",14,"白色标尺两端相隔 200 个像素，输入 100 μm 并核对方向和成像条件。","StandardMicro1366-14-confirmed.webp",12630,1366,768],
+  ["显微工作台 · 普通","StandardMicro1366",25,"沿 AB 取线段并按 4 个原图像素位置点出 ROI，复核长度 120 μm、投影面积 7200 μm²。","StandardMicro1366-25-calculated.webp",18703,1366,768],
+  ["显微工作台 · 普通","StandardMicro1366",27,"确认后归档测量。原始照片摘要与最初文件一致。","StandardMicro1366-27-archived.webp",20795,1366,768],
+  ["显微工作台 · 普通","StandardMicro1366",32,"同一照片分为两次观察，联动到 120%。只有右侧已归档的一次具有标尺及两项测量。","StandardMicro1366-32-zoom.webp",24456,1366,768],
+  ["显微工作台 · 专业","ExpertMicro1366",27,"专业模式完成同一张合成标尺图的长度和投影面积测量。","ExpertMicro1366-27-calculated.webp",21261,1366,768],
+  ["显微工作台 · 专业","ExpertMicro1366",34,"相同图像的另一次观察，联动缩放后仍未校准。","ExpertMicro1366-34-zoom.webp",29120,1366,768],
+  ["显微工作台 · 宽屏","StandardMicro1920",25,"1920×1080 下使用同一张标尺图，线长为 120 μm，四边形面积为 7200 μm²。","StandardMicro1920-25-calculated.webp",21397,1920,1080],
+  ["连续引导 · 普通","StandardGuide",2,"点击首页示例后，引导显示第 1 步。后续七次只点同一位置的下一步按钮。","StandardGuide-02-source.webp",3741,1366,768],
+  ["连续引导 · 普通","StandardGuide",3,"第 1 次设置端点连线基线。","StandardGuide-03-prepare.webp",4340,1366,768],
+  ["连续引导 · 普通","StandardGuide",4,"第 2 次显示预处理预览。端点连线请求不带手动锚点。","StandardGuide-04-preview.webp",7856,1366,768],
+  ["连续引导 · 普通","StandardGuide",5,"第 3 次应用为处理谱草稿。","StandardGuide-05-apply.webp",8450,1366,768],
+  ["连续引导 · 普通","StandardGuide",6,"第 4 次在已处理的谱上启动找峰。","StandardGuide-06-peaks.webp",8950,1366,768],
+  ["连续引导 · 普通","StandardGuide",7,"第 5 次预览峰表并核对 464 和 608 cm⁻¹。","StandardGuide-07-peak-preview.webp",10099,1366,768],
+  ["连续引导 · 普通","StandardGuide",8,"第 6 次应用找峰参数。","StandardGuide-08-peak-apply.webp",10806,1366,768],
+  ["连续引导 · 普通","StandardGuide",9,"第 7 次归档找峰 v2。引导显示 8 / 8，来源为同次预处理 v1。","StandardGuide-09-archive.webp",12737,1366,768],
+  ["连续引导 · 专业","ExpertGuide",11,"专业模式同一路径。七次引导后，两峰和父版本均一致。","ExpertGuide-11-archive.webp",12597,1366,768],
+  ["标定与质控 · 普通","StandardModels1366",3,"线性外标甲。三份标准和独立质控通过后，所测未知样为 5 mg/L。","StandardModels1366-03-linear.webp",4360,1366,768],
+  ["标定与质控 · 普通","StandardModels1366",7,"线性外标乙。标准数据虽在线上，独立质控失败，未知样不报告浓度。","StandardModels1366-07-bad-qc.webp",7416,1366,768],
+  ["标定与质控 · 普通","StandardModels1366",10,"线性外标丙。独立质控通过，未知样超出标定范围，禁止外推。","StandardModels1366-10-outside.webp",9734,1366,768],
+  ["标定与质控 · 普通","StandardModels1366",13,"PLS1 训练、独立测试与独立质控。两折交叉验证，未知样为 3.75 mg/L。","StandardModels1366-13-pls.webp",11984,1366,768],
+  ["标定与质控 · 普通","StandardModels1366",19,"选中 PLS1 未知样，在结果行核对预测值、谱距和限值。","StandardModels1366-19-distance.webp",16771,1366,768],
+  ["标定与质控 · 专业","ExpertModels1366",15,"专业模式复核 PLS1。折外预测、预测值和残差与同一条归档对应。","ExpertModels1366-15-pls.webp",11523,1366,768],
+  ["逻辑窗口 · 普通","StandardDisplay",18,"1092×614。当前文档 demo.csv 与关闭按钮都在标签栏内。长小数分两行输入。","StandardDisplay-18-1366-125.webp",20066,1092,614]
+];
+const el=id=>document.getElementById(id), group=el('group'), slider=el('slider');
+let i=0, timer=null;
+for (const title of new Set(frames.map(row=>row[0]))) group.add(new Option(title,title));
+slider.max=frames.length;
+function stop(){
+  clearInterval(timer);
+  timer=null;
+  el('play').textContent='播放';
+}
+function show(index){
+  i=Math.min(frames.length-1,Math.max(0,index));
+  const [title,run,step,note,file,ms,w,h]=frames[i];
+  el('shot').src=file;
+  el('shot').alt=note;
+  el('open').href=file;
+  el('line').textContent=note;
+  el('details').textContent=[run+' 第 '+step+' 步',(ms/1000).toFixed(3)+' 秒',w+' × '+h].join('  ·  ');
+  group.value=title;
+  slider.value=i+1;
+  el('counter').textContent=(i+1)+' / '+frames.length;
+  el('previous').disabled=i===0;
+  el('next').disabled=i===frames.length-1;
+  if(i===frames.length-1) stop();
+}
+function go(index){stop();show(index)}
+group.onchange=()=>go(frames.findIndex(row=>row[0]===group.value));
+slider.oninput=()=>go(Number(slider.value)-1);
+el('previous').onclick=()=>go(i-1);
+el('next').onclick=()=>go(i+1);
+el('play').onclick=()=>{
+  if(timer!==null){stop();return}
+  if(i===frames.length-1)show(0);
+  el('play').textContent='暂停';
+  timer=setInterval(()=>show(i+1),2500);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+document.addEventListener('keydown',e=>{
+  if(e.target===group||e.target===slider||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='ArrowLeft')go(i-1);
+  if(e.key==='ArrowRight')go(i+1);
+});
+show(Number(location.hash.slice(1))>0 ? Math.floor(Number(location.hash.slice(1)))-1 : 0);
+</script>
+</html>

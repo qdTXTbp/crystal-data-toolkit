@@ -1,24 +1,21 @@
 ﻿Crystal Data Toolkit  User Guide · Classic Tool Reference
 (JASCO .jws conversion - Raman peak analysis - mineral identification)
-(guide version: 5.1.0)
+(guide version: 5.2.0)
 ============================================================
 
-Windows 5.1.0
+Windows 5.2.0
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
-  and optional components on first launch. To return to setup, open
-  [Tools and settings] -> [Language and components].
+  and optional components on first launch. To return to setup, press
+  Ctrl+K and search for [Language and components].
   In the source workspace, double-click Start.exe in the repository root.
   The launcher needs no development framework or script.
 
-  Choose Import, Process, Analyze, Plot or Report. Press Ctrl+K to find a tool.
-  Reopen the same task on the same source version to resume a saved draft.
-
-  Begin with [Learning center]. See the current workspace manual and courses
+  Begin with [Learning]. See the current workspace manual and courses
   in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
 
-  After importing a CIF, choose Structure → 3D measurements or CrystalWalk in
-  the inspector. Both open the current crystal, its atoms and unit cell.
+  Open a CIF in a sample to see the atoms and unit cell. Press Ctrl+K and
+  choose [3D measurement] for a separate window.
   Check the cell parameters. Drag to rotate, scroll to zoom and double-click
   an empty area to reset the view. The a, b and c axes rotate with the model.
   You can also look along each axis.
@@ -30,9 +27,9 @@ Windows 5.1.0
 
 About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
-  classic tool names, menus and shortcuts may differ from version 5.1.0.
+  classic tool names, menus and shortcuts may differ from version 5.2.0.
   Press Ctrl+K on the relevant tool page to search for a command.
-  [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
+  [Learning] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
   Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
   covers command-line tools for developers working from source.
 
@@ -65,23 +62,24 @@ About this reference
 ============================================================
 
 [Step 1] Open 晶体数据处理工具.exe and finish setup. Use a synthetic sample
-  from [Learning center] to practise without touching your research data.
+  from [Learning] to practise without touching your research data.
 [Step 2] To keep sample records and analysis history, create or select a sample
-  in [Research workspace]. Press Ctrl+O to import the original file, then
+  in [Samples and data]. Press Ctrl+O to import the original file, then
   check the data type and units.
-[Step 3] For standalone conversion, open [Data] and press Ctrl+K. Choose
+[Step 3] For standalone conversion, open [Quick files] and press Ctrl+K. Choose
   [Add files] or [Add folder / package] and select your .jws files.
 [Step 4] Select a spectrum in the file list and check its name, axis and
   preview. The standalone tool and the active sample can use different files.
-[Step 5] On [Data], press Ctrl+K and search for PNG, CSV or Excel to export.
+[Step 5] In [Quick files], press Ctrl+K and search for PNG, CSV or Excel to export.
   Choose Excel for an embedded chart or CSV for plain data. For a batch,
   search for Start batch.
 
 Export locations on Windows
   A single file with a known format opens Save As. Choose a folder for
-  multi-file batches, background workflow reports, large spectrum intervals
+  multi-file batches, large spectrum intervals
   and original method attachments. Cancelling the picker stops the export
-  before it starts. Existing files are never overwritten.
+  before it starts. Confirm the destination for figures and workflow reports.
+  Existing files are never overwritten.
   Ordinary files go directly to the chosen location. Registered project
   outputs also retain an internal copy for history checks and project
   packages. Previews, automatic snapshots and in-project saves skip the picker.
@@ -108,7 +106,7 @@ Peaks were detected that should not be there
 2. Interface overview
 ============================================================
 
-Classic layout. For the 5.1.0 workspace, open docs/说明书与实操课程.html.
+Classic layout. For the 5.2.0 workspace, open docs/说明书与实操课程.html.
 
 The window has three parts: a toolbar on top, operations on the left, charts on
 the right.

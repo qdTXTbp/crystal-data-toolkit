@@ -1,4 +1,6 @@
 """Shared request semantics for desktop curves, figure previews and receipts."""
+import hashlib
+import json
 import math
 import os
 import re
@@ -135,6 +137,67 @@ def explicit_paths(q):
     if len({os.path.normcase(os.path.abspath(p)) for p in paths}) != len(paths):
         raise ValueError("所选光谱有重复文件，请重新选择。")
     return paths
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with open(path, "rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def curve_identity(q, path):
+    """Bind a quick preview or calculation to the same read-only source."""
+    if "source_sha256" not in q and q.get("verify") != ["1"]:
+        return {}
+    digest = _sha256(path)
+    if "source_sha256" in q and q["source_sha256"] != [digest]:
+        raise ValueError("光谱文件已更改，请重新选择原件并核对选区。")
+    return {"source_sha256": digest}
+
+
+def check_identity(path, identity):
+    if identity and identity["source_sha256"] != _sha256(path):
+        raise ValueError("读取时光谱文件已更改，请重新选择原件。")
+
+
+def export_scope(q, *, chart=False):
+    """Only hash the ordered inputs that the renderer will actually read."""
+    if "expected" not in q:
+        raise ValueError("请重新选择要导出的光谱。")
+    current = active_spectrum(q)
+    if q.get("path", [current]) != [current]:
+        raise ValueError("当前光谱与请求不符，请重新选择。")
+    if "paths" in q and (not chart or q.get("type") not in (["mirror"], ["waterfall"])):
+        raise ValueError("仅镜像图和瀑布图支持勾选多条光谱。")
+    paths = explicit_paths(q) or [current]
+    sources = [{"name": os.path.basename(p), "sha256": _sha256(p)} for p in paths]
+    if current in paths and "source_sha256" in q:
+        if q["source_sha256"] != [sources[paths.index(current)]["sha256"]]:
+            raise ValueError("光谱版本与预览不符，请重新选择原件。")
+    args = {k: v for k, v in q.items() if k != "confirmation"}
+    def fingerprint(parameters):
+        encoded = json.dumps([chart, parameters, sources], sort_keys=True).encode()
+        return hashlib.sha256(encoded).hexdigest()
+
+    scope = {"sources": sources, "confirmation": fingerprint(args)}
+    if chart:
+        # A single rendered preview can be saved to different formats. The
+        # confirmation itself is stricter and also covers the exact format.
+        transport = {"fmt", "meta", "t", "chart_preview", "source_sha256"}
+        stamp = fingerprint({k: v for k, v in args.items() if k not in transport})
+        if "chart_preview" in q and q["chart_preview"] != [stamp]:
+            raise ValueError("图表来源或参数与预览不符，请重新绘图。")
+        scope["chart_preview"] = stamp
+    return scope
+
+
+def check_export(q, *, chart=False):
+    # Older clients can still export. A confirmed request, however, must
+    # match its preflight even after the native destination picker returns.
+    if "confirmation" in q and q["confirmation"] != [export_scope(q, chart=chart)["confirmation"]]:
+        raise ValueError("导出来源、区间或参数已更改，请重新预览并确认。")
 
 
 def table_path(q):

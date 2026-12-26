@@ -1,0 +1,18 @@
+[
+  {"id":"ok_width_min","value":{"series":{"0":{"width":0.4}}},"accept":true},
+  {"id":"ok_width_max","value":{"series":{"0":{"width":3}}},"accept":true},
+  {"id":"ok_cap_min","value":{"series":{"0":{"cap":1}}},"accept":true},
+  {"id":"ok_cap_max","value":{"series":{"0":{"cap":6}}},"accept":true},
+  {"id":"ok_format_valid","value":{"x":"Quarterly load","y":"Measured deflection","legend":"right","palette":"original","series":{"0":{"color":"#1a2b3c","width":1.5,"dash":"dashdot","cap":2}}},"accept":true},
+  {"id":"bad_width_below_min","value":{"series":{"0":{"width":0.39}}},"accept":false},
+  {"id":"bad_width_above_max","value":{"series":{"0":{"width":3.01}}},"accept":false},
+  {"id":"bad_width_boolean","value":{"series":{"0":{"width":true}}},"accept":false},
+  {"id":"bad_cap_below_min","value":{"series":{"0":{"cap":0.99}}},"accept":false},
+  {"id":"bad_cap_above_max","value":{"series":{"0":{"cap":6.01}}},"accept":false},
+  {"id":"bad_cap_no_errorbar","value":{"series":{"1":{"cap":2}}},"accept":false},
+  {"id":"bad_layer_unknown","value":{"series":{"2":{"color":"#123456"}}},"accept":false},
+  {"id":"bad_color_format","value":{"series":{"0":{"color":"#12345g"}}},"accept":false},
+  {"id":"bad_dash_format","value":{"series":{"0":{"dash":"longdash"}}},"accept":false},
+  {"id":"bad_x_too_long","value":{"x":"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopq"},"accept":false},
+  {"id":"bad_axis_range","value":{"yRange":[0,100]},"accept":false}
+]

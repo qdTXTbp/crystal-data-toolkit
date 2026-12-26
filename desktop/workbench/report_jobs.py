@@ -29,12 +29,19 @@ class Job:
             if total is not None:
                 self.info["total"]=total
 
-    def run(self,store,body,folder,deliver=None):
+    def run(self,store,body,folder,deliver=None,reviewed=None):
         from .workflow_groups import snapshot,report
         try:
             self.update("核对归档记录")
             group=snapshot(store,body)
-            result=report(store,group,{**body,"action":"export"},folder,self.update)
+            completed = {}
+            def publish(path, key):
+                delivered = reviewed({"path": str(path), "output": key})
+                completed.update(delivered)
+                return getattr(delivered, "rollback", None)
+            result=report(store,group,{**body,"action":"export"},folder,self.update,
+                          **({"before_commit":publish} if reviewed is not None else {}))
+            result.update(completed)
             # The archive and its history entry are now committed. A failed
             # external copy cannot undo them or turn into a cancelled export.
             if deliver is not None:
@@ -52,7 +59,7 @@ class Job:
             self.info.update(final)
 
 
-def handle(store,body,folder,*,deliver=None):
+def handle(store,body,folder,*,deliver=None,reviewed=None):
     action=body["action"]
     library=str(store.path.resolve())
     with _lock:
@@ -68,6 +75,8 @@ def handle(store,body,folder,*,deliver=None):
             _jobs[job.key]=job
             try:
                 args=(store,body,folder) if deliver is None else (store,body,folder,deliver)
+                if reviewed is not None:
+                    args=(store,body,folder,None,reviewed)
                 Thread(target=job.run,args=args,name="report-export",daemon=True).start()
             except Exception:
                 del _jobs[job.key]

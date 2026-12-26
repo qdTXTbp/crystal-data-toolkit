@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'desktop_language.dart';
+import 'studio_controls.dart';
 
 class DesktopAction {
-  const DesktopAction(this.label, this.icon, this.run, {this.shortcut});
+  const DesktopAction(this.label, this.icon, this.run, {this.shortcut,this.id,this.blocked,this.hint});
   final String label;
   final IconData icon;
   final VoidCallback run;
-  final String? shortcut;
+  final String? shortcut,id,blocked,hint;
 }
 
 class DesktopHeader extends StatelessWidget {
@@ -15,7 +16,7 @@ class DesktopHeader extends StatelessWidget {
   String tr(String s)=>navigationLabel(s,english);
   const DesktopHeader({this.english=false,
     super.key, required this.tok, required this.subtitle, required this.compact,
-    required this.importFiles, required this.commands, required this.menu,
+    required this.importFiles, required this.commands, required this.menu,this.controls,
   });
   final Tok tok;
   final String subtitle;
@@ -23,6 +24,7 @@ class DesktopHeader extends StatelessWidget {
   final DesktopAction importFiles;
   final DesktopAction commands;
   final List<DesktopAction> menu;
+  final Widget? controls;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -50,17 +52,22 @@ class DesktopHeader extends StatelessWidget {
                       style: TextStyle(fontSize: compact ? 13 : 16, color: tok.text, fontWeight: FontWeight.w700)),
                   if (!compact)
                     Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 11, color: tok.dim)),
+                        style: TextStyle(fontSize: 12, color: tok.dim)),
                 ],
               ),
             ),
+            if(controls!=null)controls!,
             if (compact)
               IconButton(tooltip: tr(importFiles.label) + ' · Ctrl+O',
                 onPressed: importFiles.run, icon: Icon(importFiles.icon, color: tok.accent))
             else
               FilledButton.icon(onPressed: importFiles.run, icon: Icon(importFiles.icon, size: 17),
                 label: Text(tr(importFiles.label))),
-            IconButton(tooltip: tr(commands.label) + ' · Ctrl+K',
+            if (MediaQuery.sizeOf(context).width>=1080 && controls!=null)
+              Padding(padding:const EdgeInsets.only(left:10),child:OutlinedButton.icon(
+                onPressed:commands.run,icon:Icon(commands.icon,size:18),
+                label:Text(tr(commands.label)+'   Ctrl+K')))
+            else IconButton(tooltip: tr(commands.label) + ' · Ctrl+K',
               onPressed: commands.run, icon: Icon(commands.icon, size: 21)),
             PopupMenuButton<DesktopAction>(
               tooltip: tr('工具与设置'),
@@ -84,44 +91,50 @@ class DesktopTaskBar extends StatelessWidget {
   final Tok tok;
   final List<DesktopAction> actions;
 
+
   @override
-  Widget build(BuildContext context) => Container(
-        height: 39,
-        width: double.infinity,
-        decoration: BoxDecoration(color: tok.panel2, border: Border(bottom: BorderSide(color: tok.line))),
-        child: LayoutBuilder(builder: (context, limits) {
-          final visible = limits.maxWidth < 400 ? 3 : limits.maxWidth < 780 ? 4 : actions.length;
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Row(children: [
-              Expanded(
-                child: SingleChildScrollView(scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    for (final action in actions.take(visible))
-                      TextButton.icon(
-                        onPressed: action.run, icon: Icon(action.icon, size: 16), label: Text(tr(action.label)),
-                        style: TextButton.styleFrom(foregroundColor: tok.text,
-                          visualDensity: VisualDensity.compact, textStyle: const TextStyle(fontSize: 12)),
-                      ),
-                  ]),
-                ),
-              ),
-              if (actions.length > visible)
-                PopupMenuButton<DesktopAction>(
-                  tooltip: tr('更多操作'),
-                  icon: Icon(Icons.more_horiz, color: tok.dim),
-                  onSelected: (action) => action.run(),
-                  itemBuilder: (_) => [
-                    for (final action in actions.skip(visible))
-                      PopupMenuItem(value: action, child: Row(children: [
-                        Icon(action.icon, size: 16), const SizedBox(width: 8), Expanded(child:Text(tr(action.label))),
-                      ])),
-                  ],
-                ),
-            ]),
-          );
-        }),
-      );
+  Widget build(BuildContext context) => Material(
+    color:tok.panel,
+    child:DecoratedBox(decoration:BoxDecoration(border:Border(bottom:BorderSide(color:tok.line))),
+      child:Padding(padding:const EdgeInsets.symmetric(horizontal:8,vertical:4),
+        child:LayoutBuilder(builder:(context,box) {
+          double measure(DesktopAction a)=>studioBarSpace(context,[tr(a.label)]);
+          final all=english?'All actions':'全部操作';
+          var occupied=0.0;
+          final widths=actions.map(measure).toList();
+          final overflow=widths.fold(0.0,(n,v)=>n+v)>box.maxWidth;
+          final rest=overflow?studioBarSpace(context,[all])+6:0.0;
+          final count=actions.length.clamp(0,3);
+          final small=overflow && widths.take(count).fold(0.0,(a,b)=>a+b)+rest>box.maxWidth;
+          final visible=<DesktopAction>[];
+          for(final action in actions){
+            final w=small&&visible.length<4?34.0:widths[visible.length];
+            if(occupied+w+rest>box.maxWidth)break;
+            occupied+=w;
+            visible.add(action);
+          }
+          return Row(children:[
+            for(final (index,a) in visible.indexed)StudioAction(tr(a.label),a.icon,
+              a.blocked==null?a.run:null,iconOnly:small&&index<4,
+              key:a.id==null?null:ValueKey('quick-bar-${a.id}'),
+              tip:a.blocked??a.hint??tr(a.label)),
+            if(actions.length>visible.length)...[
+              const Spacer(),
+              PopupMenuButton<DesktopAction>(tooltip:all,
+                onSelected:(a)=>a.run(),itemBuilder:(_)=>[
+                  for(final a in actions)PopupMenuItem(value:a,enabled:a.blocked==null,
+                    child:Row(children:[Icon(a.icon,size:17),const SizedBox(width:8),
+                      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+                        Text(tr(a.label)),
+                        if(a.blocked!=null)Text(a.blocked!,style:const TextStyle(fontSize:12))
+                      ]))
+                    ])),
+                ],child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),
+                  child:Row(children:[const Icon(Icons.grid_view_rounded,size:17),
+                    if(box.maxWidth>210)...[const SizedBox(width:6),Text(all,style:const TextStyle(fontSize:13))]])))
+            ]
+          ]);
+        }))));
 }
 
 class DesktopWelcome extends StatelessWidget {

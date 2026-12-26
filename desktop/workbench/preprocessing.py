@@ -197,10 +197,19 @@ def calculate(asset, options):
         raise ValueError("请选择拉曼、红外或 UV–Vis–NIR 曲线。")
     if hashlib.sha256(asset["content"]).hexdigest()!=asset["sha256"]:
         raise ValueError("原件校验失败，请检查样品库备份。")
+    if {"workspace", "workspace_method", "range"}.intersection(options):
+        raise ValueError("请在光谱工作区按已存的来源和区间恢复预处理。")
+    if "channel" in options and type(options["channel"]) not in (int, float):
+        raise ValueError("channel 必须为数值。")
+    return _calculate(asset, options, analysis.selected_series(asset, options))
+
+
+def _calculate(asset, options, prepared):
+    """Shared numerical pipeline for a verified scan or a verified closed interval."""
     for key in ("channel","sigma","step","degree","derivative","window"):
         if key in options and type(options[key]) not in (int,float):
             raise ValueError(f"{key} 必须为数值。")
-    xs, ys, name, channel = analysis.selected_series(asset, options)
+    xs, ys, name, channel = prepared
     def choice(key, allowed, default="none"):
         value = options.get(key,default)
         if not isinstance(value,str) or value not in allowed:
@@ -211,7 +220,7 @@ def calculate(asset, options):
     other = choice("compare",[*SMOOTH,"off"],"off")
     if other == method:
         raise ValueError("请选择另一种平滑方法进行对照。")
-    baseline = choice("baseline",("none","linear","asls","snip","poly","adaptive"))
+    baseline = choice("baseline",("none","linear","asls","snip","poly","adaptive","anchors"))
     norm = choice("normalize",("none","max","area","l2"))
     degree = analysis.whole(options,"degree",2,1,6)
     window = analysis.whole(options,"window",7,3,101)
@@ -262,9 +271,24 @@ def calculate(asset, options):
     if not np.allclose(diffs,diffs[0],rtol=1e-5,atol=0) and (
             method!="none" or other not in ("none","off") or baseline in ("asls","snip")):
         raise ValueError("按点窗平滑、AsLS 与 SNIP 需要等间距坐标，请设置重采样步长。")
+    anchor_base = None
+    if baseline == "anchors":
+        points = options.get("anchors")
+        if (not isinstance(points, list) or not 2 <= len(points) <= 128
+                or any(not isinstance(point, list) or len(point) != 2
+                       or any(type(v) not in (int, float) or not math.isfinite(v) for v in point)
+                       for point in points)):
+            raise ValueError("请提供 2–128 个含有限横坐标和信号值的基线锚点。")
+        ax, ay = zip(*points)
+        if ax[0] > x[0] or ax[-1] < x[-1] or any(a >= b for a, b in zip(ax, ax[1:])):
+            raise ValueError("锚点须按横坐标严格递增并覆盖首末采样点，禁止外推基线。")
+        anchor_base = np.interp(x, ax, ay)
+        params["anchors"] = points
+    elif options.get("anchors"):
+        raise ValueError("仅手动基线可使用锚点。")
     def process(key):
         filtered = smooth(clean,key,window)
-        base = background(x,filtered,baseline,degree,warnings)
+        base = anchor_base if anchor_base is not None else background(x,filtered,baseline,degree,warnings)
         corrected = filtered-base
         scale = 1.
         if norm=="max":
@@ -307,9 +331,11 @@ def draw(fig,data,cfg):
     info,rows = data["preprocessing"],data["rows"]
     axes = fig.subplots(3,1,sharex=True,height_ratios=[1.5,1,1.5])
     x = [r["x"] for r in rows]
+    from . import artwork
+    rank = {item["key"]: i for i, item in enumerate(artwork.layers(data))}
     def line(ax,key,label,color,ls="-"):
-        ax.plot(x,[r[key] for r in rows],label=label,linewidth=cfg["line"],
-                color="black" if cfg["mono"] else color,linestyle=ls)
+        color, weight, dash, _ = artwork.stroke(cfg, key, rank[key], color, cfg["line"], ls)
+        ax.plot(x,[r[key] for r in rows],label=label,linewidth=weight,color=color,linestyle=dash)
     top,mid,bottom = axes
     line(top,"grid_raw","原谱（同网格）","#777777")
     line(top,"filtered","滤波后","#0072B2","--")
@@ -335,7 +361,13 @@ def draw(fig,data,cfg):
     top.set_ylabel("强度")
     mid.set_ylabel("差值")
     bottom.set_ylabel("处理谱")
-    bottom.set_xlabel(data["axis"])
+    if scope := data.get("workspace"):
+        bottom.set_xlim(*scope["range"])
+        unit = scope["source"]["y_unit"] or "单位未注明"
+        top.set_ylabel(f"输入 ({unit})")
+        mid.set_ylabel(f"差值 ({unit})")
+        bottom.set_ylabel("处理谱 (" + (scope["output_unit"] or "单位未注明") + ")")
+    bottom.set_xlabel(artwork.label(data["axis"], cfg, "x"))
     bottom.set_title(data["ylabel"],loc="left",fontsize=max(6,cfg["font"]-1),pad=2 if not cfg["legend"] else 24)
     if cfg["reverse"]:
         bottom.invert_xaxis()

@@ -1,0 +1,2734 @@
+{
+  "schema": "crystal.test-report.v1",
+  "version": "5.2.0",
+  "date": "2026-12-26",
+  "scope": "Windows x64 本机工作树，隔离合成库和已列明的公开参考。仅作本地验收。模块、unittest 用例、脚本、窗口探针分别计数，不跨口径相加。",
+  "baseline": {
+    "version": "5.1.0",
+    "commit": "a5451a37b5a8ec69f28e20dddeb79c7930307874",
+    "flutter": {
+      "passed": 528,
+      "elapsed_mm_ss": "01:02",
+      "log_sha256": "050a2a8fd1ee31ac60ae7d0844778660c0b41e47fc4f5b97f696feb82ebf0d48"
+    },
+    "backend": {
+      "modules": 195,
+      "passed_modules": 191,
+      "unittest_modules": 141,
+      "unit_cases_run": 785,
+      "script_modules": 54,
+      "skipped": 0,
+      "evidence_sha256": "e9ff67cb02e7256346b97a7037af3a774d9a098ea5544611bd22e5c2428c82a6"
+    },
+    "compatibility": {
+      "modules": 27,
+      "passed_modules": 27,
+      "unittest_modules": 0,
+      "unit_cases_run": 0,
+      "script_modules": 27,
+      "skipped": 0,
+      "evidence_sha256": "8d5b99ad2ad8e1acf5063c1b0b5cbd5ec218e000624fbb4409b2930e3e2d53ef"
+    },
+    "exceptions": {
+      "test_classic_manual": "旧版手册源文与离线文字版有差异",
+      "test_server_api": "旧脚本将数值字符串与整数写法作全等比较",
+      "test_ui_endpoints": "把前缀条件识别为固定接口",
+      "test_workspace_launcher": "隔离副本多层嵌套触发 Windows 构建路径限制，短路径复查 8 项通过"
+    }
+  },
+  "snapshot": {
+    "count": 420,
+    "snapshot_sha256": "7106127615f9715a446658fce79a0cef7aefa35b05f648ecfa732626bea31a06",
+    "scope": "flutter_ui/lib、flutter_ui/windows、workbench、server、core、packaging、jws2csv.py 及 flutter_ui/pubspec.yaml 中由隔离回归脚本复制的文件。按相对路径至内容 SHA-256 的映射排序做紧凑 UTF-8 JSON 摘要。"
+  },
+  "first_pass": {
+    "backend": {
+      "modules": 210,
+      "passed_modules": 208,
+      "unittest_modules": 156,
+      "unit_cases_run": 875,
+      "script_modules": 54,
+      "skipped": 0,
+      "evidence_sha256": "1c067b5e49249828e7ad8fc1e3375e93095244052430a264594efc0f64dce54a"
+    },
+    "back_end_repairs": {
+      "test_export_classic": "移除已搬迁函数的无效模拟，使用普通导出路径的真实选项解析",
+      "test_packaging_candidate": "隔离目录补带两份命令文档引用的目录生成器，不放松分发文档检查"
+    },
+    "rechecks": {
+      "modules": 2,
+      "passed_modules": 2,
+      "unittest_modules": 2,
+      "unit_cases_run": 21,
+      "script_modules": 0,
+      "skipped": 0,
+      "evidence_sha256": "e01619daaafebfa15a2aff0870ba87021670d1faf65b7f69b5ba79cc14f0bff6"
+    },
+    "flutter": "初跑 875/883，更新旧导航、首次使用和控件定位测试后完整重跑。"
+  },
+  "flutter": {
+    "passed": 883,
+    "elapsed_mm_ss": "02:09",
+    "log_sha256": "6d60f26efa2a07d66225bafde486d4f4667092e6e6539cee9ba44a9f7781a4a1"
+  },
+  "analyzer": {
+    "errors": 0,
+    "warnings": 0,
+    "info": 260,
+    "info_by_type": {
+      "DEPRECATED_MEMBER_USE": 258,
+      "UNNECESSARY_IMPORT": 2
+    }
+  },
+  "compatibility": {
+    "modules": 27,
+    "passed_modules": 27,
+    "unittest_modules": 0,
+    "unit_cases_run": 0,
+    "script_modules": 27,
+    "skipped": 0,
+    "evidence_sha256": "19065c989539976e5b923ebedca19b0202bb38b965c20c1c8c3bf247e675299f",
+    "rows": [
+      {
+        "name": "test_batch_pair_identify",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.77
+      },
+      {
+        "name": "test_cif_in_list",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.86
+      },
+      {
+        "name": "test_crystalwalk_embed",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.3
+      },
+      {
+        "name": "test_dialog_layout",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.52
+      },
+      {
+        "name": "test_download_engine",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 19.51
+      },
+      {
+        "name": "test_drawing_tab",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.69
+      },
+      {
+        "name": "test_editor_undo_measure",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.96
+      },
+      {
+        "name": "test_feature_entries",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.94
+      },
+      {
+        "name": "test_legend_layout",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.72
+      },
+      {
+        "name": "test_mol_editor_interaction",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.77
+      },
+      {
+        "name": "test_molecule_editor_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.76
+      },
+      {
+        "name": "test_molecule_figure",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.18
+      },
+      {
+        "name": "test_overlay_preview",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.34
+      },
+      {
+        "name": "test_peak_fit_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.33
+      },
+      {
+        "name": "test_quantify_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.94
+      },
+      {
+        "name": "test_structure_editor_interaction",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.13
+      },
+      {
+        "name": "test_structure_editor_open",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.1
+      },
+      {
+        "name": "test_structure_editor_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.22
+      },
+      {
+        "name": "test_structure_merged_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.52
+      },
+      {
+        "name": "test_structure_view",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 9.15
+      },
+      {
+        "name": "test_svg_export",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.44
+      },
+      {
+        "name": "test_ui_english",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.68
+      },
+      {
+        "name": "test_ui_layout",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.63
+      },
+      {
+        "name": "test_ui_localization",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.66
+      },
+      {
+        "name": "test_welcome_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.63
+      },
+      {
+        "name": "test_workbench_ui",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.21
+      },
+      {
+        "name": "test_zero_input",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.98
+      }
+    ]
+  },
+  "migration": {
+    "distributed": {
+      "sample_sha256": "d725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341",
+      "stats": {
+        "assets": 7,
+        "operations": {
+          "cell": 2,
+          "compare": 1,
+          "contrast": 2,
+          "fit": 1,
+          "gem": 3,
+          "peaks": 2,
+          "preprocess": 1,
+          "simulate": 1
+        },
+        "outputs": 3,
+        "projects": 4,
+        "results": 13,
+        "workspace": 4
+      }
+    },
+    "python": "3.15.2",
+    "releases": {
+      "v4.1": {
+        "after": {
+          "backup_sha256": "44c012e36d336f1f14b50b32c85261ab8d1f01ca069bba2d23d049c2006c92c8",
+          "new_history_sha256": "b76c80dded62b8fa6e98baf0fc0c0f68eb1ddedbf9f2f5c8758ed15c9ab5df87",
+          "snapshot_records": 11
+        },
+        "backup_sha256": "745bf45b7dc4b6bfeaf4d0471d720c735b1885d66fccf7ce11144bd458fb2391",
+        "commit": "174742fb739e8c6ff7697f7de9d303f58ef6770f",
+        "database_sha256": "ff2ebb3cac8ab110d4e60f1d896564a5dab040f6600486e12b8f959e49456f44",
+        "fixture_sha256": "4d4bd5ac269de5dd2f00f8b0e70f7376335a9ffa3d639a1c90b528882af9f4bb",
+        "history_sha256": "70058f11457c9393bf250ef17e875ca350166110ebded7bcddb40863cc9decf7",
+        "modules": 92,
+        "published_sha256": {
+          "教学图_compare.zip": "ac304e05416f2149e79b88a3c6911f6940e4bd0b5bd57f8054f35fe854a88351",
+          "教学图_contrast.zip": "feafe5cbb5f849d182758fabfbca8347ad1803dac7a9b347b813790c793836c2",
+          "教学图_peaks.zip": "ee08a0539d5f7b90b188e771828f3072364e02f52ff57c5a254573671f3262e8"
+        },
+        "python_sha256": "d290351c7b687da0511429dfd8e17c255b242a0f8f008b92452a8c50d75145ae",
+        "rollback_sha256": "4d4bd5ac269de5dd2f00f8b0e70f7376335a9ffa3d639a1c90b528882af9f4bb",
+        "routes": [
+          "copy",
+          "backup"
+        ],
+        "schema": 3,
+        "source": "git archive",
+        "stats": {
+          "assets": 6,
+          "operations": {
+            "cell": 1,
+            "compare": 1,
+            "contrast": 1,
+            "gem": 3,
+            "peaks": 2,
+            "simulate": 1
+          },
+          "outputs": 3,
+          "projects": 3,
+          "results": 9,
+          "workspace": 2
+        },
+        "table_counts": {
+          "analysis_items": 1,
+          "analysis_jobs": 1,
+          "assets": 6,
+          "method_templates": 1,
+          "output_results": 3,
+          "outputs": 3,
+          "projects": 3,
+          "results": 9,
+          "tutorials": 3
+        },
+        "tag": "v4.1"
+      },
+      "v5.0": {
+        "after": {
+          "backup_sha256": "9db1cb98cb08594b9bea7dab823db2128262dce440aa14755b6d3e85c2bdbbcf",
+          "new_history_sha256": "9881593187c842e312383195b94a6a73e5d48e18ecc5a1c79b18ede771ee0545",
+          "snapshot_records": 24
+        },
+        "backup_sha256": "7f992250a0b38b7238b8a9ff26bf791388e3def144863f9ac9e6d66e03e7d881",
+        "commit": "9fbc6d27597769fe4cea653728cd52551db3cd5a",
+        "database_sha256": "54a10c07130b57695c3884f384f3f4af52dbb54ff679b7f5c586f4fc11d6cf40",
+        "fixture_sha256": "85ab2f981ae5a3d0f0271226cb6327b672b560b7ec5634604e038d089435834c",
+        "history_sha256": "d098260b07815b342d51fae1d38beddc657083b589543e5e6f5d5fa2a75cdd50",
+        "modules": 216,
+        "published_sha256": {
+          "教学图_compare.zip": "ef3a5216596802d9eea55e6babd8f9c624b16c171e5b7f2694a4ffddd1a6b549",
+          "教学图_contrast.zip": "565ea9425aaf132e82c835acc62dfc2b9d77ae84666e640e44d358020b4a0c7f",
+          "教学图_peaks.zip": "2c21bf60e0a36a9fd1d54c74600a737fa7e9ba71594a26a936d7120b391c841d"
+        },
+        "python_sha256": "8bdedf8648269a9d9aedae0bce49ae0238ce861e71402ccd46a59aba7c29d3e4",
+        "rollback_sha256": "85ab2f981ae5a3d0f0271226cb6327b672b560b7ec5634604e038d089435834c",
+        "routes": [
+          "copy",
+          "backup",
+          "package",
+          "snapshot"
+        ],
+        "schema": 8,
+        "source": "git archive",
+        "stats": {
+          "assets": 20,
+          "operations": {
+            "absorption": 1,
+            "cell": 2,
+            "compare": 1,
+            "contrast": 2,
+            "fit": 1,
+            "gem": 4,
+            "microscopy": 1,
+            "peaks": 6,
+            "preprocess": 1,
+            "quantitation": 1,
+            "sheet_table": 1,
+            "simulate": 1
+          },
+          "outputs": 3,
+          "projects": 5,
+          "results": 22,
+          "workspace": 8
+        },
+        "table_counts": {
+          "analysis_items": 1,
+          "analysis_jobs": 1,
+          "assets": 20,
+          "gem_library": 1,
+          "learning": 1,
+          "method_templates": 1,
+          "output_results": 3,
+          "outputs": 3,
+          "peak_library": 1,
+          "projects": 5,
+          "results": 22,
+          "tutorials": 3,
+          "workflow_groups": 1,
+          "workflow_runs": 3,
+          "workflow_templates": 2
+        },
+        "tag": "v5.0"
+      },
+      "v5.0.3": {
+        "after": {
+          "backup_sha256": "54f14b4311c1d17511a70273e2d1deea10820d26774c9219f9323b8af089ff68",
+          "new_history_sha256": "b49c17444cfe99c0699cd97a8f8f973ab56074231c37a7e24c1bef28e93c8c21",
+          "snapshot_records": 24
+        },
+        "backup_sha256": "c6866467d157fd1c0224fdea7979c756864923d7b7d98fcfee0f41608f70eec1",
+        "commit": "67b3359c39ec173d9be75f37658e76f619dbcbb5",
+        "database_sha256": "2068616fb1400918742eaced455e0a7651b6297f4649242a92068a9b094a6fa5",
+        "fixture_sha256": "c22458abfece45086acd549d93d06f5f928f91748d4b1be8ec2f7570dd5e2967",
+        "history_sha256": "0dd4f8866e0a87a56dab8f607bcec9c3c1d818544f89fa95a4cebc98dba9d21a",
+        "modules": 222,
+        "published_sha256": {
+          "教学图_compare.zip": "487ac7bec66b5bad20b39f3332708e757bba271efc1d15513ef97f9383bf2307",
+          "教学图_contrast.zip": "56e3c950cb37dd8b6172ba4139f6a791060dac68c7e9fa1eceba07d7e55e4ee6",
+          "教学图_peaks.zip": "ae6b3c51435ae57ab16830645913acb1b54cb56bbaf8119b2b9976d4f979ef4b"
+        },
+        "python_sha256": "15965bc013cc5c536b55ce44d332f4e0d37506a6a674f0a87d1b6357c28618f4",
+        "rollback_sha256": "c22458abfece45086acd549d93d06f5f928f91748d4b1be8ec2f7570dd5e2967",
+        "routes": [
+          "copy",
+          "backup",
+          "package",
+          "snapshot"
+        ],
+        "schema": 8,
+        "source": "git archive",
+        "stats": {
+          "assets": 20,
+          "operations": {
+            "absorption": 1,
+            "cell": 2,
+            "compare": 1,
+            "contrast": 2,
+            "fit": 1,
+            "gem": 4,
+            "microscopy": 1,
+            "peaks": 6,
+            "preprocess": 1,
+            "quantitation": 1,
+            "sheet_table": 1,
+            "simulate": 1
+          },
+          "outputs": 3,
+          "projects": 5,
+          "results": 22,
+          "workspace": 8
+        },
+        "table_counts": {
+          "analysis_items": 1,
+          "analysis_jobs": 1,
+          "assets": 20,
+          "gem_library": 1,
+          "learning": 1,
+          "method_templates": 1,
+          "output_results": 3,
+          "outputs": 3,
+          "peak_library": 1,
+          "projects": 5,
+          "results": 22,
+          "tutorials": 3,
+          "workflow_groups": 1,
+          "workflow_runs": 3,
+          "workflow_templates": 2
+        },
+        "tag": "v5.0.3"
+      },
+      "v5.1.0": {
+        "after": {
+          "backup_sha256": "c50b63dbf55da1d80f26c462d523a272f58b32e14472d882a87fabf0a8dd00ff",
+          "new_history_sha256": "c47c188f315ad4a1ef498867921412e78383b322faa95f7c22e8bf799e49766f",
+          "snapshot_records": 24
+        },
+        "backup_sha256": "6451e2249dea5c1159b7e668ffe411a137bd3ab06c73401195f5c8f2d963749b",
+        "commit": "a5451a37b5a8ec69f28e20dddeb79c7930307874",
+        "database_sha256": "f86128f7013ae92925696935544027489374d4d9c9881fa895c919deb76037a0",
+        "fixture_sha256": "2e568fbe47a0c12c8693966f75d1dfa9fa23e842e96d1b83c815b8ad859459f5",
+        "history_sha256": "f21b19207fa42683a962314cbebeaec06f7c4de3099bcb10fc45ab900327ef4a",
+        "modules": 223,
+        "published_sha256": {
+          "教学图_compare.zip": "3e27e7d781aacecf75cb720f213db775bde78df6d5ccf4a7e446b3a275a44e91",
+          "教学图_contrast.zip": "7eb444b6ae6f43ad0b247899216b256a8223cf238e28818c86f2db93de76deb4",
+          "教学图_peaks.zip": "7668ac62ef3cae22902b1a65eca23dacf59bfdc970bda8568e23fc6a0d42d8b1"
+        },
+        "python_sha256": "5bf8ea59884401929d351d12f41a1bee7d01f40587daccc3263d820ee7f38974",
+        "rollback_sha256": "2e568fbe47a0c12c8693966f75d1dfa9fa23e842e96d1b83c815b8ad859459f5",
+        "routes": [
+          "copy",
+          "backup",
+          "package",
+          "snapshot"
+        ],
+        "schema": 8,
+        "source": "git archive",
+        "stats": {
+          "assets": 20,
+          "operations": {
+            "absorption": 1,
+            "cell": 2,
+            "compare": 1,
+            "contrast": 2,
+            "fit": 1,
+            "gem": 4,
+            "microscopy": 1,
+            "peaks": 6,
+            "preprocess": 1,
+            "quantitation": 1,
+            "sheet_table": 1,
+            "simulate": 1
+          },
+          "outputs": 3,
+          "projects": 5,
+          "results": 22,
+          "workspace": 8
+        },
+        "table_counts": {
+          "analysis_items": 1,
+          "analysis_jobs": 1,
+          "assets": 20,
+          "gem_library": 1,
+          "learning": 1,
+          "method_templates": 1,
+          "output_results": 3,
+          "outputs": 3,
+          "peak_library": 1,
+          "projects": 5,
+          "results": 22,
+          "tutorials": 3,
+          "workflow_groups": 1,
+          "workflow_runs": 3,
+          "workflow_templates": 2
+        },
+        "tag": "v5.1.0"
+      }
+    },
+    "sqlite": "3.53.4"
+  },
+  "native_picker": {
+    "pass": 6,
+    "actions": [
+      "file cancel",
+      "folder cancel",
+      "file choose",
+      "folder choose",
+      "HTTP cancel",
+      "HTTP choose"
+    ]
+  },
+  "trial_sheet": {
+    "checks": [
+      "1366x768 PASS-37",
+      "683x384 PASS-37",
+      "360x800 PASS-37"
+    ],
+    "scope": "合成答卷，含取消、导入与统计。非真人试用。"
+  },
+  "human_study": "未测",
+  "excluded": [
+    "物理多屏与断屏",
+    "干净 Windows 10/11 实装及卸载",
+    "真实仪器和独立专业鉴定",
+    "RRUFF 特定扫描未取得",
+    "打印机实物测量"
+  ],
+  "backend": {
+    "modules": 210,
+    "passed_modules": 210,
+    "unittest_modules": 156,
+    "unit_cases_run": 875,
+    "script_modules": 54,
+    "skipped": 0,
+    "evidence_sha256": "8cb4fa92f1435ea28bd02cc6031f29375484a6b6dc3e8b49534c856552ced4c6",
+    "rows": [
+      {
+        "name": "test_absorption_bands",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.3
+      },
+      {
+        "name": "test_absorption_workflow",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.36
+      },
+      {
+        "name": "test_acquisition_receipts",
+        "kind": "unit",
+        "tests": 13,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.83
+      },
+      {
+        "name": "test_align_normalize",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.06
+      },
+      {
+        "name": "test_api",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 10.11
+      },
+      {
+        "name": "test_assistant",
+        "kind": "unit",
+        "tests": 15,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 11.81
+      },
+      {
+        "name": "test_audit",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.9
+      },
+      {
+        "name": "test_axis_style",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.86
+      },
+      {
+        "name": "test_baseline_comparison",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.97
+      },
+      {
+        "name": "test_batch_destination",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.81
+      },
+      {
+        "name": "test_batch_mapping",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.56
+      },
+      {
+        "name": "test_batch_plans",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.81
+      },
+      {
+        "name": "test_batch_publication",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.66
+      },
+      {
+        "name": "test_batch_summary",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.16
+      },
+      {
+        "name": "test_batchqueue",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.25
+      },
+      {
+        "name": "test_bond_angles",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.16
+      },
+      {
+        "name": "test_bounded_fit",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.92
+      },
+      {
+        "name": "test_bvs",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.87
+      },
+      {
+        "name": "test_cell_refinement",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 10.48
+      },
+      {
+        "name": "test_charts_html3d",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.21
+      },
+      {
+        "name": "test_charts_more",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.07
+      },
+      {
+        "name": "test_charts_tables",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.08
+      },
+      {
+        "name": "test_cheminfo",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.9
+      },
+      {
+        "name": "test_cheminfo_fallback",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.76
+      },
+      {
+        "name": "test_cie_report",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.49
+      },
+      {
+        "name": "test_cif_index",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.57
+      },
+      {
+        "name": "test_classic_manual",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.66
+      },
+      {
+        "name": "test_cleaning",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.07
+      },
+      {
+        "name": "test_cli_english",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 34.12
+      },
+      {
+        "name": "test_clipboard_validation",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.22
+      },
+      {
+        "name": "test_colorimetry",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.12
+      },
+      {
+        "name": "test_colorimetry_reference",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.71
+      },
+      {
+        "name": "test_column_roles",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.87
+      },
+      {
+        "name": "test_cordierite",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.1
+      },
+      {
+        "name": "test_core_package",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.58
+      },
+      {
+        "name": "test_crystal3d",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.1
+      },
+      {
+        "name": "test_crystal_camera",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.47
+      },
+      {
+        "name": "test_crystal_current",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.68
+      },
+      {
+        "name": "test_crystal_section",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.88
+      },
+      {
+        "name": "test_crystal_tables",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.89
+      },
+      {
+        "name": "test_crystal_views",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.63
+      },
+      {
+        "name": "test_crystal_workspace",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.57
+      },
+      {
+        "name": "test_curve_import",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.12
+      },
+      {
+        "name": "test_curve_scope",
+        "kind": "unit",
+        "tests": 10,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.52
+      },
+      {
+        "name": "test_data_recovery",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.51
+      },
+      {
+        "name": "test_delivery_rollback",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.57
+      },
+      {
+        "name": "test_desktop_documents",
+        "kind": "unit",
+        "tests": 11,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.05
+      },
+      {
+        "name": "test_desktop_http_e2e",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 14.59
+      },
+      {
+        "name": "test_desktop_theme",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.68
+      },
+      {
+        "name": "test_desktop_updates",
+        "kind": "unit",
+        "tests": 24,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.46
+      },
+      {
+        "name": "test_example_project",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 11.24
+      },
+      {
+        "name": "test_excel_tables",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.07
+      },
+      {
+        "name": "test_export_async",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.4
+      },
+      {
+        "name": "test_export_classic",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.92
+      },
+      {
+        "name": "test_export_destination",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.51
+      },
+      {
+        "name": "test_export_prompt",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.18
+      },
+      {
+        "name": "test_extensions",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 7.6
+      },
+      {
+        "name": "test_figure_axes",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.04
+      },
+      {
+        "name": "test_figure_panels",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 12.64
+      },
+      {
+        "name": "test_figure_proof",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 7.05
+      },
+      {
+        "name": "test_first_run",
+        "kind": "unit",
+        "tests": 14,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 24.89
+      },
+      {
+        "name": "test_fit_source",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.8
+      },
+      {
+        "name": "test_fit_window",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.89
+      },
+      {
+        "name": "test_frozen_start",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.15
+      },
+      {
+        "name": "test_gem_reference",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.0
+      },
+      {
+        "name": "test_gem_report",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.14
+      },
+      {
+        "name": "test_gem_windows",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.5
+      },
+      {
+        "name": "test_grid_plots",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.84
+      },
+      {
+        "name": "test_gsas_exchange",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.69
+      },
+      {
+        "name": "test_gsas_pdcif",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.58
+      },
+      {
+        "name": "test_gsas_reference",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.07
+      },
+      {
+        "name": "test_gsas_reflections",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.85
+      },
+      {
+        "name": "test_gsas_std",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.04
+      },
+      {
+        "name": "test_i18n_kernel",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 10.87
+      },
+      {
+        "name": "test_import_issues",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.81
+      },
+      {
+        "name": "test_independent_crystals",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.16
+      },
+      {
+        "name": "test_instrument_quality_flags",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.76
+      },
+      {
+        "name": "test_instrument_signals",
+        "kind": "unit",
+        "tests": 11,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.89
+      },
+      {
+        "name": "test_instrument_text",
+        "kind": "unit",
+        "tests": 10,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.69
+      },
+      {
+        "name": "test_interaction_probe",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.15
+      },
+      {
+        "name": "test_irlib",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.54
+      },
+      {
+        "name": "test_jasco",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.86
+      },
+      {
+        "name": "test_jasco_beam_roles",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.89
+      },
+      {
+        "name": "test_jcamp_exchange",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.72
+      },
+      {
+        "name": "test_joint_fit",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.52
+      },
+      {
+        "name": "test_large_spectrum",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.54
+      },
+      {
+        "name": "test_lattice",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 9.5
+      },
+      {
+        "name": "test_learning",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 25.1
+      },
+      {
+        "name": "test_line_width",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.28
+      },
+      {
+        "name": "test_linear_model",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.69
+      },
+      {
+        "name": "test_listkit",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.06
+      },
+      {
+        "name": "test_madelung",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.01
+      },
+      {
+        "name": "test_magnetic",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.39
+      },
+      {
+        "name": "test_mature_engines",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.82
+      },
+      {
+        "name": "test_method_examples",
+        "kind": "unit",
+        "tests": 11,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.91
+      },
+      {
+        "name": "test_method_reconstruction",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.58
+      },
+      {
+        "name": "test_micro_studio",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.19
+      },
+      {
+        "name": "test_microscopy",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.01
+      },
+      {
+        "name": "test_moledit",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.23
+      },
+      {
+        "name": "test_mollib",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.93
+      },
+      {
+        "name": "test_mplcharts",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.2
+      },
+      {
+        "name": "test_nist_gauss",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.62
+      },
+      {
+        "name": "test_optical_units",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.38
+      },
+      {
+        "name": "test_opus",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.65
+      },
+      {
+        "name": "test_output_disk_full",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 7.4
+      },
+      {
+        "name": "test_output_english",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.84
+      },
+      {
+        "name": "test_output_history",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.69
+      },
+      {
+        "name": "test_overlay_dash",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.82
+      },
+      {
+        "name": "test_packaging_candidate",
+        "kind": "unit",
+        "tests": 14,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 23.56
+      },
+      {
+        "name": "test_palette_presets",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.7
+      },
+      {
+        "name": "test_paper_tables",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.55
+      },
+      {
+        "name": "test_peak_labels",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.83
+      },
+      {
+        "name": "test_peak_library",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.76
+      },
+      {
+        "name": "test_peak_quality",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.85
+      },
+      {
+        "name": "test_peak_spacing",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.12
+      },
+      {
+        "name": "test_plot_marks",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.87
+      },
+      {
+        "name": "test_plot_text",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.82
+      },
+      {
+        "name": "test_pls_transfer",
+        "kind": "unit",
+        "tests": 11,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.09
+      },
+      {
+        "name": "test_powder_alignment_grid",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.65
+      },
+      {
+        "name": "test_preprocessing",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.46
+      },
+      {
+        "name": "test_preprocessing_compare",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.67
+      },
+      {
+        "name": "test_print_geometry",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 10.41
+      },
+      {
+        "name": "test_project_source",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.76
+      },
+      {
+        "name": "test_protection",
+        "kind": "unit",
+        "tests": 15,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.38
+      },
+      {
+        "name": "test_publication",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 7.82
+      },
+      {
+        "name": "test_quantify_cli",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.55
+      },
+      {
+        "name": "test_quantitation",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.88
+      },
+      {
+        "name": "test_quick_curve_export",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.99
+      },
+      {
+        "name": "test_raman_reference_scope",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.35
+      },
+      {
+        "name": "test_recent_files",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.88
+      },
+      {
+        "name": "test_recovery_interruption",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 11.93
+      },
+      {
+        "name": "test_reference",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.09
+      },
+      {
+        "name": "test_render_quality",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.24
+      },
+      {
+        "name": "test_repo_hygiene",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.05
+      },
+      {
+        "name": "test_report",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.09
+      },
+      {
+        "name": "test_report_exchange",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.87
+      },
+      {
+        "name": "test_report_nodes",
+        "kind": "unit",
+        "tests": 10,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 10.7
+      },
+      {
+        "name": "test_report_resume",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 9.41
+      },
+      {
+        "name": "test_research_workflow",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 12.92
+      },
+      {
+        "name": "test_result_diff",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.38
+      },
+      {
+        "name": "test_result_tables",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.19
+      },
+      {
+        "name": "test_rruff_repair",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.59
+      },
+      {
+        "name": "test_rsapi",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.55
+      },
+      {
+        "name": "test_series_offset",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.78
+      },
+      {
+        "name": "test_server_api",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.02
+      },
+      {
+        "name": "test_server_api2",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.0
+      },
+      {
+        "name": "test_server_files",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.28
+      },
+      {
+        "name": "test_settings_atomic",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.24
+      },
+      {
+        "name": "test_sheet_frame",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.94
+      },
+      {
+        "name": "test_sheet_pages",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.1
+      },
+      {
+        "name": "test_sheet_quantities",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.2
+      },
+      {
+        "name": "test_sheet_revisions",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.28
+      },
+      {
+        "name": "test_sheet_uncertainty",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.78
+      },
+      {
+        "name": "test_site_differences",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.49
+      },
+      {
+        "name": "test_slab",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.18
+      },
+      {
+        "name": "test_smoke_window",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.37
+      },
+      {
+        "name": "test_speclib",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 14.64
+      },
+      {
+        "name": "test_spectral_noise",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.03
+      },
+      {
+        "name": "test_spectral_stack",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.12
+      },
+      {
+        "name": "test_spectral_statistics",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.23
+      },
+      {
+        "name": "test_spectral_views",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.7
+      },
+      {
+        "name": "test_spectrum_comparison",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.84
+      },
+      {
+        "name": "test_spectrum_jobs",
+        "kind": "unit",
+        "tests": 9,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 7.47
+      },
+      {
+        "name": "test_spectrum_output",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 9.52
+      },
+      {
+        "name": "test_spectrum_workspace",
+        "kind": "unit",
+        "tests": 13,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 11.51
+      },
+      {
+        "name": "test_spectrum_workspace_formats",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.42
+      },
+      {
+        "name": "test_spectrum_workspace_methods",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.51
+      },
+      {
+        "name": "test_spike_review",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.34
+      },
+      {
+        "name": "test_stereo_diffraction",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.24
+      },
+      {
+        "name": "test_structedit",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.83
+      },
+      {
+        "name": "test_structure_db",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.08
+      },
+      {
+        "name": "test_structure_import",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.73
+      },
+      {
+        "name": "test_structurelib",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 12.34
+      },
+      {
+        "name": "test_studio_analysis",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.94
+      },
+      {
+        "name": "test_studio_intake",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.5
+      },
+      {
+        "name": "test_supercell_geometry",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.28
+      },
+      {
+        "name": "test_table_headers",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.74
+      },
+      {
+        "name": "test_tablekit_more",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.04
+      },
+      {
+        "name": "test_tex_export",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.29
+      },
+      {
+        "name": "test_torsion_anim",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.18
+      },
+      {
+        "name": "test_tutorial_progress",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 9.5
+      },
+      {
+        "name": "test_ui_endpoints",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.09
+      },
+      {
+        "name": "test_ui_entries",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.07
+      },
+      {
+        "name": "test_units",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.04
+      },
+      {
+        "name": "test_update_restart",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.33
+      },
+      {
+        "name": "test_vendor_comparison",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.67
+      },
+      {
+        "name": "test_verify_offline",
+        "kind": "unit",
+        "tests": 12,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 30.23
+      },
+      {
+        "name": "test_webui_no_deps",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.06
+      },
+      {
+        "name": "test_width_reference",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.18
+      },
+      {
+        "name": "test_workflow_color",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.55
+      },
+      {
+        "name": "test_workflow_color_limits",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.53
+      },
+      {
+        "name": "test_workflow_delivery",
+        "kind": "unit",
+        "tests": 3,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 4.38
+      },
+      {
+        "name": "test_workflow_groups",
+        "kind": "unit",
+        "tests": 13,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 33.59
+      },
+      {
+        "name": "test_workflow_peak_review",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.78
+      },
+      {
+        "name": "test_workflow_positions",
+        "kind": "unit",
+        "tests": 6,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.75
+      },
+      {
+        "name": "test_workflow_quant_report",
+        "kind": "unit",
+        "tests": 2,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 6.21
+      },
+      {
+        "name": "test_workflow_quantitation",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.17
+      },
+      {
+        "name": "test_workflow_recipes",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 5.37
+      },
+      {
+        "name": "test_workflow_statistics",
+        "kind": "unit",
+        "tests": 7,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 20.89
+      },
+      {
+        "name": "test_workflows",
+        "kind": "unit",
+        "tests": 11,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 11.03
+      },
+      {
+        "name": "test_workspace_archive",
+        "kind": "unit",
+        "tests": 1,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.87
+      },
+      {
+        "name": "test_workspace_launcher",
+        "kind": "unit",
+        "tests": 8,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 17.11
+      },
+      {
+        "name": "test_workspace_performance",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.15
+      },
+      {
+        "name": "test_xrd_cli",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.68
+      },
+      {
+        "name": "test_xrd_difference",
+        "kind": "unit",
+        "tests": 5,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 44.11
+      },
+      {
+        "name": "test_xrd_peaks",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.9
+      },
+      {
+        "name": "test_xrd_phases",
+        "kind": "unit",
+        "tests": 4,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 3.21
+      },
+      {
+        "name": "test_xrd_qpa",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 1.68
+      },
+      {
+        "name": "test_xrd_series",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 2.23
+      },
+      {
+        "name": "test_xrdlib",
+        "kind": "script",
+        "tests": null,
+        "state": "ok",
+        "exit": 0,
+        "skipped": 0,
+        "seconds": 0.05
+      }
+    ]
+  },
+  "source_local_http": [
+    "separate 5.2 data and server",
+    "empty teaching library",
+    "intake raw rows, width and SHA-256",
+    "unreviewed LINK block refused",
+    "JCAMP b2 declared, descending and 13 points",
+    "Raman raw identity",
+    "trial has no side effect",
+    "frozen parent and 801-point peak archive",
+    "96-point isolated Raman fit",
+    "frozen-result publication proof",
+    "single-result HTML report preview",
+    "CSV and SVG equal all 96 source values",
+    "CIF four picks, distances, angle and signed dihedral",
+    "normal shutdown",
+    "restored archive after real service restart",
+    "fresh scope verified and all eight input files retained",
+    "normal shutdown"
+  ],
+  "fixture_checker": "tests/verify_v52_references.py",
+  "fixture_results_sha256": "4be207defa59a364ef81466f53c6ff1f6ebc1f125847e79f1b176ebd9897a182",
+  "toolkit": {
+    "platform": "Windows 11 x64 10.0.26300",
+    "python": "3.15.2",
+    "flutter": "3.50.1",
+    "offline": true
+  },
+  "post_review": {
+    "scope": "第一组打包后复查发现标签显示和选区输入问题。修正后重新运行全部 Flutter 测试、静态检查和四组相关 Python 测试。其余 Python 主套件及经典兼容测试沿用相同后端、Windows 与打包代码的完整通过记录。",
+    "snapshot": {
+      "count": 420,
+      "snapshot_sha256": "25f7bcf420150ee044f48873b2040da6e2a8b4007bf86b56f9d5f4672b8ec758"
+    },
+    "previous_snapshot_sha256": "7106127615f9715a446658fce79a0cef7aefa35b05f648ecfa732626bea31a06",
+    "app_changes": [
+      {
+        "file": "flutter_ui/lib/ui/crystal_sync.dart",
+        "before_sha256": "78d85dc178f297fbe6bab6db5fd87b7e2074cf7763061af6d493312d0691186e",
+        "after_sha256": "4f611862800873b87be96f156b8955ccfa7471539e0805b5eee8c49ccfd28742"
+      },
+      {
+        "file": "flutter_ui/lib/ui/documents.dart",
+        "before_sha256": "386ee5cfcd2d50b28575910b876efca7be310c4b1ab231c788a8a3359b7fd009",
+        "after_sha256": "42c711d10c589731599431e9c3627338c18d48eedc0bc3f64503c7fd70253ee9"
+      },
+      {
+        "file": "flutter_ui/lib/ui/projects.dart",
+        "before_sha256": "2fd52d68d5774a532bb9bb7bde3dfb8ebb344462d8d5b632077c01e3b68fa534",
+        "after_sha256": "6e24c782861a72b21911e58ae1a321aed950cde56dafe499301e28399bf6d45e"
+      },
+      {
+        "file": "flutter_ui/lib/ui/sample_commands.dart",
+        "before_sha256": "4ab4e89000913eef1f9bf51f154c51ae895490f267b18833d6afdf846f444cd0",
+        "after_sha256": "f848a794b387e7ad65d9c37deeb1e7bf70c1bc53f267c35d0c17049e93096528"
+      },
+      {
+        "file": "flutter_ui/lib/ui/sample_workspace.dart",
+        "before_sha256": "3f14d60929f31b5dd1be1ce7c40f9fa58cbcbed7885536d6a3bdf7816b5bd519",
+        "after_sha256": "fe803ea190255117cb6f190d8c3a7397b6856ee79febe03280210d223ae97132"
+      },
+      {
+        "file": "flutter_ui/lib/ui/spectrum_document.dart",
+        "before_sha256": "519beaa821af0ff5c7b27780bd81e07648ab7eb6dc1c0612d60e653ae84bfb2a",
+        "after_sha256": "70cbcc91ef6a1f46ca0fda66f7cbc4931ccf4fe59131cfef789940205f8fc280"
+      },
+      {
+        "file": "flutter_ui/lib/ui/spectrum_inspector.dart",
+        "before_sha256": "75c55d906d4270a24af4f11caa6415300f6a2f77b22be54816bfe482b05031ff",
+        "after_sha256": "a53cccbba36ca1b4b42850bb593b7b85f118917abbc52e540502af8b51724294"
+      },
+      {
+        "file": "flutter_ui/lib/ui/spectrum_view.dart",
+        "before_sha256": "14393ac5cfb6dd2d275a729d29c9f26430e823ec3622218b2ee35ebe3d50c2ce",
+        "after_sha256": "d21ea3f2e8f83cfbac3e7cc2586cda53f6f6a61c0279aa7f5acc61a739aec5d0"
+      },
+      {
+        "file": "flutter_ui/lib/ui/studio_controls.dart",
+        "before_sha256": "ffa5b08303b7a2a85bb26122a6811cc10058b38f46ab406970145230021a1369",
+        "after_sha256": "a1078affafd3c00d5bccd2400c09c1476add948f0ca7e40b9ca7f9e3bc36bc09"
+      },
+      {
+        "file": "flutter_ui/lib/ui/studio_frame.dart",
+        "before_sha256": "06219b133c241e62962585813688a17e845466e193ee4b7fe40ed4c3c7d9cf7f",
+        "after_sha256": "4ddef1dfe772b1997c99978eee9607906afa7ea88c1ab09cc1dd8c0f6b1d7e1f"
+      },
+      {
+        "file": "flutter_ui/lib/ui/studio_sources.dart",
+        "before_sha256": "4becb17864ccb09434c4bf97191b7a74df949418db738f48222274a4d1fdf146",
+        "after_sha256": "f9bbc83d491017832c8e182212f2ba8322424e8a5974250db79dd094687580a3"
+      },
+      {
+        "file": "flutter_ui/lib/ui/studio_tasks.dart",
+        "before_sha256": "0440de42fc61f967dfea8d91f5044af331d7ab712bd111d34d98490907acd890",
+        "after_sha256": "a0dd56c5503ea64b5a04737c7525e69645077f4eb881f28d6dc5a2d7eaa317df"
+      }
+    ],
+    "new_widget_tests": [
+      {
+        "file": "flutter_ui/test/crystal_repaint_test.dart",
+        "sha256": "c813eaa81699bbdca2c7c9abbba18ef26997f695723d68bada73e35da0c458b0"
+      },
+      {
+        "file": "flutter_ui/test/document_visibility_test.dart",
+        "sha256": "95a492e250e540ff3d0734b57d9c7744a48191978397c31e1dd3452a1bacd430"
+      },
+      {
+        "file": "flutter_ui/test/identity_lookup_test.dart",
+        "sha256": "89c901b22533da6befa3edba093e7e378c4863f1f1841403dbb2b17582d0f788"
+      },
+      {
+        "file": "flutter_ui/test/spectrum_editing_test.dart",
+        "sha256": "c58240264413a56b2924c5500ef9829b460eedb22fcc8eae8b720e50800cec48"
+      }
+    ],
+    "early_widget_checks": {
+      "passed": 83,
+      "elapsed_mm_ss": "00:15",
+      "log_sha256": "b4dc9db63ccd326f63f47dcd790b30ce91289ab6cf60fc7afb052a2112dcc58f"
+    },
+    "flutter": {
+      "passed": 904,
+      "elapsed_mm_ss": "01:51",
+      "log_sha256": "884598585528b401145066fb33cec480abf9470f81dbec98e74d22fc866380de"
+    },
+    "analyzer": {
+      "errors": 0,
+      "warnings": 0,
+      "info": 264,
+      "info_by_type": {
+        "DEPRECATED_MEMBER_USE": 262,
+        "UNNECESSARY_IMPORT": 2
+      }
+    },
+    "backend_rechecks": {
+      "modules": 4,
+      "passed_modules": 4,
+      "unittest_modules": 2,
+      "unit_cases_run": 17,
+      "script_modules": 2,
+      "skipped": 0,
+      "evidence_sha256": "96183d86ebdaffb1ef9abb8be8524e49f0b4b741c14e272502393f7e4a830be4",
+      "rows": [
+        {
+          "name": "test_packaging_candidate",
+          "kind": "unit",
+          "tests": 14,
+          "state": "ok",
+          "exit": 0,
+          "skipped": 0,
+          "seconds": 8.64
+        },
+        {
+          "name": "test_ui_endpoints",
+          "kind": "script",
+          "tests": null,
+          "state": "ok",
+          "exit": 0,
+          "skipped": 0,
+          "seconds": 0.11
+        },
+        {
+          "name": "test_repo_hygiene",
+          "kind": "script",
+          "tests": null,
+          "state": "ok",
+          "exit": 0,
+          "skipped": 0,
+          "seconds": 0.05
+        },
+        {
+          "name": "test_desktop_theme",
+          "kind": "unit",
+          "tests": 3,
+          "state": "ok",
+          "exit": 0,
+          "skipped": 0,
+          "seconds": 2.11
+        }
+      ]
+    },
+    "fixes": [
+      "缩放或调整宽度后，当前文档名和关闭按钮仍可访问。超低窗口经全部文档菜单切换、固定、关闭与恢复。",
+      "文档路径可查看与复制完整来源、测点和通道。短屏保留选区、单位、点数及警告。",
+      "错误参数和未确认区间按文档暂存，禁止使用旧值计算或导出。长小数输入保留精度。",
+      "任务展开不再混用滚动与展开状态。任务跨样品先核对，归档列表按样品核对后刷新。支持中英文及编号检索。",
+      "晶体视图缩小重复绘制区域。8 组新旧绘制器逐像素比较，直接测 16,813,024 个像素，差异数 0。"
+    ],
+    "measurements": "首个候选与最终复核的 Windows 证据见成品核验和观察目录。"
+  }
+}

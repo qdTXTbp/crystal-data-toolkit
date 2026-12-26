@@ -11,7 +11,7 @@ from . import learning_docs
 ROOT = Path(__file__).resolve().parents[1]
 BOOK = "说明书与实操课程"
 RECEIPT = ROOT/"packaging"/"handbook.json"
-SOURCE = "https://github.com/qdTXTbp/crystal-data-toolkit/blob/v5.1.0/desktop/"
+SOURCE = "https://github.com/qdTXTbp/crystal-data-toolkit/blob/v5.2.0/desktop/"
 LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\n]+)\)")
 
 

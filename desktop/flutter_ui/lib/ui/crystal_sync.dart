@@ -4,6 +4,7 @@ import 'crystal_window.dart';
 import 'lattice.dart' show crystalIndices;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 
 typedef OrbitRequest = Future<Map<String, dynamic>> Function(
     Map<String, dynamic>);
@@ -61,15 +62,25 @@ class CrystalPose {
 class _CrystalSyncState extends State<CrystalSync> {
   late Map data = widget.data;
   Map get view => data['projection'];
-  late CrystalPose pose =
-      CrystalPose.read(widget.remoteCamera ?? view['camera']);
+  // Route layout, labels, panel headers and legends stay stable during a
+  // drag. Each panel and the numeric controls listen to the same pose.
+  late final _motion =
+      ValueNotifier(CrystalPose.read(widget.remoteCamera ?? view['camera']));
+  CrystalPose get pose => _motion.value;
+  late final _zoom = ValueNotifier<double>(pose.zoom);
+  final _bar = _ScaleBar();
+  set pose(CrystalPose next) {
+    _motion.value = next;
+    _zoom.value = next.zoom;
+  }
+
   late final windows = CrystalWindows((failed) {
     if (!mounted) return;
     setState(() {
       if (failed) error = '独立窗口未能连接。可继续在此对照，或重试打开。';
     });
   }, (camera) {
-    if (mounted) setState(() => pose = CrystalPose.read(camera));
+    if (mounted) pose = CrystalPose.read(camera);
   });
   bool get dark => Theme.of(context).brightness == Brightness.dark;
 
@@ -90,11 +101,14 @@ class _CrystalSyncState extends State<CrystalSync> {
   @override
   void dispose() {
     windows.dispose();
+    _zoom.dispose();
+    _motion.dispose();
+    _bar.dispose();
     super.dispose();
   }
 
   void move(CrystalPose next) {
-    setState(() => pose = next);
+    pose = next;
     if (windows.active) windows.move(next.json);
     widget.onMotion?.call(next.json);
   }
@@ -205,11 +219,73 @@ class _CrystalSyncState extends State<CrystalSync> {
     }
   }
 
+  // A rotation only changes the angle readout and clipping warning.
+  // Keep the scroll position, button and slider widgets stable during a drag.
+  Widget _controls(bool compact, ColorScheme cs) => RepaintBoundary(
+      child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(children: [
+            TextButton(
+                onPressed: busy ? null : () => move(const CrystalPose()),
+                child: const Text('复位')),
+            TextButton(
+                onPressed: busy
+                    ? null
+                    : () => move(pose.change(
+                        z: (baseSpan / (2.5 * radius())).clamp(.1, 4.0))),
+                child: const Text('适配全部')),
+            ValueListenableBuilder<double>(
+                valueListenable: _zoom,
+                builder: (context, zoom, _) =>
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      SizedBox(
+                          width: compact ? 120 : 174,
+                          child: Slider(
+                              min: .1,
+                              max: 4,
+                              value: zoom,
+                              onChanged: busy
+                                  ? null
+                                  : (v) => move(pose.change(z: v)))),
+                      Text(
+                          '${zoom.toStringAsFixed(2)}× · ${(baseSpan / zoom).toStringAsPrecision(5)} Å    ')
+                    ])),
+            RepaintBoundary(
+                child: ValueListenableBuilder<CrystalPose>(
+                    valueListenable: _motion,
+                    builder: (context, current, _) =>
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          if (radius() > baseSpan / current.zoom / 2)
+                            Text('晶胞有裁切    ',
+                                style: TextStyle(color: cs.error)),
+                          for (final entry in current.json.entries.take(3))
+                            Text('${const {
+                              "yaw": "Y",
+                              "pitch": "X",
+                              "roll": "Z"
+                            }[entry.key]} ${entry.value.toStringAsFixed(1)}°    ')
+                        ])))
+          ])));
+
+  Widget _canvas(Map panel, Map legend, ColorScheme cs) {
+    final styles = {
+      for (final e in legend.entries)
+        e.key: _MarkerStyle(_color(e.value[0]), e.value[1])
+    };
+    final sites = [for (final p in panel['atoms']) (p as List, styles[p[3]]!)];
+    return _OrbitBoundary(
+        child: ValueListenableBuilder<CrystalPose>(
+            valueListenable: _motion,
+            builder: (context, frame, _) => CustomPaint(
+                size: Size.infinite,
+                painter: _Orbit(panel, sites, baseSpan / frame.zoom, frame,
+                    cs.onSurface, cs.surfaceContainerLow, _bar))));
+  }
+
   @override
   Widget build(BuildContext context) {
     final panels = view['panels'] as List;
     final legend = view['legend'] as Map;
-    final extent = radius(), span = baseSpan / pose.zoom;
     final cs = Theme.of(context).colorScheme;
     return Dialog(
         insetPadding: const EdgeInsets.all(16),
@@ -244,41 +320,7 @@ class _CrystalSyncState extends State<CrystalSync> {
                           style: TextStyle(color: cs.error),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis),
-                    SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(children: [
-                          TextButton(
-                              onPressed:
-                                  busy ? null : () => move(const CrystalPose()),
-                              child: const Text('复位')),
-                          TextButton(
-                              onPressed: busy
-                                  ? null
-                                  : () => move(pose.change(
-                                      z: (baseSpan / (2.5 * extent))
-                                          .clamp(.1, 4.0))),
-                              child: const Text('适配全部')),
-                          SizedBox(
-                              width: compact ? 120 : 174,
-                              child: Slider(
-                                  min: .1,
-                                  max: 4,
-                                  value: pose.zoom,
-                                  onChanged: busy
-                                      ? null
-                                      : (v) => move(pose.change(z: v)))),
-                          Text(
-                              '${pose.zoom.toStringAsFixed(2)}× · ${span.toStringAsPrecision(5)} Å    '),
-                          if (extent > span / 2)
-                            Text('晶胞有裁切    ',
-                                style: TextStyle(color: cs.error)),
-                          for (final entry in pose.json.entries.take(3))
-                            Text('${const {
-                              "yaw": "Y",
-                              "pitch": "X",
-                              "roll": "Z"
-                            }[entry.key]} ${entry.value.toStringAsFixed(1)}°    ')
-                        ])),
+                    _controls(compact, cs),
                     Expanded(child: LayoutBuilder(builder: (context, area) {
                       final columns = panels.length == 1 || area.maxWidth < 450
                           ? 1
@@ -315,16 +357,7 @@ class _CrystalSyncState extends State<CrystalSync> {
                                                     d.delta.dx * .55),
                                                 p: wrap(pose.pitch +
                                                     d.delta.dy * .55))),
-                                        child: RepaintBoundary(
-                                            child: CustomPaint(
-                                                size: Size.infinite,
-                                                painter: _Orbit(
-                                                    panels[i],
-                                                    legend,
-                                                    span,
-                                                    pose,
-                                                    cs.onSurface,
-                                                    cs.surfaceContainerLow)))))
+                                        child: _canvas(panels[i], legend, cs)))
                               ])));
                     })),
                     SingleChildScrollView(
@@ -527,10 +560,93 @@ class _KeyMarker extends CustomPainter {
   bool shouldRepaint(_KeyMarker old) => old.style != style || old.ink != ink;
 }
 
+Rect _square(Size size) => Rect.fromCenter(
+    center: size.center(Offset.zero),
+    width: size.shortestSide,
+    height: size.shortestSide);
+
+// A full-width gesture surface can be much wider than the projection. Keep
+// the original layout, coordinate origin and hit targets. Only the estimated
+// paint area changes, with a logical pixel of slack for antialiased edges.
+class _OrbitBoundary extends RepaintBoundary {
+  const _OrbitBoundary({required super.child});
+  @override
+  RenderRepaintBoundary createRenderObject(BuildContext context) =>
+      _OrbitLayer();
+}
+
+class _OrbitLayer extends RenderRepaintBoundary {
+  @override
+  Rect get paintBounds =>
+      _square(size).inflate(1).intersect(Offset.zero & size);
+}
+
+class _MarkerStyle {
+  _MarkerStyle(this.color, this.marker);
+  final Color color;
+  final String marker;
+  double? _radius;
+  late Path _path;
+  Path path(double radius) {
+    if (_radius != radius) {
+      _path = _symbol(marker, radius);
+      _radius = radius;
+    }
+    return _path;
+  }
+}
+
+// All synchronized views share the same physical span. Text geometry depends
+// on that span and the theme, but its placement still uses each panel's size.
+class _ScaleBar {
+  (double, Color, Color)? _key;
+  TextPainter? _title;
+  late double _bar;
+
+  void dispose() {
+    _title?.dispose();
+    _title = null;
+  }
+
+  void paint(Canvas canvas, Rect rect, double side, double span, Color ink,
+      Color background) {
+    final key = (span, ink, background);
+    if (_title == null || _key != key) {
+      dispose();
+      final step =
+          math.pow(10, (math.log(span / 4) / math.ln10).floor()).toDouble();
+      _bar = [1, 2, 5]
+          .map((n) => step * n)
+          .lastWhere((v) => v <= span / 4, orElse: () => step);
+      _title = TextPainter(
+          text: TextSpan(
+              text: '${double.parse(_bar.toStringAsPrecision(5))} Å',
+              style: TextStyle(
+                  fontSize: 12, color: ink, backgroundColor: background)),
+          textDirection: TextDirection.ltr)
+        ..layout();
+      _key = key;
+    }
+    final title = _title!;
+    final start =
+        rect.bottomLeft + Offset(.04 * side, -math.max(12.0, .04 * side));
+    final end = start + Offset(_bar * (side / span), 0);
+    canvas.drawLine(
+        start,
+        end,
+        Paint()
+          ..color = ink
+          ..strokeWidth = 2);
+    title.paint(canvas, end + Offset(5, -title.height / 2));
+  }
+}
+
 class _Orbit extends CustomPainter {
-  _Orbit(
-      this.panel, this.legend, this.span, this.pose, this.ink, this.background);
-  final Map panel, legend;
+  _Orbit(this.panel, this.sites, this.span, this.pose, this.ink,
+      this.background, this.bar);
+  final Map panel;
+  final List<(List, _MarkerStyle)> sites;
+  final _ScaleBar bar;
   final double span;
   final CrystalPose pose;
   final Color ink, background;
@@ -538,8 +654,7 @@ class _Orbit extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final side = size.shortestSide;
     if (side < 1) return;
-    final rect = Rect.fromCenter(
-        center: size.center(Offset.zero), width: side, height: side);
+    final rect = _square(size);
     canvas.clipRect(rect);
     final scale = side / span;
     final rotate = pose.transform();
@@ -558,11 +673,10 @@ class _Orbit extends CustomPainter {
       }
     }
     final radius = (scale * .14).clamp(2.0, 10.0);
-    final styles = {
-      for (final e in legend.entries)
-        e.key: (_color(e.value[0]), e.value[1], _symbol(e.value[1], radius))
-    };
-    final atoms = [for (final p in panel['atoms']) (project(p), styles[p[3]]!)]
+    // Keep the full, original ordering for equal depths. Cull only after
+    // sorting, including the marker, stroke join and antialiasing fringe.
+    final visible = rect.inflate(radius + 4);
+    final atoms = [for (final site in sites) (project(site.$1), site.$2)]
       ..sort((a, b) => a.$1.$2.compareTo(b.$1.$2));
     final edge = Paint()
       ..color = ink
@@ -571,8 +685,9 @@ class _Orbit extends CustomPainter {
     for (final atom in atoms) {
       // Reuse one path per element and preserve the back-to-front draw order.
       final point = atom.$1.$1;
-      paint.color = atom.$2.$1;
-      switch (atom.$2.$2) {
+      if (!visible.contains(point)) continue;
+      paint.color = atom.$2.color;
+      switch (atom.$2.marker) {
         case 'o':
           canvas.drawCircle(point, radius, paint);
           canvas.drawCircle(point, radius, edge);
@@ -584,34 +699,13 @@ class _Orbit extends CustomPainter {
         default:
           canvas.save();
           canvas.translate(point.dx, point.dy);
-          canvas.drawPath(atom.$2.$3, paint);
-          canvas.drawPath(atom.$2.$3, edge);
+          final path = atom.$2.path(radius);
+          canvas.drawPath(path, paint);
+          canvas.drawPath(path, edge);
           canvas.restore();
       }
     }
-    final step =
-        math.pow(10, (math.log(span / 4) / math.ln10).floor()).toDouble();
-    final bar = [1, 2, 5]
-        .map((n) => step * n)
-        .lastWhere((v) => v <= span / 4, orElse: () => step);
-    final start =
-        rect.bottomLeft + Offset(.04 * side, -math.max(12.0, .04 * side));
-    final end = start + Offset(bar * scale, 0);
-    canvas.drawLine(
-        start,
-        end,
-        paint
-          ..color = ink
-          ..strokeWidth = 2);
-    final title = TextPainter(
-        text: TextSpan(
-            text: '${double.parse(bar.toStringAsPrecision(5))} Å',
-            style: TextStyle(
-                fontSize: 12, color: ink, backgroundColor: background)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    title.paint(canvas, end + Offset(5, -title.height / 2));
-    title.dispose();
+    bar.paint(canvas, rect, side, span, ink, background);
   }
 
   @override
@@ -621,5 +715,5 @@ class _Orbit extends CustomPainter {
       old.span != span ||
       old.ink != ink ||
       old.background != background ||
-      old.legend != legend;
+      old.sites != sites;
 }

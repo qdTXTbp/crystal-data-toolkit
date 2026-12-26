@@ -1,0 +1,14 @@
+[
+  {"id":"H01","headers":["##FILETYPE=Raw","##DATA TYPE=FTIR"],"accept":false},
+  {"id":"H02","headers":["##FILETYPE=Raw","##DATA TYPE=FT-IR SPECTRUM"],"accept":false},
+  {"id":"H03","headers":["##FILETYPE=Raw","##INFRARED WAVELENGTH=532 nm"],"accept":false},
+  {"id":"H04","headers":["##FILETYPE=Raw","##XRAY WAVELENGTH=1.54"],"accept":false},
+  {"id":"H05","headers":["##FILETYPE=Raw","##SPECTRUM TYPE=XRD"],"accept":false},
+  {"id":"H06","headers":["##FILETYPE=Raw","##TECHNIQUE=UV-Vis"],"accept":false},
+  {"id":"H07","headers":["##FILETYPE=Raw","##DATA TYPE=Infrared Spectrum"],"accept":false},
+  {"id":"H08","headers":["##FILETYPE=Raw","##DATA TYPE=X-ray diffraction"],"accept":false},
+  {"id":"H09","headers":["##FILETYPE=Raw Raman","##DATA TYPE=RAMAN SPECTRUM"],"accept":true},
+  {"id":"H10","headers":["##FILETYPE=Processed Raman","##RAMAN WAVELENGTH=532 nm"],"accept":true},
+  {"id":"H11","headers":["##FILETYPE=Raw","##RAMAN WAVELENGTH=532 nm"],"accept":true},
+  {"id":"H12","headers":["##FILETYPE=Raman","##DATA TYPE=RAMAN SPECTRUM"],"accept":true}
+]

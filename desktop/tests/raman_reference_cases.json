@@ -1,0 +1,12 @@
+[
+  {"id":"SYN01","xunit":"cm⁻¹","filetype":"Raw Raman","phase":"raw","ok":true},
+  {"id":"SYN02","xunit":"1/cm","filetype":"Processed Raman","phase":"processed","ok":true},
+  {"id":"SYN03","xunit":"cm^-1","filetype":"Unprocessed","phase":"raw","ok":true},
+  {"id":"SYN04","xunit":"cm−1","filetype":"Corrected","phase":"processed","ok":true},
+  {"id":"SYN05","xunit":"Raman shift (cm-1)","filetype":"Raman","phase":"unknown","ok":true},
+  {"id":"SYN06","xunit":"","filetype":"Raw","phase":"raw","ok":true},
+  {"id":"SYN07","xunit":"nm","filetype":"Raw","phase":"raw","ok":false},
+  {"id":"SYN08","xunit":"°","filetype":"Raman","phase":"unknown","ok":false},
+  {"id":"SYN09","xunit":"counts","filetype":"Processed","phase":"processed","ok":false},
+  {"id":"SYN10","xunit":"s","filetype":"Raman","phase":"unknown","ok":false}
+]

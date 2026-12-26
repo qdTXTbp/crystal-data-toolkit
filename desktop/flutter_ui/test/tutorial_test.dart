@@ -32,6 +32,25 @@ class DemoApi extends Api {
       layout = body['state'];
       return layout;
     }
+    if (path.endsWith('/figures/proof')) {
+      if (body['action']=='preview') {
+        expect(body['results'],['r']);
+        return {
+          'project':'p','kind':'publication','revision':'d'*64,'name':'demo',
+          'samples':1,'assets':1,'formats':['SVG','PNG','PDF'],'options':body['options'],
+          'results':[{'id':'r','project':'p','asset':'a','name':'找峰','method':'peaks',
+            'version':1,'summary':'demo peaks','file':'demo.csv','warnings':[]}],
+          'layers':[],'image':base64Encode(await getBytes('/preview?result=r'))
+        };
+      }
+      if(body['action']=='choose')return {'revision':'d'*64,'ticket':'one','path':'demo.zip'};
+      if(body['action']=='discard')return {'discarded':true};
+      expect(body['action'],'save');
+      expect(body['ticket'],'one');
+      expect(body['revision'],'d'*64);
+      exports++;
+      return {'path':'demo.zip','revision':'d'*64,'bytes':300,'output':'one','sha256':'f'*64};
+    }
     expect(path, endsWith('/tutorial'));
     if (body['action'] == 'step') {
       step = body['step'];
@@ -132,10 +151,17 @@ void main() {
     expect(api.step, 2);
     await click('下一步 · 出版图表');
     await click('预览教学图表包');
-    await click('取消');
+    await tester.tap(find.byKey(const Key('print-close')));
+    await tester.pumpAndSettle();
     expect(api.exports, 0);
     await click('预览教学图表包');
-    await click('导出图表包');
+    await tester.tap(find.byKey(const Key('print-save')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds:400));
+    expect(find.text('demo.zip'),findsOneWidget);
+    expect(api.exports, 0);
+    await tester.tap(find.byKey(const Key('proof-confirm')));
+    await tester.pumpAndSettle();
     expect(api.exports, 1);
     expect(find.textContaining('已有导出记录'), findsOneWidget);
   });

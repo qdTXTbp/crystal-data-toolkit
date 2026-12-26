@@ -16409,7 +16409,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.1.0"
+_MANUAL_VERSION = "5.2.0"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16422,14 +16422,14 @@ _MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  经典工具
 Windows """ + _MANUAL_VERSION + """ 入口
   双击发行目录中的“晶体数据处理工具.exe”。安装版也可从开始菜单打开。
   若使用源码工作区，请双击仓库根目录的 Start.exe，无需另装开发框架或运行脚本。
-  首次打开时选择语言、引导路线和可选组件。以后可从【工具与设置】
-  →【语言与可选组件】重新打开设置。已安装的桌面版无需另装 Python。
+  首次打开时选择语言、引导路线和可选组件。按 Ctrl+K 搜索
+  【语言与可选组件】可重新设置。已安装的桌面版无需另装 Python。
 
-  新用户请从【学习中心】开始。当前工作台的完整操作和课程见
+  新用户可先【打开拉曼示例】，再到【学习中心】完成实操。完整步骤见
   docs/说明书与实操课程.html，打印版见 docs/说明书与实操课程.pdf。
 
-  导入 CIF 后，选择【结构 → 三维测量】或检查器中的【CrystalWalk 三维】，
-  都能打开当前晶体。查看原子、晶胞和晶胞参数。拖动旋转，滚轮缩放，
+  在样品中打开 CIF，中央查看结构，右侧核对位点及晶胞参数。
+  按 Ctrl+K 搜索【三维测量】可打开独立窗口。拖动旋转，滚轮缩放，
   双击空白处复位。a、b、c 轴随模型旋转，也可沿各轴观察。
   依次点击原子，两点测直线距离（Å），三点测以第二点为顶点的夹角（°），
   四点测二面角（°）。清空后可重选。测量使用显示的原子坐标，不自动查找
@@ -16452,21 +16452,21 @@ _MANUAL_SECTIONS = [
     ("1. 五分钟上手", """【第 1 步】双击“晶体数据处理工具.exe”，完成首次设置。
           初次练习可先打开【学习中心】，使用合成样品。
 
-【第 2 步】如果要保留样品、测点和分析历史，请在【科研工作台】
+【第 2 步】如果要保留样品、测点和分析历史，请在【样品与数据】
           新建或选择样品，按 Ctrl+O 导入原件，核对数据类型和单位。
 
-【第 3 步】要单独转换光谱，切换到顶部【数据】页，按 Ctrl+K
+【第 3 步】要单独转换光谱，打开【快速文件】，按 Ctrl+K
           搜索【添加文件】或【添加文件夹 / 数据包】，选择 .jws 等文件。
 
 【第 4 步】从文件列表选择一条光谱，核对文件名、横轴和预览曲线。
           独立工具当前文件可能与科研工作台的活动样品不同。
 
-【第 5 步】在【数据】页按 Ctrl+K 搜索【导出 PNG】、【导出 CSV】
+【第 5 步】在【快速文件】按 Ctrl+K 搜索【导出 PNG】、【导出 CSV】
           或【导出 Excel（带图表）】。要处理一批文件，可搜【开始批处理】。
           CSV 只保存文本数据。需要内嵌图表时请选择 Excel。
 
 Windows 桌面版的导出位置
-  格式已确定的单个文件先打开【另存为】。多文件批处理、后台工作流报告、
+  单文件先打开【另存为】。图表和工作流报告选址后须确认保存。多文件批次、
   大光谱区间和原始方法附件先选择文件夹。取消选择不会启动导出。
   普通文件直接写入所选位置，不覆盖已有文件。已登记的项目输出还会保留
   内部归档副本，供核验历史记录和生成项目包。预览、自动快照和项目内保存
@@ -17342,16 +17342,16 @@ _MANUAL_HEAD_EN = """Crystal Data Toolkit  User Guide · Classic Tool Reference
 Windows """ + _MANUAL_VERSION + """
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
-  and optional components on first launch. To return to setup, open
-  [Tools and settings] -> [Language and components].
+  and optional components on first launch. To return to setup, press
+  Ctrl+K and search for [Language and components].
   In the source workspace, double-click Start.exe in the repository root.
   The launcher needs no development framework or script.
 
-  Begin with [Learning center]. See the current workspace manual and courses
+  Begin with [Learning]. See the current workspace manual and courses
   in docs/说明书与实操课程.html or the printable docs/说明书与实操课程.pdf.
 
-  After importing a CIF, choose Structure → 3D measurements or CrystalWalk in
-  the inspector. Both open the current crystal, its atoms and unit cell.
+  Open a CIF in a sample to see the atoms and unit cell. Press Ctrl+K and
+  choose [3D measurement] for a separate window.
   Check the cell parameters. Drag to rotate, scroll to zoom and double-click
   an empty area to reset the view. The a, b and c axes rotate with the model.
   You can also look along each axis.
@@ -17365,7 +17365,7 @@ About this reference
   Chapter 1 shows where to start in the current app. From Chapter 2 onward,
   classic tool names, menus and shortcuts may differ from version """ + _MANUAL_VERSION + """.
   Press Ctrl+K on the relevant tool page to search for a command.
-  [Learning center] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
+  [Learning] -> [使用说明书] -> [经典工具完整说明书] opens this reference.
   Use User_Guide.txt for English or 使用说明.txt for Chinese. Chapter 16
   covers command-line tools for developers working from source.
 """
@@ -17373,23 +17373,24 @@ About this reference
 
 _MANUAL_SECTIONS_EN = [
     ("1. Five-minute start", """[Step 1] Open 晶体数据处理工具.exe and finish setup. Use a synthetic sample
-  from [Learning center] to practise without touching your research data.
+  from [Learning] to practise without touching your research data.
 [Step 2] To keep sample records and analysis history, create or select a sample
-  in [Research workspace]. Press Ctrl+O to import the original file, then
+  in [Samples and data]. Press Ctrl+O to import the original file, then
   check the data type and units.
-[Step 3] For standalone conversion, open [Data] and press Ctrl+K. Choose
+[Step 3] For standalone conversion, open [Quick files] and press Ctrl+K. Choose
   [Add files] or [Add folder / package] and select your .jws files.
 [Step 4] Select a spectrum in the file list and check its name, axis and
   preview. The standalone tool and the active sample can use different files.
-[Step 5] On [Data], press Ctrl+K and search for PNG, CSV or Excel to export.
+[Step 5] In [Quick files], press Ctrl+K and search for PNG, CSV or Excel to export.
   Choose Excel for an embedded chart or CSV for plain data. For a batch,
   search for Start batch.
 
 Export locations on Windows
   A single file with a known format opens Save As. Choose a folder for
-  multi-file batches, background workflow reports, large spectrum intervals
+  multi-file batches, large spectrum intervals
   and original method attachments. Cancelling the picker stops the export
-  before it starts. Existing files are never overwritten.
+  before it starts. Confirm the destination for figures and workflow reports.
+  Existing files are never overwritten.
   Ordinary files go directly to the chosen location. Registered project
   outputs also retain an internal copy for history checks and project
   packages. Previews, automatic snapshots and in-project saves skip the picker.

@@ -198,19 +198,76 @@ class DocumentShortcuts extends StatelessWidget {
 }
 
 class DocumentBar extends StatelessWidget {
-  const DocumentBar(
-      {super.key,
-      required this.layout,
-      required this.label,
-      required this.select,
-      required this.close,
-      required this.change,
-      required this.busy});
+  const DocumentBar({
+    super.key,
+    required this.layout,
+    required this.label,
+    required this.select,
+    required this.close,
+    required this.change,
+    required this.busy,
+    this.english = false,
+    this.toggleTree,
+    this.toggleInspector,
+  });
   final DocumentLayout layout;
   final String Function(OpenDocument) label;
   final ValueChanged<OpenDocument> select, close;
   final ValueChanged<VoidCallback> change;
-  final bool busy;
+  final VoidCallback? toggleTree, toggleInspector;
+  final bool busy, english;
+
+  String _t(String zh, String en) => english ? en : zh;
+  String get _pinLabel => layout.pinned == null
+      ? _t('固定当前文档作对照', 'Pin current document for comparison')
+      : _t('取消固定', 'Unpin');
+  String get _restoreLabel =>
+      _t('恢复关闭的文档 (Ctrl+Shift+T)', 'Restore closed document (Ctrl+Shift+T)');
+  String get _closeLabel => _t('关闭文档 (Ctrl+W)', 'Close document (Ctrl+W)');
+
+  void _pin(OpenDocument current) {
+    if (!busy && current == layout.find(layout.active)) {
+      change(() => layout.pinned = layout.pinned == null ? current.id : null);
+    }
+  }
+
+  void _restore() {
+    if (!busy && layout.closed.isNotEmpty) select(layout.closed.last);
+  }
+
+  /// Keep the same document actions available when a short window has
+  /// no space for the tab row, or a narrow pane would clip the active tab.
+  Widget allDocuments({bool tools = false, bool withClose = false}) {
+    final current = layout.find(layout.active);
+    return PopupMenuButton<VoidCallback>(
+        tooltip: _t('全部文档 (Ctrl+Tab / Ctrl+Shift+Tab)',
+            'All documents (Ctrl+Tab / Ctrl+Shift+Tab)'),
+        enabled: !busy,
+        icon:
+            Icon(withClose ? Icons.tab_outlined : Icons.expand_more, size: 20),
+        onSelected: (action) => action(),
+        itemBuilder: (_) => [
+              if (tools) ...[
+                if (current != null)
+                  PopupMenuItem(
+                      value: () => _pin(current), child: Text(_pinLabel)),
+                PopupMenuItem(
+                    value: _restore,
+                    enabled: layout.closed.isNotEmpty,
+                    child: Text(_restoreLabel)),
+                if (withClose && current != null)
+                  PopupMenuItem(
+                      value: () => close(current), child: Text(_closeLabel)),
+                if (layout.tabs.isNotEmpty) const PopupMenuDivider(),
+              ],
+              for (final tab in layout.tabs)
+                CheckedPopupMenuItem(
+                    value: () => select(tab),
+                    checked: tab == current,
+                    child: Text(label(tab))),
+            ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final current = layout.find(layout.active);
@@ -221,74 +278,101 @@ class DocumentBar extends StatelessWidget {
             onPressed: busy ? null : action);
     void tree() => change(() => layout.hideTree = !layout.hideTree);
     void info() => change(() => layout.hideInfo = !layout.hideInfo);
+    final showTree = toggleTree ?? tree;
+    final showInfo = toggleInspector ?? info;
+    final treeTip = _t('显示或收起样品树', 'Show or hide sample tree');
+    final infoTip = _t(toggleInspector == null ? '显示或收起属性' : '显示或收起检查器',
+        'Show or hide inspector');
     return LayoutBuilder(builder: (_, size) {
-      final compact = size.maxWidth < 500;
+      final compact = size.maxWidth < 600;
+      final small = size.maxWidth < 450;
+      final menuOnly = size.maxWidth < 240;
+      final move = _t(
+        '${size.maxWidth < 900 ? "宽屏时" : ""}样品树移至${layout.treeRight ? "左" : "右"}侧',
+        (layout.treeRight
+                ? 'Move sample tree to the left'
+                : 'Move sample tree to the right') +
+            (size.maxWidth < 900 ? ' on wide screens' : ''),
+      );
       return SizedBox(
-        height: 46,
-        child: Row(children: [
-          if (!compact) ...[
-            button('显示或收起样品树', Icons.account_tree_outlined, tree),
-            button('显示或收起属性', Icons.tune, info),
-          ],
-          PopupMenuButton<String>(
-              tooltip: '侧栏布局',
-              enabled: !busy,
-              icon: const Icon(Icons.view_sidebar_outlined, size: 18),
-              onSelected: (action) {
-                switch (action) {
-                  case 'tree': tree();
-                  case 'info': info();
-                  case 'swap': change(layout.swapPanels);
-                  case 'reset': change(layout.resetPanels);
-                }
-              },
-              itemBuilder: (_) => [
-                if(compact)...[
-                  PopupMenuItem(value:'tree',child:Text(layout.hideTree?'显示样品树':'收起样品树')),
-                  PopupMenuItem(value:'info',child:Text(layout.hideInfo?'显示属性':'收起属性')),
-                ],
-                PopupMenuItem(value:'swap',child:Text(
-                    '${size.maxWidth<900?"宽屏时":""}样品树移至${layout.treeRight?"左":"右"}侧')),
-                const PopupMenuItem(value:'reset',child:Text('恢复默认侧栏与分屏比例'))
-              ]),
-          button(
-              layout.pinned == null ? '固定当前文档作对照' : '取消固定',
-              layout.pinned == null
-                  ? Icons.vertical_split
-                  : Icons.close_fullscreen,
-              current == null
-                  ? null
-                  : () => change(() => layout.pinned =
-                      layout.pinned == null ? current.id : null)),
-          button('恢复关闭的文档 (Ctrl+Shift+T)', Icons.restore_page_outlined,
-              layout.closed.isEmpty ? null : () => select(layout.closed.last)),
-          if (layout.tabs.isNotEmpty)
-            PopupMenuButton<OpenDocument>(
-                tooltip: '全部文档 (Ctrl+Tab / Ctrl+Shift+Tab)',
+          height: 46,
+          child: Row(children: [
+            if (!compact) ...[
+              button(treeTip, Icons.account_tree_outlined, showTree),
+              button(infoTip, Icons.tune, showInfo),
+            ],
+            PopupMenuButton<String>(
+                tooltip: _t('侧栏布局', 'Sidebar layout'),
                 enabled: !busy,
-                icon: const Icon(Icons.expand_more),
-                onSelected: select,
+                icon: const Icon(Icons.view_sidebar_outlined, size: 18),
+                onSelected: (action) {
+                  switch (action) {
+                    case 'tree':
+                      showTree();
+                    case 'info':
+                      showInfo();
+                    case 'swap':
+                      change(layout.swapPanels);
+                    case 'reset':
+                      change(layout.resetPanels);
+                  }
+                },
                 itemBuilder: (_) => [
-                      for (final t in layout.tabs)
-                        PopupMenuItem(value: t, child: Text(label(t)))
+                      if (compact) ...[
+                        PopupMenuItem(
+                            value: 'tree',
+                            child: Text(toggleTree != null
+                                ? treeTip
+                                : layout.hideTree
+                                    ? _t('显示样品树', 'Show sample tree')
+                                    : _t('收起样品树', 'Hide sample tree'))),
+                        PopupMenuItem(
+                            value: 'info',
+                            child: Text(toggleInspector != null
+                                ? infoTip
+                                : layout.hideInfo
+                                    ? _t('显示属性', 'Show inspector')
+                                    : _t('收起属性', 'Hide inspector'))),
+                      ],
+                      PopupMenuItem(value: 'swap', child: Text(move)),
+                      PopupMenuItem(
+                          value: 'reset',
+                          child: Text(_t('恢复默认侧栏与分屏比例',
+                              'Restore default sidebar and split ratio')))
                     ]),
-          Expanded(child: _TabStrip(bar: this))
-        ]));
+            if (!small) ...[
+              button(
+                  _pinLabel,
+                  layout.pinned == null
+                      ? Icons.vertical_split
+                      : Icons.close_fullscreen,
+                  current == null ? null : () => _pin(current)),
+              button(_restoreLabel, Icons.restore_page_outlined,
+                  layout.closed.isEmpty ? null : _restore),
+            ],
+            if (layout.tabs.isNotEmpty || (small && layout.closed.isNotEmpty))
+              allDocuments(tools: small, withClose: menuOnly),
+            if (!menuOnly)
+              Expanded(
+                  child: LayoutBuilder(
+                      builder: (_, box) =>
+                          _TabStrip(bar: this, width: box.maxWidth))),
+          ]));
     });
   }
 }
 
 class _TabStrip extends StatefulWidget {
-  const _TabStrip({required this.bar});
+  const _TabStrip({required this.bar, required this.width});
+  final double width;
   final DocumentBar bar;
   @override
   State<_TabStrip> createState() => _TabStripState();
 }
 
 class _TabStripState extends State<_TabStrip> {
-  static const extent = 196.0;
   final scroll = ScrollController();
-  (DocumentLayout, String?, int)? last;
+  (DocumentLayout, String?, int, int, double)? last;
   @override
   void dispose() {
     scroll.dispose();
@@ -302,11 +386,19 @@ class _TabStripState extends State<_TabStrip> {
     final tabs = layout.tabs;
     final current = layout.find(layout.active);
     final index = current == null ? -1 : tabs.indexOf(current);
-    final identity = (layout, layout.active, index);
+    // When only two documents are open, make room for both if their
+    // labels remain readable. The viewport may change with the same tab
+    // selected (DPI, pane resize or inspector docking).
+    final width = widget.width;
+    final extent = tabs.length == 2 && width >= 314
+        ? (width / 2).clamp(157.0, 196.0).toDouble()
+        : width.clamp(100.0, 196.0).toDouble();
+    final identity = (layout, layout.active, index, tabs.length, width);
     if (last != identity && index >= 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted || !scroll.hasClients || last != identity) return;
         final p = scroll.position;
+        if (!p.hasContentDimensions || !p.hasViewportDimension) return;
         final start = index * extent;
         final end = start + extent - p.viewportDimension;
         if (start < p.pixels || end > p.pixels) {
@@ -346,11 +438,12 @@ class _TabStripState extends State<_TabStrip> {
                     ReorderableDragStartListener(
                         index: i,
                         enabled: !bar.busy,
-                        child: const MouseRegion(
+                        child: MouseRegion(
                             cursor: SystemMouseCursors.grab,
                             child: Tooltip(
-                                message: '拖动排列标签',
-                                child: SizedBox(
+                                message:
+                                    bar._t('拖动排列标签', 'Drag to reorder tabs'),
+                                child: const SizedBox(
                                     width: 24,
                                     height: 38,
                                     child: Icon(Icons.drag_indicator,
@@ -384,7 +477,9 @@ class _TabStripState extends State<_TabStrip> {
                         constraints: const BoxConstraints.tightFor(
                             width: 32, height: 36),
                         padding: EdgeInsets.zero,
-                        tooltip: selected ? '关闭文档 (Ctrl+W)' : '关闭文档',
+                        tooltip: selected
+                            ? bar._closeLabel
+                            : bar._t('关闭文档', 'Close document'),
                         onPressed: bar.busy ? null : () => bar.close(t)),
                   ])));
         });

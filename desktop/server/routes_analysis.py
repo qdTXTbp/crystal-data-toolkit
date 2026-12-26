@@ -8,13 +8,15 @@ import jws2csv as J
 from core.settings import _DATA_ROOT_LOCK
 
 from .core import STATE, series, active_spectrum
-from .curve_query import clip, describe, options, selected_peaks, window
+from .curve_query import check_identity, clip, curve_identity, describe, options, selected_peaks, window
 
 
 def peaks(q):
     path = active_spectrum(q)
     limits, plot = window(q), options(q)
+    identity = curve_identity(q, path)
     xlabel, ser = series(path)
+    check_identity(path, identity)
     found = selected_peaks(ser[0], limits, plot)
     top = max([p.get("y", 0) for p in found] or [1]) or 1
     return {"peaks": [{"x": p.get("x", 0), "y": p.get("y", 0),
@@ -23,13 +25,15 @@ def peaks(q):
                        "fwhm": p.get("fwhm", 0),
                        "prominence": p.get("prominence", 0)}
                       for p in found],
-            **describe(xlabel, limits, plot)}
+            **describe(xlabel, limits, plot), **identity}
 
 
 def fit(q):
     """分峰拟合：区间内多峰拟合，返回参数与 ±σ，可选叠图 PNG。"""
     path = active_spectrum(q)
+    identity = curve_identity(q, path)
     _xlabel, ser = series(path)
+    check_identity(path, identity)
     _lab, xs, ys, _c = ser[0]
     limits, plot = window(q), options(q)
     xs, ys = clip(xs, ys, limits, 8)
@@ -45,7 +49,7 @@ def fit(q):
                            plot=plot, processed=False)
     r = res["result"]
     bg = r.get("background") or {}
-    out = {**describe(_xlabel, limits, plot), "range": list(res["range"]),
+    out = {**identity, **describe(_xlabel, limits, plot), "range": list(res["range"]),
            "n": n, "share": share, "points": len(xs),
            "r2": round(r.get("r2", 0.0), 4),
            "dof": r.get("dof", 0),

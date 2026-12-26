@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'tool_drafts.dart';
+import 'model_inputs.dart';
 
 import '../api.dart';
 import 'calibration_history.dart';
@@ -57,6 +58,24 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   String? _reviewedAsset;
   late int _channel;
   String _filter = '';
+  final _input = ModelInputFocus();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  ModelChoice get _choice => ModelChoice(
+      english: widget.english, files: _files, roles: _role, levels: _concentration,
+      settings: _fields, channel: _channel);
+
+  void _locate(String id, String field) {
+    setState(() {
+      _input.locate(id, field);
+      _error = null;
+    });
+  }
   String? _signal;
   late String _feature, _baseline;
   bool _busy = false, _confirmed = false;
@@ -337,6 +356,14 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         });
       }
     } catch (e) {
+      if (mounted && e is FormatException) {
+        if (_step == 0 && !(widget.locked||widget.recipe!=null)) {
+          _input.method(_fields, _signal);
+        } else if (_step == 1) {
+          final issue = _choice.issues.entries.firstOrNull;
+          if (issue != null) _locate(issue.key, issue.value.field);
+        }
+      }
       if (mounted)
         setState(() {
           _busy = false;
@@ -349,6 +376,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       width: 215,
       child: TextFormField(
           key: ValueKey('quant-$id'),
+          focusNode: _input.field(id),
           initialValue: _fields[id],
           decoration: InputDecoration(labelText: label, hintText: hint),
           onChanged: (v) => _edit(() => _fields[id] = v)));
@@ -363,6 +391,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
               child: DropdownButtonHideUnderline(
                   child: DropdownButton<T>(
                       key: ValueKey('quant-$id'),
+                      focusNode: _input.field(id),
                       isExpanded: true,
                       isDense: true,
                       hint: Text(tr('请选择', 'Choose')),
@@ -564,6 +593,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                   width: 144,
                   child: TextFormField(
                     key: ValueKey('quant-concentration-$id-$role'),
+                    focusNode: _input.field('value-$id'),
                     initialValue: _concentration[id],
                     decoration: InputDecoration(labelText: _fields['unit']),
                     onChanged: (v) => _edit(() => _concentration[id] = v),
@@ -591,16 +621,16 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   }
 
   Widget _samples() {
-    final shown = _files
-        .where((s) =>
-            s['id'] == _anchor ||
-            s['name'].toString().toLowerCase().contains(_filter))
-        .toList();
-    final count = _role.values.where((v) => v != 'exclude').length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(
-          child: ListView.builder(
-              key: ValueKey('quant-files-$_filter'),
+    final choice = _choice;
+    final shown = _input.arrange(_files, (a) => a['id'] == _anchor ||
+        '${a["name"]}'.toLowerCase().contains(_filter));
+    final count = choice.selected.length;
+    return ModelSamples(
+      revision: _input.revision,
+      summary: ModelAssignments(choice: choice, locate: _locate),
+      files: ListView.builder(
+              key: _input.revision == 0 ? ValueKey('quant-files-$_filter')
+                  : ValueKey(('quant', _filter, _input.revision)),
               itemCount: shown.length + 1,
               itemBuilder: (_, i) => i == 0
                   ? Column(
@@ -617,21 +647,21 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                               'Unknowns require passing QC and must be in range.')),
                           const Divider()
                         ])
-                  : _sample(shown[i - 1]))),
-      Row(children: [
+                  : _sample(shown[i - 1])),
+      filter: Row(children: [
         Expanded(
-            child: TextField(
+            child: TextField(key: const ValueKey('model-filter'), controller: _input.filter,
                 decoration: InputDecoration(
                     prefixIcon: const Icon(Icons.search),
                     hintText:
                         tr('筛选同类原谱，保留已选', 'Filter files, keep selections'),
                     isDense: true),
                 onChanged: (v) =>
-                    setState(() => _filter = v.trim().toLowerCase()))),
+                    setState(() { _input.pinned = null; _filter = v.trim().toLowerCase(); }))),
         const SizedBox(width: 12),
         Text(tr('已选 $count / 100', 'Selected $count / 100')),
       ]),
-      CheckboxListTile(
+      confirm: CheckboxListTile(
           key: const ValueKey('quant-confirm'),
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
@@ -646,7 +676,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                 _confirmed = v == true;
                 _error = null;
               })),
-    ]);
+    );
   }
 
   Widget _review() {
@@ -762,7 +792,7 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                                             }
                                             setState(() {
                                               _step--;
-                                              _filter = '';
+                                              _filter = ''; _input.filter.clear();
                                               _error = null;
                                             });
                                           },

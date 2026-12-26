@@ -20,7 +20,11 @@ from workbench import distribution_docs, practice_files
 
 UI = ROOT/"flutter_ui"
 UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
-DOCS = ("发行说明-v5.1.0.md", "专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
+DOCS = ("发行说明-v5.2.0.md", "验证报告-v5.2.0.md", "迁移与回退-v5.2.0.md",
+        "命令目录-v5.2.0.md", "命令入口验收-v5.2.0.md", "交换兼容-v5.2.0.md",
+        "晶体工作区-v5.2.0.md", "光谱工作区接口.md", "批量与任务中心-v5.2.0.md",
+        "专业工作区核验-v5.2.0.md", "专业工作区核验-v5.2.0.json",
+        "发行说明-v5.1.0.md", "专业使用说明书.md", "说明书与实操课程.html", "说明书与实操课程.pdf", "工具实操课程.md",
         "科研算法说明.md", "科研算法说明.html", "迁移指南.md", "验证报告-v5.0.md",
         "晶体与XRD独立验证.md", "XRD独立反射核对.csv", "色度参考验证.md", "升级进度-v5.0.md",
         "XRD展宽验证.md", "光谱独立验证.md", "旧版迁移验证.md", "出版物理尺寸验证.md",
@@ -404,7 +408,7 @@ if __name__=="__main__":
     parser.add_argument("--flutter",type=Path,default=shutil.which("flutter.bat") or r"F:\toolchains\flutter\bin\flutter.bat")
     parser.add_argument("--iscc",type=Path,default=shutil.which("ISCC.exe") or
                         str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"))
-    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.0.2。省略时仅检查。")
+    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.2.0。省略时仅检查。")
     parser.add_argument("--offline",action="store_true",help="只使用本机已缓存的 Flutter 与 Windows 依赖。")
     args=parser.parse_args()
     flutter,compiler=args.flutter.resolve(),args.iscc.resolve()

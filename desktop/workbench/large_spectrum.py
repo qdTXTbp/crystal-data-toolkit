@@ -199,7 +199,8 @@ def check_text(filename, kind, content, mapping=None):
             choice[key] = mapping[key]
     if mapping.get("missing_policy","reject")!="reject":
         choice["missing_policy"]=mapping["missing_policy"]
-    result = {"name": filename, "axis": analysis.AXIS[kind], "mapping": choice,
+    from .intake import text_snapshot
+    result = {**text_snapshot(content), "name": filename, "axis": analysis.AXIS[kind], "mapping": choice,
               "sha256": hashlib.sha256(content).hexdigest(),
               "rows": [[n, [value[:100] for value in row[:128]]] for n, row in sample[:20]]}
     try:

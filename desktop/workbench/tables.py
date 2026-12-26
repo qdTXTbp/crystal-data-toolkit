@@ -232,7 +232,8 @@ def handle(db,body):
         if "sheet" in meta:
             _read_quantities(meta["sheet"].get("columns"))
         current,revision=draft(db,asset,"open",versioned=True)
-        reply=dict(rows=rows,sha256=asset["sha256"],sheet=meta.get("sheet"),draft=current)
+        source_layout = (meta.get("mapping") or {}).get("table")
+        reply=dict(rows=rows,sha256=asset["sha256"],sheet=meta.get("sheet", source_layout),draft=current)
         origin = meta.get("derivation") or {}
         if origin.get("method") == "series_trend":
             from .series_trend import table_columns

@@ -56,6 +56,11 @@ def save(store,body):
     meta=json.loads(asset["metadata"])
     params=result["params"]
     params.pop("provenance",None)
+    method = None
+    if params.get("workspace") or (params.get("preparation") or {}).get("workspace"):
+        from .spectrum_workspace_methods import recipe, display_options
+        method = recipe(store, dict(project=body["project"], result=result["id"]), batch=True)
+        params = display_options(method)
     if params.get("reviewed_peaks"):
         raise ValueError("复核峰表只适用于当前原件。请使用寻峰后接拟合的工作流并逐样品复核。")
     if params.get("spike_review") or (params.get("preparation") or {}).get("spike_review"):
@@ -65,6 +70,8 @@ def save(store,body):
               unit=meta.get("conditions",{}).get("intensity_unit"),
               mapping=analysis.effective_mapping(meta),mapping_version=1,
               publication=template_style(body.get("publication", {})))
+    if method:
+        spec["workspace_method"] = method
     if "series" in meta.get("opus", {}):
         spec["opus_series"] = analysis.opus_series.signature(meta)
     if meta.get("spc"):
@@ -88,6 +95,18 @@ def load_spec(store, db, template):
     row = store.require(db.execute("SELECT source,spec FROM method_templates WHERE id=?",
                                    (template,)).fetchone(), "模板")
     spec = json.loads(row["spec"])
+    if "workspace_method" not in spec and row["source"]:
+        # Losing the method block must never reinterpret a scoped template as full-spectrum.
+        source = db.execute("SELECT params FROM results WHERE id=?", (row["source"],)).fetchone()
+        params = json.loads(source[0]) if source else {}
+        if params.get("workspace") or (params.get("preparation") or {}).get("workspace"):
+            raise ValueError("模板缺少原记录的选区与方法，请从原结果重新创建模板。")
+    if "workspace_method" in spec:
+        from .spectrum_workspace_methods import recipe, display_options
+        method = spec["workspace_method"]
+        if (method["origin"]["result"] != row["source"] or recipe(store, method["origin"], batch=True) != method
+                or spec["options"] != display_options(method) or spec["operation"] != method["operation"]):
+            raise ValueError("模板中的来源、范围或参数发生变化，请重新保存方法。")
     if "mapping_version" not in spec:
         # Recover automatic selections from the original asset without rewriting history.
         source = db.execute("""SELECT a.metadata FROM results r JOIN assets a ON a.id=r.asset
@@ -159,9 +178,22 @@ def mismatch(spec, kind, meta):
 def describe(store, project, template):
     with store.connect() as db:
         spec = load_spec(store, db, template)
-    items = [dict(id=item["id"], name=item["name"],
+    items = [dict(id=item["id"], name=item["name"], sha256=item["sha256"], size=item["size"],
+                  axis=item["metadata"].get("axis"), range=item["metadata"].get("range"),
+                  unit=item["metadata"].get("conditions", {}).get("intensity_unit"),
                   reason=mismatch(spec, item["kind"], item["metadata"]))
              for item in store.overview(project)["assets"]]
+    if "workspace_method" in spec:
+        from .spectrum_workspace_methods import check_target
+        from .spectrum_workspace_source import read_scan
+        method = spec["workspace_method"]
+        for item in items:
+            if not item["reason"]:
+                try:
+                    scan = read_scan(store, store.asset(project, item["id"]), method["channel"])
+                    item["warnings"] = check_target(scan, method)
+                except (ValueError, LookupError) as exc:
+                    item["reason"] = str(exc)
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
     if spec.get("jws_types"):
@@ -177,17 +209,38 @@ def describe(store, project, template):
     return dict(items=items, spec=spec, extensions=sorted(extensions))
 
 
-def status(store,project,job):
+def status(store,project,job, *, details=False):
     with store.connect() as db:
         info=store.require(db.execute("""SELECT j.*,t.title,t.version FROM analysis_jobs j
             JOIN method_templates t ON j.template=t.id WHERE j.id=? AND j.project=?""",(job,project)).fetchone(),"任务")
-        rows=db.execute("""SELECT i.*,a.name,r.params FROM analysis_items i JOIN assets a ON i.asset=a.id
+        if details:
+            # Inspect the stored version without executing a template, reading
+            # raw curves or re-evaluating compatibility against today's files.
+            method=store.require(db.execute("SELECT source,spec FROM method_templates WHERE id=?",
+                                            (info["template"],)).fetchone(),"模板")
+            info["origin"]=method["source"]
+            info["spec"]=json.loads(method["spec"])
+        rows=db.execute("""SELECT i.*,a.name,a.sha256,a.size,r.params
+                          FROM analysis_items i JOIN assets a ON i.asset=a.id AND a.project=?
                           LEFT JOIN results r ON r.id=i.result AND r.asset=i.asset AND r.project=a.project
-                          WHERE i.job=? ORDER BY i.rowid""",(job,))
+                          WHERE i.job=? ORDER BY i.rowid""",(project,job))
         info["items"]=[dict(v) for v in rows]
+        if len(info["items"]) != db.execute("SELECT count(*) FROM analysis_items WHERE job=?", (job,)).fetchone()[0]:
+            raise ValueError("任务中存在不属于当前样品的原件，已停止读取。")
         for item in info["items"]:
             params=json.loads(item.pop("params") or "{}")
-            item["review"]=params.get("provenance",{}).get("review",[])
+            trace=params.get("provenance",{})
+            item["review"]=trace.get("review",[])
+            item["result_version"]=trace.get("version")
+            item["source"]=(trace.get("batch") or {}).get("source")
+            if details:
+                scope=params.get("workspace") or {}
+                src=scope.get("source") or {}
+                item["scope"]=dict(range=scope["range"], channel=src.get("channel"),
+                    x_unit=src.get("x_unit"), y_unit=src.get("y_unit")) if "range" in scope else None
+                item["parent"]=trace.get("parent")
+                item["output_sha256"]=trace.get("output_sha256")
+                item["method_sha256"]=(trace.get("batch") or {}).get("method_sha256")
     return info
 
 
@@ -237,11 +290,19 @@ def handle(store,body):
     project=body["project"]
     if action=="save":
         return save(store,body)
+    if action in ("plan", "submit"):
+        from .batch_plans import review, submit
+        return (review if action == "plan" else submit)(store, body)
     if action=="list":
+        from .batch_plans import PROTOCOL
         with store.connect() as db:
-            return {"templates":[dict(v) for v in db.execute("SELECT id,title,version FROM method_templates ORDER BY rowid DESC")],
-                    "jobs":[dict(v) for v in db.execute("""SELECT j.id,t.title,t.version,j.created,
-                    COUNT(*) AS total,SUM(i.status='done') AS done FROM analysis_jobs j
+            return {"plan_protocol": PROTOCOL, "project": project,
+                    "templates":[dict(v) for v in db.execute("SELECT id,title,version FROM method_templates ORDER BY rowid DESC")],
+                    "jobs":[dict(v) for v in db.execute("""SELECT j.id,t.title,t.version,j.created,j.template,
+                    COUNT(*) AS total,SUM(i.status='done') AS done,SUM(i.status='pending') AS pending,
+                    SUM(i.status='failed') AS failed,SUM(i.status='cancelled') AS cancelled,
+                    CASE WHEN json_valid(t.spec) THEN json_extract(t.spec,'$.operation') END AS operation
+                    FROM analysis_jobs j
                     JOIN method_templates t ON t.id=j.template JOIN analysis_items i ON i.job=j.id
                     WHERE j.project=? GROUP BY j.id ORDER BY j.rowid DESC""",(project,))]}
     if action in ("preview","create"):
@@ -258,7 +319,7 @@ def handle(store,body):
             db.executemany("INSERT INTO analysis_items(job,asset,status) VALUES(?,?,'pending')",[(job,v) for v in ids])
         return status(store,project,job)
     job=body["job"]
-    info=status(store,project,job)
+    info=status(store,project,job,details=action=="status" and body.get("details") is True)
     if action=="summary":
         from .batch_summary import summarize
         with store.connect() as db:
@@ -276,17 +337,28 @@ def handle(store,body):
         item=next((v for v in info["items"] if v["status"]=="pending"),None)
         if item is None:
             return info
+        evidence = {}
+        if "reviewed_item" in body and (not isinstance(body["reviewed_item"], dict) or
+                body["reviewed_item"].get("id") != item["asset"]):
+            raise ValueError("待处理文件次序已变化，请刷新任务。")
         try:
             with store.connect() as db:
                 spec = load_spec(store, db, info["template"])
+                if "reviewed_item" in body:
+                    from .batch_plans import validate_step
+                    evidence = validate_step(store, db, info, item, body, spec)
                 asset = store.require(db.execute("SELECT kind,metadata FROM assets WHERE id=? AND project=?",
                                                  (item["asset"], project)).fetchone(), "文件")
             reason = mismatch(spec, asset["kind"], json.loads(asset["metadata"]))
             if reason:
                 raise ValueError(reason)
-            store.calculate(project,item["asset"],spec["operation"],spec["options"],
-                            batch={"job":job,"template":info["template"],"version":info["version"],
-                                   "publication":spec["publication"]})
+            receipt = {"job": job, "template": info["template"], "version": info["version"],
+                       "publication": spec["publication"], **evidence}
+            if "workspace_method" in spec:
+                from .spectrum_workspace import batch_item
+                batch_item(store, project, item["asset"], spec["workspace_method"], receipt)
+            else:
+                store.calculate(project, item["asset"], spec["operation"], spec["options"], batch=receipt)
         except Exception as exc:
             with store.connect() as db:
                 db.execute("""UPDATE analysis_items SET status='failed',error=?

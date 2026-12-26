@@ -1,4 +1,4 @@
-"""Evidence from local RRUFF Raman peak indices. Never infer a mineral identity."""
+"""Evidence from local RRUFF Raman text spectra. Never infer a mineral identity."""
 import json
 import math
 import re
@@ -32,44 +32,93 @@ def wavelength_status(laser, label):
     return "一致" if float(match[1]) == laser else "不同"
 
 
-def evidence(store, body):
+def _observation(store, body):
+    from .spectrum_workspace_source import frozen, read_scan, window
+    from .spectrum_workspace_view import restore
+
     project = body["project"]
-    result = store.result(project, body["result"])
-    asset = store.asset(project, result["asset"])
-    if asset["kind"] != "raman" or result["operation"] not in ("peaks", "fit"):
-        raise ValueError("请选择拉曼找峰或拟合结果。")
-    meta = json.loads(asset["metadata"])
-    conditions = meta.get("conditions", {})
-    lo, hi = meta["range"]
-    params = result["params"]
-    if result["operation"] == "fit":
-        lo, hi = params["lo"], params["hi"]
-    field = "x" if result["operation"] == "peaks" else "center"
-    obs = sorted({row[field] for row in result["data"]["rows"]})
-    if not obs:
-        raise ValueError("当前结果没有峰位，请先复核找峰参数。")
-    query = str(body.get("query", "")).strip().casefold()
-    if not query:
-        raise ValueError("请输入矿物名或 RRUFF 编号。")
-    tolerance = number(body, "tolerance", 3, 0.01, 50)
-    keys = [k for k in legacy.rruff_available_keys()
-            if (legacy.rruff_package(k) or {}).get("kind") == "拉曼"]
-    if not keys:
-        raise ValueError("缺少本地 RRUFF 拉曼数据包，请先在数据包管理中导入。")
+    browsing = body.get("action") == "browse"
+    if body.get("result") is not None:
+        result = store.result(project, body["result"])
+        asset = store.asset(project, result["asset"])
+        if asset["kind"] != "raman" or result["operation"] not in (
+                ("preprocess",) if browsing else ("peaks", "fit")):
+            raise ValueError("请选择拉曼找峰或拟合结果。")
+        # Includes verifying SHA-256, channel, axis, ancestor and frozen output.
+        # A scoped peaks result must not silently revert to the whole file.
+        saved = restore(store, asset, result)
+        source = saved["source"]
+        limits = saved["range"]
+        trace = dict(source=source, result=result["id"], version=saved["version"],
+                     output_sha256=saved["output_sha256"], params_sha256=saved["params_sha256"],
+                     operation=result["operation"])
+        warnings = list(saved["warnings"])
+        obs = []
+        if not browsing:
+            field = "x" if result["operation"] == "peaks" else "center"
+            obs = sorted({row[field] for row in result["data"]["rows"]})
+            if not obs:
+                raise ValueError("当前结果没有峰位，请先复核找峰参数。")
+            if any(not math.isfinite(x) or x < limits[0] or x > limits[1] for x in obs):
+                raise ValueError("已存峰位超出本次分析选区。请重新核对结果。")
+    else:
+        identity = body.get("source")
+        if not browsing or not isinstance(identity, dict) or identity.get("project") != project:
+            raise ValueError("请先核对样品和拉曼原件。")
+        asset = store.asset(project, identity.get("asset"))
+        if asset["kind"] != "raman":
+            raise ValueError("仅支持拉曼位移谱。")
+        scan = read_scan(store, asset, identity.get("channel"))
+        if identity.get("parent") is not None:
+            scan = frozen(store, scan, identity["parent"])
+        scan.check(identity)
+        source = scan.source
+        limits = body.get("range")
+        window(scan.x, limits)
+        trace = dict(source=source, operation="input")
+        warnings = list(scan.warnings)
+        obs = []
+    conditions = json.loads(asset["metadata"]).get("conditions") or {}
+    return trace, limits, conditions, warnings, obs
+
+
+def evidence(store, body):
+    from .raman_references import references
+
+    query = body.get("query")
+    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 120:
+        raise ValueError("请输入矿物名或 RRUFF 编号（1–120 字符）。")
+    if body.get("action", "match") not in ("match", "browse"):
+        raise ValueError("请选择区间检索或已归档峰位对照。")
+    browse = body.get("action") == "browse"
+    query = query.strip().casefold()
+    tolerance = None if browse else number(body, "tolerance", 3, 0.01, 50)
+    trace, limits, conditions, warnings, obs = _observation(store, body)
+    lo, hi = limits
     candidates = []
-    for key in keys:
-        for row in legacy.rruff_peak_index(key):
-            if query not in row[0].casefold() and query not in row[1].casefold():
-                continue
-            ref = sorted({v for v in legacy._peak_list_parse(row[6]) if lo <= v <= hi})
-            if not ref:
-                continue
-            pairs, unmatched = pair(obs, ref, tolerance)
-            candidates.append(dict(package=key, name=row[0], id=row[1], type=row[2],
-                                   wavelength=row[3], entry=row[8],
-                                   condition=wavelength_status(conditions.get("laser_nm"), row[3]),
-                                   pairs=pairs, unmatched=unmatched, reference_count=len(ref),
-                                   error=sum(abs(x-y) for x, y in pairs)))
-    candidates.sort(key=lambda c: (-len(c["pairs"]), c["error"], c["id"], c["entry"]))
+    empty = outside = 0
+    for row in references(query, warnings):
+        start, end = row["range"]
+        left, right = max(lo, start), min(hi, end)
+        if not left < right:
+            outside += 1
+            continue
+        ref = [v for v in row.pop("peaks") if left <= v <= right]
+        if not ref:
+            empty += 1
+            continue
+        inside = [x for x in obs if left <= x <= right]
+        pairs, missing = ([], []) if browse else pair(inside, ref, tolerance)
+        paired = {p[1] for p in pairs}
+        candidates.append(dict(row, condition=wavelength_status(conditions.get("laser_nm"), row["wavelength"]),
+                               pairs=pairs, unmatched=missing, reference_count=len(ref),
+                               reference=ref, unpaired_reference=[v for v in ref if v not in paired],
+                               outside=[x for x in obs if x < left or x > right],
+                               overlap=[left, right], error=sum(abs(x-y) for x, y in pairs)))
+    candidates.sort(key=lambda c: (-len(c["pairs"]), c["error"], c["id"], c["entry"], c["package"]))
     return dict(candidates=candidates[:20], total=len(candidates), conditions=conditions,
-                warnings=result["data"].get("warnings", []), channel=params.get("channel"), tolerance=tolerance, window=[lo, hi])
+                warnings=list(dict.fromkeys(warnings)), channel=trace["source"]["channel"], trace=trace,
+                observed=obs, tolerance=tolerance, window=limits, mode="browse" if browse else "match",
+                excluded=dict(no_overlap=outside, no_peaks=empty), query=query,
+                algorithm=dict(id="raman-local-grid-1", max_peaks=legacy._PEAK_INDEX_MAX,
+                               reference_window=9, separation=20., threshold=7., unit="cm⁻¹"))

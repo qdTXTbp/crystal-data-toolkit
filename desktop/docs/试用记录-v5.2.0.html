@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; form-action 'none'; base-uri 'none'">
+<title>Crystal · 工作台试用记录</title>
+<style>
+:root{font:15px/1.55 "Segoe UI","Microsoft YaHei UI",sans-serif;color:#132748;--accent:#1758d1;--line:#d3dfef;--light:#edf4ff;--muted:#425d80;--ink:#132748;--paper:white;background:#f0f5fc;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,h1,h2,h3,p{margin:0}header{border-bottom:1px solid var(--line);background:var(--paper)}
+.wrap{max-width:1340px;margin:auto;padding:16px 24px}header .wrap,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.brand{display:flex;gap:12px;align-items:center;margin-right:auto}.brand img{width:42px;height:42px}
+h1{font-size:1.26rem}h2{font-size:1.2rem}h3{font-size:1.04rem}small,.sub{font-size:.9rem;color:var(--muted)}.steps{padding:0 0 0 20px;margin:.5rem 0}
+details{margin-bottom:14px}summary{cursor:pointer;color:var(--accent);font-weight:600}strong{font-weight:600}
+input,button,select,.file{background:var(--paper);font:inherit;color:inherit;min-height:39px;border:1px solid #91a8c5;border-radius:7px;padding:7px 11px;line-height:1.4;max-width:100%;min-width:0}
+button,.file{cursor:pointer;font-weight:600}button:hover:not(:disabled),.file:hover{background:var(--light);border-color:var(--accent)}
+:focus-visible{outline:3px solid #3580ee;outline-offset:2px}button:disabled{background:#f3f6fb;color:#637489;cursor:default}
+button.primary{background:var(--accent);color:white;border-color:var(--accent)}button.primary:hover:not(:disabled){background:#0b42ae}
+button.primary:disabled{background:#647996;border-color:#647996}input[type=number]{width:100%}input::placeholder{color:#607798}
+.panel{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:18px;min-width:0}
+.controls{margin-bottom:12px;padding:13px 18px}#progress{margin-left:auto}
+.grid{display:grid;grid-template-columns:minmax(235px,25%) 1fr;align-items:start;gap:14px}
+#taskNav{display:grid;gap:4px;margin-top:10px}#taskNav button{display:flex;align-items:center;gap:7px;border-color:transparent;text-align:left;font-size:.97rem;font-weight:500;padding:11px 8px}
+#taskNav [aria-current=true],.toggle [aria-pressed=true]{background:var(--light);border-color:#83afff;color:#0a44ae;font-weight:600}
+.number{font-size:.84em;color:var(--muted)}.done{font-size:.85em;margin-left:auto}
+aside .sub{margin:12px 2px 0}.space{justify-content:space-between}.toggle{display:flex;gap:5px}.toggle button{min-width:7.2rem}
+#brief{margin:10px 0 12px;line-height:1.7}.check{padding:10px 12px;background:#eff5ff;border-left:3px solid #3374de;border-radius:0 6px 6px 0}
+.timer{border-bottom:1px solid var(--line);padding:12px 0}.time{font-size:1.55rem;min-width:7.2em;font-weight:600;letter-spacing:.3px}
+.fieldgrid{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr));margin-block:14px}
+label{display:flex;flex-direction:column;gap:4px;color:var(--muted);font-size:.93rem;font-weight:500}label input,label select{font-size:1rem;color:var(--ink)}
+.wide{grid-column:span 2}.stepper{display:grid;grid-template-columns:1fr 38px;gap:5px}.stepper button{color:var(--accent);font-size:1.12rem;padding:2px}
+#summary{margin-top:14px}.scroll{overflow-x:auto;margin:12px 0}table{font-size:.94rem;border-collapse:collapse;white-space:nowrap;width:100%}
+th,td{text-align:right;border-bottom:1px solid var(--line);padding:8px 11px}th:first-child,td:first-child{text-align:left}thead th{background:#eff5ff}
+#notice{font-size:.95rem;min-height:1.65em;color:#075ba2;margin:5px 0}#notice.bad,.bad{color:#a32014}
+.warn{background:#fff4df;color:#723801;padding:10px 14px;border-radius:6px;margin:8px 0}.pending{color:#824000}
+footer{margin:16px 0 0}[hidden]{display:none!important}
+@media(max-width:1020px){.grid{grid-template-columns:1fr}#taskNav{grid-template-columns:repeat(2,minmax(0,1fr))}.fieldgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:690px){.wrap{padding:12px}.panel{padding:14px}#taskNav,.fieldgrid{grid-template-columns:repeat(2,minmax(0,1fr))}#taskNav button{padding:6px 3px;flex-wrap:wrap}
+.controls label,.controls select{width:100%}.toggle{flex-wrap:wrap}.toggle button{min-width:auto}#progress{margin-left:0}}
+@media(max-width:390px){#taskNav,.fieldgrid{grid-template-columns:1fr}.wide{grid-column:span 1}.time{min-width:0}.line{gap:7px}}
+@media print{header button,header input,details,aside,.controls,form,.line button,#notice,footer{display:none}.grid{display:block}.wrap{padding:0}.panel{border:0}.scroll{overflow:visible}th,td{padding:5px 4px}body,:root{background:white;color:black;font-size:12px}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="brand"><img width="42" height="42" alt="" src="data:image/png;base64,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">
+<div><h1>工作台试用记录</h1><div class="sub">Crystal　5.1.0 与 5.2.0 · 离线人工观察</div></div></div>
+<input type="file" id="intake" accept=".json" hidden>
+<button id="load">继续记录</button><button id="csv">导出明细 CSV</button><button class="primary" id="backup">保存记录 JSON</button>
+</div></header>
+<main class="wrap">
+<noscript>请在本地浏览器中启用 JavaScript 后再填写。此页面不调用网络。</noscript>
+<details id="help"><summary>开始前请阅读试用方法和数据保护说明</summary>
+<ol class="steps">
+<li>由观察者记录。邀请一位没看过新版设计的初学者和一位熟悉旧版的用户，尽量扩展到 5–8 人。每人用独立编号，避免记录姓名、实际样品编号、路径和任何原始数据。</li>
+<li>使用相同机器、窗口和缩放。只用教学库的独立副本，每次先复原起始条件。两版尽量交替先后。给受测者读任务，先不要介绍入口或展示对照图。</li>
+<li>从提出任务到符合核对条件或明确放弃，持续计时，记录软件内操作。点一次计一次，双击计两次，拖动计一次。记录返回、错菜单、错数据、求助的次数，允许同一次操作属于多类。不计本记录页的操作。</li>
+<li>首次选择的工具或上下文入口正确且未经提示，才记「首次找对」。开始后可点「看到有效图」标记第一次出现正确轴、单位和数据的图。首次导出还要核对范围、版本和外部文件。成功须核对结果，失败和中止也要记录。</li>
+<li>记录仅存在当前页面内存中。单条「记录本次」后再「保存记录 JSON」留存整组，稍后可「继续记录」恢复。CSV 仅供分析。优先使用系统另存窗口。浏览器不支持时，确认后按浏览器下载设置保存。页面不监听其他窗口，不读取研究库，不上传数据。</li>
+</ol>
+</details>
+<div class="panel line controls">
+<label for="person">匿名试用编号</label><select id="person"></select>
+<label for="role">使用经验</label><select id="role"><option value="new">首次接触设计</option><option value="experienced">熟悉旧版</option></select>
+<button id="add">添加试用者</button><strong id="progress"></strong>
+</div>
+<div class="grid">
+<aside class="panel"><h2>八项操作</h2><nav id="taskNav" aria-label="选择试用任务"></nav>
+<p class="sub">数字为这个人已记录的版本数。建议按编号交替先测的版本，再完成另一版同一任务。</p></aside>
+<section class="panel">
+<div class="line space"><h2 id="heading"></h2><div class="toggle" id="versions" role="group" aria-label="正在试用的版本"></div></div>
+<p id="brief"></p><p id="check" class="check"></p>
+<form id="trial">
+<div class="line timer"><output id="clock" class="time" aria-label="计时" aria-live="off">00:00.0</output>
+<button type="button" id="start">开始计时</button>
+<button type="button" id="mark" disabled>看到有效图</button>
+<button type="button" id="stop" disabled>结束计时</button>
+<span class="sub" id="clockHelp">也可手动填写秒数</span></div>
+<div class="fieldgrid">
+<label>本次结果<select id="outcome" required><option value="">未记录</option><option value="done">完成并核对</option><option value="failed">未成功</option><option value="stopped">中止</option></select></label>
+<label>首次入口<select id="first" required><option value="">请选择</option><option value="yes">首次找对</option><option value="no">未找对或需提示</option></select></label>
+<label>用时（秒）<input required id="seconds" type="number" min="0.1" max="86400" step="0.1" placeholder="待计时"></label>
+<label>首张有效图（秒）<input id="graph" type="number" min="0.1" max="86400" step="0.1" placeholder="可不填"></label>
+<div id="counters" style="display:contents"></div>
+<label>满意度<select id="rating"><option value="">未评价</option><option value="1">1 · 很不满意</option><option value="2">2 · 不满意</option><option value="3">3 · 一般</option><option value="4">4 · 满意</option><option value="5">5 · 很满意</option></select></label>
+<label class="wide">严重问题<select id="critical"><option value="none">未观察到</option><option value="source">错源或错误版本</option><option value="units">错误单位或区间</option><option value="loss">原件、旧库或历史异常</option><option value="entry">关键入口不可达</option><option value="other">其他科研结果错误</option></select></label>
+<label class="wide" id="exportLabel">第一次导出的文件正确<select id="firstExport"><option value="">请选择</option><option value="yes">正确</option><option value="no">不正确</option><option value="absent">未导出</option></select></label>
+</div>
+<div class="line"><button class="primary" id="record" type="submit">记录本次</button><button type="button" id="next">下一条待测</button><button type="button" id="remove" disabled>删除本条记录</button></div>
+<div role="status" aria-live="polite" id="notice"></div>
+</form></section>
+</div>
+<section class="panel" id="summary">
+<div class="line space"><h2>两版实测对照</h2><span class="sub" id="coverage"></span></div>
+<div id="alert" class="warn" role="alert" hidden></div>
+<div class="scroll"><table><thead><tr><th>指标</th><th>5.1.0</th><th>5.2.0</th><th>降幅</th><th>目标或口径</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p id="boundary" class="sub"></p>
+<details style="margin:12px 0 0"><summary>按任务查看完成数与差异</summary><div class="scroll"><table><thead><tr><th>任务</th><th>旧版完成 / 尝试</th><th>新版完成 / 尝试</th><th>成功配对</th><th>点击降幅</th><th>用时降幅</th></tr></thead><tbody id="taskTable"></tbody></table></div></details>
+</section>
+<footer class="sub">本表用于真人试用。点击与用时仅纳入同一人、同一任务、两版均核对成功的配对。入口命中率分母为全部已记录尝试，未成功和中止保留在分母内。降幅按两版均值之差除以旧版均值，缺少有效基数时留空。不能据此认定专业算法、真实仪器或其他电脑已通过验证。</footer>
+</main>
+<script>
+'use strict';
+const tasks = [
+  ['导入 CSV 与 JCAMP','从空教学库导入两份指定光谱，打开各自的完整曲线。','复核技术、谱块、单位、方向和首末读数。记录第一张轴和内容都正确的图。'],
+  ['两样品叠加','在同一教学库里选择两份指定样品并叠加，与第三份区分开。','只显示指定的两份，确认样品、通道、方向和单位。查看不兼容数据的提示。'],
+  ['基线校正与找峰','从未处理的教学拉曼样品出发，对比扣底前后并保存一份新峰表。','原件不变，能追溯到预处理，两个设计峰在 464 和 608 cm⁻¹ 附近。'],
+  ['分峰拟合','在给定光谱的指定区间设置初始峰，完成拟合并找到残差和结果版本。','复核区间、点数、初值、边界、收敛状态以及残差。拟合失败时不可标记完成。'],
+  ['CIF 测角','打开指定的教学 CIF，按观察单要求依次点三个原子并读取夹角。','核对位点、对称操作、晶胞偏移、第二个原子为顶点、角度和单位。'],
+  ['显微标尺与 ROI','校准教学显微图片，测长度和指定区域的面积，再切到第二张照片。','量纲与教学真值一致。第二张图没有沿用未经确认的标定或测量。'],
+  ['XRD 参考对照','比较指定粉末衍射谱和参考晶相，检查差值和未解释的反射。','复核辐射、波长、2θ、hkl、对应晶相和差值。无匹配不应显示零偏差。'],
+  ['选区出图与追溯','从完整光谱导出指定区间的图件，重新找到本次导出的来源。','查看保存位置、原件和结果版本，核对范围、点数与单位。第一次导出单独记录。']
+];
+const versions=['5.1.0','5.2.0'];
+const counts={clicks:'点击',back:'返回',wrongMenu:'找错菜单',wrongData:'选错数据',helped:'求助'};
+const roles={new:'首次接触设计',experienced:'熟悉旧版'};
+const outcomes={done:'完成并核对',failed:'未成功',stopped:'中止'};
+const criticals={none:'未观察到',source:'错源或版本',units:'错误单位或区间',loss:'原件或旧库异常',entry:'关键入口不可达',other:'其他科研结果错误'};
+const fields=['outcome','first','seconds','graph',...Object.keys(counts),'rating','critical','firstExport'];
+const schema='crystal.manual-trials.v1';
+function blankPerson(role='new'){return {role,attempts:[]}}
+function validKeys(x,keys){return !!x&&typeof x==='object'&&!Array.isArray(x)&&Object.keys(x).length===keys.length&&keys.every(k=>Object.hasOwn(x,k))}
+function validSeconds(v){return Number.isFinite(v)&&v>=0.1&&v<=86400&&Math.abs(Math.round(v*10)-v*10)<1e-7}
+function checkRow(x) {
+  if(!validKeys(x,['task','version',...fields])||!Number.isInteger(x.task)||!tasks[x.task]||!versions.includes(x.version))throw Error('任务或版本无效。');
+  if(!Object.keys(outcomes).includes(x.outcome)||!['yes','no'].includes(x.first))throw Error('请选择本次结果和首次入口。');
+  if(!validSeconds(x.seconds)||!(x.graph===null||validSeconds(x.graph)&&x.graph<=x.seconds))throw Error('用时以 0.1 秒计，首张有效图的时间不能晚于总用时。');
+  for(const k of Object.keys(counts))if(!Number.isInteger(x[k])||x[k]<0||x[k]>99999)throw Error('各项次数都要填写 0–99999 的整数。');
+  if(!(x.rating===null||Number.isInteger(x.rating)&&x.rating>=1&&x.rating<=5)||!Object.keys(criticals).includes(x.critical))throw Error('满意度或风险项无效。');
+  if(x.outcome==='done'&&x.critical!=='none')throw Error('请将出现严重问题的任务记为未成功或中止，先保留证据并停止操作该副本。');
+  if(x.task===7?(!['yes','no','absent'].includes(x.firstExport)||x.firstExport==='absent'&&x.outcome==='done'):x.firstExport!==null)throw Error('请核实是否导出过文件，以及第一次导出的文件是否正确。');
+}
+function inspect(data) {
+  if(!validKeys(data,['schema','people'])||data.schema!==schema||!Array.isArray(data.people)||data.people.length<1||data.people.length>200)throw Error('请载入本表导出的 JSON，最多 200 位试用者。');
+  for(const p of data.people){
+    if(!validKeys(p,['role','attempts'])||!Object.keys(roles).includes(p.role)||!Array.isArray(p.attempts)||p.attempts.length>16)throw Error('记录格式不正确，现有内容已保留。');
+    const ids=new Set();
+    for(const x of p.attempts){
+      checkRow(x);
+      const key=x.task+'-'+x.version;
+      if(ids.has(key))throw Error('同一人、同一任务、同一版本只能有一条记录。');
+      ids.add(key);
+    }
+  }
+  return data;
+}
+const mean=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
+const rate=(a,b)=>a!==null&&a>0&&b!==null?(a-b)/a:null;
+const sum=(a,k)=>a.reduce((s,x)=>s+x[k],0);
+function pairsFor(people,t=-1) {
+  const all=[[],[]], paired=[[],[]];
+  for(const person of people){
+    const rows=person.attempts.filter(r=>t===-1||r.task===t);
+    for(const x of rows){
+      const k=versions.indexOf(x.version);
+      all[k].push(x);
+      if(x.outcome==='done'&&rows.some(y=>y.task===x.task&&y.version!==x.version&&y.outcome==='done'))paired[k].push(x);
+    }
+  }
+  const pairMean=k=>paired.map(rows=>mean(rows.map(x=>x[k])));
+  const success=all.map(a=>a.filter(r=>r.outcome==='done').length);
+  const first=all.map(a=>mean(a.map(x=>x.first==='yes'?1:0)));
+  return {all,paired,n:paired[0].length,success,first,clicks:pairMean('clicks'),seconds:pairMean('seconds')};
+}
+function csvText(data){
+  inspect(data);
+  const lines=[['匿名编号','使用经验','任务序号','任务','版本','结果','首次找对','用时秒','首张有效图秒',...Object.values(counts),'满意度','严重问题','首次导出正确']];
+  const yn={yes:'是',no:'否',absent:'未导出'};
+  data.people.forEach((p,i)=>p.attempts.forEach(x=>lines.push([idFor(i),roles[p.role],x.task+1,tasks[x.task][0],x.version,outcomes[x.outcome],yn[x.first],x.seconds,x.graph,...Object.keys(counts).map(k=>x[k]),x.rating,criticals[x.critical],yn[x.firstExport]])));
+  return '\ufeff'+lines.map(row=>row.map(v=>'"'+String(v??'').replaceAll('"','""')+'"').join(',')).join('\r\n')+'\r\n';
+}
+function idFor(i){return 'P'+String(i+1).padStart(2,'0')}
+const by=id=>document.getElementById(id);
+const node=(name,text,cls='')=>{const el=document.createElement(name);el.textContent=text;el.className=cls;return el};
+const pct=x=>x===null?'—':(x*100).toFixed(1)+'%';
+const num=x=>x===null?'—':x.toFixed(1);
+const frac=(a,b)=>b?a+' / '+b:'—';
+function showMsg(value='',bad=false){by('notice').textContent=value;by('notice').className=bad?'bad':''}
+function addRow(table,values){
+  const row=table.insertRow();
+  values.forEach((v,i)=>{const cell=node(i?'td':'th',v);if(!i)cell.scope='row';row.append(cell)});
+}
+let data={schema,people:[blankPerson()]};
+let user=0,task=0,ver=0,dirty=false,changed=false,start=null,timer=null;
+function summary(){
+  const all=data.people;
+  const d=pairsFor(all);
+  const n=d.all[0].length+d.all[1].length;
+  const actual=all.filter(p=>p.attempts.length);
+  const full=actual.filter(p=>p.attempts.length===16);
+  by('coverage').textContent='已有记录 '+actual.length+' 人 · 完整双版 '+full.length+' 人 · 成功配对 '+d.n+' 组';
+  const tbody=by('metrics');tbody.replaceChildren();
+  const row=(label,values,goal,drop='—')=>addRow(tbody,[label,...values,drop,goal]);
+  row('核对完成 / 已尝试',d.all.map((a,i)=>frac(d.success[i],a.length)),'含未成功及中止');
+  row('首次入口正确率',d.first.map(pct),'目标 ≥90%');
+  row('配对平均点击数',d.clicks.map(num),'目标减少 ≥30%',pct(rate(...d.clicks)));
+  row('配对平均用时（秒）',d.seconds.map(num),'目标减少 ≥20%',pct(rate(...d.seconds)));
+  row('未成功 / 中止',d.all.map(a=>a.length?['failed','stopped'].map(k=>a.filter(x=>x.outcome===k).length).join(' / '):'—'),'分别计数');
+  row('找错菜单 / 选错数据 / 返回',d.all.map(a=>a.length?['wrongMenu','wrongData','back'].map(k=>sum(a,k)).join(' / '):'—'),'全部尝试的次数');
+  row('无需求助',d.all.map(a=>pct(mean(a.map(x=>x.helped===0?1:0)))),'全部尝试');
+  row('导入首图用时（秒）',d.all.map(a=>num(mean(a.filter(x=>x.task===0&&x.graph!==null).map(x=>x.graph)))),'仅计有记录的首图');
+  row('首次导出正确率',d.all.map(a=>pct(mean(a.filter(x=>x.task===7).map(x=>x.firstExport==='yes'?1:0)))),'任务 8 全部尝试');
+  row('满意度（1–5）',d.all.map(a=>num(mean(a.filter(x=>x.rating!==null).map(x=>x.rating)))),'仅计已评分');
+  const alerts=d.all.flat().filter(x=>x.critical!=='none').length;
+  by('alert').hidden=!alerts;
+  by('alert').textContent='已记录 '+alerts+' 项严重问题。请停止使用受影响的副本，保留证据并复核或回退。效率指标不能抵消此类问题。';
+  by('boundary').textContent=!n?'等待真人记录。没有数据时不计算任何成绩。':new Set(full.map(p=>p.role)).size<2?'样本尚不完整。至少各需一位首次接触设计者和一位熟悉旧版者完成两版记录。':'两类试用者均有完整记录。请结合任务、失败类型和两版试用顺序核对，勿将小样本当作普遍结论。';
+  const table=by('taskTable');table.replaceChildren();
+  tasks.forEach((t,i)=>{const s=pairsFor(all,i);addRow(table,[t[0],...s.all.map((a,k)=>frac(s.success[k],a.length)),s.n,pct(rate(...s.clicks)),pct(rate(...s.seconds))])});
+  by('backup').disabled=!data.people.length;
+  by('csv').disabled=!n;
+}
+const person=()=>data.people[user];
+const current=()=>person().attempts.find(x=>x.task===task&&x.version===versions[ver]);
+const firstVersion=(i,t)=>(i+t)%2;
+function elapsed(){
+  return Math.max(0.1,Math.round((performance.now()-start)/100)/10);
+}
+function drawClock(seconds){
+  const ticks=Math.round(seconds*10);
+  by('clock').textContent=String(Math.floor(ticks/600)).padStart(2,'0')+':'+String(Math.floor(ticks/10)%60).padStart(2,'0')+'.'+ticks%10;
+}
+function running(on){
+  by('start').disabled=on;
+  by('mark').disabled=by('stop').disabled=!on;
+  by('seconds').readOnly=by('graph').readOnly=on;
+  by('record').disabled=on;
+  by('clockHelp').textContent=on?'请在核对结果后结束计时':'也可手动填写秒数';
+}
+function stopClock(){
+  clearInterval(timer);timer=null;start=null;running(false);
+}
+function beforeMove(){
+  if((start!==null||dirty)&&!confirm('这条记录还没有保存。放弃当前输入和计时？'))return false;
+  stopClock();return true;
+}
+function draw(){
+  const p=person(),r=current();
+  by('person').replaceChildren(...data.people.map((_,i)=>new Option(idFor(i),i)));
+  by('person').value=String(user);by('role').value=p.role;
+  by('progress').textContent='本次已记录 '+p.attempts.length+' / 16'+(changed?' · 待保存 JSON':'');
+  by('add').disabled=data.people.length>=200;
+  const nav=by('taskNav');nav.replaceChildren();
+  tasks.forEach(([title],i)=>{
+    const b=node('button','');
+    b.setAttribute('aria-current',String(i===task));
+    b.append(node('span',String(i+1).padStart(2,'0'),'number'),node('span',title),node('span',p.attempts.filter(x=>x.task===i).length+' / 2','done'));
+    b.onclick=()=>{if(i!==task&&beforeMove()){task=i;ver=firstVersion(user,i);if(current()&&p.attempts.filter(x=>x.task===i).length===1)ver=1-ver;draw();nav.children[i].focus()}};
+    nav.append(b);
+  });
+  const bar=by('versions');bar.replaceChildren();
+  versions.forEach((v,i)=>{
+    const saved=p.attempts.some(x=>x.task===task&&x.version===v);
+    const b=node('button',v+(saved?'　已记':i===firstVersion(user,task)?'　先测':''));
+    b.setAttribute('aria-pressed',String(ver===i));
+    b.onclick=()=>{if(ver!==i&&beforeMove()){ver=i;draw();bar.children[i].focus()}};
+    bar.append(b);
+  });
+  by('heading').textContent=(task+1)+' · '+tasks[task][0];
+  by('brief').textContent=tasks[task][1];
+  by('check').textContent=tasks[task][2];
+  by('exportLabel').hidden=task!==7;by('firstExport').required=task===7;
+  for(const k of fields)by(k).value=r?.[k]??(k==='critical'?'none':Object.hasOwn(counts,k)&&k!=='clicks'?0:'');
+  by('record').textContent=r?'更新这条记录':'记录本次';
+  by('remove').disabled=!r;by('next').disabled=p.attempts.length===16;
+  dirty=false;drawClock(r?.seconds??0);summary();
+  showMsg(r?'正在查看已记录的尝试。':'');
+}
+for(const [k,title] of Object.entries(counts)){
+  const box=node('div',''),label=node('label',title),step=node('div','','stepper');
+  const input=node('input','');
+  input.id=k;input.type='number';input.required=true;input.min=0;input.max=99999;input.step=1;input.placeholder='次数';
+  label.htmlFor=k;
+  const plus=node('button','+');plus.type='button';plus.setAttribute('aria-label',title+'加一次');
+  plus.onclick=()=>{input.stepUp();dirty=true};
+  step.append(input,plus);box.append(label,step);by('counters').append(box);
+}
+by('start').onclick=()=>{
+  if(by('seconds').value&&!confirm('重新开始将清除本次耗时和首图时间，保留其他输入。继续？'))return;
+  by('seconds').value=by('graph').value='';start=performance.now();dirty=true;
+  running(true);drawClock(0);timer=setInterval(()=>drawClock(elapsed()),100);showMsg('');
+};
+by('mark').onclick=()=>{if(start===null)return;by('graph').value=elapsed();by('mark').disabled=true;showMsg('首张有效图已记录。')};
+by('stop').onclick=()=>{
+  if(start===null)return;
+  const t=elapsed();stopClock();drawClock(t);by('seconds').value=t;
+};
+by('trial').oninput=()=>{dirty=true;showMsg('输入尚未记录。')};
+by('seconds').onchange=()=>drawClock(by('seconds').validity.valid?Number(by('seconds').value):0);
+by('critical').onchange=()=>{if(by('critical').value!=='none')showMsg('请停止使用受影响的副本，保留证据后再复核。',true)};
+by('trial').onsubmit=e=>{
+  e.preventDefault();
+  if(start!==null){showMsg('请先结束计时。',true);return}
+  const x={task,version:versions[ver]};
+  for(const k of fields){
+    const v=by(k).value;
+    x[k]=v===''?null:['outcome','first','firstExport','critical'].includes(k)?v:Number(v);
+  }
+  try{checkRow(x)}catch(err){showMsg(err.message,true);return}
+  const prior=current();
+  if(prior){if(dirty&&!confirm('更新这条已记录的尝试？'))return;Object.assign(prior,x)}
+  else person().attempts.push(x);
+  changed=true;draw();showMsg(idFor(user)+' · '+versions[ver]+' 已在本页记录。请保存 JSON 留存。');
+};
+by('next').onclick=()=>{
+  if(!beforeMove())return;
+  for(let offset=0;offset<8;offset++){
+    const t=(task+offset)%8,p=person();
+    for(const v of [firstVersion(user,t),1-firstVersion(user,t)]){
+      if(!p.attempts.some(x=>x.task===t&&x.version===versions[v])){task=t;ver=v;draw();return}
+    }
+  }
+};
+by('role').onchange=()=>{
+  const val=by('role').value;
+  if(person().attempts.length&&!confirm('此变更影响该编号的所有尝试。更新使用经验？')){by('role').value=person().role;return}
+  person().role=val;changed=true;summary();showMsg('已更改分组，请保存 JSON。');
+};
+by('person').onchange=()=>{
+  if(!beforeMove()){by('person').value=String(user);return}
+  user=Number(by('person').value);task=0;ver=firstVersion(user,task);draw();
+};
+by('add').onclick=()=>{
+  if(!beforeMove())return;
+  user=data.people.length;data.people.push(blankPerson(user%2?'experienced':'new'));
+  task=0;ver=firstVersion(user,task);changed=true;draw();by('role').focus();
+  showMsg('请核对使用经验，并为新试用者复原教学副本。');
+};
+by('remove').onclick=()=>{
+  const r=current();
+  if(!r||!confirm('删除当前这条记录和未保存的输入？'))return;
+  stopClock();person().attempts=person().attempts.filter(x=>x!==r);changed=true;draw();
+};
+function download(name,body,type){
+  const url=URL.createObjectURL(new Blob([body],{type}));
+  const a=document.createElement('a');a.href=url;a.download=name;
+  document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
+async function send(asJson) {
+  if(dirty||start!==null){showMsg('当前输入还未记录。请点「记录本次」或「更新这条记录」后再保存。',true);return}
+  inspect(data);
+  const prefix='Crystal-v520-'+new Date().toISOString().replace(/[-:.]/g,'').slice(0,15);
+  const kind=asJson?'JSON':'CSV';
+  const name=prefix+'.'+kind.toLowerCase();
+  const body=asJson?JSON.stringify(data,null,2):csvText(data);
+  const mime=asJson?'application/json':'text/csv';
+  if('showSaveFilePicker' in window){
+    try{
+      const file=await window.showSaveFilePicker({suggestedName:name,types:[{description:'试用记录 '+kind,accept:{[mime]:[asJson?'.json':'.csv']}}]});
+      const stream=await file.createWritable();
+      try{await stream.write(body);await stream.close()}
+      catch(err){await stream.abort().catch(()=>{});throw err}
+    }catch(err){
+      showMsg(err.name==='AbortError'?'已取消，记录仍在本页。':'保存失败，请检查权限、剩余空间或关闭正在使用该文件的程序。',true);
+      return;
+    }
+    if(asJson&&!dirty&&body===JSON.stringify(data,null,2)){
+      changed=false;by('progress').textContent='本次已记录 '+person().attempts.length+' / 16';
+    }
+    showMsg('已保存 '+kind+(asJson?'。':'，继续填写还需要另存 JSON。'));
+    return;
+  }
+  if(!confirm('本浏览器未提供另存对话框。确认按浏览器下载设置保存 '+name+'？'))return;
+  download(name,body,mime+';charset=utf-8');
+  showMsg('已请求浏览器保存 '+kind+'，请核对实际文件。');
+}
+by('backup').onclick=()=>send(true);by('csv').onclick=()=>send(false);
+by('load').onclick=()=>by('intake').click();
+by('intake').onchange=async e=>{
+  const file=e.target.files?.[0];e.target.value='';if(!file)return;
+  try{
+    if(file.size>2000000)throw Error('请选择 2 MB 以内的本表记录文件。');
+    const incoming=inspect(JSON.parse((await file.text()).replace(/^\uFEFF/,'')));
+    if((dirty||changed||start!==null||data.people.some(p=>p.attempts.length))&&!confirm('载入 '+incoming.people.length+' 人的记录会替换本页记录。请先确认已保存，是否继续？'))return;
+    stopClock();data=incoming;changed=false;user=task=ver=0;draw();showMsg('已载入并检查记录。');
+  }catch(err){showMsg(err instanceof SyntaxError?'JSON 格式无效，现有记录未更改。':err.message,true)}
+};
+window.addEventListener('beforeunload',e=>{if(changed||dirty){e.preventDefault();e.returnValue=''}});
+draw();
+</script>
+</body>
+</html>

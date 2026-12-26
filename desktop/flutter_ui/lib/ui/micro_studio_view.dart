@@ -1,0 +1,901 @@
+part of 'micro_studio_session.dart';
+
+class MicroStudioView extends StatelessWidget {
+  const MicroStudioView(
+      {super.key,
+      required this.doc,
+      required this.english,
+      required this.run,
+      required this.inspect,
+      required this.compare,
+      required this.activateOther,
+      required this.archive,
+      required this.discard});
+  final MicroDocument doc;
+  final bool english;
+  final Future<void> Function(String) run;
+  final VoidCallback inspect, compare, activateOther, archive, discard;
+  String t(String zh, String en) => english ? en : zh;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: doc, builder: (context, _) => _content(context));
+
+  Widget _content(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final d = doc;
+    if (!d.loaded) {
+      if (d.error == null)
+        return const Center(child: CircularProgressIndicator());
+      return Center(
+          child: SingleChildScrollView(
+              padding: const EdgeInsets.all(14),
+              child: StudioNotice(d.error!,
+                  error: true,
+                  action:
+                      StudioAction(t('重试', 'Retry'), Icons.refresh, d.open))));
+    }
+    if (!d.hasPhoto)
+      return ListView(padding: const EdgeInsets.all(20), children: [
+        StudioHeading(t('宝石观察', 'Gem observation'),
+            icon: Icons.diamond_outlined),
+        StudioNotice(t('此记录未附照片。可另外导入一张照片，原记录不变。',
+            'This observation has no photo. Import a photo as a separate observation.')),
+        const SizedBox(height: 8),
+        Wrap(spacing: 5, runSpacing: 5, children: [
+          StudioAction(
+              t('导入显微照片', 'Import micrograph'),
+              Icons.add_photo_alternate_outlined,
+              () => run('sample.importPhoto'),
+              primary: true),
+          StudioAction(t('新观察', 'New observation'), Icons.note_add_outlined,
+              () => run('observe')),
+          StudioAction(t('联合对照', 'Compare evidence'), Icons.compare_outlined,
+              () => run('compare')),
+        ]),
+        const Divider(),
+        _ObservationFields(d, english),
+      ]);
+
+    final other = d.companion;
+    return LayoutBuilder(builder: (context, limits) {
+      final small = limits.maxWidth < 610;
+      final short = limits.maxHeight < 435;
+      final paneA = _MicroImagePane(
+          key: ObjectKey(d),
+          doc: d,
+          english: english,
+          owner: d,
+          reference: false,
+          secondary: other != null);
+      final paneB = other == null
+          ? null
+          : ListenableBuilder(
+              listenable: other,
+              builder: (context, _) => _MicroImagePane(
+                  key: ObjectKey(other),
+                  doc: other,
+                  english: english,
+                  owner: d,
+                  reference: true,
+                  secondary: true,
+                  activate: activateOther));
+      final canDraw = d.editable && !d.inProgress;
+      final add = d.tool == 'scale'
+          ? t('设为标尺', 'Set scale')
+          : d.editing == null
+              ? t('添加测量', 'Add measurement')
+              : t('更新测量', 'Update measurement');
+      return Material(
+          color: c.surface,
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            _Actions([
+              StudioAction(
+                  t('导入照片', 'Import photo'),
+                  Icons.add_photo_alternate_outlined,
+                  d.saving ? null : () => run('sample.importPhoto'),
+                  iconOnly: small),
+              StudioAction(
+                  other == null
+                      ? t('双图对照', 'Compare photos')
+                      : t('关闭对照', 'Close comparison'),
+                  other == null ? Icons.compare : Icons.close,
+                  other == null ? compare : () => d.setComparison(null)),
+              if (other != null)
+                StudioAction(
+                    t('联动缩放', 'Link zoom'),
+                    d.linked ? Icons.link : Icons.link_off,
+                    () => d.link(!d.linked),
+                    selected: d.linked),
+              if (!d.frozen)
+                for (final kind in _kinds)
+                  StudioAction(
+                      _microLabel(kind, english),
+                      switch (kind) {
+                        'scale' => Icons.straighten,
+                        'angle' => Icons.architecture,
+                        'area' => Icons.polyline_outlined,
+                        _ => Icons.show_chart
+                      },
+                      canDraw ? () => d.selectTool(kind) : null,
+                      key: ValueKey('micro-tool-$kind'),
+                      selected: d.tool == kind),
+              if (d.frozen)
+                StudioAction(t('新建修订草稿', 'Start revision'), Icons.edit_outlined,
+                    d.revise,
+                    primary: true),
+              StudioAction(t('独立测量窗口', 'Separate measurement window'),
+                  Icons.open_in_new, () => run('micro'),
+                  iconOnly: true,
+                  tip: t('从归档版本打开独立测量。不同窗口分别保存草稿。',
+                      'Open the archived record with a separate draft.')),
+              StudioAction(t('联合对照', 'Compare evidence'),
+                  Icons.compare_outlined, () => run('compare')),
+            ]),
+            if (!d.frozen)
+              _Actions([
+                StudioAction(t('标尺参数', 'Calibration'), Icons.tune, inspect,
+                    key: const Key('micro-inspect')),
+                StudioAction(t('撤销一点', 'Undo point'), Icons.undo,
+                    d.points.isEmpty ? null : d.undoPoint,
+                    iconOnly: true),
+                StudioAction(t('取消绘制', 'Cancel drawing'), Icons.clear,
+                    d.inProgress ? d.cancelPoints : null,
+                    iconOnly: true),
+                StudioAction(add, Icons.done, d.canApply ? d.applyPoints : null,
+                    primary: d.canApply, key: const Key('micro-add')),
+                StudioAction(t('计算并复核', 'Calculate'), Icons.calculate_outlined,
+                    d.canPreview ? d.calculate : null,
+                    primary: d.canPreview && d.preview == null,
+                    key: const Key('micro-calculate')),
+                StudioAction(t('归档测量', 'Archive'), Icons.inventory_2_outlined,
+                    d.canArchive ? archive : null,
+                    primary: d.canArchive, key: const Key('micro-archive')),
+                if (d.dirty)
+                  StudioAction(t('放弃草稿', 'Discard draft'), Icons.restore,
+                      d.saving ? null : discard),
+              ]),
+            if ((d.error ?? d.persistenceError) case final String issue)
+              Container(
+                  color: c.errorContainer,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  child: Tooltip(
+                      message: issue,
+                      child: Text(issue,
+                          style: TextStyle(color: c.onErrorContainer),
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis))),
+            if (d.calculating || d.saving)
+              const LinearProgressIndicator(minHeight: 2),
+            Expanded(
+                child: ColoredBox(
+                    color: c.surfaceContainerHighest,
+                    child: paneB == null
+                        ? paneA
+                        : Flex(
+                            direction: small && limits.maxHeight > 475
+                                ? Axis.vertical
+                                : Axis.horizontal,
+                            children: [
+                                Expanded(child: paneA),
+                                const SizedBox(width: 3, height: 3),
+                                Expanded(child: paneB)
+                              ]))),
+            if (!short || d.stale)
+              Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  child: Text(_instruction(d, english),
+                      maxLines: short ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          color: d.stale ? c.error : c.onSurfaceVariant))),
+            if (d.items.isNotEmpty)
+              SizedBox(
+                  height: math
+                      .min(limits.maxHeight * (short ? .24 : .30),
+                          math.min(170, 38 + d.items.length * 39))
+                      .toDouble(),
+                  child: _RegionTable(d, english)),
+          ]));
+    });
+  }
+}
+
+class _Actions extends StatelessWidget {
+  const _Actions(this.children);
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      child: Row(children: children));
+}
+
+String _instruction(MicroDocument d, bool english) {
+  String t(String zh, String en) => english ? en : zh;
+  if (d.frozen)
+    return t('已归档 ${d.version} · 点表格行定位轮廓，修改需创建新版本。',
+        'Archived ${d.version} · Select a row to locate the object. Start a revision to edit.');
+  if (d.stale)
+    return t('标尺或对象已变更，旧读数失效。核对标尺并重新计算。',
+        'Previous readings are stale. Check calibration and recalculate.');
+  if (d.preview != null)
+    return t('已计算，待归档 · 点击表格行可回到测量位置。',
+        'Calculated, pending archive. Select a row to locate the measurement.');
+  if (d.tool == 'scale')
+    return t('按顺序点标尺两端，再选「设为标尺」。滚轮缩放，拖动平移。',
+        'Pick both scale endpoints, then Set scale. Scroll to zoom and drag to pan.');
+  if (!d.confirmed && !d.inProgress)
+    return t('打开「标尺参数」填写真实长度、倍率和方向，核对共面与像素比例。',
+        'Open Calibration, enter the scale, magnification and direction, then check the imaging conditions.');
+  return switch (d.tool) {
+    'angle' => t('依次选端点、顶点和另一端点。第二点是角的顶点。',
+        'Pick an endpoint, vertex and second endpoint in that order.'),
+    'area' => t('沿 ROI 依次选 3–128 个点，自动闭合，无需重复首点。',
+        'Pick 3–128 ROI vertices. The last edge closes automatically.'),
+    _ => t('在照片上选取线段两端，点「添加测量」后计算。',
+        'Pick both endpoints. Add the measurement before calculating.'),
+  };
+}
+
+class _MicroImagePane extends StatefulWidget {
+  const _MicroImagePane(
+      {super.key,
+      required this.doc,
+      required this.owner,
+      required this.english,
+      required this.reference,
+      required this.secondary,
+      this.activate});
+  final MicroDocument doc, owner;
+  final bool english, reference, secondary;
+  final VoidCallback? activate;
+  @override
+  State<_MicroImagePane> createState() => _MicroImagePaneState();
+}
+
+class _MicroImagePaneState extends State<_MicroImagePane> {
+  MicroDocument get d => widget.doc;
+  String t(String zh, String en) => widget.english ? en : zh;
+  Offset _anchor = Offset.zero;
+  double _initial = 1;
+  void _view(num zoom, Offset center) {
+    d.camera.update(zoom, center);
+    if (widget.owner.linked) {
+      final other = widget.reference ? widget.owner : widget.owner.companion;
+      other?.camera.update(d.camera.zoom, d.camera.center);
+      other?._notify();
+    }
+    d._notify();
+  }
+
+  Offset _delta(Offset local, Size box, double z) {
+    final scaled = d.native *
+        (math.min(box.width / d.native.width, box.height / d.native.height) *
+            z);
+    return Offset((local.dx - box.width / 2) / scaled.width,
+        (local.dy - box.height / 2) / scaled.height);
+  }
+
+  void _zoom(Offset local, Size box, num factor) {
+    final next = (d.camera.zoom * factor).clamp(1, 48).toDouble();
+    final anchor = d.camera.center + _delta(local, box, d.camera.zoom);
+    _view(next, anchor - _delta(local, box, next));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    if (!d.loaded || !d.hasPhoto) {
+      if (d.loading || !d.loaded && d.error == null)
+        return const Center(child: CircularProgressIndicator());
+      return Center(
+          child: SingleChildScrollView(
+              child: Text(d.error ??
+                  t('这份观察没有照片，请更换对照。',
+                      'No photo in this observation. Choose another comparison.'))));
+    }
+    final caption = [
+      if (widget.secondary) (widget.reference ? 'B' : 'A'),
+      d.photoName,
+      if (d.fields['显微条件'] != null) '${d.fields['显微条件']}',
+      if (d.fields['测点'] != null) '${d.fields['测点']}',
+    ].join(' · ');
+    return LayoutBuilder(builder: (context, bounds) {
+      final small = bounds.maxWidth < 350;
+      return Column(children: [
+        Container(
+            color: c.surfaceContainerLow,
+            height: 34,
+            padding: const EdgeInsets.only(left: 8),
+            child: Row(children: [
+              Expanded(
+                  child: Tooltip(
+                      message: caption,
+                      child: Text(caption,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12.5, fontWeight: FontWeight.w600)))),
+              if (widget.reference)
+                StudioAction(t('切换到对照原件', 'Open comparison source'),
+                    Icons.swap_horiz, widget.activate,
+                    iconOnly: true),
+              if (!small)
+                StudioAction(t('缩小', 'Zoom out'), Icons.remove,
+                    () => _view(d.camera.zoom / 1.5, d.camera.center),
+                    iconOnly: true),
+              StudioAction(
+                  '${(d.camera.zoom * 100).round()}%',
+                  Icons.fit_screen_outlined,
+                  () => _view(1, const Offset(.5, .5)),
+                  tip: t('适合画布', 'Fit image'),
+                  iconOnly: small),
+              if (!small)
+                StudioAction(t('放大', 'Zoom in'), Icons.add,
+                    () => _view(d.camera.zoom * 1.5, d.camera.center),
+                    iconOnly: true),
+            ])),
+        Expanded(child: LayoutBuilder(builder: (context, b) {
+          final box = b.biggest;
+          if (box.isEmpty) return const SizedBox.shrink();
+          final rect = d.camera.destination(box, d.native);
+          return ClipRect(
+              child: Listener(
+                  onPointerSignal: (e) {
+                    if (e is PointerScrollEvent && e.scrollDelta.dy != 0) {
+                      _zoom(e.localPosition, box,
+                          e.scrollDelta.dy < 0 ? 1.2 : 1 / 1.2);
+                    }
+                  },
+                  child: GestureDetector(
+                    key: Key(
+                        widget.reference ? 'micro-reference' : 'micro-canvas'),
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (e) {
+                      if (widget.reference ||
+                          !d.editable ||
+                          !d.layers.contains('image')) return;
+                      final p =
+                          d.camera.pixelAt(e.localPosition, box, d.native);
+                      if (p != null) d.pick(p);
+                    },
+                    onScaleStart: (e) {
+                      _initial = d.camera.zoom;
+                      _anchor = d.camera.center +
+                          _delta(e.localFocalPoint, box, _initial);
+                    },
+                    onScaleUpdate: (e) {
+                      final z = (_initial * e.scale).clamp(1, 48).toDouble();
+                      _view(z, _anchor - _delta(e.localFocalPoint, box, z));
+                    },
+                    child: Stack(
+                        fit: StackFit.expand,
+                        clipBehavior: Clip.hardEdge,
+                        children: [
+                          if (d.layers.contains('image'))
+                            Positioned.fromRect(
+                                rect: rect,
+                                child: Image.memory(d.image!,
+                                    fit: BoxFit.fill,
+                                    filterQuality: FilterQuality.medium,
+                                    semanticLabel: caption)),
+                          IgnorePointer(
+                              child: CustomPaint(
+                                  painter: _RegionPainter(d, rect))),
+                          if (!widget.reference && !d.frozen)
+                            Positioned(
+                                top: 6,
+                                left: 6,
+                                right: 6,
+                                child: IgnorePointer(
+                                    child: Align(
+                                        alignment: Alignment.centerLeft,
+                                        child: _Badge(
+                                            '${_microLabel(d.tool, widget.english)}  ${d.points.length}/${d.tool == "area" ? "128" : _maxPoints(d.tool)}')))),
+                          Positioned(
+                              bottom: 6,
+                              left: 6,
+                              right: 6,
+                              child: IgnorePointer(
+                                  child: Align(
+                                      alignment: Alignment.bottomLeft,
+                                      child: _Badge(d.confirmed &&
+                                              d.scale != null
+                                          ? '${_value(d.scale!)} ${d.unit}/px'
+                                          : t('原图像素 · 未校准',
+                                              'Pixels · uncalibrated'))))),
+                        ]),
+                  )));
+        })),
+      ]);
+    });
+  }
+}
+
+class _Badge extends StatelessWidget {
+  const _Badge(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+      decoration: BoxDecoration(
+          color: const Color(0xd118283e),
+          borderRadius: BorderRadius.circular(6)),
+      child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.white, fontSize: 11.5))));
+}
+
+class _RegionPainter extends CustomPainter {
+  _RegionPainter(this.d, this.rect);
+  final MicroDocument d;
+  final Rect rect;
+  Offset screen(Offset p) => Offset(
+      rect.left + p.dx * rect.width / d.native.width,
+      rect.top + p.dy * rect.height / d.native.height);
+  @override
+  void paint(Canvas canvas, Size size) {
+    void draw(String kind, List<Offset> points, String text, Color color,
+        {bool active = false, bool unfinished = false}) {
+      if (points.isEmpty || !d.layers.contains(kind)) return;
+      final vertices = points.map(screen).toList();
+      final path = Path()..moveTo(vertices.first.dx, vertices.first.dy);
+      for (final p in vertices.skip(1)) {
+        path.lineTo(p.dx, p.dy);
+      }
+      if (kind == 'area' && vertices.length >= 3 && !unfinished) {
+        path.close();
+        canvas.drawPath(
+            path, Paint()..color = color.withValues(alpha: active ? .25 : .11));
+      }
+      final pen = Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeCap = StrokeCap.round;
+      final width = active ? 2.8 : 1.7;
+      canvas.drawPath(
+          path,
+          pen
+            ..color = Colors.black87
+            ..strokeWidth = width + 2);
+      canvas.drawPath(
+          path,
+          pen
+            ..color = color
+            ..strokeWidth = width);
+      if (d.layers.contains('markers')) {
+        for (final p in vertices) {
+          canvas.drawCircle(
+              p, active ? 4.5 : 3.6, Paint()..color = Colors.black87);
+          canvas.drawCircle(p, active ? 3.3 : 2.6, Paint()..color = color);
+        }
+      }
+      if (d.layers.contains('labels') && text.isNotEmpty) {
+        final label = TextPainter(
+            textDirection: TextDirection.ltr,
+            maxLines: 1,
+            ellipsis: '…',
+            text: TextSpan(
+                text: text,
+                style: TextStyle(
+                    fontSize: 12, color: color, fontWeight: FontWeight.w600)));
+        label.layout(maxWidth: math.max(10, math.min(190, size.width - 20)));
+        final at = vertices.first;
+        if (size.contains(at)) {
+          final origin = Offset(
+              (at.dx + 6)
+                  .clamp(4, math.max(4, size.width - label.width - 6))
+                  .toDouble(),
+              (at.dy - 23)
+                  .clamp(4, math.max(4, size.height - label.height - 5))
+                  .toDouble());
+          canvas.drawRRect(
+              RRect.fromRectAndRadius(
+                  (origin & label.size).inflate(3), const Radius.circular(3)),
+              Paint()..color = const Color(0xd30c1525));
+          label.paint(canvas, origin);
+        }
+        label.dispose();
+      }
+    }
+
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    draw(
+        'scale',
+        d.bar,
+        d.validBar && d.scale != null ? '${d.length} ${d.unit}' : 'px',
+        Colors.white);
+    for (final (i, item) in d.items.indexed) {
+      if (i == d.editing) continue;
+      final name = item.label.isNotEmpty
+          ? item.label
+          : (d.rows.length > i ? d.rows[i]['对象'] : '');
+      draw(item.kind, item.points, '${i + 1} $name',
+          d.chosen == i ? const Color(0xffffdc63) : const Color(0xff73edff),
+          active: d.chosen == i);
+    }
+    draw(d.tool, d.points, '', const Color(0xffffb35a),
+        active: true, unfinished: true);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _RegionPainter old) => true;
+}
+
+class _RegionTable extends StatelessWidget {
+  const _RegionTable(this.doc, this.english);
+  final MicroDocument doc;
+  final bool english;
+  String t(String zh, String en) => english ? en : zh;
+  @override
+  Widget build(BuildContext context) {
+    final c = Theme.of(context).colorScheme;
+    final d = doc;
+    return LayoutBuilder(builder: (context, bounds) {
+      final small = bounds.maxWidth < 495;
+      return Column(children: [
+        Container(
+            height: 29,
+            color: c.surfaceContainerLow,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            alignment: Alignment.centerLeft,
+            child: Text(
+                t('测量表 · ${d.items.length} 项 · 选择行定位轮廓',
+                    '${d.items.length} measurements · Select a row to locate'),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                    fontWeight: FontWeight.w600, fontSize: 12))),
+        Expanded(
+            child: ListView.builder(
+                key: PageStorageKey(
+                    ('micro-rows', d.asset['id'], d.record?['id'])),
+                primary: false,
+                itemCount: d.items.length,
+                itemExtent: 39,
+                itemBuilder: (context, index) {
+                  final item = d.items[index];
+                  final row =
+                      index < d.rows.length ? d.rows[index] as Map : null;
+                  final label = item.label.isNotEmpty
+                      ? item.label
+                      : _microLabel(item.kind, english);
+                  final value = row?['数值'];
+                  final reading = value is num
+                      ? '${_value(value)} ${row!['单位']}'
+                      : (d.stale ? t('需重算', 'Stale') : t('待计算', 'Pending'));
+                  final allow = d.editable && !d.inProgress;
+                  return Material(
+                      color: d.chosen == index ? c.primaryContainer : c.surface,
+                      child: InkWell(
+                          key: ValueKey('micro-row-$index'),
+                          onTap: () => d.focusRegion(index),
+                          child: Padding(
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(children: [
+                                SizedBox(
+                                    width: 27,
+                                    child: Text('${index + 1}',
+                                        style: TextStyle(color: c.primary))),
+                                Expanded(
+                                    flex: 4,
+                                    child: Tooltip(
+                                        message: label,
+                                        child: Text(label,
+                                            overflow: TextOverflow.ellipsis))),
+                                if (!small)
+                                  Expanded(
+                                      flex: 3,
+                                      child: Text(
+                                          _microLabel(item.kind, english),
+                                          overflow: TextOverflow.ellipsis)),
+                                Expanded(
+                                    flex: 5,
+                                    child: Tooltip(
+                                        message: row == null
+                                            ? reading
+                                            : '$value ${row['单位']}${row['像素读数'] == null ? '' : ' · ${row['像素读数']} ${row['像素单位']}'}',
+                                        child: Text(reading,
+                                            textAlign: TextAlign.end,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w600,
+                                                color: d.stale
+                                                    ? c.error
+                                                    : c.onSurface,
+                                                fontFeatures: const [
+                                                  FontFeature.tabularFigures()
+                                                ])))),
+                                if (!d.frozen) ...[
+                                  StudioAction(
+                                      t('编辑对象', 'Edit'),
+                                      Icons.edit_outlined,
+                                      allow ? () => d.editRegion(index) : null,
+                                      iconOnly: true),
+                                  StudioAction(
+                                      t('移除测量', 'Remove'),
+                                      Icons.delete_outline,
+                                      allow
+                                          ? () => d.removeRegion(index)
+                                          : null,
+                                      iconOnly: true),
+                                ],
+                              ]))));
+                })),
+      ]);
+    });
+  }
+}
+
+class _ObservationFields extends StatelessWidget {
+  const _ObservationFields(this.doc, this.english);
+  final MicroDocument doc;
+  final bool english;
+  @override
+  Widget build(BuildContext context) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final entry in doc.fields.entries)
+          if (entry.value != null && '${entry.value}'.trim().isNotEmpty)
+            StudioValue(gemLabel(entry.key.toString(), english), entry.value),
+      ]);
+}
+
+class _MicroInput extends StatefulWidget {
+  const _MicroInput(this.doc, this.id, this.caption, this.value,
+      {this.limit = 80});
+  final MicroDocument doc;
+  final String id, caption, value;
+  final int limit;
+  @override
+  State<_MicroInput> createState() => _MicroInputState();
+}
+
+class _MicroInputState extends State<_MicroInput> {
+  late final text = TextEditingController(text: widget.value);
+  @override
+  void didUpdateWidget(_MicroInput old) {
+    super.didUpdateWidget(old);
+    if (text.text != widget.value)
+      text.value = TextEditingValue(
+          text: widget.value,
+          selection: TextSelection.collapsed(offset: widget.value.length));
+  }
+
+  @override
+  void dispose() {
+    text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: TextField(
+          key: ValueKey('micro-field-${widget.id}'),
+          controller: text,
+          enabled: widget.doc.editable,
+          maxLength: widget.limit,
+          style: const TextStyle(fontSize: 13),
+          onChanged: (v) => widget.doc.configure(widget.id, v),
+          keyboardType: widget.id == 'length'
+              ? const TextInputType.numberWithOptions(decimal: true)
+              : null,
+          decoration: InputDecoration(
+              counterText: '',
+              isDense: true,
+              border: const OutlineInputBorder(),
+              labelText: widget.caption)));
+}
+
+class MicroStudioInspector extends StatelessWidget {
+  const MicroStudioInspector(
+      {super.key,
+      required this.doc,
+      required this.english,
+      required this.run,
+      required this.info,
+      required this.archive,
+      required this.discard,
+      this.openRelated});
+  final ValueChanged<Map>? openRelated;
+  final MicroDocument doc;
+  final bool english;
+  final Future<void> Function(String) run;
+  final VoidCallback archive, discard;
+  final Widget info;
+  String t(String zh, String en) => english ? en : zh;
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+      listenable: doc, builder: (context, _) => _details(context));
+
+  Widget _details(BuildContext context) {
+    final d = doc;
+    if (!d.loaded) return Text(d.error ?? t('正在核对照片…', 'Verifying photo…'));
+    final scale = d.scale;
+    final c = Theme.of(context).colorScheme;
+    final changed = d.stale;
+    final stamp = DateTime.tryParse(d.recordedAt ?? '')
+        ?.toLocal()
+        .toIso8601String()
+        .split('.')
+        .first
+        .replaceFirst('T', ' ');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      StudioHeading(t('宝石观察', 'Gem observation'), icon: Icons.diamond_outlined),
+      if (d.hasPhoto) ...[
+        Text(d.photoName, style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(
+            '${d.native.width.round()} × ${d.native.height.round()} px · ${d.photoHash!.substring(0, math.min(12, d.photoHash!.length))}',
+            style: Theme.of(context).textTheme.bodySmall),
+        const SizedBox(height: 7),
+        StudioNotice(
+            changed
+                ? t('标尺或对象已改变，原读数失效，请重新计算。',
+                    'Calibration or geometry changed. Recalculate these measurements.')
+                : d.frozen
+                    ? t('归档版本 ${d.version} · 只读',
+                        'Archived version ${d.version} · Read only')
+                    : d.restored
+                        ? t('已恢复同版照片草稿，请重新核对标尺。',
+                            'Draft restored for this photo. Check the scale again.')
+                        : d.preview != null
+                            ? t('计算完成 · 尚未归档', 'Calculated · pending archive')
+                            : d.savedDraft
+                                ? t('本机草稿已保存', 'Draft saved locally')
+                                : d.dirty
+                                    ? t('未归档草稿', 'Unarchived draft')
+                                    : t('原始照片 · 先选标尺两端',
+                                        'Source photo · pick scale endpoints first'),
+            warning: changed || d.restored),
+        if (d.persistenceError != null)
+          StudioNotice(d.persistenceError!, error: true),
+        if (d.error != null) StudioNotice(d.error!, error: true),
+        const SizedBox(height: 8),
+        StudioHeading(t('校准标尺', 'Calibration'), icon: Icons.straighten),
+        if (d.validBar)
+          StudioValue(t('像素长度', 'Scale span'),
+              '${_value((d.bar.last - d.bar.first).distance)} px')
+        else
+          Text(t('点击标尺两端后选「设为标尺」。端点间距至少 2 px。',
+              'Select the two scale endpoints at least 2 px apart, then Set scale.')),
+        if (d.validBar && (d.bar.last - d.bar.first).distance < 30)
+          StudioNotice(
+              t('标尺短于 30 像素，端点误差影响较大。',
+                  'Scale shorter than 30 px. Endpoint errors may be significant.'),
+              warning: true),
+        if (d.frozen) ...[
+          StudioValue(t('真实长度', 'Known length'), '${d.length} ${d.unit}'),
+          StudioValue(t('标尺来源', 'Scale source'), d.source),
+          StudioValue(t('适用倍率', 'Magnification'), d.magnification),
+          StudioValue(t('拍摄方向', 'Orientation'), d.direction),
+        ] else ...[
+          Row(children: [
+            Expanded(
+                child: _MicroInput(
+                    d, 'length', t('真实长度', 'Known length'), d.length,
+                    limit: 48)),
+            const SizedBox(width: 8),
+            DropdownButton<String>(
+                key: const Key('micro-unit'),
+                value: d.unit,
+                items: [
+                  for (final u in _units)
+                    DropdownMenuItem(value: u, child: Text(u))
+                ],
+                onChanged: d.editable ? (v) => d.configure('unit', v!) : null),
+          ]),
+          if (d.length.trim().isNotEmpty && !_validReference(d.reference))
+            Text(t('长度范围为 10⁻⁹ 至 10¹²。', 'Enter a length from 10⁻⁹ to 10¹².'),
+                style: TextStyle(color: c.error)),
+          _MicroInput(d, 'source',
+              t('标尺来源与成像条件', 'Scale source and conditions'), d.source,
+              limit: 200),
+          _MicroInput(
+              d, 'magnification', t('适用倍率', 'Magnification'), d.magnification),
+          _MicroInput(d, 'direction', t('拍摄方向', 'Orientation'), d.direction),
+          CheckboxListTile(
+              key: const Key('micro-confirm'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(
+                  t('已核对共面、像素等距且图像未变形',
+                      'Same plane, square pixels and no distortion verified'),
+                  style: const TextStyle(fontSize: 13)),
+              value: d.confirmed,
+              onChanged: d.validCalibration && d.editable
+                  ? (v) => d.confirm(v == true)
+                  : null),
+        ],
+        if (stamp != null)
+          StudioValue(t('确认时间 · 本地', 'Verified · local'), stamp),
+        if (scale != null)
+          StudioValue(
+              d.confirmed ? t('比例', 'Scale') : t('待核对比例', 'Provisional scale'),
+              '${_value(scale)} ${d.unit}/px'),
+        if (!d.frozen) ...[
+          const Divider(),
+          Text(_instruction(d, english),
+              style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
+          if (d.tool != 'scale')
+            _MicroInput(
+                d, 'label', t('对象名称 · 可选', 'Object label · optional'), d.label,
+                limit: 60),
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            StudioAction(t('计算并复核', 'Calculate'), Icons.calculate_outlined,
+                d.canPreview ? d.calculate : null),
+            StudioAction(t('归档测量', 'Archive'), Icons.archive_outlined,
+                d.canArchive ? archive : null,
+                primary: d.canArchive),
+            if (d.dirty)
+              StudioAction(t('放弃草稿', 'Discard draft'), Icons.restore,
+                  d.saving ? null : discard),
+          ]),
+        ] else
+          Wrap(children: [
+            StudioAction(
+                t('新建修订草稿', 'Start revision'), Icons.edit_outlined, d.revise),
+            StudioAction(t('返回原件', 'Source'), Icons.reply, () => run('source')),
+          ]),
+        for (final warning in d.warnings)
+          StudioNotice(microWarning(warning, english), warning: true),
+        const Divider(),
+        StudioHeading(t('显示图层', 'Layers'), icon: Icons.layers_outlined),
+        for (final layer in _layers)
+          CheckboxListTile(
+              key: ValueKey('micro-layer-$layer'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              visualDensity: VisualDensity.compact,
+              value: d.layers.contains(layer),
+              title: Text(_microLabel(layer, english)),
+              onChanged: (_) => d.toggleLayer(layer)),
+        Text(
+            t('隐藏图层仅改变显示。实验性平面测量无法推断三维形态。',
+                'Layers affect display only. Planar measurements do not establish 3D shape.'),
+            style: Theme.of(context).textTheme.bodySmall),
+        const Divider(),
+        _ObservationFields(d, english),
+      ],
+      if (d.related.isNotEmpty) ...[
+        StudioHeading(t('关联原件', 'Linked sources'), icon: Icons.link),
+        for (final file in d.related)
+          ListTile(
+              key: ValueKey('micro-related-${file['id']}'),
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('${file['name']}'),
+              subtitle: Tooltip(
+                  message: 'SHA-256 ${file['sha256']}',
+                  child: Text('${file['kind']} · ${file['sha256']}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis)),
+              trailing: const Icon(Icons.arrow_forward, size: 16),
+              onTap: openRelated == null || d.saving
+                  ? null
+                  : () => openRelated!(file)),
+      ],
+      Wrap(spacing: 3, children: [
+        StudioAction(t('联合对照', 'Gem comparison'), Icons.compare_outlined,
+            () => run('compare')),
+        StudioAction(t('新观察', 'New observation'), Icons.note_add_outlined,
+            () => run('observe')),
+        StudioAction(t('宝石参考库', 'Gem library'), Icons.menu_book_outlined,
+            () => run('gem.library')),
+      ]),
+      if (d.hasPhoto)
+        ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text(t('来源详情', 'Source details')),
+            children: [info]),
+    ]);
+  }
+}

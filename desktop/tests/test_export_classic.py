@@ -34,7 +34,6 @@ class ClassicExports(unittest.TestCase):
         for mod in (curves, reports, charts):
             self.enterContext(patch.object(mod, "active_spectrum", return_value="sample.csv"))
             self.enterContext(patch.object(mod, "series", return_value=series))
-        self.enterContext(patch.object(curves, "plot_from", return_value={}))
 
     def save(self, method, request, name, field="path"):
         target = self.target / name

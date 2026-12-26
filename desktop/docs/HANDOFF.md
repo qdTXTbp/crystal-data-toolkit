@@ -1003,3 +1003,65 @@ Cospan 工作区 F:\new tool\desktop，短标签“三维点选合成用例503�
 #### 5.1.0 成品核验
 
 候选目录 `_desktop_build/candidate-v5.1.0-pwhqql30`。首次隔离启动检查中，一次主窗口关闭未能在 15 秒内结束。未改程序或延长时限，同一程序在独立临时库连续两次直接启停通过，随后重新执行完整核验通过，直接启动和 Start.exe 两次均正常退出。原因仍待定位，保留对冷启动中关闭操作的复查。校验清单 SHA-256 为 `cabc71fc0040b7ec05f3ba08522297f049c543a64f9bafaef108b51e23ae7b75`。
+
+## 下一版本已确定为 v5.2.0「样品驱动科研工作台」
+
+用户已确认采用[完整更新计划](更新计划-v5.2.0.md)。保留附件原文。当前状态为计划已确定，开发尚未启动。已发布基线为 v5.1.0（a5451a3）。
+
+先实测 5.1.0，整理现有命令、入口和子界面，再贯通拉曼导入 → 预处理 → 找峰或拟合 → 归档 → 选区导出。验收双样品切换、计算来源、单位和导出一致性后再扩展到其他专业工作区。按计划第 7、8 节逐项记录实测证据和交付状态。
+
+## 2026-12-26 · 5.2.0 样品驱动科研工作台已进入本机验收
+
+本节接续上面的计划冻结点。版本源码、实录、中文手册和课程已按[原计划](更新计划-v5.2.0.md)完成本轮实现。**先提供独立试用包和对照证据，用户验收前不切换在用版本、不推送 GitHub/CNB，也不更新发布渠道。** 真实研究库不得用于演练。工作台试用入口见[发行说明](发行说明-v5.2.0.md)、[普通和专业模式对照](观察-v5.2.0/逐页对照.html)、[人工试用材料](试用材料-v5.2.0.md)和[空白记录表](试用记录-v5.2.0.html)。
+
+### 继续前先确认工作树
+
+- 唯一仓库 `F:\new tool`，桌面源码及测试工作目录 `F:\new tool\desktop`。每次先核对 `git rev-parse --show-toplevel`。不要使用旧 CSV 目录、安装目录或候选成品作为开发目录。
+- 本轮进入时，当前分支 main 的 HEAD 为 `cdd937c17bff7f941a47bca4ddc9e4c287c572b2`，发布标签 v5.1.0 为 `a5451a37b5a8ec69f28e20dddeb79c7930307874`。实际索引与 HEAD 一致，但工作树已具有后续版本文件。以**临时索引**对照发布标签，初始时仅交接文末、原计划与四幅测试图片不同。直接对 HEAD 的大批增删不属于本轮新版差异。不要重置、全量暂存、整树清理或替用户提交。
+- 保护 `docs/更新计划-v5.2.0.md` 原件、已有交接段落及原本未跟踪的 `tests/rst_morph_djms_yys/morph.png`、`tests/rst_vol_czlnxu97/{iso,slice}.png`、`tests/rst_xrdm_qmb_coii/match.png`。根目录 Start.exe 继续指向旧验收版。5.2.0 要用新解压目录内的产品 EXE，不调用旧启动器。
+- 保留既有 v5.1.0 安装包与绿色包，[回退方案](迁移与回退-v5.2.0.md)要求在副本逐项核对。数据目录环境变量优先，切换前检查实际生效路径。现有发布标签、历史结果和旧版启动器均未改动。
+
+### 本轮入口和不可破坏的约定
+
+| 范围 | 本地入口 | 交接注意事项 |
+| --- | --- | --- |
+| 导航和教具 | `flutter_ui/lib/ui/command_registry.dart`、`studio_hub.dart`、`sample_workspace.dart`、`home_commands.dart`、`studio_example.dart` | 命令、标签、帮助和旧称共用一份定义。更名后核对 [195 个主命令及子操作](命令目录-v5.2.0.md)，同步课程和入口测试 |
+| 样品、导入、表格 | `studio_intake.dart`、`studio_sheet.dart`、`studio_sources.dart`、`workbench/intake.py`、`tables.py` | 当前文件、批量勾选、固定对照和图层分开。检查选页、谱块与 SHA-256，不随焦点扩大计算集合 |
+| 光谱 | `spectrum_document.dart`、`spectrum_sessions.dart`、`spectrum_view.dart`、`workbench/spectrum_workspace*.py` | 以项目、原件、通道、物理轴、父版本、区间和请求 ID 绑定。试算、应用和归档各有边界。恢复选区必须核对单位与实际点数。[接口细则](光谱工作区接口.md) |
+| 结构、显微、模型 | `studio_crystal.dart`、`studio_micro.dart`、`studio_diffraction.dart`、`calibration_review.dart` | 不丢位点平移和二面角约定。标尺、图层及草稿逐图独立。无匹配的衍射峰和未获质控放行的未知样浓度不能填零 |
+| 工作流与归档 | `studio_tasks.dart`、`workflow_studio.dart`、`workbench/batch_plans.py`、`workflow_recipes.py` | 复用冻结版本需再次预览。核对[任务中心](批量与任务中心-v5.2.0.md)中重试和回看对象，明确保留历史任务编号 |
+| 出版与保存 | `print_proof.dart`、`workbench/figure_proof.py`、`server/figure_delivery.py`、`server/export_destination.py` | 清单与版本绑定。路径来自本机文件选择器。票据单次、限时，不能写入项目。事务失败只撤回仍能确认归属的副本，参见[接口契约](API.md) |
+
+### Cospan 与 DeepSeek 实际协作记录
+
+工作区均为 `F:\new tool\desktop`，在 DSH NEXT → Cospan → All 按 Job ID 查找。批次短标签用于本表对照。路由为 `deepseek-official/deepseek-flash`，只读且 restricted。仅发送合成输入或有限词条，要求返回结构化输出。由 Codex 核对数量、规则和例外后纳入，无自动合并。合计 70 条独立测试样例、30 章入口映射和 18 条英文界面词条，返工的 2 条只计一次。
+
+| 短标签 | Job ID | 状态 | 实际采用范围 |
+| --- | --- | --- | --- |
+| range52 | `dsh-261226021549-a9214b` | done | 10 条闭区间与行号用例，纳入 spectrum_ranges.json |
+| layers52 | `dsh-261226022139-71a43a` | done | 14 条叠加兼容性用例，纳入 spectrum_layers.json |
+| intake52 | `dsh-261226030241-c231ba` | done | 8 条表格导入样例，先采纳 6 条，另 2 条需保留有意义的前导空格 |
+| intake52q | `dsh-261226030459-75f26b` | done | 只修订上述 2 条，加引号后合并为 intake_cases.json 的 8 条 |
+| proof52 | `dsh-261226032911-c9c0fc` | done | 16 条图层属性样例，5 条允许、11 条拒绝，纳入 artwork_cases.json |
+| raman52 | `dsh-261226035509-e82467` | done | 10 条拉曼单位和谱型样例，6 条允许、4 条拒绝，纳入 raman_reference_cases.json |
+| book52 | `dsh-261226041516-bb8125` | done | 30 章旧入口至新标签的逐项映射，对照命令注册表后用于 handbook.py |
+| header52 | `dsh-261226042648-3d9e9f` | done | 12 条参考谱文件头样例，4 条允许、8 条拒绝，纳入 raman_header_cases.json |
+| tabs52 | `dsh-261226052641-825dff` | done | 核对 18 条文档、检查器、来源和侧栏菜单词条及 3 组快捷键，纳入 documents.dart、studio_frame.dart |
+
+可用同一 ID 查看已完成结果，超时时先查原 ID。下一位维护者应先看最新核验记录及待测范围，继续指定问题，不重写已交付的功能。真实原件、个人信息、令牌和整个项目不交给外部模型。
+
+### 2026-12-26 · 界面复核与交付位置
+
+**当前试用 EXE** 为 `F:\new tool\_desktop_build\试用-v5.2.0-复核\晶体数据处理工具.exe`。这是一份独立的绿色版解压目录，解压后已核对程序版本和所有文件，交付时「工具数据」为空。保留同级文件，勿改绑根目录的启动器。首轮 `试用-v5.2.0` 另存，可能已有使用者数据，不能当作临时文件清理。两个目录之间不自动传数据。若另行配置过固定路径，请先核对实际数据位置。
+
+- 本轮选择 `_desktop_build/candidate-v5.2.0-of9rhy55` 中的绿色包及安装包。清单 SHA-256 为 `6712e9824da91689bb35a9950ef7753aa8f717662fe89d93acba29b64beb317e`，另有 `_desktop_build/Crystal-v5.2.0-trial.zip` 供人工任务。散列、检查明细和复测命令见[成品核验](成品核验-v5.2.0.md)及[原始核验项](成品核验-v5.2.0.json)。
+- 前版检查发现活动文档右端越界、短屏丢失警告和点数、收起面板后误输入不可见、同名文件任务难以区分以及展开任务时滚动状态报错。已在 `documents.dart`、`studio_frame.dart`、`spectrum_document.dart`、`spectrum_inspector.dart`、`spectrum_view.dart`、`studio_tasks.dart` 等界面模块修复。未确认的文字只保存在当前文档的运行状态中。不要把它加入方法配方、计算、导出、磁盘草稿或旧版本。
+- 晶体同步旋转在 `crystal_sync.dart` 缩小动态绘制边界并复用比例尺和符号。保留完整命中区域、深度顺序和科学坐标。八组画面逐像素一致。新增 `document_visibility_test.dart`、`spectrum_editing_test.dart`、`identity_lookup_test.dart` 和 `crystal_repaint_test.dart`，共 21 项。修正后的两个模式、12 组逻辑尺寸见[逐页对照](观察-v5.2.0/逐页对照.html)。
+- [集中回归](集中回归记录-v5.2.0.json)中 `post_review` 是最后源码快照。Flutter 904 项通过，Dart 分析 0 错误、0 警告，264 条提示。Python 210 个模块及 27 个兼容脚本全通过。首个候选之后 420 个应用与打包文件仅 12 个界面源文件变化，又跑了接口、打包、仓库文件和主题 4 个模块。打包后的运行时 48 项、5.2 场景与包完整性 19 项、独立窗口 4 项均通过。不要把后续小组核查重复累加到全套用例数。
+- 预留[人工试用](试用材料-v5.2.0.md)以及实际发版前的使用者确认。未安装、提交、推送、切换发布渠道或覆盖旧版。默认不下载材料。没有指定 RRUFF 532 nm 原始扫描、真人成对试用成绩、无开发环境的 Windows 机器、真实仪器、物理多屏和独立专业复核，均不得标为通过。
+- 两轮复核的首份百万点原谱可操作分别为 1.831 s、2.090 s。十万点首次找峰累计分别为 3.128 s、2.791 s，首轮超过 3 s。千位点晶胞旋转 54.14、54.78 FPS，球棍旋转 79.77、82.45 FPS。球棍绘图区比首包小 3.63%，禁止把提升全部归因于某项改动。暖机 400 次可见反馈均在 200 ms 内。原生启动与探针数据分列，详见[观察记录](观察-v5.2.0/README.md)。
+- 清理本轮校验用的临时副本与构建工作目录，保留测试证据、源文件、旧版回退材料、两个候选和两份试用目录。复测时使用脚本重建隔离环境。
+
+### 2026-12-26 · v5.2.0 发布交接
+
+用户在收到复核版试用入口后确认上传。以两端共同的 `v5.1.0` 为父提交，保留本地工作树、原启动器、原始研究库及四张未参与发布的本机图片。发布采用复核版原文件。105 份随包文档与对应版本源码生成结果一致，保留当时的记录。上传范围为源码、Windows 安装包和绿色包、SHA256SUMS.txt、中文手册及独立练习包。发布状态以 [GitHub](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.0) 和 [CNB](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) 为准。核验时间、摘要及尚未实测的范围见[成品核验](成品核验-v5.2.0.md)。

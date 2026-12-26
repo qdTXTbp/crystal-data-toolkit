@@ -1,3 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
+import 'print_proof.dart';
+import 'studio_controls.dart';
 import 'preset_buttons.dart';
 import 'publication_rules.dart';
 import 'dart:typed_data';
@@ -5,16 +9,20 @@ import 'package:flutter/material.dart';
 import 'tool_drafts.dart';
 import '../api.dart';
 
+part 'studio_publication.dart';
+
 class PublicationDialog extends StatefulWidget {
   const PublicationDialog(
       {super.key,
       required this.api,
       required this.project,
       this.templateTitle,
+      this.studio=false, this.english=false,
       this.records = const [],
       this.methods = const {},
       required this.record});
   final String? templateTitle;
+  final bool studio,english;
   final List records;
   final Map<String, String> methods;
   final Api api;
@@ -29,6 +37,23 @@ class _PublicationDialogState extends State<PublicationDialog> {
   double line = 1;
   bool mono = false, reverse = false, legend = true, busy = false;
   String? error;
+  final _page=GlobalKey<ProofFrameState>();
+  Map<String,dynamic> _appearance={};
+  final _undoStyle=<Map>[],_redoStyle=<Map>[];
+  Timer? _schedule;
+  int _revision=0,_fieldSeq=0;
+  String _section='paper';
+  bool _rendering=false,_queued=false,_invalidWidth=false;
+  List<Map> _layers=const [];
+  PrintProof? _proof;
+  final _panelScroll=ScrollController();
+  bool get useProof=>widget.studio&&!templateMode;
+  void _paint(VoidCallback update){if(mounted)setState(update);}
+  @override void dispose(){
+    _schedule?.cancel();
+    _panelScroll.dispose();
+    super.dispose();
+  }
   String footnote = '';
   static const extras = {
     'tiff': 'TIFF',
@@ -123,10 +148,16 @@ class _PublicationDialogState extends State<PublicationDialog> {
         width = 180;
       if (spectral != null) mono = spectral['palette'] == 'mono';
     }
-    image = widget.api.getBytes('$url&preview=1');
+    if(useProof){
+      if(saved?['appearance'] is Map)_appearance=Map<String,dynamic>.from(saved['appearance']);
+      _render(_revision);
+    }else{
+      image = widget.api.getBytes('$url&preview=1');
+    }
   }
 
   void change(VoidCallback update) {
+    if(useProof){_refreshStyle(update);return;}
     setState(() {
       update();
       error = null;
@@ -216,6 +247,14 @@ class _PublicationDialogState extends State<PublicationDialog> {
       if (mounted)
         change(() {
           record = next;
+          if(useProof){
+            _appearance={};
+            _layers=const [];
+            _section='paper';
+            _invalidWidth=false;
+            _fieldSeq++;
+            _proof=null;
+          }
           plot = PublicationControls.forData(next['data']);
           // Physical axis direction and notes belong to the selected measurement.
           reverse = record['data']?['axes']?['xReverse'] ??
@@ -287,6 +326,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if(useProof)return _studioPublication();
     final data = record['data'];
     final graph = plot;
     final grid = data['grid_plot'] != null;

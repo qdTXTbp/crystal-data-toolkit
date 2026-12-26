@@ -9,8 +9,11 @@ from .crystal_views import COLORS, MARKERS
 from .lattice import basis, indices, numeric
 
 
-def calculate(asset, options):
-    structure=read_structure(asset)
+def calculate(asset, options, *, structure=None):
+    if "studio" in options:
+        raise ValueError("此结果包含三维选点和有向角，请从晶体工作区恢复测量后另存。")
+    if structure is None:
+        structure=read_structure(asset)
     cell,matrix=basis(structure["cell"])
     hkl=indices(options.get("hkl"),"晶面")
     reps=options.get("reps",[1,1,1])

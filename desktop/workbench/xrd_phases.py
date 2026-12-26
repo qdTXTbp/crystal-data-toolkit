@@ -22,6 +22,13 @@ def instrument(raw):
     if not isinstance(raw,dict) or not isinstance(raw.get("name"),str):
         raise ValueError("请声明仪器或模拟方案名称。")
     params={"name":name(raw["name"],"方案名称",80)}
+    # Declared source only. Do not infer radiation from an assumed wavelength
+    # or add a new key to legacy profiles when no declaration was provided.
+    radiation = raw.get("radiation")
+    if radiation not in (None, ""):
+        if not isinstance(radiation, str):
+            raise ValueError("辐射源名称必须为文字。")
+        params["radiation"] = name(radiation, "辐射源", 60)
     for k,title,lo,hi in (("wavelength","波长 (Å)",.5,3),("zero","零点偏移 (°)",-2,2),
                           ("fwhm","半高宽 (°)",.02,5),("eta","洛伦兹比例",0,1)):
         params[k]=bounded(raw.get(k),title,lo,hi)

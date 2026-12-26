@@ -155,6 +155,14 @@ class ToolWindows extends ChangeNotifier {
         final parent = p.payload['parent'];
         final tool = p.key.tool;
         final allowed = switch (uri.path) {
+          '/api/desktop/figures/proof' =>
+              m['method']=='post' && path==uri.path && body?['project']==p.key.project &&
+              const {'publication','panels'}.contains(tool) && body?['kind']==tool &&
+              (const {'choose','discard'}.contains(body?['action']) ||
+                const {'save','preview'}.contains(body?['action']) &&
+                (tool=='panels' && body?['options']?['panels'] is List ||
+                 tool=='publication' && body?['results'] is List &&
+                   body?['results'].length==1 && body?['results'][0]==parent?['id'])),
           '/api/desktop/figures' => tool == 'panels' &&
               body?['project'] == p.key.project &&
               const {'export', 'preview'}.contains(body?['action']),
@@ -187,6 +195,7 @@ class ToolWindows extends ChangeNotifier {
         // Refuse a write from a stale snapshot after a library restore.
         if ((body?['action'] == 'save' ||
             path == '/api/desktop/project/analyze' ||
+            (path == '/api/desktop/figures/proof' && body?['action']=='preview') ||
             (tool == 'panels' && path == '/api/desktop/figures') ||
             (p.key.tool == 'publication' &&
                 m['method'] == 'get' &&
@@ -226,8 +235,8 @@ class ToolWindows extends ChangeNotifier {
               }
             }
           }
-          if (tool == 'panels' && path == '/api/desktop/figures') {
-            for (final panel in body!['panels']) {
+          if (tool == 'panels' && const {'/api/desktop/figures','/api/desktop/figures/proof'}.contains(path)) {
+            for (final panel in (body!['panels'] ?? body['options']['panels'])) {
               final id = panel['result'];
               final before = (p.payload['history'] as List)
                   .where((r) => r['id'] == id)

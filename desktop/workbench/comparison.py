@@ -25,7 +25,10 @@ def catalog(db):
                 continue
             meta=json.loads(row["metadata"])
             result.append({**{k:row[k] for k in ("project","id","name","kind","sample")},
-                           **({"sha256": row["sha256"]} if row["kind"] == "structure" else {}),
+                           **({"sha256": row["sha256"], "cell": meta.get("cell"),
+                               "space_group": meta.get("space_group")} if row["kind"] == "structure" else {}),
+                           **({"range": meta.get("range"), "points": meta.get("points"),
+                               "axis": meta.get("axis")} if row["kind"] == "xrd" else {}),
                            "prepared":prepared.get(row["id"],[]),"channels":meta.get("channels",[]),"conditions":meta.get("conditions",{}),
                            "observation":meta.get("observation",{})})
     return {"items":result}

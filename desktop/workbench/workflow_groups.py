@@ -145,6 +145,12 @@ def describe(asset, flow, reference=None, *, archived=False):
                 channel=channels[channel] if channel<len(channels) else None,unit=unit,reason=reason,
                 point=cond.get("point") or (meta.get("observation") or {}).get("测点"),
                 axis=meta.get("axis"),limits=meta.get("range"),conditions=conditions(meta))
+    if not record["unit"] and channel < len(channels) and kind in analysis.AXIS:
+        from .spectrum_workspace_source import _signal_unit
+        record["unit"] = _signal_unit(asset, channel, channels[channel], meta)[0] or None
+    if not record["reason"] and "basis" in spec and not archived:
+        from .workflow_recipes import incompatibility
+        record["reason"] = incompatibility(spec["basis"], record, signature, asset)
     if spec.get("output") and spec["output"][0]["op"]=="statistics":
         from .workflow_statistics import group_value
         record["group_value"]=group_value(spec["output"][0]["options"]["group_by"],record,meta)
@@ -170,14 +176,22 @@ def catalog(db,body):
     first,ref=describe(anchor,flow)
     if first["reason"]:
         raise ValueError(first["reason"])
-    items=[first]
-    for row in db.execute("""SELECT a.id,a.project,a.name,a.kind,a.metadata,p.name AS sample
+    items=[_review(anchor,first,flow)]
+    for row in db.execute("""SELECT a.id,a.project,a.name,a.kind,a.metadata,a.sha256,p.name AS sample
             FROM assets a JOIN projects p ON p.id=a.project WHERE a.kind=? AND a.id!=?
             AND EXISTS(SELECT 1 FROM tutorials WHERE project=a.project)=?
             ORDER BY a.project=? DESC,p.name,a.rowid""",(anchor["kind"],anchor["id"],
                 teaching(db,anchor["project"]),anchor["project"])):
-        items.append(describe(row,flow,ref)[0])
-    return dict(items=items)
+        items.append(_review(row,describe(row,flow,ref)[0],flow))
+    return dict(items=items,review="source-v1",template=flow["id"])
+
+
+def _review(row, info, flow):
+    # Freeze exactly the inspected name, source, measurement conditions, column
+    # mapping, template and version. Item order follows the user's selection.
+    payload = [row[k] for k in ("project","sample","id","name","kind","sha256","metadata")]
+    fingerprint = sha256(pack([payload,flow["id"],flow["version"],flow["spec"]]).encode()).hexdigest()
+    return dict(info,sha256=row["sha256"],review=fingerprint)
 
 
 def create(store,db,body):
@@ -201,6 +215,9 @@ def create(store,db,body):
         row=metadata(db,item["project"],item["asset"])
         seen.add(row["id"])
         info,signature=describe(row,flow,ref)
+        if "review" in body or "review" in item:
+            if body.get("review")!="source-v1" or item.get("review")!=_review(row,info,flow)["review"]:
+                raise ValueError(f"第 {i+1} 项在核对后已变化，请刷新并重新确认清单。")
         if info["reason"]:
             raise ValueError(f"第 {i+1} 项 · "+info["reason"])
         ref=ref or signature
@@ -261,7 +278,7 @@ def overview(db,group,run,ref=None):
         status="done" if len(done)==len(group["flow"]["spec"]["nodes"]) else "pending"
     item.update(run=run["id"],revision=run["revision"],status=status,steps=len(done),warnings=warnings,
                 error=error,sha256=row["sha256"],reviewed=state.get("reviewed",False),
-                replaced=state.get("replaced",[]),
+                replaced=state.get("replaced",[]),failures=state.get("failures",[]),
                 results={k:r["id"] for k,r in done.items() if k!="quality"})
     if "trend_review" in state:
         from .workflow_series import verify_pending
@@ -431,7 +448,13 @@ def handle(store,body,folder=None,*,deliver=None):
                 json_array_length(g.members) AS total,t.title,t.version FROM workflow_groups g
                 JOIN workflow_templates t ON t.id=g.template WHERE g.project=? ORDER BY g.rowid DESC""",(project,))]}
         if action=="catalog":
-            return catalog(db,body)
+            import shutil
+            listing = catalog(db,body)
+            try:
+                listing["free_bytes"] = shutil.disk_usage(store.path.parent).free
+            except OSError:
+                listing["free_bytes"] = None
+            return listing
         if action=="start":
             return status(db,create(store,db,body))
         db.execute("BEGIN IMMEDIATE" if action in ("replace","cancel","resume") else "BEGIN")
@@ -457,6 +480,8 @@ def handle(store,body,folder=None,*,deliver=None):
             return run["state"]["peak_review"]
         if action in ("step","review","retry"):
             run=member(db,group,body.get("run"))
+            if action=="retry":
+                wf.verify_state(db,run,restoring=True)
         else:
             raise ValueError("未知多样品操作。")
     return advance(store,group,run,body)
@@ -595,7 +620,7 @@ def resolve_plate(store,group,plate,progress):
     return cfg,records,titles,sources
 
 
-def report(store,group,body,folder,progress=None):
+def report(store,group,body,folder,progress=None,*,before_commit=None):
     from . import outputs,publication,workflow_reports,report_recovery
     from core.output import discard_created
     from os import fstat, path as fs_path
@@ -642,6 +667,9 @@ def report(store,group,body,folder,progress=None):
             png=render_plate(True)
             summary["plate_image"]=b64encode(png).decode("ascii")
         model=workflow_reports.compose(group,config,summary)
+        if body.get("review_delivery") is True:
+            from .figure_proof import workflow_review
+            summary["delivery_review"] = workflow_review(store, group, config, summary, model["title"])
         return dict(summary,report_title=model["title"],sections=model["sections"],formats=config["formats"])
     if not summary["completed"] or body.get("token")!=summary["token"]:
         raise ValueError("请先按当前进度和版式重新预览，至少需一份完成记录。")
@@ -769,7 +797,8 @@ def report(store,group,body,folder,progress=None):
             raise OSError("报告文件已变化，停止发布。")
         pending.rename(path)
         published=True
-        output=outputs.register_created(store,group["project"],"batch",path,links,owner)
+        output=outputs.register_created(store,group["project"],"batch",path,links,owner,
+                                        **({"before_commit":before_commit} if before_commit is not None else {}))
     except Exception as exc:
         if resume and isinstance(exc,Cancelled):
             resume.clean()

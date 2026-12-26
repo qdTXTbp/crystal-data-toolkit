@@ -56,12 +56,19 @@ Future<_FileActionsApi> _openInspector(WidgetTester t) async {
   final api = _FileActionsApi(folder.path);
   addTearDown(api.lessons.close);
   addTearDown(api.close);
+  addTearDown(() async {
+    await t.pumpWidget(const SizedBox.shrink());
+    await t.pump();
+  });
   await t.pumpWidget(MaterialApp(
     theme: buildTheme(Tok.light, Brightness.light),
     home: HomePage(tok: Tok.light, onSetTheme: (_) {}, service: api),
   ));
   await t.pumpAndSettle();
-  await _click(t, find.text('数据').first);
+  await _click(t, find.byKey(const Key('area-data')));
+  await t.enterText(find.byKey(const Key('directory-search')), '快速文件');
+  await t.pumpAndSettle();
+  await _click(t, find.byKey(const Key('cmd-files')));
   await _click(t, find.text('展开（坐标轴 / 峰参数 / 图面）'));
   return api;
 }

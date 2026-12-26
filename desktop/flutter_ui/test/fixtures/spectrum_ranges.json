@@ -1,0 +1,12 @@
+[
+  {"id":"increasing_negative_exact","x":[-10,-5,0,5,10],"from":-5,"to":5,"rows":[1,2,3]},
+  {"id":"increasing_decimal_between","x":[0.1,0.25,0.5,0.75,1,1.4],"from":0.2,"to":0.8,"rows":[1,2,3]},
+  {"id":"increasing_reverse_clip","x":[-2,-1.5,-1,0,1,2,3],"from":5,"to":-1.5,"rows":[1,2,3,4,5,6]},
+  {"id":"increasing_select_all","x":[3,5,8,13,21,34],"from":1,"to":40,"rows":[0,1,2,3,4,5]},
+  {"id":"increasing_no_match","x":[-3,-1.2,0.4,2.8,5.1,9.6],"from":6,"to":9,"rows":[]},
+  {"id":"decreasing_exact_endpoints","x":[100,80,60,40,20,0],"from":80,"to":40,"rows":[1,2,3]},
+  {"id":"decreasing_single_hit","x":[12.5,9.75,6.25,3.5,1.25],"from":5.5,"to":7.5,"rows":[2]},
+  {"id":"decreasing_negative_between","x":[-1,-2.5,-4,-5.5,-7,-8.5,-10],"from":-1.75,"to":-6.25,"rows":[1,2,3]},
+  {"id":"decreasing_clip_reverse","x":[20,15,10,5,0,-5,-10],"from":12,"to":-30,"rows":[2,3,4,5,6]},
+  {"id":"decreasing_select_all","x":[7,6.5,5.25,4,2.75,1.5],"from":-100,"to":100,"rows":[0,1,2,3,4,5]}
+]

@@ -40,6 +40,10 @@ def compute(request, content, stream):
     if (kind not in analysis.AXIS or suffix not in analysis.TEXT or
             hashlib.sha256(content).hexdigest() != request["sha256"]):
         raise ValueError("谱图来源或完整性校验失败。")
+    if action == "workspace":
+        from .spectrum_workspace_engine import run
+        stream.send(run(kind, content, request["options"]))
+        return {"operation": request["options"]["operation"]}
     mapping = request.get("mapping")
     if action == "check":
         return large.check_text("spectrum" + suffix, kind, content, mapping)

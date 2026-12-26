@@ -1,0 +1,238 @@
+{
+  "cordierites": {
+    "1527410": {
+      "cell": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 12,
+        "positions": 120,
+        "sites": 132
+      },
+      "issues": [
+        "partial",
+        "shared"
+      ],
+      "reference_sha256_lf": "3510849a68d7ff2d641f7962262c7ce1a080975cec0d1a67d366be32b28268a3",
+      "slab_001": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 4,
+        "positions": 28,
+        "sites": 32
+      },
+      "volume_A3": 1552.9169610899999,
+      "volume_abs_error_A3": 0.0
+    },
+    "9001410": {
+      "cell": {
+        "max_element_sum_abs_error": 1.7763568394002505e-15,
+        "max_occupancy": 1.0,
+        "mixed": 18,
+        "positions": 60,
+        "sites": 78
+      },
+      "issues": [
+        "label",
+        "partial",
+        "shared"
+      ],
+      "reference_sha256_lf": "f31bd150a179ae2523b956fc85625cec9c82285940a659d45a53fcf2066c9081",
+      "slab_001": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 6,
+        "positions": 18,
+        "sites": 24
+      },
+      "volume_A3": 780.4059035478081,
+      "volume_abs_error_A3": 0.0
+    },
+    "9002408": {
+      "cell": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 8,
+        "positions": 132,
+        "sites": 140
+      },
+      "issues": [
+        "partial",
+        "shared"
+      ],
+      "reference_sha256_lf": "6f278495549522e107dedc3f6a02992e33bbe7f16258f807d8aaaa106491b376",
+      "slab_001": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 0,
+        "positions": 30,
+        "sites": 30
+      },
+      "volume_A3": 1552.8209257440003,
+      "volume_abs_error_A3": 0.0
+    },
+    "9005784": {
+      "cell": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.005,
+        "mixed": 8,
+        "positions": 128,
+        "sites": 144
+      },
+      "issues": [
+        "occupancy_invalid",
+        "partial",
+        "shared"
+      ],
+      "reference_sha256_lf": "c03b256d807806508918c90b409de3293d8be35106da70a61addd936419042d8",
+      "slab_001": {
+        "max_element_sum_abs_error": 0.0,
+        "max_occupancy": 1.0,
+        "mixed": 0,
+        "positions": 28,
+        "sites": 28
+      },
+      "volume_A3": 1553.0775516619997,
+      "volume_abs_error_A3": 0.0
+    }
+  },
+  "geometry": {
+    "angle_deg": {
+      "count": 30,
+      "max_abs_error": 0.000811847967369772,
+      "tolerance": 0.02
+    },
+    "d_A": {
+      "count": 15,
+      "max_abs_error": 8.881784197001252e-16,
+      "tolerance": 1e-08
+    },
+    "distance_A": {
+      "count": 45,
+      "max_abs_error": 1.610856866118837e-05,
+      "tolerance": 0.0002
+    },
+    "torsion_deg": {
+      "count": 15,
+      "max_abs_error": 1.3108169980569073e-06,
+      "tolerance": 0.02
+    }
+  },
+  "gsas_frozen": {
+    "counts": {
+      "checked_files": 7,
+      "hkl_count": 13,
+      "independent_sigma": false,
+      "max_angle": 4.911449480005103e-06,
+      "max_d": 5.000000000032756e-06,
+      "max_fwhm": 8.267557434590844e-06,
+      "points": 2201,
+      "rmse": 113.5982333854271,
+      "used": 2200,
+      "zero_deg": 0.0
+    },
+    "excluded": {
+      "checked_files": 7,
+      "hkl_count": 13,
+      "independent_sigma": true,
+      "max_angle": 4.911449480005103e-06,
+      "max_d": 5.000000000032756e-06,
+      "max_fwhm": 9.031086683541911e-06,
+      "points": 2201,
+      "rmse": 98.2905742233202,
+      "used": 2159,
+      "zero_deg": 0.036
+    },
+    "sigma": {
+      "checked_files": 7,
+      "hkl_count": 13,
+      "independent_sigma": true,
+      "max_angle": 4.911449480005103e-06,
+      "max_d": 5.000000000032756e-06,
+      "max_fwhm": 9.031086683541911e-06,
+      "points": 2201,
+      "rmse": 113.66757903677836,
+      "used": 2200,
+      "zero_deg": 0.036
+    }
+  },
+  "historical_only": {
+    "external_input_rerun": false,
+    "ill_hkl": 89,
+    "ill_native": 2678,
+    "ill_reported_wR_delta_pp": 9.814308494782154e-07,
+    "ill_xye": 2679,
+    "jasco_legacy_expected_files": 4,
+    "jasco_modern_expected_files": 8,
+    "jasco_modern_file_points": {
+      "ftir_test.jws": 12447,
+      "uvvis_abs.jrs": 61,
+      "uvvis_abs.jws": 61,
+      "uvvis_sb_ref.jws": 21,
+      "uvvis_sb_sample.jws": 21,
+      "uvvis_trans.jws": 61
+    },
+    "jasco_modern_total": 12672
+  },
+  "jasco_synthetic": {
+    "JASCO-合成参考.jrs": {
+      "code": 9,
+      "exact_jcamp_and_csv": true,
+      "native_limits": [
+        700.0,
+        500.0
+      ],
+      "points": 41,
+      "sha256": "3a45bc6a2a48d0c36d2460a377958295b93b98d4ab5a264e24e9e44fe86e1ff6",
+      "x_unit": "nm",
+      "y_unit": ""
+    },
+    "JASCO-合成样品.jws": {
+      "code": 10,
+      "exact_jcamp_and_csv": true,
+      "native_limits": [
+        700.0,
+        500.0
+      ],
+      "points": 41,
+      "sha256": "10381903f1b784df4f8d2b8211d7f7afda0983193425897efe026ee897685d90",
+      "x_unit": "nm",
+      "y_unit": ""
+    }
+  },
+  "raman_measured": {
+    "files": {
+      "CZ_Raman.dat": {
+        "peaks": 7,
+        "points": 1814,
+        "sha256": "f5d39f08cb53b260d8bd470165939fabdf866585084766fe03a7d20f2937b15a",
+        "strongest_cm_inverse": 464.08
+      },
+      "Diamond_Raman.dat": {
+        "peaks": 1,
+        "points": 1984,
+        "sha256": "0f8c4f2667f78aa364387ac42b33b0edba8b59c8f21f45cc25ecc1fcf4e4c07c",
+        "strongest_cm_inverse": 1331.45
+      },
+      "Quartz_Raman.dat": {
+        "peaks": 3,
+        "points": 1814,
+        "sha256": "1dd165312f7abe5392b8279bd33388825d6067900ffd24502e2219b01e96a5d2",
+        "strongest_cm_inverse": 464.08
+      },
+      "SiC_Raman.dat": {
+        "peaks": 4,
+        "points": 1814,
+        "sha256": "46532c2cf8fe20698e93348cdae52fb4af1bf7efdb256eff93d211f90ea902a4",
+        "strongest_cm_inverse": 776.909
+      }
+    },
+    "full_scan_parameters": {
+      "distance": 10,
+      "threshold": 5
+    },
+    "measurement": {
+      "laser_nm": 532,
+      "power_mw": 1
+    }
+  }
+}

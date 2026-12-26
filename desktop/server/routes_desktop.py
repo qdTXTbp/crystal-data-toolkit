@@ -151,6 +151,15 @@ def quantitation_preview(body):
     return dict(data, review_sha256=quantitation.review_digest(anchor, params, data, inputs))
 
 
+def spectrum_workspace(body):
+    from workbench.spectrum_workspace import request
+    # Admit under the same lock used by data-root changes. Computation and
+    # cancellation run outside it, with a fixed store and output root.
+    with PROJECT_LOCK:
+        task = request(store(), Path(settings.data_root()), body)
+    return task()
+
+
 def spectrum_preview(body):
     import base64
     from workbench import preprocessing,publication
@@ -256,6 +265,14 @@ def project_presets(body):
         except (ValueError,OSError,AttributeError):
             continue
     return {"items":items}
+
+
+def inspect_document(body):
+    from workbench import intake
+    path = Path(body.get("path") or "")
+    if path.suffix.lower() not in curve_import.TEXT:
+        raise ValueError("请选择本地分隔文本。")
+    return intake.inspect(path, _read_asset(path), body.get("mode"))
 
 
 def project_check(body):
@@ -418,6 +435,13 @@ def project_add(body, *, _job=None, _store=None):
     entries = body.get("paths", [])
     if not isinstance(entries, list) or not 1 <= len(entries) <= 500:
         raise ValueError("请为样品选择 1–500 个文件。")
+    reviewed = body.get("reviewed_files", {})
+    if not isinstance(reviewed, dict) or any(k not in entries for k in reviewed):
+        raise ValueError("预览与确认的文件集合不一致。")
+    layouts = body.get("table_selections")
+    if layouts is not None and (body.get("kind") != "table" or not isinstance(layouts, dict)
+                               or set(layouts) != {s for s in entries if Path(s).suffix.lower() in curve_import.TEXT}):
+        raise ValueError("请逐文件确认表格列与表头。")
     if "workspace_sha256" in body:
         if len(entries) != 1:
             raise ValueError("一次只能归档一个工作区文件。")
@@ -443,6 +467,8 @@ def project_add(body, *, _job=None, _store=None):
             if _job:
                 _job.next_file(index, len(entries))
             content = _read_asset(path)
+            if raw in reviewed and hashlib.sha256(content).hexdigest() != reviewed[raw]:
+                raise ValueError("拖入文件已发生变化，请重新检查。")
             if "workspace_sha256" in body and hashlib.sha256(content).hexdigest() != body["workspace_sha256"]:
                 raise ValueError("工作区文件已变更，请退出后重新核对归档来源。")
             mapping = body.get("mapping")
@@ -468,6 +494,9 @@ def project_add(body, *, _job=None, _store=None):
                 if read(content, body["kind"], mapping) is None:
                     curve = analysis.parse_curve(content, mapping)
                     _validate_axis(body["kind"], curve)
+            elif body.get("kind") == "table" and layouts is not None and raw in layouts:
+                from workbench import intake
+                mapping = intake.mapping(content, layouts[raw])
             elif path.suffix.lower() == ".spc":
                 choices = body.get("spc_selections")
                 choice = choices.get(raw) if isinstance(choices, dict) else None
@@ -574,6 +603,14 @@ def crystal_view_preview(body):
     return dict(params=params, data=data)
 
 
+def crystal_workspace(body):
+    from workbench.crystal_workspace import handle
+    # Pin the library at admission without serialising geometry and camera work.
+    with PROJECT_LOCK:
+        db = store()
+    return handle(db, body)
+
+
 def section_preview(body):
     from workbench.crystal_section import calculate
     from workbench.store import input_record
@@ -659,10 +696,14 @@ def absorption_bands(body):
 
 def microscopy(body):
     from workbench import microscopy as micro
+    if body.get("action") == "inspect":
+        return micro.inspect_photo(body["photo"])
     db=store()
     asset=db.asset(body["project"],body["asset"])
+    if body.get("action") == "document":
+        return micro.document(asset, body.get("asset_sha256"))
     if body.get("action")=="image":
-        return micro.photo(asset,full=True)
+        return dict(micro.photo(asset,full=True), asset_sha256=asset["sha256"])
     if body.get("action")!="preview":
         raise ValueError("请选择加载显微图或预览测量。")
     params,data=micro.calculate(asset,body.get("options"))
@@ -761,12 +802,17 @@ def project_catalog(q):
 
 
 def project_observe(body):
-    from workbench.gemology import snapshot
+    from workbench.gemology import related_sources, snapshot
     from uuid import uuid4
     db = store()
     project = body["project"]
     db.overview(project)
-    content = snapshot(body["fields"],body.get("photo"))
+    related = related_sources(db, project, body.get("related", []))
+    content = snapshot(body["fields"], body.get("photo"), related=related)
+    if "photo_sha256" in body:
+        import json
+        if not body["photo_sha256"] or body["photo_sha256"] != json.loads(content).get("photo_sha256"):
+            raise ValueError("照片在预览后已变更，请重新选择并查看。")
     item = db.import_file(project, f"观察-{uuid4().hex[:12]}.json", "gem",content)
     return db.calculate(project,item["id"],"gem",{})
 
@@ -922,6 +968,11 @@ def project_outputs(body):
     raise ValueError("未知导出记录操作。")
 
 
+def figure_proof(body):
+    from .figure_delivery import handle
+    return handle(store(), settings.data_root(), body)
+
+
 def desktop_figures(body):
     import base64
     from workbench.figures import build
@@ -1051,6 +1102,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/protection"): project_protection,
     ("POST", "/api/desktop/crystallography/index"): cif_search,
     ("POST", "/api/desktop/crystallography/view"): crystal_view_preview,
+    ("POST", "/api/desktop/crystallography/workspace"): crystal_workspace,
     ("POST", "/api/desktop/crystallography/section"): section_preview,
     ("POST", "/api/desktop/crystallography/width"): line_width_preview,
     ("POST", "/api/desktop/extensions"): extensions,
@@ -1084,6 +1136,7 @@ ROUTES = {
     ("POST", "/api/desktop/project/opus/export"): project_opus_export,
     ("POST", "/api/desktop/project/issues"): project_issues,
     ("POST", "/api/desktop/project/xlsx"): project_xlsx,
+    ("POST", "/api/desktop/documents/inspect"): inspect_document,
     ("POST", "/api/desktop/project/import"): project_add,
     ("POST", "/api/desktop/project/open"): project_open,
     ("GET", "/api/desktop/project/result"): project_log,
@@ -1096,6 +1149,7 @@ ROUTES = {
     ("POST", "/api/desktop/spectroscopy/beam"): beam_correction,
     ("POST", "/api/desktop/spectroscopy/window"): spectrum_window,
     ("POST", "/api/desktop/spectroscopy/preview"): spectrum_preview,
+    ("POST", "/api/desktop/spectroscopy/workspace"): spectrum_workspace,
     ("POST", "/api/desktop/spectroscopy/quantitation"): quantitation_preview,
     ("POST", "/api/desktop/instruments/compare"): vendor_comparison,
     ("POST", "/api/desktop/instruments/profiles"): instrument_profiles,
@@ -1110,6 +1164,7 @@ ROUTES = {
     ("POST", "/api/desktop/spectroscopy/fits"): fit_catalog,
     ("POST", "/api/desktop/documents"): desktop_documents,
     ("POST", "/api/desktop/figures"): desktop_figures,
+    ("POST", "/api/desktop/figures/proof"): figure_proof,
     ("POST", "/api/desktop/project/identity"): project_identity,
     ("POST", "/api/desktop/project/source"): project_source,
     ("POST", "/api/desktop/project/outputs"): project_outputs,

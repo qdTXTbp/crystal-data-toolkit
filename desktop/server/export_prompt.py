@@ -119,6 +119,10 @@ def plan_for(method, path, arg):
         return None
     route = path.removeprefix("/api/desktop/")
     action = arg.get("action")
+    if route == "figures/proof" and action == "choose":
+        tag = {"publication": "出版图表", "report": "样品报告", "panels": "多子图", "workflow": "工作流报告"}.get(_value(arg, "kind"))
+        if tag:
+            return _named(arg, tag, "html" if arg["kind"] == "report" else "zip")
     if route in _SERIES:
         return _named(arg, _SERIES[route], "zip")
     if route == "project/issues":
@@ -145,6 +149,8 @@ def plan_for(method, path, arg):
         return _FOLDER
     if action != "export":
         return None
+    if route == "spectroscopy/workspace" and arg.get("format") in ("csv", "svg"):
+        return _named(arg, "光谱选区", arg["format"])
     if route == "spectroscopy/window":
         return _FOLDER if arg.get("background") is True else _named(arg, "谱图实测点", "csv")
     if route == "workflows/groups":

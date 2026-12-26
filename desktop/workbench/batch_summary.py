@@ -59,6 +59,10 @@ def summarize(store, info, spec, window=None, consume=None):
             trace["output_sha256"] != sha256(pack(result["data"]).encode()).hexdigest()):
             raise ValueError(f"第 {index} 项批次来源或结果校验失败。")
         data = result["data"]
+        if scope := data.get("workspace"):
+            row.update({"选区下限": scope["range"][0], "选区上限": scope["range"][1],
+                        "横轴单位": scope["source"]["x_unit"], "信号单位": scope["output_unit"] or "未注明",
+                        "采样点数": scope["points"]})
         from .acquisition_receipts import summary as receipt_summary
         row.update(receipt_summary(trace["inputs"][0]))
         row.update({"原件 SHA-256": trace["inputs"][0]["sha256"], "版本": trace["version"],

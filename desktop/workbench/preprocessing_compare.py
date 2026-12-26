@@ -8,7 +8,7 @@ from .store import pack
 
 COLUMNS = ("x", "grid_raw", "background", "corrected", "removed", "processed")
 BASELINES = {"none": "未扣底", "linear": "端点直线", "asls": "AsLS", "snip": "SNIP",
-             "poly": "多项式", "adaptive": "迭代削峰多项式"}
+             "poly": "多项式", "adaptive": "迭代削峰多项式", "anchors": "手动折线锚点"}
 NORMALIZATION = {"none": "无", "max": "最大绝对值", "area": "绝对面积", "l2": "L2"}
 
 

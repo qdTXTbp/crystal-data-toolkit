@@ -41,6 +41,11 @@ class _WorkflowDraft {
         channel < 0 ||
         (channels.isEmpty ? channel != 0 : channel >= channels.length))
       return false;
+    final basis=raw['basis'];
+    if(basis!=null&&(basis is! Map||basis['kind']!=asset['kind']||basis['channel']!=channel||
+       basis['version'] is! int||basis['operation'] is! String||
+       !['source_sha256','result_sha256','mapping_sha256'].every((k)=>basis[k] is String&&
+           RegExp(r'^[0-9a-f]{64}$').hasMatch(basis[k]))))return false;
     final allowed = {'quality', ..._kinds[asset['kind']]!};
     final seen = {'source'};
     for (final node in raw['nodes']) {
@@ -101,7 +106,8 @@ enum _WorkflowChoice { keep, discard }
 
 Future<_WorkflowChoice?> _leaveWorkflow(
     BuildContext context, _WorkflowDraft? draft,
-    {bool importing = false, bool restoring = false}) {
+    {bool importing = false, bool restoring = false,bool english=false}) {
+  String t(String zh,String en)=>english?en:zh;
   final canSave = draft != null && draft.warning == null && !restoring;
   final replace = draft?.saved != null && draft?.editing != true;
   return showDialog<_WorkflowChoice>(
@@ -109,43 +115,43 @@ Future<_WorkflowChoice?> _leaveWorkflow(
     barrierDismissible: false,
     builder: (ctx) => AlertDialog(
       title: Text(importing
-          ? '切换到新原件？'
+          ? t('切换到新原件？','Switch sources?')
           : restoring
-              ? '恢复本机草稿？'
-              : '工作流有未保存的更改'),
+              ? t('恢复本机草稿？','Restore the local draft?')
+              : t('工作流有未保存的更改','Unsaved workflow changes')),
       content: Text([
         if (restoring)
-          '恢复草稿会放弃当前编辑。'
+          t('恢复草稿会放弃当前编辑。','Restoring replaces current edits.')
         else if (importing)
-          '导入成功后会新建流程。'
+          t('导入成功后会新建流程。','A successful import starts a new workflow.')
         else
-          '离开前请选择如何处理当前编辑。',
+          t('离开前请选择如何处理当前编辑。','Choose what to do with these edits before leaving.'),
         if (canSave)
-          '草稿只保存在本机，包含节点参数、排版与画布位置。'
+          t('草稿只保存在本机，包含节点参数、排版与画布位置。','Drafts stay on this computer and include node settings, layout and canvas positions.')
         else if (!restoring)
-          '保存为模板后可以继续使用。',
-        if (canSave && replace) '此原件已有一份本机草稿，保留当前编辑会覆盖它。',
-        '已保存的模板和任务不受影响。'
-      ].join()),
+          t('保存为模板后可以继续使用。','Save as a template to reuse the settings.'),
+        if (canSave && replace) t('此原件已有一份本机草稿，保留当前编辑会覆盖它。','Keeping these edits replaces the previous local draft for this source.'),
+        t('已保存的模板和任务不受影响。','Saved templates and tasks stay unchanged.')
+      ].join(english?' ':'')),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: Text(importing ? '返回编辑' : '继续编辑')),
+            child: Text(importing ? t('返回编辑','Back to editor') : t('继续编辑','Keep editing'))),
         TextButton(
             onPressed: () => Navigator.pop(ctx, _WorkflowChoice.discard),
             child: Text(importing
-                ? '继续导入'
+                ? t('继续导入','Continue import')
                 : restoring
-                    ? '放弃更改并恢复'
-                    : '放弃更改')),
+                    ? t('放弃更改并恢复','Discard edits and restore')
+                    : t('放弃更改','Discard edits'))),
         if (canSave)
           FilledButton(
               onPressed: () => Navigator.pop(ctx, _WorkflowChoice.keep),
               child: Text(replace
-                  ? '替换本机草稿'
+                  ? t('替换本机草稿','Replace draft')
                   : importing
-                      ? '保留草稿并导入'
-                      : '保留草稿')),
+                      ? t('保留草稿并导入','Keep draft and import')
+                      : t('保留草稿','Keep draft'))),
       ],
     ),
   );

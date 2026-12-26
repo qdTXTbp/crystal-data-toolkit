@@ -62,6 +62,9 @@ def ui_paths():
                     check("结果与报告导出入口齐全", {"csv", "json", "report"} <= kinds)
                     out.update("/api/desktop/project/" + kind for kind in kinds)
                     text = text.replace(dynamic, "")
+            # A URI prefix comparison is not a request. Keep literal calls
+            # to the same path (including trailing slashes) under test.
+            text = re.sub(r"\.path\.startsWith\(\s*'/api/[A-Za-z0-9_/-]+/'\s*\)", "", text)
             out |= set(re.findall(r"'(/api/[A-Za-z0-9_/\-]+)", text))
     return out
 

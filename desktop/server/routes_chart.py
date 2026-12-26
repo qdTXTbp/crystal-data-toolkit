@@ -3,6 +3,7 @@
 
 图表本体在 charts.py（纯 SVG 生成，无 GUI 依赖），这里只做"数据 → 图形参数"的翻译。
 """
+import base64
 import math
 import os
 import tempfile
@@ -10,7 +11,8 @@ import tempfile
 import charts
 
 from .core import series, active_spectrum
-from .curve_query import axis_key, clipped, explicit_paths, options, selected_peaks, window
+from .curve_query import (axis_key, check_export, clipped, describe, explicit_paths,
+                          export_scope, options, selected_peaks, window)
 
 
 def _need(n, have, what):
@@ -107,6 +109,8 @@ def chart(q):
         raise ValueError("当前曲线与请求的文件不一致，请重新选择。")
     path = explicit or active_spectrum(q)
     limits, style = window(q), options(q)
+    metadata = q.get("fmt") == ["png"] and q.get("meta") == ["1"]
+    scope = export_scope(q, chart=True) if metadata else None
     ternary_pts = None
     if kind == "ternary":
         if limits or "paths" in q:
@@ -123,7 +127,7 @@ def chart(q):
         import svgkit
         svg, _info = svgkit.plot_svg(
             [(lab, xs, ys, "#1a5fb4")], title=title or lab,
-            xlabel=xlabel or "", ylabel="Intensity")
+            xlabel=xlabel or "", ylabel="Intensity", x_range=limits, full_resolution=True)
     elif kind == "stem":
         # 峰棒图的标准用法是"峰位列表"，不是连续谱——直接喂整条曲线会变成栅栏
         found = _peaks(ser[0], style, limit=40)
@@ -201,7 +205,12 @@ def chart(q):
             tmp = os.path.join(directory, "chart.png")
             svgpreview.render(svg, tmp, scale=2)
             with open(tmp, "rb") as fh:
-                return fh.read()
+                png = fh.read()
+            if scope is None:
+                return png
+            check_export({**q, "confirmation": [scope["confirmation"]]}, chart=True)
+            return {"png": base64.b64encode(png).decode("ascii"),
+                    "chart_preview": scope["chart_preview"], **describe(xlabel, limits, style)}
     out = {"type": kind, "svg": svg, "window": list(limits) if limits else None}
     if ternary_pts is not None:
         out["points"] = ternary_pts
@@ -222,7 +231,8 @@ def chart_export(q):
     fmt = str(q.get("fmt", ["png"])[0]).lower()
     if fmt not in ("png", "svg", "pdf"):
         raise ValueError("只支持 png / svg / pdf")
-    out = chart(dict(q, fmt=["svg" if fmt == "pdf" else fmt]))
+    check_export(q, chart=True)
+    out = chart(dict(q, fmt=["svg" if fmt == "pdf" else fmt], meta=["0"]))
     kind = out.get("type", "chart") if isinstance(out, dict) else str(q.get("type", ["chart"])[0])
     try:
         import jws2csv as _J
@@ -244,6 +254,7 @@ def chart_export(q):
                     image.convert("RGB").save(temporary, "PDF", resolution=300.0)
         else:
             temporary.write_bytes(out)
+        check_export(q, chart=True)
     return {"saved": str(final), "path": str(final), "fmt": fmt, "type": kind}
 
 

@@ -1,0 +1,5890 @@
+{
+ "origin": {
+  "candidate": "candidate-v5.1.0-pwhqql30",
+  "sha256sums": "cabc71fc0040b7ec05f3ba08522297f049c543a64f9bafaef108b51e23ae7b75",
+  "portable_zip": "36cfddbe1e0f932298691f403b9a8e6e70598dc4b56f40c94615ff2bd258472d",
+  "application": "7af11f0810acdabcfb63738190cba667643cc7ed17ead27073892798931c878e",
+  "server": "6bab104b2aaae2be7c94d12f46cd52a5473a6b214e9c449580f264e474973438",
+  "app_so": "fcd100e18930facef8cc0528e69b21cc4e0418152ac6150d35a036f6cf81bdb1",
+  "utc": "2026-12-26T02:41:29.631253+00:00",
+  "os": 26300,
+  "ui": {
+   "source": "a5451a37b5a8ec69f28e20dddeb79c7930307874",
+   "dart_files": 135,
+   "tree_sha256": "e4568b84d516a8dab923adfaf4766ae8245aa7f41ba113c7b54646e36462ae73",
+   "flutter": "3.50.1",
+   "harness_sha256": "d23837c75921eee077cfcb8d194d817cf69441c3583ab3b482fadb406ea1359d"
+  }
+ },
+ "native": [
+  {
+   "utc": "2026-12-26T02:33:09.215855+00:00",
+   "run": "observe52-sqcb_r81",
+   "ready_ms": 2565.1,
+   "desktop": "inactive",
+   "dpi": 240,
+   "client": [
+    3168,
+    1812
+   ],
+   "clicks": [
+    {
+     "ms": 2826.9,
+     "label": "拉曼光谱\n扣除基线，核对 464 与 608 cm⁻¹ 双峰。",
+     "x": 1101,
+     "y": 1171
+    },
+    {
+     "ms": 4162.4,
+     "label": "预处理",
+     "x": 1676,
+     "y": 290
+    },
+    {
+     "ms": 4822.8,
+     "label": "④ 背景扣除\n不扣背景",
+     "x": 646,
+     "y": 1220
+    },
+    {
+     "ms": 5439.1,
+     "label": "端点连线",
+     "x": 656,
+     "y": 1132
+    },
+    {
+     "ms": 6106.9,
+     "label": "预览处理",
+     "x": 2427,
+     "y": 1652
+    },
+    {
+     "ms": 6774.3,
+     "label": "保存为新结果",
+     "x": 2743,
+     "y": 1652
+    },
+    {
+     "ms": 7685.0,
+     "label": "找峰",
+     "x": 1177,
+     "y": 290
+    },
+    {
+     "ms": 8306.9,
+     "label": "分析并保存",
+     "x": 1940,
+     "y": 1081
+    },
+    {
+     "ms": 9243.2,
+     "label": "结果表",
+     "x": 1312,
+     "y": 917
+    }
+   ],
+   "home_ms": 2826.9,
+   "home": [
+    "晶体数据处理工具\nv5.1.0  /  科研工作台",
+    "晶体数据处理工具标志",
+    "导入数据",
+    "搜索工具 · Ctrl+K",
+    "工具与设置",
+    "导入",
+    "处理",
+    "分析",
+    "制图",
+    "报告",
+    "晶体与 XRD ▾. 晶体与 XRD",
+    "光谱分析 ▾. 光谱分析",
+    "宝石观察 ▾. 宝石观察",
+    "自定义专业入口",
+    "编辑窗口",
+    "学习中心",
+    "科研工作台",
+    "导入到样品",
+    "数据",
+    "导入 CIF",
+    "仪器档案",
+    "全部任务",
+    "样品树. 拖动标题到另一侧换位",
+    "样品树移至右侧",
+    "新样品名称",
+    "新建样品",
+    "从一份样品开始\n导入光谱、CIF 或数据表，按测点和测次保存分析记录。原件保持只读。\n合成样品练习\nCtrl+O  导入数据     ·     Ctrl+K  搜索工具",
+    "新建并导入",
+    "学习中心 · 互动课程",
+    "拉曼光谱\n扣除基线，核对 464 与 608 cm⁻¹ 双峰。",
+    "晶体与衍射\n从 CIF 模拟衍射谱，检查 2θ 的零点偏移。",
+    "宝石观察\n记录同一测点的三次读数，比较相对密度。",
+    "样品库管理 ▾. Show menu",
+    "科研术语卡",
+    "就绪 · 原件 0 · 结果 0\n最近消息 (0). 最近消息 · 原件 0 · 结果 0"
+   ],
+   "table": "1–2 / 2",
+   "table_ms": 10229.7,
+   "close_ms": 163.6,
+   "exit": 0,
+   "marker": "closed",
+   "verified": {
+    "file": "合成拉曼.csv",
+    "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+    "axis": "拉曼位移 (cm⁻¹)",
+    "prepared": "ea84b873b0724917b26a361ec9ca2dc8",
+    "parent": "ea84b873b0724917b26a361ec9ca2dc8",
+    "peaks": "e014a5f3e89c4f8f83347875c7e859d9",
+    "x": [
+     464.0,
+     608.0
+    ]
+   }
+  },
+  {
+   "utc": "2026-12-26T02:41:29.631253+00:00",
+   "run": "observe52-ierbgqi2",
+   "ready_ms": 5157.2,
+   "desktop": "inactive",
+   "dpi": 240,
+   "client": [
+    3168,
+    1812
+   ],
+   "clicks": [
+    {
+     "ms": 5444.9,
+     "label": "拉曼光谱\n扣除基线，核对 464 与 608 cm⁻¹ 双峰。",
+     "x": 1101,
+     "y": 1171
+    },
+    {
+     "ms": 6863.4,
+     "label": "预处理",
+     "x": 1676,
+     "y": 290
+    },
+    {
+     "ms": 7541.7,
+     "label": "④ 背景扣除\n不扣背景",
+     "x": 646,
+     "y": 1220
+    },
+    {
+     "ms": 8165.6,
+     "label": "端点连线",
+     "x": 656,
+     "y": 1132
+    },
+    {
+     "ms": 8819.8,
+     "label": "预览处理",
+     "x": 2427,
+     "y": 1652
+    },
+    {
+     "ms": 9480.7,
+     "label": "保存为新结果",
+     "x": 2743,
+     "y": 1652
+    },
+    {
+     "ms": 10397.8,
+     "label": "找峰",
+     "x": 1177,
+     "y": 290
+    },
+    {
+     "ms": 11029.3,
+     "label": "分析并保存",
+     "x": 1940,
+     "y": 1081
+    },
+    {
+     "ms": 11970.3,
+     "label": "结果表",
+     "x": 1312,
+     "y": 917
+    }
+   ],
+   "home_ms": 5444.9,
+   "home": [
+    "晶体数据处理工具\nv5.1.0  /  科研工作台",
+    "晶体数据处理工具标志",
+    "导入数据",
+    "搜索工具 · Ctrl+K",
+    "工具与设置",
+    "导入",
+    "处理",
+    "分析",
+    "制图",
+    "报告",
+    "晶体与 XRD ▾. 晶体与 XRD",
+    "光谱分析 ▾. 光谱分析",
+    "宝石观察 ▾. 宝石观察",
+    "自定义专业入口",
+    "编辑窗口",
+    "学习中心",
+    "科研工作台",
+    "导入到样品",
+    "数据",
+    "导入 CIF",
+    "仪器档案",
+    "全部任务",
+    "样品树. 拖动标题到另一侧换位",
+    "样品树移至右侧",
+    "新样品名称",
+    "新建样品",
+    "从一份样品开始\n导入光谱、CIF 或数据表，按测点和测次保存分析记录。原件保持只读。\n合成样品练习\nCtrl+O  导入数据     ·     Ctrl+K  搜索工具",
+    "新建并导入",
+    "学习中心 · 互动课程",
+    "拉曼光谱\n扣除基线，核对 464 与 608 cm⁻¹ 双峰。",
+    "晶体与衍射\n从 CIF 模拟衍射谱，检查 2θ 的零点偏移。",
+    "宝石观察\n记录同一测点的三次读数，比较相对密度。",
+    "样品库管理 ▾. Show menu",
+    "科研术语卡",
+    "就绪 · 原件 0 · 结果 0\n最近消息 (0). 最近消息 · 原件 0 · 结果 0"
+   ],
+   "table": "1–2 / 2",
+   "table_ms": 12968.3,
+   "close_ms": 221.0,
+   "exit": 0,
+   "marker": "closed",
+   "verified": {
+    "file": "合成拉曼.csv",
+    "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+    "axis": "拉曼位移 (cm⁻¹)",
+    "prepared": "065c9d315fb1451da5bff2ac2ce8f1e2",
+    "parent": "065c9d315fb1451da5bff2ac2ce8f1e2",
+    "peaks": "38e9406080a7481dac0a5eda515e2be4",
+    "x": [
+     464.0,
+     608.0
+    ]
+   }
+  }
+ ],
+ "scenes": {
+  "empty": {
+   "facts": {
+    "frames": 10,
+    "actions": {
+     "home": 1,
+     "tap": 9
+    },
+    "elapsed_ms": 5869,
+    "alerts": [],
+    "peaks": {
+     "file": "合成拉曼.csv",
+     "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+     "axis": "拉曼位移 (cm⁻¹)",
+     "prepared": "665fdd40e4f942719ce3f965f270aec9",
+     "parent": "665fdd40e4f942719ce3f965f270aec9",
+     "peaks": "88663ed8a8dd43878827d445b0e37509",
+     "x": [
+      464.0,
+      608.0
+     ]
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 41,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 111
+    },
+    {
+     "ms": 304,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 249,
+     "count": 0
+    },
+    {
+     "ms": 322,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 165
+    },
+    {
+     "ms": 421,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 82
+    },
+    {
+     "ms": 551,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 98,
+     "points": []
+    },
+    {
+     "ms": 602,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 13
+    },
+    {
+     "ms": 607,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 19
+    },
+    {
+     "ms": 1112,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1068,
+     "expected": "从一份样品开始",
+     "matched": true,
+     "png_sha256": "eb4e5174c606a9d048561c0666e69283c3455bb84268a98a81b3fe142e1813e8",
+     "webp_sha256": "5702016c37dd519db696893db88219df02fe4f0376b2474ba9e9932678803b85",
+     "webp": "empty-01-home.webp"
+    },
+    {
+     "ms": 1115,
+     "step": 2,
+     "start": "02-practice",
+     "action": [
+      "tap",
+      "拉曼光谱"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 1220,
+     "step": 2,
+     "api": "/api/desktop/project/tutorial",
+     "action": "start",
+     "kind": "raman",
+     "elapsed_ms": 65
+    },
+    {
+     "ms": 1265,
+     "step": 2,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 8
+    },
+    {
+     "ms": 1349,
+     "step": 2,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 44
+    },
+    {
+     "ms": 1509,
+     "step": 2,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 32
+    },
+    {
+     "ms": 1527,
+     "step": 2,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 145
+    },
+    {
+     "ms": 1780,
+     "step": 2,
+     "frame": "02-practice",
+     "elapsed_ms": 622,
+     "at": [
+      479,
+      540
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "fac3a7194aaf809eab8e03a2f7b1d504b55edb064a343d35f872b970f8fcca2c",
+     "webp_sha256": "73ba55429bbef4e0274bec0f99d341e8e0a235649a9ee0228a057c8d43af5852",
+     "webp": "empty-02-practice.webp"
+    },
+    {
+     "ms": 1782,
+     "step": 3,
+     "start": "03-prepare",
+     "action": [
+      "tap",
+      "预处理"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 2272,
+     "step": 3,
+     "frame": "03-prepare",
+     "elapsed_ms": 448,
+     "at": [
+      670,
+      136
+     ],
+     "expected": "光谱预处理",
+     "matched": true,
+     "png_sha256": "6b058a44afe73d9f2d8769ef5ea1373e0e66b26cfc2e4681b35bc115837d126b",
+     "webp_sha256": "6545410d22d75692cb9dad79be2c8ac22f2c6e9518a835767c8ed55f06ab7bc7",
+     "webp": "empty-03-prepare.webp"
+    },
+    {
+     "ms": 2275,
+     "step": 4,
+     "start": "04-background",
+     "action": [
+      "tap",
+      "不扣背景"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 2639,
+     "step": 4,
+     "frame": "04-background",
+     "elapsed_ms": 326,
+     "at": [
+      201,
+      540
+     ],
+     "matched": true,
+     "png_sha256": "468a47dcd5a17578e1345d0bdcd7bd1668c238cf02084c49f23ca88b95ba3c72",
+     "webp_sha256": "36bc7742b59f9e90e8143891c0d8fb20c5bbb37e195b3d83cd4199079637f3ce",
+     "webp": "empty-04-background.webp"
+    },
+    {
+     "ms": 2641,
+     "step": 5,
+     "start": "05-linear",
+     "action": [
+      "tap",
+      "端点连线"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 2995,
+     "step": 5,
+     "frame": "05-linear",
+     "elapsed_ms": 315,
+     "at": [
+      185,
+      496
+     ],
+     "matched": true,
+     "png_sha256": "2cb39650eba86441534a2a62a0ce589ce2b268c0dc76ada2310499e0cbecf6b0",
+     "webp_sha256": "567e4106a07e14ba8267808fdf717b012803c3e6ad55ed75584db3e8892c6e7b",
+     "webp": "empty-05-linear.webp"
+    },
+    {
+     "ms": 2998,
+     "step": 6,
+     "start": "06-preview",
+     "action": [
+      "tap",
+      "预览处理"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 3230,
+     "step": 6,
+     "api": "/api/desktop/spectroscopy/preview",
+     "elapsed_ms": 219,
+     "count": 0
+    },
+    {
+     "ms": 3714,
+     "step": 6,
+     "frame": "06-preview",
+     "elapsed_ms": 673,
+     "at": [
+      1020,
+      696
+     ],
+     "expected": "801 → 801",
+     "matched": true,
+     "png_sha256": "6bb33e55867a648ebc13b87fbd02d1005b7d50913bc6557569be30dc4a2a4bfb",
+     "webp_sha256": "d43561a9c9a8cd012f53e036a53bdd57f0f3d61405de21c9495818f2f099dd16",
+     "webp": "empty-06-preview.webp"
+    },
+    {
+     "ms": 3717,
+     "step": 7,
+     "start": "07-prepared",
+     "action": [
+      "tap",
+      "保存为新结果"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 3768,
+     "step": 7,
+     "api": "/api/desktop/project/analyze",
+     "operation": "preprocess",
+     "elapsed_ms": 39
+    },
+    {
+     "ms": 3793,
+     "step": 7,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 21
+    },
+    {
+     "ms": 3966,
+     "step": 7,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 140
+    },
+    {
+     "ms": 4094,
+     "step": 7,
+     "api": "/api/desktop/project/publication",
+     "result": "665fdd40e4f942719ce3f965f270aec9",
+     "elapsed_ms": 196
+    },
+    {
+     "ms": 4382,
+     "step": 7,
+     "frame": "07-prepared",
+     "elapsed_ms": 628,
+     "at": [
+      1147,
+      696
+     ],
+     "expected": "光谱预处理",
+     "matched": true,
+     "png_sha256": "43a1bf269b284d35a0497b5ae0134c88cf26e1735066e73bf0e6d4b538cad505",
+     "webp_sha256": "9d424e8949a0c91e2d69437fe6de73f46d6d465a8427880f31622efea1997252",
+     "webp": "empty-07-prepared.webp"
+    },
+    {
+     "ms": 4384,
+     "step": 8,
+     "start": "08-peaks",
+     "action": [
+      "tap",
+      "找峰"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 4804,
+     "step": 8,
+     "frame": "08-peaks",
+     "elapsed_ms": 373,
+     "at": [
+      471,
+      136
+     ],
+     "expected": "分析并保存",
+     "matched": true,
+     "png_sha256": "a1c4cc759cc66354e97225692cec8d03f0e8bdb630fa0afd28aaab07cecf4784",
+     "webp_sha256": "af0f188844a2fdc07613d6d20c9b6264bf5bc61eb578784c80ca81d347de0f75",
+     "webp": "empty-08-peaks.webp"
+    },
+    {
+     "ms": 4808,
+     "step": 9,
+     "start": "09-result",
+     "action": [
+      "tap",
+      "分析并保存"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 4852,
+     "step": 9,
+     "api": "/api/desktop/project/analyze",
+     "operation": "peaks",
+     "elapsed_ms": 33
+    },
+    {
+     "ms": 4873,
+     "step": 9,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 8
+    },
+    {
+     "ms": 4924,
+     "step": 9,
+     "api": "/api/desktop/project/result",
+     "result": "665fdd40e4f942719ce3f965f270aec9",
+     "elapsed_ms": 19,
+     "returned": "665fdd40e4f942719ce3f965f270aec9"
+    },
+    {
+     "ms": 5056,
+     "step": 9,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 106
+    },
+    {
+     "ms": 5438,
+     "step": 9,
+     "frame": "09-result",
+     "elapsed_ms": 592,
+     "at": [
+      826,
+      458
+     ],
+     "expected": "检出 2 个峰",
+     "matched": true,
+     "png_sha256": "eaa063f1641d2e82cc7b18908fcc9c1a844daa67e5c1512086ff5483c1b27116",
+     "webp_sha256": "fad4696f6b96b881b4d669b4f2afe5eecf440852f0c49c206799829ce2c5c643",
+     "webp": "empty-09-result.webp"
+    },
+    {
+     "ms": 5440,
+     "step": 10,
+     "start": "10-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 5570,
+     "step": 10,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 118
+    },
+    {
+     "ms": 5869,
+     "step": 10,
+     "frame": "10-table",
+     "elapsed_ms": 390,
+     "at": [
+      525,
+      424
+     ],
+     "expected": "1–2 / 2",
+     "matched": true,
+     "png_sha256": "4e2210814ba3289ef13e12f81de78a982492e4708fe3860702d98ee3545e4e87",
+     "webp_sha256": "d5868456f5c3c479778be7fef0f450df9adcb9995c817c67a407744ad02ce48e",
+     "webp": "empty-10-table.webp"
+    }
+   ]
+  },
+  "raman": {
+   "facts": {
+    "frames": 25,
+    "actions": {
+     "home": 1,
+     "point": 3,
+     "tap": 20,
+     "drag": 1
+    },
+    "elapsed_ms": 13721,
+    "alerts": [],
+    "checked_assets": 7,
+    "fit": {
+     "result": "c2744568496b489283063def594fafc6",
+     "source": "a1ca862e68e4420493978e3c811b018d",
+     "parent": null,
+     "version": 2,
+     "limits": [
+      437.5,
+      485.0
+     ],
+     "points": 96,
+     "center": 464.00510688026844,
+     "output": "2daddeb8b6854a24a88843f36bab86ba",
+     "sha256": "6cce5bb55dc69a185f555cc637a521e95a43a08d9804d33dc5fe65e97b3c91f3",
+     "verified_members": 13,
+     "reopened": "c2744568496b489283063def594fafc6"
+    },
+    "peaks": {
+     "x": [
+      464.0,
+      608.0
+     ],
+     "parent": "430795f67ddf4940a676678c31efe98c",
+     "result": "11f476eb575741d4a42bcff9212f0b9f"
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 39,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 102
+    },
+    {
+     "ms": 319,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 267,
+     "count": 0
+    },
+    {
+     "ms": 325,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 158
+    },
+    {
+     "ms": 435,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 79
+    },
+    {
+     "ms": 440,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 83
+    },
+    {
+     "ms": 624,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 36
+    },
+    {
+     "ms": 744,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 279,
+     "points": []
+    },
+    {
+     "ms": 811,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 28
+    },
+    {
+     "ms": 848,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 64
+    },
+    {
+     "ms": 1331,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1288,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 1334,
+     "step": 2,
+     "start": "02-samples",
+     "action": [
+      "point",
+      206,
+      492
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 1731,
+     "step": 2,
+     "frame": "02-samples",
+     "elapsed_ms": 356,
+     "at": [
+      206,
+      492
+     ],
+     "expected": "教学示例 · 拉曼峰表",
+     "matched": true,
+     "png_sha256": "ebda82081425b0752973a2300d3b7ba8af02d0233617c2360540fb8b2361ac61"
+    },
+    {
+     "ms": 1734,
+     "step": 3,
+     "start": "03-source",
+     "action": [
+      "tap",
+      "教学示例 · 拉曼峰表"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 1808,
+     "step": 3,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 55
+    },
+    {
+     "ms": 1929,
+     "step": 3,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 23
+    },
+    {
+     "ms": 2308,
+     "step": 3,
+     "frame": "03-source",
+     "elapsed_ms": 538,
+     "at": [
+      87,
+      636
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "9ee8498328025dfebc1af19879850f984574316e563694e37fe771d09e7953dd"
+    },
+    {
+     "ms": 2311,
+     "step": 4,
+     "start": "04-prepare",
+     "action": [
+      "tap",
+      "预处理"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 2754,
+     "step": 4,
+     "frame": "04-prepare",
+     "elapsed_ms": 402,
+     "at": [
+      670,
+      136
+     ],
+     "expected": "光谱预处理",
+     "matched": true,
+     "png_sha256": "9806aa82286d670cd47125ea610c943c53a73f51157a75089c39c5591b16e362"
+    },
+    {
+     "ms": 2757,
+     "step": 5,
+     "start": "05-background",
+     "action": [
+      "tap",
+      "不扣背景"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 3096,
+     "step": 5,
+     "frame": "05-background",
+     "elapsed_ms": 301,
+     "at": [
+      201,
+      540
+     ],
+     "matched": true,
+     "png_sha256": "47f2ec021316a48764eb7dbe6d67b5b4fc63eda533df32252cd08d84ec718e56"
+    },
+    {
+     "ms": 3099,
+     "step": 6,
+     "start": "06-linear",
+     "action": [
+      "tap",
+      "端点连线"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 3452,
+     "step": 6,
+     "frame": "06-linear",
+     "elapsed_ms": 309,
+     "at": [
+      185,
+      496
+     ],
+     "matched": true,
+     "png_sha256": "8a609c44b4fd44282579d610c5aaee048a26129814dcb21ecc39d9583a2d5f53"
+    },
+    {
+     "ms": 3455,
+     "step": 7,
+     "start": "07-preview",
+     "action": [
+      "tap",
+      "预览处理"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 3682,
+     "step": 7,
+     "api": "/api/desktop/spectroscopy/preview",
+     "elapsed_ms": 215,
+     "count": 0
+    },
+    {
+     "ms": 4160,
+     "step": 7,
+     "frame": "07-preview",
+     "elapsed_ms": 662,
+     "at": [
+      1020,
+      696
+     ],
+     "expected": "801 → 801",
+     "matched": true,
+     "png_sha256": "f84e20e5f1f016dcd72c0ceea69e55e12356507e2917f6323bd0994f595fd09b"
+    },
+    {
+     "ms": 4163,
+     "step": 8,
+     "start": "08-prepared",
+     "action": [
+      "tap",
+      "保存为新结果"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 4210,
+     "step": 8,
+     "api": "/api/desktop/project/analyze",
+     "operation": "preprocess",
+     "elapsed_ms": 37
+    },
+    {
+     "ms": 4238,
+     "step": 8,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 21
+    },
+    {
+     "ms": 4417,
+     "step": 8,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 147
+    },
+    {
+     "ms": 4531,
+     "step": 8,
+     "api": "/api/desktop/project/publication",
+     "result": "430795f67ddf4940a676678c31efe98c",
+     "elapsed_ms": 198
+    },
+    {
+     "ms": 4805,
+     "step": 8,
+     "frame": "08-prepared",
+     "elapsed_ms": 606,
+     "at": [
+      1147,
+      696
+     ],
+     "expected": "光谱预处理 v2",
+     "matched": true,
+     "png_sha256": "7565b2f2e346e611b72a2e083f1f5d1a232ba01c073beb1c39ebd3e944058033"
+    },
+    {
+     "ms": 4808,
+     "step": 9,
+     "start": "09-peaks",
+     "action": [
+      "tap",
+      "找峰"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 5217,
+     "step": 9,
+     "frame": "09-peaks",
+     "elapsed_ms": 368,
+     "at": [
+      471,
+      136
+     ],
+     "expected": "分析并保存",
+     "matched": true,
+     "png_sha256": "49bf841bc38d3c0b1f3fc76eb2f8c872c9676eb7c01a84bf28e14552a14ed325"
+    },
+    {
+     "ms": 5219,
+     "step": 10,
+     "start": "10-result",
+     "action": [
+      "tap",
+      "分析并保存"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 5258,
+     "step": 10,
+     "api": "/api/desktop/project/analyze",
+     "operation": "peaks",
+     "elapsed_ms": 29
+    },
+    {
+     "ms": 5283,
+     "step": 10,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 9
+    },
+    {
+     "ms": 5334,
+     "step": 10,
+     "api": "/api/desktop/project/result",
+     "result": "430795f67ddf4940a676678c31efe98c",
+     "elapsed_ms": 19,
+     "returned": "430795f67ddf4940a676678c31efe98c"
+    },
+    {
+     "ms": 5481,
+     "step": 10,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 122
+    },
+    {
+     "ms": 5869,
+     "step": 10,
+     "frame": "10-result",
+     "elapsed_ms": 608,
+     "at": [
+      826,
+      458
+     ],
+     "expected": "检出 2 个峰",
+     "matched": true,
+     "png_sha256": "c920ab4964dd1d7fcb56a42d276997022345d60bc76af92a0b4ab95dd2bd1063"
+    },
+    {
+     "ms": 5899,
+     "step": 11,
+     "start": "11-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 6063,
+     "step": 11,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 147
+    },
+    {
+     "ms": 6314,
+     "step": 11,
+     "frame": "11-table",
+     "elapsed_ms": 374,
+     "at": [
+      525,
+      424
+     ],
+     "expected": "1–2 / 2",
+     "matched": true,
+     "png_sha256": "87c87f5d8922946311769ef5c7554f7df03b40717600222de8ac38970117beba"
+    },
+    {
+     "ms": 6320,
+     "step": 12,
+     "start": "12-fit",
+     "action": [
+      "tap",
+      "分峰拟合"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 6423,
+     "step": 12,
+     "api": "/api/desktop/project/fit-source",
+     "elapsed_ms": 93
+    },
+    {
+     "ms": 6778,
+     "step": 12,
+     "frame": "12-fit",
+     "elapsed_ms": 414,
+     "at": [
+      414,
+      136
+     ],
+     "expected": "区间内 801",
+     "matched": true,
+     "png_sha256": "95689e7d68d3b4c149f5557531da582914f86c2c3c679c9addff9acf7f3e6cb9"
+    },
+    {
+     "ms": 6798,
+     "step": 13,
+     "start": "13-interval",
+     "action": [
+      "drag",
+      611,
+      233,
+      70,
+      1
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 7150,
+     "step": 13,
+     "frame": "13-interval",
+     "elapsed_ms": 308,
+     "at": [
+      611,
+      233
+     ],
+     "expected": "区间内 96",
+     "matched": true,
+     "png_sha256": "7a62fbd2cc94172637ca09c2c2dad2a67b5a9e0c02f3a2b38b4999a18e9fa622",
+     "webp_sha256": "59d11a119faea90cd1c77424740c3b3c17f241570e22765495e0635284aadf98",
+     "webp": "raman-13-interval.webp"
+    },
+    {
+     "ms": 7153,
+     "step": 14,
+     "start": "14-fitted",
+     "action": [
+      "tap",
+      "分析并保存"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 7205,
+     "step": 14,
+     "api": "/api/desktop/project/analyze",
+     "operation": "fit",
+     "elapsed_ms": 41
+    },
+    {
+     "ms": 7235,
+     "step": 14,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 16
+    },
+    {
+     "ms": 7283,
+     "step": 14,
+     "api": "/api/desktop/project/result",
+     "result": "11f476eb575741d4a42bcff9212f0b9f",
+     "elapsed_ms": 18,
+     "returned": "11f476eb575741d4a42bcff9212f0b9f"
+    },
+    {
+     "ms": 7452,
+     "step": 14,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 138
+    },
+    {
+     "ms": 7944,
+     "step": 14,
+     "frame": "14-fitted",
+     "elapsed_ms": 755,
+     "at": [
+      964,
+      656
+     ],
+     "expected": "拟合 1 个峰",
+     "matched": true,
+     "png_sha256": "b14083268874543140dc812f0e078ae82ad1179d8c4260f8a63d05a55791a482"
+    },
+    {
+     "ms": 7948,
+     "step": 15,
+     "start": "15-fit-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 8136,
+     "step": 15,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 162
+    },
+    {
+     "ms": 8331,
+     "step": 15,
+     "frame": "15-fit-table",
+     "elapsed_ms": 348,
+     "at": [
+      525,
+      424
+     ],
+     "expected": "center",
+     "matched": true,
+     "png_sha256": "be92282bea41892b12cdffb558ce456ff2fa8f3efe7fc4007d5daeda34d1521a"
+    },
+    {
+     "ms": 8379,
+     "step": 16,
+     "start": "16-graph",
+     "action": [
+      "tap",
+      "图与分析"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 8473,
+     "step": 16,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 83
+    },
+    {
+     "ms": 8751,
+     "step": 16,
+     "frame": "16-graph",
+     "elapsed_ms": 337,
+     "at": [
+      416,
+      424
+     ],
+     "matched": true,
+     "png_sha256": "b14083268874543140dc812f0e078ae82ad1179d8c4260f8a63d05a55791a482"
+    },
+    {
+     "ms": 8762,
+     "step": 17,
+     "start": "17-report",
+     "action": [
+      "tap",
+      "报告"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 9152,
+     "step": 17,
+     "frame": "17-report",
+     "elapsed_ms": 354,
+     "at": [
+      312,
+      86
+     ],
+     "expected": "出版排版",
+     "matched": true,
+     "png_sha256": "b5227fd814e9d3ff28e7e3cedb85757e0d6156453818b98ecc863103feb7e8c6"
+    },
+    {
+     "ms": 9160,
+     "step": 18,
+     "start": "18-publisher",
+     "action": [
+      "tap",
+      "出版排版"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 9350,
+     "step": 18,
+     "api": "/api/desktop/project/publication",
+     "result": "c2744568496b489283063def594fafc6",
+     "elapsed_ms": 176
+    },
+    {
+     "ms": 9830,
+     "step": 18,
+     "frame": "18-publisher",
+     "elapsed_ms": 625,
+     "at": [
+      218,
+      136
+     ],
+     "expected": "导出图表包",
+     "matched": true,
+     "png_sha256": "2f12c534e007a344ba9140f94645f71d23e0708275b615203efbce5a83f1333f",
+     "webp_sha256": "f59263f3df51d123fd3375b34a3c9749c37185bc34957511c1a9c3302f37cace",
+     "webp": "raman-18-publisher.webp"
+    },
+    {
+     "ms": 9854,
+     "step": 19,
+     "start": "19-published",
+     "action": [
+      "tap",
+      "导出图表包"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 10519,
+     "step": 19,
+     "api": "/api/desktop/project/publication",
+     "result": "c2744568496b489283063def594fafc6",
+     "elapsed_ms": 651
+    },
+    {
+     "ms": 10595,
+     "step": 19,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 58
+    },
+    {
+     "ms": 10958,
+     "step": 19,
+     "frame": "19-published",
+     "elapsed_ms": 1064,
+     "at": [
+      1243,
+      696
+     ],
+     "expected": "图表包已保存到",
+     "matched": true,
+     "png_sha256": "4f87bdce8b5c26157b5059eec10ac38f2a8a0c281d20245f5250dfd1c2de3115"
+    },
+    {
+     "ms": 10975,
+     "step": 20,
+     "start": "20-history",
+     "action": [
+      "tap",
+      "导出历史"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 11047,
+     "step": 20,
+     "api": "/api/desktop/project/outputs",
+     "action": "list",
+     "elapsed_ms": 60
+    },
+    {
+     "ms": 11424,
+     "step": 20,
+     "frame": "20-history",
+     "elapsed_ms": 401,
+     "at": [
+      289,
+      136
+     ],
+     "expected": "导出历史与来源",
+     "matched": true,
+     "png_sha256": "5a3d41918a1de21b383e3a3a09e247f9c3597877749662082932630498866672"
+    },
+    {
+     "ms": 11446,
+     "step": 21,
+     "start": "21-origin",
+     "action": [
+      "point",
+      1008,
+      188
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 11791,
+     "step": 21,
+     "frame": "21-origin",
+     "elapsed_ms": 302,
+     "at": [
+      1008,
+      188
+     ],
+     "expected": "分峰拟合 · v2",
+     "matched": true,
+     "png_sha256": "38c962c8e8e216383f0f449a9490db5827b1102a4386e4672e3e0870984cc7d4",
+     "webp_sha256": "298974944d253ab422a9b6346f45b0e805e86fddbe24bd0c953d291550753fed",
+     "webp": "raman-21-origin.webp"
+    },
+    {
+     "ms": 11830,
+     "step": 22,
+     "start": "22-verified",
+     "action": [
+      "tap",
+      "核验并看原图"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 11857,
+     "step": 22,
+     "api": "/api/desktop/project/outputs",
+     "action": "verify",
+     "output": "2daddeb8b6854a24a88843f36bab86ba",
+     "result": "c2744568496b489283063def594fafc6",
+     "elapsed_ms": 14,
+     "status": "verified"
+    },
+    {
+     "ms": 12457,
+     "step": 22,
+     "frame": "22-verified",
+     "elapsed_ms": 582,
+     "at": [
+      965,
+      309
+     ],
+     "expected": "文件校验一致",
+     "matched": true,
+     "png_sha256": "5738b16a6b2518d4dc63d00871f48946608af27d72ce98d4c38039cf4f88c8c0",
+     "webp_sha256": "8ea9788f324b102d07886820a7c19f4a2d64794df668c3e21e803965e63a5c8c",
+     "webp": "raman-22-verified.webp"
+    },
+    {
+     "ms": 12466,
+     "step": 23,
+     "start": "23-return",
+     "action": [
+      "tap",
+      "关闭"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 12809,
+     "step": 23,
+     "frame": "23-return",
+     "elapsed_ms": 302,
+     "at": [
+      991,
+      670
+     ],
+     "expected": "查看分析结果",
+     "matched": true,
+     "png_sha256": "b0f7d5598ce4486e4265480c73ca9ade8fcf82a0341f708fa5bfdcd7d17382ef"
+    },
+    {
+     "ms": 12850,
+     "step": 24,
+     "start": "24-record",
+     "action": [
+      "point",
+      617,
+      320
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 12866,
+     "step": 24,
+     "api": "/api/desktop/project/result",
+     "result": "c2744568496b489283063def594fafc6",
+     "elapsed_ms": 10,
+     "returned": "c2744568496b489283063def594fafc6"
+    },
+    {
+     "ms": 12967,
+     "step": 24,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 69
+    },
+    {
+     "ms": 13301,
+     "step": 24,
+     "frame": "24-record",
+     "elapsed_ms": 412,
+     "at": [
+      617,
+      320
+     ],
+     "expected": "分峰拟合 v2",
+     "matched": true,
+     "png_sha256": "8b661fb78f77a5e1546460ded9abf4466d55222c4d818b9778cb0cdaa0e9b7ee"
+    },
+    {
+     "ms": 13351,
+     "step": 25,
+     "start": "25-record-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "拉曼"
+    },
+    {
+     "ms": 13472,
+     "step": 25,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 106
+    },
+    {
+     "ms": 13721,
+     "step": 25,
+     "frame": "25-record-table",
+     "elapsed_ms": 331,
+     "at": [
+      525,
+      424
+     ],
+     "expected": "center",
+     "matched": true,
+     "png_sha256": "7db866b5f9995b0e177467a555f18165125bd88989d86eacfb9daf264326d992",
+     "webp_sha256": "92d2fc27dbb4df7359f1118c6d96cc44172dd54ab62a3b769f516f7dfeb25cc4",
+     "webp": "raman-25-record-table.webp"
+    }
+   ]
+  },
+  "spectra": {
+   "facts": {
+    "frames": 36,
+    "actions": {
+     "home": 1,
+     "point": 5,
+     "tap": 26,
+     "drag": 2,
+     "input": 1,
+     "palette": 1
+    },
+    "elapsed_ms": 26748,
+    "alerts": [
+     "10-chart: A RenderFlex overflowed by 3.8 pixels on the bottom.",
+     "direct_svg: expected 55, got 600"
+    ],
+    "checked_assets": 10,
+    "selection": {
+     "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "points": 55,
+     "limits": [
+      408.5,
+      489.5
+     ],
+     "x": [
+      449.0
+     ]
+    },
+    "jcamp": {
+     "id": "b2",
+     "title": "IR B - DIF",
+     "points": 13,
+     "first": 1200.0,
+     "last": 1080.0,
+     "sha256": "8b4022d718b9621550e197c469914c739ee9abcde57c43b2fd379185b2d53ce3"
+    },
+    "contrast": {
+     "included": [
+      "1f628d17dd0c4df3bd0e7c353eccc3ab",
+      "a1ca862e68e4420493978e3c811b018d"
+     ],
+     "excluded": [
+      "0b05bfe3210c462f8e6658c6a3995fac"
+     ],
+     "peaks": [
+      449.0,
+      464.0
+     ],
+     "normalize": true,
+     "warnings": [
+      "原始强度单位不一致或未知，未合并计算强度均值与标准差。"
+     ]
+    },
+    "exports": {
+     "direct_csv": {
+      "sha256": "b0527a7d3239a43a3eca8b063f37893c4ad7f7cd0b829c33c9e3b993488bb539",
+      "points": 55,
+      "request": [
+       407.84267241379314,
+       490.4633620689655
+      ],
+      "selection_matches": true,
+      "attachment": "direct_csv.csv"
+     },
+     "direct_svg": {
+      "points": 600,
+      "data_limits": [
+       200.0,
+       1098.5
+      ],
+      "max_svg_errors": [
+       0.004993,
+       0.005092
+      ],
+      "sha256": "13cd46638c44eb6e25b7fd8bab414dc0fe23cbc83595d48f771f3644bd4c376b",
+      "request": null,
+      "selection_matches": false,
+      "attachment": "direct_svg.svg"
+     },
+     "studio_svg": {
+      "points": 55,
+      "data_limits": [
+       408.5,
+       489.5
+      ],
+      "max_svg_errors": [
+       0.004675,
+       0.00489
+      ],
+      "sha256": "1f525631c867af53bccbabbeea2ebad6e6c675da730126a215f735a99ab125a7",
+      "request": [
+       407.84267241379314,
+       490.4633620689655
+      ],
+      "selection_matches": true,
+      "attachment": "studio_svg.svg"
+     }
+    },
+    "new_project_outputs": 0
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 57,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 123
+    },
+    {
+     "ms": 314,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 242,
+     "count": 0
+    },
+    {
+     "ms": 319,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 152
+    },
+    {
+     "ms": 435,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 86
+    },
+    {
+     "ms": 474,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 123
+    },
+    {
+     "ms": 643,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 44
+    },
+    {
+     "ms": 762,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 282,
+     "points": []
+    },
+    {
+     "ms": 876,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 22
+    },
+    {
+     "ms": 961,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 108
+    },
+    {
+     "ms": 1431,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1386,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 1434,
+     "step": 2,
+     "start": "02-samples",
+     "action": [
+      "point",
+      206,
+      492
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 1826,
+     "step": 2,
+     "frame": "02-samples",
+     "elapsed_ms": 354,
+     "at": [
+      206,
+      492
+     ],
+     "expected": "教学示例 · 拉曼峰表",
+     "matched": true,
+     "png_sha256": "ebda82081425b0752973a2300d3b7ba8af02d0233617c2360540fb8b2361ac61"
+    },
+    {
+     "ms": 1886,
+     "step": 3,
+     "start": "03-source",
+     "action": [
+      "tap",
+      "教学示例 · 拉曼峰表"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 1952,
+     "step": 3,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 49
+    },
+    {
+     "ms": 2058,
+     "step": 3,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 21
+    },
+    {
+     "ms": 2432,
+     "step": 3,
+     "frame": "03-source",
+     "elapsed_ms": 508,
+     "at": [
+      87,
+      636
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "9ee8498328025dfebc1af19879850f984574316e563694e37fe771d09e7953dd"
+    },
+    {
+     "ms": 2436,
+     "step": 4,
+     "start": "04-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 2861,
+     "step": 4,
+     "frame": "04-intake",
+     "elapsed_ms": 379,
+     "at": [
+      1198,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "951262182178cf8c823b2692653c9483aa92ac8b14daa813c6df9710f1bae665"
+    },
+    {
+     "ms": 2869,
+     "step": 5,
+     "start": "05-check",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 2930,
+     "step": 5,
+     "api": "/api/pick",
+     "elapsed_ms": 43
+    },
+    {
+     "ms": 3004,
+     "step": 5,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 32
+    },
+    {
+     "ms": 3701,
+     "step": 5,
+     "frame": "05-check",
+     "elapsed_ms": 779,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "c82788823c8cb837c69d2e350924de42282d608967693ce7e23ae0fdf4e132da",
+     "webp_sha256": "641e7a46a720dcde9a95ff45f9514d04aca7ebd81b549825469cdabb5d13dfb0",
+     "webp": "spectra-05-check.webp"
+    },
+    {
+     "ms": 3704,
+     "step": 6,
+     "start": "06-imported",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3778,
+     "step": 6,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 44
+    },
+    {
+     "ms": 3806,
+     "step": 6,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 13
+    },
+    {
+     "ms": 3917,
+     "step": 6,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 26
+    },
+    {
+     "ms": 3999,
+     "step": 6,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 160
+    },
+    {
+     "ms": 4537,
+     "step": 6,
+     "frame": "06-imported",
+     "elapsed_ms": 791,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "53109fdfe6f25dd0fef2c8bb34667109494e7a638d0a3db72d3d03c88b654773"
+    },
+    {
+     "ms": 4600,
+     "step": 7,
+     "start": "07-open",
+     "action": [
+      "tap",
+      "在工作区打开"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 4686,
+     "step": 7,
+     "api": "/api/desktop/project/open",
+     "elapsed_ms": 73
+    },
+    {
+     "ms": 4764,
+     "step": 7,
+     "api": "/api/state",
+     "elapsed_ms": 29
+    },
+    {
+     "ms": 4954,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 152,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 5171,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 374
+    },
+    {
+     "ms": 5209,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 410,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 5333,
+     "step": 7,
+     "api": "/api/cif",
+     "elapsed_ms": 354,
+     "count": 2
+    },
+    {
+     "ms": 5478,
+     "step": 7,
+     "api": "/api/active",
+     "elapsed_ms": 106
+    },
+    {
+     "ms": 5685,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 170,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 5697,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 187
+    },
+    {
+     "ms": 6197,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 682,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 6234,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 234,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 6814,
+     "step": 7,
+     "frame": "07-open",
+     "elapsed_ms": 2157,
+     "at": [
+      356,
+      367
+     ],
+     "expected": "2 个峰",
+     "matched": true,
+     "png_sha256": "3c153bc5405e9976c0d16f0fb584ce714bbb9f33ba9817c6c5392662e9498b9c",
+     "webp_sha256": "e09ac6beb28f05508f96cca79b82eb2f42a6d52d85c416bfde5e69b4c22e8ce9",
+     "webp": "spectra-07-open.webp"
+    },
+    {
+     "ms": 6828,
+     "step": 8,
+     "start": "08-range",
+     "action": [
+      "drag",
+      481,
+      377,
+      64,
+      0
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 7073,
+     "step": 8,
+     "api": "/api/peaks",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 223,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0
+     ]
+    },
+    {
+     "ms": 7813,
+     "step": 8,
+     "frame": "08-range",
+     "elapsed_ms": 910,
+     "at": [
+      481,
+      377
+     ],
+     "expected": "1 个峰",
+     "matched": true,
+     "png_sha256": "469368ea4e30587250e97b313a97fc58e3e9f0ad9d4b94b3145c26ca5fe820e7",
+     "webp_sha256": "570cd9f26910f5b5372187db69c809fbf6e21fc609f0739e9c312fc0711ba595",
+     "webp": "spectra-08-range.webp"
+    },
+    {
+     "ms": 7818,
+     "step": 9,
+     "start": "09-chart-stage",
+     "action": [
+      "tap",
+      "制图"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8464,
+     "step": 9,
+     "frame": "09-chart-stage",
+     "elapsed_ms": 570,
+     "at": [
+      247,
+      86
+     ],
+     "matched": true,
+     "png_sha256": "7c2c057d5269c3dc54e4e7a9690425cb52305628a846c27616c86e469542b0d4"
+    },
+    {
+     "ms": 8469,
+     "step": 10,
+     "start": "10-chart",
+     "action": [
+      "tap",
+      "绘图"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8755,
+     "step": 10,
+     "framework_issue": "A RenderFlex overflowed by 3.8 pixels on the bottom."
+    },
+    {
+     "ms": 8788,
+     "step": 10,
+     "api": "/api/preview",
+     "mode": "figure",
+     "elapsed_ms": 309,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 9126,
+     "step": 10,
+     "frame": "10-chart",
+     "elapsed_ms": 590,
+     "at": [
+      135,
+      136
+     ],
+     "expected": "绘图工作台",
+     "matched": true,
+     "issues": [
+      "A RenderFlex overflowed by 3.8 pixels on the bottom."
+     ],
+     "png_sha256": "323c385ba1f02206e61503093125fc2b0632d434487b04fa57419cd589e78cdf",
+     "webp_sha256": "76acd791438529f5feb19fa28efc4878bc4ae1921cf18cbe52b45fc1a7d0034f",
+     "webp": "spectra-10-chart.webp"
+    },
+    {
+     "ms": 9218,
+     "step": 11,
+     "start": "11-csv",
+     "action": [
+      "point",
+      1230,
+      392
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 9532,
+     "step": 11,
+     "api": "/api/export",
+     "fmt": "csv",
+     "xmin": "407.84267241379314",
+     "xmax": "490.4633620689655",
+     "elapsed_ms": 280,
+     "points": 55,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "exported": "demo_20261226-104308.csv"
+    },
+    {
+     "ms": 10248,
+     "step": 11,
+     "frame": "11-csv",
+     "elapsed_ms": 955,
+     "at": [
+      1230,
+      392
+     ],
+     "expected": "已导出",
+     "matched": true,
+     "png_sha256": "0bcce68dff6a3eb402099595c94d7557e3dba8f17a28aae1d830e26dcbed6a2f"
+    },
+    {
+     "ms": 10260,
+     "step": 12,
+     "start": "12-direct-svg",
+     "action": [
+      "point",
+      1135,
+      392
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10437,
+     "step": 12,
+     "api": "/api/export",
+     "fmt": "svg",
+     "elapsed_ms": 163,
+     "points": 600,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "exported": "demo_20261226-104308.svg"
+    },
+    {
+     "ms": 11076,
+     "step": 12,
+     "frame": "12-direct-svg",
+     "elapsed_ms": 747,
+     "at": [
+      1135,
+      392
+     ],
+     "expected": "已导出",
+     "matched": true,
+     "png_sha256": "47d49267eb344b73790db11f3e1c485bbe3d145682bce10ff1c26e4049e8efb8",
+     "webp_sha256": "81c725c534256ba6fc646fa50636a09f5a871b85a0bd232ad32d5ad437f1985c",
+     "webp": "spectra-12-direct-svg.webp"
+    },
+    {
+     "ms": 11078,
+     "step": 13,
+     "start": "13-studio",
+     "action": [
+      "tap",
+      "绘图工作台"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 11332,
+     "step": 13,
+     "api": "/api/chart",
+     "fmt": "png",
+     "xmin": "407.84267241379314",
+     "xmax": "490.4633620689655",
+     "type": "line",
+     "elapsed_ms": 156
+    },
+    {
+     "ms": 11907,
+     "step": 13,
+     "frame": "13-studio",
+     "elapsed_ms": 739,
+     "at": [
+      302,
+      181
+     ],
+     "expected": "预览和导出使用相同",
+     "matched": true,
+     "png_sha256": "eb050af9ca3d6fb602403a0d0187d1fc70ed57e42eb3cd7d999bfe7cb299cf16",
+     "webp_sha256": "de306ef486c15cdf4ce124602f76e8b2297bdfc5f3dd5c54e8c62a2d2139b3f9",
+     "webp": "spectra-13-studio.webp"
+    },
+    {
+     "ms": 11915,
+     "step": 14,
+     "start": "14-studio-svg",
+     "action": [
+      "point",
+      1071,
+      364
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 12013,
+     "step": 14,
+     "api": "/api/chart/export",
+     "fmt": "svg",
+     "xmin": "407.84267241379314",
+     "xmax": "490.4633620689655",
+     "type": "line",
+     "elapsed_ms": 60,
+     "exported": "图_line_20261226-104310.svg"
+    },
+    {
+     "ms": 12861,
+     "step": 14,
+     "frame": "14-studio-svg",
+     "elapsed_ms": 840,
+     "at": [
+      1071,
+      364
+     ],
+     "expected": "已导出 SVG",
+     "matched": true,
+     "png_sha256": "30eff28ac6d8a8957290e8aa05d2889d04b5f22d44f72a948d7a48d1e8a4e97a",
+     "webp_sha256": "f688e44654e73e60707b435eee0f18e37dccafa7db4b856595188483186eaabe",
+     "webp": "spectra-14-studio-svg.webp"
+    },
+    {
+     "ms": 12865,
+     "step": 15,
+     "start": "15-closed",
+     "action": [
+      "tap",
+      "关闭"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 13274,
+     "step": 15,
+     "frame": "15-closed",
+     "elapsed_ms": 339,
+     "at": [
+      1133,
+      682
+     ],
+     "matched": true,
+     "png_sha256": "17bf81e5c41d665fbabc4a1507f02ec69e9f2629444b6fd656d7ed458605face"
+    },
+    {
+     "ms": 13286,
+     "step": 16,
+     "start": "16-back",
+     "action": [
+      "tap",
+      "科研工作台"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 13843,
+     "step": 16,
+     "frame": "16-back",
+     "elapsed_ms": 511,
+     "at": [
+      71,
+      136
+     ],
+     "matched": true,
+     "png_sha256": "74f2eb9231ec32135859111a1153a8c394764c2bb4aa1fe23797efc4efd53bf7"
+    },
+    {
+     "ms": 13854,
+     "step": 17,
+     "start": "17-history",
+     "action": [
+      "tap",
+      "导出历史"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 14005,
+     "step": 17,
+     "api": "/api/desktop/project/outputs",
+     "action": "list",
+     "elapsed_ms": 128
+    },
+    {
+     "ms": 14456,
+     "step": 17,
+     "frame": "17-history",
+     "elapsed_ms": 522,
+     "at": [
+      237,
+      716
+     ],
+     "expected": "导出历史与来源",
+     "matched": true,
+     "png_sha256": "238c2ebd77326211a0878049e7a43bda4e1fde20db0d1291ada5c59c2f05e26c",
+     "webp_sha256": "40b33242a8f703cbbd987497524cc8442faf32b352a0f1b8a4be14eafce3866c",
+     "webp": "spectra-17-history.webp"
+    },
+    {
+     "ms": 14460,
+     "step": 18,
+     "start": "18-close-history",
+     "action": [
+      "tap",
+      "关闭"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15005,
+     "step": 18,
+     "frame": "18-close-history",
+     "elapsed_ms": 499,
+     "at": [
+      1011,
+      660
+     ],
+     "matched": true,
+     "png_sha256": "975278b3168be827847236a8db785a5c48105ccbae77ee69ba774cc19027d5e1"
+    },
+    {
+     "ms": 15019,
+     "step": 19,
+     "start": "19-ir",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15582,
+     "step": 19,
+     "frame": "19-ir",
+     "elapsed_ms": 478,
+     "at": [
+      1198,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "e6106ec639ef532b8ea3c5f97c87f1f4662468e2b92de81a15fbb232b2a2feaf"
+    },
+    {
+     "ms": 15588,
+     "step": 20,
+     "start": "20-jcamp",
+     "action": [
+      "tap",
+      "红外 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15673,
+     "step": 20,
+     "api": "/api/pick",
+     "elapsed_ms": 60
+    },
+    {
+     "ms": 15780,
+     "step": 20,
+     "api": "/api/desktop/project/jcamp",
+     "kind": "ir",
+     "elapsed_ms": 48
+    },
+    {
+     "ms": 16119,
+     "step": 20,
+     "frame": "20-jcamp",
+     "elapsed_ms": 476,
+     "at": [
+      683,
+      306
+     ],
+     "expected": "可用 2 / 3 块",
+     "matched": true,
+     "png_sha256": "d746e435515d46995c45498f4ff7f738a107f6e7f032310f3c5d40b49f3f30f9",
+     "webp_sha256": "e3cc5889bdf07a19f14613aac1ada82303962ffe8ba114595c704c6d00c8f182",
+     "webp": "spectra-20-jcamp.webp"
+    },
+    {
+     "ms": 16122,
+     "step": 21,
+     "start": "21-b2",
+     "action": [
+      "point",
+      383,
+      427
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 16552,
+     "step": 21,
+     "frame": "21-b2",
+     "elapsed_ms": 349,
+     "at": [
+      383,
+      427
+     ],
+     "expected": "使用数据块 b2",
+     "matched": true,
+     "png_sha256": "a362f7ca182970d2e6d6250fad37ee892c89071cf2fd91a91d52d988c520e923",
+     "webp_sha256": "265bcfd75fe8b5633d0ee525e5287f67673e9c61c951dc45a8679b0e4b8e195e",
+     "webp": "spectra-21-b2.webp"
+    },
+    {
+     "ms": 16562,
+     "step": 22,
+     "start": "22-ir-saved",
+     "action": [
+      "tap",
+      "使用数据块 b2"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 16654,
+     "step": 22,
+     "api": "/api/desktop/project/import",
+     "kind": "ir",
+     "elapsed_ms": 53
+    },
+    {
+     "ms": 16717,
+     "step": 22,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 26
+    },
+    {
+     "ms": 16884,
+     "step": 22,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 36
+    },
+    {
+     "ms": 16894,
+     "step": 22,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 153
+    },
+    {
+     "ms": 17219,
+     "step": 22,
+     "frame": "22-ir-saved",
+     "elapsed_ms": 598,
+     "at": [
+      940,
+      667
+     ],
+     "expected": "JCAMP b2",
+     "matched": true,
+     "png_sha256": "927fe76cc94b3903cd73a8c795d9be06fc0b7c45dc3f7fa42564eba64d21e891"
+    },
+    {
+     "ms": 17222,
+     "step": 23,
+     "start": "23-name",
+     "action": [
+      "input",
+      "新样品名称",
+      "合成样品 B"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 17808,
+     "step": 23,
+     "frame": "23-name",
+     "elapsed_ms": 530,
+     "matched": true,
+     "png_sha256": "262e4289b4deed967da603fefc238c99dfe7cd065df1e65d6d509f996cf1939a"
+    },
+    {
+     "ms": 17811,
+     "step": 24,
+     "start": "24-create",
+     "action": [
+      "tap",
+      "新建样品"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 18008,
+     "step": 24,
+     "api": "/api/desktop/project/create",
+     "elapsed_ms": 160
+    },
+    {
+     "ms": 18147,
+     "step": 24,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 101
+    },
+    {
+     "ms": 18313,
+     "step": 24,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 140
+    },
+    {
+     "ms": 18664,
+     "step": 24,
+     "frame": "24-create",
+     "elapsed_ms": 812,
+     "at": [
+      66,
+      438
+     ],
+     "expected": "合成样品 B",
+     "matched": true,
+     "png_sha256": "bf373f1820943cde54390652f1033d863334200def42e8aad1b3a0a799287bb1"
+    },
+    {
+     "ms": 18666,
+     "step": 25,
+     "start": "25-second-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 19081,
+     "step": 25,
+     "frame": "25-second-intake",
+     "elapsed_ms": 359,
+     "at": [
+      1198,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "c7d1671c732935c331673ac6d3c5100974610b58f4cebe80d184fd3a4a04fd38"
+    },
+    {
+     "ms": 19084,
+     "step": 26,
+     "start": "26-second-check",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 19142,
+     "step": 26,
+     "api": "/api/pick",
+     "elapsed_ms": 33
+    },
+    {
+     "ms": 19233,
+     "step": 26,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 48
+    },
+    {
+     "ms": 20018,
+     "step": 26,
+     "frame": "26-second-check",
+     "elapsed_ms": 887,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "0a73f30fc8b81ba195d4c1788660f6466ec5b2cf553d7909a0be1bee378f284a"
+    },
+    {
+     "ms": 20024,
+     "step": 27,
+     "start": "27-second-saved",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 20091,
+     "step": 27,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 51
+    },
+    {
+     "ms": 20127,
+     "step": 27,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 30
+    },
+    {
+     "ms": 20304,
+     "step": 27,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 39
+    },
+    {
+     "ms": 20471,
+     "step": 27,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 325
+    },
+    {
+     "ms": 21049,
+     "step": 27,
+     "frame": "27-second-saved",
+     "elapsed_ms": 957,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "a1563ebb2b316cfb6c8c9477cac4a5b70dc8c33411851c8d7b002b04e7bb3139"
+    },
+    {
+     "ms": 21053,
+     "step": 28,
+     "start": "28-analyze",
+     "action": [
+      "tap",
+      "分析"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 21593,
+     "step": 28,
+     "frame": "28-analyze",
+     "elapsed_ms": 455,
+     "at": [
+      182,
+      86
+     ],
+     "expected": "样品对照",
+     "matched": true,
+     "png_sha256": "8bd68103ea69eaa34c2e583d76099ffc746aabf7f34b5e3ebd88d5f15092e742"
+    },
+    {
+     "ms": 21617,
+     "step": 29,
+     "start": "29-three",
+     "action": [
+      "tap",
+      "样品对照"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 21707,
+     "step": 29,
+     "api": "/api/desktop/project/catalog",
+     "elapsed_ms": 68
+    },
+    {
+     "ms": 22231,
+     "step": 29,
+     "frame": "29-three",
+     "elapsed_ms": 514,
+     "at": [
+      218,
+      136
+     ],
+     "expected": "样品对照与统计",
+     "matched": true,
+     "png_sha256": "238cd5e384f7ff582ae2d9f21db8a09320bdc2944d442bbce409c279bd06fcb4"
+    },
+    {
+     "ms": 22235,
+     "step": 30,
+     "start": "30-first",
+     "action": [
+      "tap",
+      "合成样品 B · demo.csv"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 22709,
+     "step": 30,
+     "frame": "30-first",
+     "elapsed_ms": 398,
+     "at": [
+      655,
+      308
+     ],
+     "matched": true,
+     "png_sha256": "650524bc889b21494e4b248e271030b2ac174b417d2c70e191d8ba8861506e35"
+    },
+    {
+     "ms": 22718,
+     "step": 31,
+     "start": "31-two",
+     "action": [
+      "tap",
+      "教学示例 · 拉曼峰表 · 合成拉曼.csv"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 23189,
+     "step": 31,
+     "frame": "31-two",
+     "elapsed_ms": 391,
+     "at": [
+      655,
+      451
+     ],
+     "expected": "保存对照 · 2 / 32",
+     "matched": true,
+     "png_sha256": "6d393b420762d00b3d9ba586183eac47d3d4f9b8b1c8e5d51903025ec399cfb6",
+     "webp_sha256": "a52e71d3783559ea6c7646bb00abf0c3128008444ca5506f02956f56ebebb805",
+     "webp": "spectra-31-two.webp"
+    },
+    {
+     "ms": 23194,
+     "step": 32,
+     "start": "32-compare",
+     "action": [
+      "tap",
+      "保存对照 · 2 / 32"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 23366,
+     "step": 32,
+     "api": "/api/desktop/project/analyze",
+     "operation": "contrast",
+     "elapsed_ms": 128
+    },
+    {
+     "ms": 23467,
+     "step": 32,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 44
+    },
+    {
+     "ms": 23782,
+     "step": 32,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 296
+    },
+    {
+     "ms": 23911,
+     "step": 32,
+     "api": "/api/desktop/project/publication",
+     "result": "7d8f80c4f1bb4cc2b06be6e6e46b7ff6",
+     "elapsed_ms": 285
+    },
+    {
+     "ms": 24357,
+     "step": 32,
+     "frame": "32-compare",
+     "elapsed_ms": 1102,
+     "at": [
+      955,
+      680
+     ],
+     "expected": "2 条记录",
+     "matched": true,
+     "png_sha256": "16827796e7c09db68965dfa6fd825cbd31a14da467c4cd4f78209dbb8adf9854"
+    },
+    {
+     "ms": 24381,
+     "step": 33,
+     "start": "33-overlay",
+     "action": [
+      "drag",
+      894,
+      583,
+      0,
+      -338
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 24730,
+     "step": 33,
+     "frame": "33-overlay",
+     "elapsed_ms": 290,
+     "at": [
+      894,
+      583
+     ],
+     "matched": true,
+     "png_sha256": "8fb7032ead6836c39c6b069efb0176b3bdb35544727fec1c4839bf9ef7852c51",
+     "webp_sha256": "1460bf51bf2c139a238bcbbab438dee41bca3febbe20b5ad5175b75e90375096",
+     "webp": "spectra-33-overlay.webp"
+    },
+    {
+     "ms": 24783,
+     "step": 34,
+     "start": "34-workflow",
+     "action": [
+      "tap",
+      "科研工作流"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 25046,
+     "step": 34,
+     "api": "/api/desktop/workflows",
+     "action": "list",
+     "elapsed_ms": 211
+    },
+    {
+     "ms": 25509,
+     "step": 34,
+     "frame": "34-workflow",
+     "elapsed_ms": 658,
+     "at": [
+      295,
+      136
+     ],
+     "expected": "自由画布",
+     "matched": true,
+     "png_sha256": "7760964b5a859822810fa442c93b9892e2da5200a3e8da884f714d215d86ae3b",
+     "webp_sha256": "e23c464021d97603327ce9fd2dc1372b972b2fcd68099f07b4add39587f16a97",
+     "webp": "spectra-34-workflow.webp"
+    },
+    {
+     "ms": 25547,
+     "step": 35,
+     "start": "35-close",
+     "action": [
+      "tap",
+      "关闭"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 25640,
+     "step": 35,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 30
+    },
+    {
+     "ms": 25703,
+     "step": 35,
+     "api": "/api/desktop/project/result",
+     "result": "7d8f80c4f1bb4cc2b06be6e6e46b7ff6",
+     "elapsed_ms": 35,
+     "returned": "7d8f80c4f1bb4cc2b06be6e6e46b7ff6"
+    },
+    {
+     "ms": 26215,
+     "step": 35,
+     "frame": "35-close",
+     "elapsed_ms": 568,
+     "at": [
+      871,
+      622
+     ],
+     "matched": true,
+     "png_sha256": "8fb7032ead6836c39c6b069efb0176b3bdb35544727fec1c4839bf9ef7852c51"
+    },
+    {
+     "ms": 26257,
+     "step": 36,
+     "start": "36-palette",
+     "action": [
+      "palette"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 26748,
+     "step": 36,
+     "frame": "36-palette",
+     "elapsed_ms": 430,
+     "expected": "输入命令",
+     "matched": true,
+     "png_sha256": "36b1dddc7babc5d3f57026726073e0301b2775fcf5ef2ce49dcd327cbca3d6ea",
+     "webp_sha256": "fe164523e1bf9da1eae98be7a8cd5ec45fc81da723af732b26eb857fa4fffbad",
+     "webp": "spectra-36-palette.webp"
+    }
+   ]
+  },
+  "range": {
+   "facts": {
+    "frames": 9,
+    "actions": {
+     "home": 1,
+     "point": 1,
+     "tap": 6,
+     "drag": 1
+    },
+    "elapsed_ms": 12772,
+    "alerts": [],
+    "checked_assets": 8,
+    "selection": {
+     "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "points": 55,
+     "limits": [
+      408.5,
+      489.5
+     ],
+     "x": [
+      449.0
+     ]
+    },
+    "fit": {
+     "ms": 11748,
+     "step": 9,
+     "api": "/api/fit",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 403,
+     "points": 55,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "range": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      450.0220232475318
+     ]
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 83,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 245
+    },
+    {
+     "ms": 653,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 557,
+     "count": 0
+    },
+    {
+     "ms": 811,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 479
+    },
+    {
+     "ms": 830,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 142
+    },
+    {
+     "ms": 1089,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 191
+    },
+    {
+     "ms": 1571,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 675,
+     "points": []
+    },
+    {
+     "ms": 1589,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 110
+    },
+    {
+     "ms": 1914,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 304
+    },
+    {
+     "ms": 1989,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 380
+    },
+    {
+     "ms": 2530,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 2447,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 2536,
+     "step": 2,
+     "start": "02-samples",
+     "action": [
+      "point",
+      206,
+      492
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3203,
+     "step": 2,
+     "frame": "02-samples",
+     "elapsed_ms": 577,
+     "at": [
+      206,
+      492
+     ],
+     "expected": "教学示例 · 拉曼峰表",
+     "matched": true,
+     "png_sha256": "ebda82081425b0752973a2300d3b7ba8af02d0233617c2360540fb8b2361ac61"
+    },
+    {
+     "ms": 3215,
+     "step": 3,
+     "start": "03-source",
+     "action": [
+      "tap",
+      "教学示例 · 拉曼峰表"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3471,
+     "step": 3,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 151
+    },
+    {
+     "ms": 3789,
+     "step": 3,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 57
+    },
+    {
+     "ms": 4513,
+     "step": 3,
+     "frame": "03-source",
+     "elapsed_ms": 1247,
+     "at": [
+      87,
+      636
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "9ee8498328025dfebc1af19879850f984574316e563694e37fe771d09e7953dd"
+    },
+    {
+     "ms": 4561,
+     "step": 4,
+     "start": "04-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5316,
+     "step": 4,
+     "frame": "04-intake",
+     "elapsed_ms": 676,
+     "at": [
+      1198,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "951262182178cf8c823b2692653c9483aa92ac8b14daa813c6df9710f1bae665"
+    },
+    {
+     "ms": 5320,
+     "step": 5,
+     "start": "05-check",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5504,
+     "step": 5,
+     "api": "/api/pick",
+     "elapsed_ms": 124
+    },
+    {
+     "ms": 5631,
+     "step": 5,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 76
+    },
+    {
+     "ms": 6587,
+     "step": 5,
+     "frame": "05-check",
+     "elapsed_ms": 1184,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "c82788823c8cb837c69d2e350924de42282d608967693ce7e23ae0fdf4e132da"
+    },
+    {
+     "ms": 6591,
+     "step": 6,
+     "start": "06-imported",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 6742,
+     "step": 6,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 108
+    },
+    {
+     "ms": 6807,
+     "step": 6,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 53
+    },
+    {
+     "ms": 7074,
+     "step": 6,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 57
+    },
+    {
+     "ms": 7255,
+     "step": 6,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 419
+    },
+    {
+     "ms": 7842,
+     "step": 6,
+     "frame": "06-imported",
+     "elapsed_ms": 1189,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "53109fdfe6f25dd0fef2c8bb34667109494e7a638d0a3db72d3d03c88b654773"
+    },
+    {
+     "ms": 7897,
+     "step": 7,
+     "start": "07-open",
+     "action": [
+      "tap",
+      "在工作区打开"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8095,
+     "step": 7,
+     "api": "/api/desktop/project/open",
+     "elapsed_ms": 160
+    },
+    {
+     "ms": 8187,
+     "step": 7,
+     "api": "/api/state",
+     "elapsed_ms": 50
+    },
+    {
+     "ms": 8426,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 193,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 8646,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 428
+    },
+    {
+     "ms": 8652,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 427,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 8658,
+     "step": 7,
+     "api": "/api/cif",
+     "elapsed_ms": 158,
+     "count": 2
+    },
+    {
+     "ms": 8857,
+     "step": 7,
+     "api": "/api/active",
+     "elapsed_ms": 160
+    },
+    {
+     "ms": 9052,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 160,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 9439,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 548
+    },
+    {
+     "ms": 9442,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 551,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 9462,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 132,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 10289,
+     "step": 7,
+     "frame": "07-open",
+     "elapsed_ms": 2311,
+     "at": [
+      356,
+      367
+     ],
+     "expected": "2 个峰",
+     "matched": true,
+     "png_sha256": "3b32da375ce38f90123529836ad8f4213411fedcc4cf99bb44fa6132b682b8f5"
+    },
+    {
+     "ms": 10293,
+     "step": 8,
+     "start": "08-range",
+     "action": [
+      "drag",
+      481,
+      377,
+      64,
+      0
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10577,
+     "step": 8,
+     "api": "/api/peaks",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 248,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0
+     ]
+    },
+    {
+     "ms": 11294,
+     "step": 8,
+     "frame": "08-range",
+     "elapsed_ms": 922,
+     "at": [
+      481,
+      377
+     ],
+     "expected": "1 个峰",
+     "matched": true,
+     "png_sha256": "5ec6b420f819276ea84ecbeed9a5956fe795b5a375b35e8f2daa796f3b4e91a9"
+    },
+    {
+     "ms": 11323,
+     "step": 9,
+     "start": "09-fit-window",
+     "action": [
+      "tap",
+      "拟合选区"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 11561,
+     "step": 9,
+     "api": "/api/peaks",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 217,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0
+     ]
+    },
+    {
+     "ms": 11748,
+     "step": 9,
+     "api": "/api/fit",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 403,
+     "points": 55,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "range": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      450.0220232475318
+     ]
+    },
+    {
+     "ms": 12772,
+     "step": 9,
+     "frame": "09-fit-window",
+     "elapsed_ms": 1378,
+     "at": [
+      1209,
+      693
+     ],
+     "expected": "拟合完成",
+     "matched": true,
+     "png_sha256": "525c121b25965bf8976e65f03d9bc610415f47fc581d6c20689f77b7dbc353f5",
+     "webp_sha256": "2b6a650b25980e62f4959c26e995e5445fb36d82ef5386d6cae84f6fcad8efff",
+     "webp": "range-09-fit-window.webp"
+    }
+   ]
+  },
+  "crystal": {
+   "facts": {
+    "frames": 19,
+    "actions": {
+     "home": 1,
+     "point": 7,
+     "tap": 10,
+     "drag": 1
+    },
+    "elapsed_ms": 11077,
+    "alerts": [
+     "15-archived: Duplicate keys found."
+    ],
+    "checked_assets": 7,
+    "crystal": {
+     "display": "距离 1–2  2.352 Å    夹角 1–2–3  144.74°    二面角  144.74°",
+     "inputs": [
+      "合成偏移谱.csv",
+      "教学晶胞.cif"
+     ],
+     "offsets": [
+      0.07789836195930988,
+      0.0777058121041847,
+      0.07818753545716106,
+      0.07071638365793831,
+      0.08459540892108919,
+      0.07083216356573985
+     ]
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 68,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 138
+    },
+    {
+     "ms": 335,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 256,
+     "count": 0
+    },
+    {
+     "ms": 348,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 159
+    },
+    {
+     "ms": 488,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 86
+    },
+    {
+     "ms": 495,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 90
+    },
+    {
+     "ms": 722,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 43
+    },
+    {
+     "ms": 853,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 301,
+     "points": []
+    },
+    {
+     "ms": 937,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 27
+    },
+    {
+     "ms": 974,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 64
+    },
+    {
+     "ms": 1464,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1417,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 1510,
+     "step": 2,
+     "start": "02-samples",
+     "action": [
+      "point",
+      206,
+      492
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 1913,
+     "step": 2,
+     "frame": "02-samples",
+     "elapsed_ms": 363,
+     "at": [
+      206,
+      492
+     ],
+     "expected": "教学示例 · 晶胞与衍射",
+     "matched": true,
+     "png_sha256": "ebda82081425b0752973a2300d3b7ba8af02d0233617c2360540fb8b2361ac61"
+    },
+    {
+     "ms": 1915,
+     "step": 3,
+     "start": "03-cif",
+     "action": [
+      "tap",
+      "教学示例 · 晶胞与衍射"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 1995,
+     "step": 3,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 59
+    },
+    {
+     "ms": 2107,
+     "step": 3,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 26
+    },
+    {
+     "ms": 2620,
+     "step": 3,
+     "frame": "03-cif",
+     "elapsed_ms": 666,
+     "at": [
+      96,
+      588
+     ],
+     "expected": "教学晶胞.cif",
+     "matched": true,
+     "png_sha256": "edf3d927b028a7ed0e84bda9e4db6d0f10984bf5e2de263afcc0edea3ac866f0"
+    },
+    {
+     "ms": 2622,
+     "step": 4,
+     "start": "04-model",
+     "action": [
+      "tap",
+      "三维测量"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 2732,
+     "step": 4,
+     "api": "/api/desktop/project/open",
+     "elapsed_ms": 99
+    },
+    {
+     "ms": 2780,
+     "step": 4,
+     "api": "/api/state",
+     "elapsed_ms": 22
+    },
+    {
+     "ms": 2904,
+     "step": 4,
+     "api": "/api/cif",
+     "elapsed_ms": 89,
+     "count": 2
+    },
+    {
+     "ms": 3020,
+     "step": 4,
+     "api": "/api/cif",
+     "elapsed_ms": 80
+    },
+    {
+     "ms": 3128,
+     "step": 4,
+     "api": "/api/structure/geometry",
+     "elapsed_ms": 74
+    },
+    {
+     "ms": 3134,
+     "step": 4,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 81
+    },
+    {
+     "ms": 3762,
+     "step": 4,
+     "frame": "04-model",
+     "elapsed_ms": 1097,
+     "at": [
+      414,
+      136
+     ],
+     "expected": "依次点选原子",
+     "matched": true,
+     "png_sha256": "6ce5343a2ffc44b19711ea5335f4fa26254fbef1db5cef4c8dcf665b4c9f1bd7"
+    },
+    {
+     "ms": 3765,
+     "step": 5,
+     "start": "05-one",
+     "action": [
+      "point",
+      452,
+      603
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 3879,
+     "step": 5,
+     "api": "/api/structure/pick",
+     "elapsed_ms": 108
+    },
+    {
+     "ms": 4303,
+     "step": 5,
+     "frame": "05-one",
+     "elapsed_ms": 498,
+     "at": [
+      452,
+      603
+     ],
+     "matched": true,
+     "png_sha256": "35a68ec896b4a89c6b013f841dd3f70075ab1c42bedba489cd624d5893369538"
+    },
+    {
+     "ms": 4306,
+     "step": 6,
+     "start": "06-distance",
+     "action": [
+      "point",
+      558,
+      539
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 4404,
+     "step": 6,
+     "api": "/api/structure/measure",
+     "elapsed_ms": 93
+    },
+    {
+     "ms": 4408,
+     "step": 6,
+     "api": "/api/structure/pick",
+     "elapsed_ms": 97
+    },
+    {
+     "ms": 4816,
+     "step": 6,
+     "frame": "06-distance",
+     "elapsed_ms": 468,
+     "at": [
+      558,
+      539
+     ],
+     "expected": "2.352",
+     "matched": true,
+     "png_sha256": "85fabb223af0afd9c31d769937b96a26a0aaa4b0ac217249c7846f0026e8e7a3"
+    },
+    {
+     "ms": 4819,
+     "step": 7,
+     "start": "07-angle",
+     "action": [
+      "point",
+      642,
+      438
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 4911,
+     "step": 7,
+     "api": "/api/structure/measure",
+     "elapsed_ms": 87
+    },
+    {
+     "ms": 4914,
+     "step": 7,
+     "api": "/api/structure/pick",
+     "elapsed_ms": 90
+    },
+    {
+     "ms": 5305,
+     "step": 7,
+     "frame": "07-angle",
+     "elapsed_ms": 442,
+     "at": [
+      642,
+      438
+     ],
+     "expected": "144.74°",
+     "matched": true,
+     "png_sha256": "0346789493dee8c0007fae50a8b0cc501b669aae16a1f33eafb41a9985d37538"
+    },
+    {
+     "ms": 5308,
+     "step": 8,
+     "start": "08-dihedral",
+     "action": [
+      "point",
+      680,
+      360
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 5412,
+     "step": 8,
+     "api": "/api/structure/measure",
+     "elapsed_ms": 99
+    },
+    {
+     "ms": 5416,
+     "step": 8,
+     "api": "/api/structure/pick",
+     "elapsed_ms": 103
+    },
+    {
+     "ms": 5786,
+     "step": 8,
+     "frame": "08-dihedral",
+     "elapsed_ms": 437,
+     "at": [
+      680,
+      360
+     ],
+     "expected": "二面角",
+     "matched": true,
+     "png_sha256": "eb8392e5681beb8b9d3bd6eafb06e1bb7f468d2c7e2ce9a422e025154d0f706b",
+     "webp_sha256": "dc47b3e4dbc6786379dc91e0e6ba165e8fce16ac30e754b3d851ea848a030b9f",
+     "webp": "crystal-08-dihedral.webp"
+    },
+    {
+     "ms": 5789,
+     "step": 9,
+     "start": "09-workspace",
+     "action": [
+      "tap",
+      "科研工作台"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 6173,
+     "step": 9,
+     "frame": "09-workspace",
+     "elapsed_ms": 347,
+     "at": [
+      71,
+      136
+     ],
+     "matched": true,
+     "png_sha256": "4355cb3ebc68f7f176bf908b5643111830a74402cdf067efbcd932a7d3d83ff3"
+    },
+    {
+     "ms": 6176,
+     "step": 10,
+     "start": "10-wrong-source",
+     "action": [
+      "tap",
+      "多相 XRD"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 6534,
+     "step": 10,
+     "frame": "10-wrong-source",
+     "elapsed_ms": 320,
+     "at": [
+      559,
+      136
+     ],
+     "expected": "请先选择实测 XRD",
+     "matched": true,
+     "png_sha256": "c771d28a9614db12504f946fdda65075f9217f3a314c721caef81ef1be478f81",
+     "webp_sha256": "ec3abadac326f8fcb41d13f12f6323d1c6e880ea79dd2cf676c47a756c44cbe9",
+     "webp": "crystal-10-wrong-source.webp"
+    },
+    {
+     "ms": 6537,
+     "step": 11,
+     "start": "11-files",
+     "action": [
+      "drag",
+      149,
+      636,
+      0,
+      -375
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 6872,
+     "step": 11,
+     "frame": "11-files",
+     "elapsed_ms": 298,
+     "at": [
+      149,
+      636
+     ],
+     "matched": true,
+     "png_sha256": "88a2694984feb60aff162fb1389076a34eb2fb31625220d4b493f4d0fa5ede36"
+    },
+    {
+     "ms": 6875,
+     "step": 12,
+     "start": "12-measured",
+     "action": [
+      "tap",
+      "合成偏移谱.csv"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 6939,
+     "step": 12,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 24
+    },
+    {
+     "ms": 6958,
+     "step": 12,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 70
+    },
+    {
+     "ms": 7310,
+     "step": 12,
+     "frame": "12-measured",
+     "elapsed_ms": 397,
+     "at": [
+      138,
+      649
+     ],
+     "expected": "粉末 XRD",
+     "matched": true,
+     "png_sha256": "e72dfbba2152dc6f99514966bbf6f6de2110fa7af12afd1fe087b403b2fe05c1"
+    },
+    {
+     "ms": 7313,
+     "step": 13,
+     "start": "13-phases",
+     "action": [
+      "tap",
+      "多相 XRD"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 7356,
+     "step": 13,
+     "api": "/api/desktop/project/catalog",
+     "elapsed_ms": 35
+    },
+    {
+     "ms": 7761,
+     "step": 13,
+     "frame": "13-phases",
+     "elapsed_ms": 402,
+     "at": [
+      559,
+      136
+     ],
+     "expected": "XRD 多相对照",
+     "matched": true,
+     "png_sha256": "ce26ae89a9977a188d03497834e01106150a851e63029c9caab6561fff3bbf0f"
+    },
+    {
+     "ms": 7764,
+     "step": 14,
+     "start": "14-reference",
+     "action": [
+      "point",
+      1022,
+      528
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 8134,
+     "step": 14,
+     "frame": "14-reference",
+     "elapsed_ms": 329,
+     "at": [
+      1022,
+      528
+     ],
+     "matched": true,
+     "png_sha256": "c8d5649b0ae3808ee7b08db5989a0322d5081db4c1cd864cb173f2f504216593",
+     "webp_sha256": "caf891e779cae1bde08c8175007f95487f2c7c1e2894cff146fa9e6bb973f358",
+     "webp": "crystal-14-reference.webp"
+    },
+    {
+     "ms": 8137,
+     "step": 15,
+     "start": "15-archived",
+     "action": [
+      "tap",
+      "计算并归档"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 8195,
+     "step": 15,
+     "api": "/api/desktop/project/analyze",
+     "operation": "multiphase",
+     "elapsed_ms": 45
+    },
+    {
+     "ms": 8210,
+     "step": 15,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 11
+    },
+    {
+     "ms": 8327,
+     "step": 15,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 87
+    },
+    {
+     "ms": 8353,
+     "step": 15,
+     "framework_issue": "Duplicate keys found."
+    },
+    {
+     "ms": 9193,
+     "step": 15,
+     "frame": "15-archived",
+     "elapsed_ms": 1017,
+     "at": [
+      1006,
+      696
+     ],
+     "expected": "XRD 多相对照 v1",
+     "matched": true,
+     "issues": [
+      "Duplicate keys found."
+     ],
+     "png_sha256": "8747fb7149cbff7c17d5c80c3430a955c1aa512657678d51791c72402f249799",
+     "webp_sha256": "131d2dfb337ece5478e8e0c23ddfe0507454239f9c0144dc7546f1b8647632c0",
+     "webp": "crystal-15-archived.webp"
+    },
+    {
+     "ms": 9195,
+     "step": 16,
+     "start": "16-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 9330,
+     "step": 16,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 125
+    },
+    {
+     "ms": 9656,
+     "step": 16,
+     "frame": "16-table",
+     "elapsed_ms": 422,
+     "at": [
+      525,
+      424
+     ],
+     "expected": "1–6 / 6",
+     "matched": true,
+     "png_sha256": "6f0ac308303ab43814e7af729e8e25823091496974d329686222e9e6db0882c9",
+     "webp_sha256": "cf67a1bbfe963072e4e0c79d68672551c48afff640e1ae5066fe03cdd893dae2",
+     "webp": "crystal-16-table.webp"
+    },
+    {
+     "ms": 9659,
+     "step": 17,
+     "start": "17-history",
+     "action": [
+      "tap",
+      "导出历史"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 9747,
+     "step": 17,
+     "api": "/api/desktop/project/outputs",
+     "action": "list",
+     "elapsed_ms": 73
+    },
+    {
+     "ms": 10091,
+     "step": 17,
+     "frame": "17-history",
+     "elapsed_ms": 388,
+     "at": [
+      237,
+      716
+     ],
+     "expected": "导出历史与来源",
+     "matched": true,
+     "png_sha256": "794f4b5be8912cbc656a6d41362804900b9fce76daccca6e5f4b8ff254e7f0a0"
+    },
+    {
+     "ms": 10094,
+     "step": 18,
+     "start": "18-source",
+     "action": [
+      "point",
+      1008,
+      188
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 10434,
+     "step": 18,
+     "frame": "18-source",
+     "elapsed_ms": 294,
+     "at": [
+      1008,
+      188
+     ],
+     "expected": "查看分析结果",
+     "matched": true,
+     "png_sha256": "8b55be885ef3eb3f45d9f5cebe3b98d73a6a4be04e29478a613b04aade04412e"
+    },
+    {
+     "ms": 10436,
+     "step": 19,
+     "start": "19-verify",
+     "action": [
+      "tap",
+      "核验并看原图"
+     ],
+     "task": "晶体"
+    },
+    {
+     "ms": 10462,
+     "step": 19,
+     "api": "/api/desktop/project/outputs",
+     "action": "verify",
+     "output": "783b86f63c4b40d0ac9544997abec13e",
+     "result": "1976a971031649678d6004a66d5c1594",
+     "elapsed_ms": 15,
+     "status": "verified"
+    },
+    {
+     "ms": 11077,
+     "step": 19,
+     "frame": "19-verify",
+     "elapsed_ms": 593,
+     "at": [
+      965,
+      309
+     ],
+     "expected": "文件校验一致",
+     "matched": true,
+     "png_sha256": "de599a12a1e813634db97ca4fbf0dfa511b540261a7e5933b7c1c64bfcb8e6f1"
+    }
+   ]
+  },
+  "micro": {
+   "facts": {
+    "frames": 26,
+    "actions": {
+     "home": 1,
+     "tap": 12,
+     "input": 3,
+     "drag": 1,
+     "point": 9
+    },
+    "elapsed_ms": 15051,
+    "alerts": [
+     "25-archived: Duplicate keys found."
+    ],
+    "checked_assets": 11,
+    "microscopy": {
+     "photo_sha256": "a3b03bf71511ffdcae6094bf393f621631f523347e1cc3ccd7e0c74b5c43183f",
+     "pixels": 199.57537154989384,
+     "length_um": 120.0,
+     "polygon_um2": 7200.000000000002
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 42,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 112
+    },
+    {
+     "ms": 302,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 251,
+     "count": 0
+    },
+    {
+     "ms": 322,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 169
+    },
+    {
+     "ms": 416,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 82
+    },
+    {
+     "ms": 422,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 85
+    },
+    {
+     "ms": 613,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 43
+    },
+    {
+     "ms": 738,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 289,
+     "points": []
+    },
+    {
+     "ms": 836,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 24
+    },
+    {
+     "ms": 874,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 63
+    },
+    {
+     "ms": 1355,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1310,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 1370,
+     "step": 2,
+     "start": "02-missing-photo",
+     "action": [
+      "tap",
+      "显微测量"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 1753,
+     "step": 2,
+     "frame": "02-missing-photo",
+     "elapsed_ms": 345,
+     "at": [
+      484,
+      136
+     ],
+     "expected": "请打开带照片",
+     "matched": true,
+     "png_sha256": "cb01f3caf3b0e1c981a3c27ba209f2a5755acd9bafb7113dacad2ceb60ec0dce"
+    },
+    {
+     "ms": 1756,
+     "step": 3,
+     "start": "03-lessons",
+     "action": [
+      "tap",
+      "学习中心"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 1804,
+     "step": 3,
+     "api": "/api/desktop/learning",
+     "action": "catalog",
+     "elapsed_ms": 30
+    },
+    {
+     "ms": 2242,
+     "step": 3,
+     "frame": "03-lessons",
+     "elapsed_ms": 420,
+     "at": [
+      1323,
+      86
+     ],
+     "expected": "搜索任务或知识点",
+     "matched": true,
+     "png_sha256": "e0b7a94cd625bbc93f822ff3ab736430ba82766aa271856b5a7cfd0822955e61"
+    },
+    {
+     "ms": 2245,
+     "step": 4,
+     "start": "04-search",
+     "action": [
+      "input",
+      "搜索任务或知识点",
+      "显微"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 2662,
+     "step": 4,
+     "frame": "04-search",
+     "elapsed_ms": 358,
+     "matched": true,
+     "png_sha256": "b98f53066969e04f84b5aa2e3be466d06d9e0e276e404e37e1c9fc6f81cad1a2"
+    },
+    {
+     "ms": 2669,
+     "step": 5,
+     "start": "05-lesson",
+     "action": [
+      "tap",
+      "在显微图上量出真实长度"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 3070,
+     "step": 5,
+     "frame": "05-lesson",
+     "elapsed_ms": 341,
+     "at": [
+      271,
+      276
+     ],
+     "matched": true,
+     "png_sha256": "18aebe2fc82b1a11383aa2a6d3f77c727402c095d7498af69a5d2079199baed8"
+    },
+    {
+     "ms": 3071,
+     "step": 6,
+     "start": "06-instructions",
+     "action": [
+      "drag",
+      926,
+      620,
+      0,
+      -300
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 3395,
+     "step": 6,
+     "frame": "06-instructions",
+     "elapsed_ms": 285,
+     "at": [
+      926,
+      620
+     ],
+     "matched": true,
+     "png_sha256": "fbb4624364c229cbda8baa68712e8ead7ea96aa460c9c29c2683c8fa5bae2bfc"
+    },
+    {
+     "ms": 3398,
+     "step": 7,
+     "start": "07-practice",
+     "action": [
+      "tap",
+      "进入实操"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 3550,
+     "step": 7,
+     "api": "/api/desktop/learning",
+     "action": "start",
+     "elapsed_ms": 142
+    },
+    {
+     "ms": 3602,
+     "step": 7,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 36
+    },
+    {
+     "ms": 3658,
+     "step": 7,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 23
+    },
+    {
+     "ms": 3766,
+     "step": 7,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 19
+    },
+    {
+     "ms": 3774,
+     "step": 7,
+     "api": "/api/desktop/project/result",
+     "result": "bed81571ec8946e1bf696c88747394c1",
+     "elapsed_ms": 83,
+     "returned": "bed81571ec8946e1bf696c88747394c1"
+    },
+    {
+     "ms": 3969,
+     "step": 7,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 172
+    },
+    {
+     "ms": 4268,
+     "step": 7,
+     "frame": "07-practice",
+     "elapsed_ms": 826,
+     "at": [
+      497,
+      379
+     ],
+     "expected": "显微照片测量",
+     "matched": true,
+     "png_sha256": "189d68d406551d7024d8fa5f9ab76078c3193d210919b3745f5a3cf9bc92f66d"
+    },
+    {
+     "ms": 4327,
+     "step": 8,
+     "start": "08-photo",
+     "action": [
+      "tap",
+      "显微照片测量"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 4429,
+     "step": 8,
+     "api": "/api/desktop/project/result",
+     "result": "bed81571ec8946e1bf696c88747394c1",
+     "elapsed_ms": 89,
+     "returned": "bed81571ec8946e1bf696c88747394c1"
+    },
+    {
+     "ms": 4545,
+     "step": 8,
+     "api": "/api/desktop/gemology/microscopy",
+     "action": "image",
+     "elapsed_ms": 85
+    },
+    {
+     "ms": 4556,
+     "step": 8,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 96
+    },
+    {
+     "ms": 5119,
+     "step": 8,
+     "frame": "08-photo",
+     "elapsed_ms": 736,
+     "at": [
+      396,
+      304
+     ],
+     "expected": "设为标尺",
+     "matched": true,
+     "png_sha256": "ac3ed46cabd26b57e4952152e71985388e93fe5a995d29ec8aa7eaebb7f967e1",
+     "webp_sha256": "468404c1bddcbf455ed015920333b6571f990115ebe26aa3a2e7128559baad55",
+     "webp": "micro-08-photo.webp"
+    },
+    {
+     "ms": 5157,
+     "step": 9,
+     "start": "09-bar-start",
+     "action": [
+      "point",
+      261,
+      604
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 5519,
+     "step": 9,
+     "frame": "09-bar-start",
+     "elapsed_ms": 310,
+     "at": [
+      261,
+      604
+     ],
+     "matched": true,
+     "png_sha256": "5e1e76a5530ca444fa46ef841c3c898f1e0b20486376a5c02f53ea026247fd2e"
+    },
+    {
+     "ms": 5523,
+     "step": 10,
+     "start": "10-bar-end",
+     "action": [
+      "point",
+      496,
+      604
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 5879,
+     "step": 10,
+     "frame": "10-bar-end",
+     "elapsed_ms": 300,
+     "at": [
+      496,
+      604
+     ],
+     "matched": true,
+     "png_sha256": "4029825f43626b87260fff4eb998dea3aa9eabdf68b2ff7b3f304a9cdeb5ba4c"
+    },
+    {
+     "ms": 5908,
+     "step": 11,
+     "start": "11-scale",
+     "action": [
+      "tap",
+      "设为标尺"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 6300,
+     "step": 11,
+     "frame": "11-scale",
+     "elapsed_ms": 336,
+     "at": [
+      1152,
+      569
+     ],
+     "matched": true,
+     "png_sha256": "bfcb76930fb68eca2264821c10406929cfab92e28976fa4a7d3a8ed6fa3e914b"
+    },
+    {
+     "ms": 6307,
+     "step": 12,
+     "start": "12-length",
+     "action": [
+      "input",
+      "标尺实际长度",
+      "100"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 6834,
+     "step": 12,
+     "frame": "12-length",
+     "elapsed_ms": 420,
+     "matched": true,
+     "png_sha256": "b7bf03af051a93f7dee1c9364bb4544145a46167f2817080f76f00cda02582c6"
+    },
+    {
+     "ms": 6859,
+     "step": 13,
+     "start": "13-source",
+     "action": [
+      "input",
+      "标尺来源和成像条件",
+      "合成图内标尺"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 7373,
+     "step": 13,
+     "frame": "13-source",
+     "elapsed_ms": 429,
+     "matched": true,
+     "png_sha256": "a14bae1e7e1156f8ee1024033646f932a73a3187c353cd93964082c3b9bc2df7"
+    },
+    {
+     "ms": 7377,
+     "step": 14,
+     "start": "14-confirmed",
+     "action": [
+      "point",
+      1294,
+      375
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 7872,
+     "step": 14,
+     "frame": "14-confirmed",
+     "elapsed_ms": 379,
+     "at": [
+      1294,
+      375
+     ],
+     "expected": "199.58",
+     "matched": true,
+     "png_sha256": "28b47064fdcc51c740526c910c9fc908b7bdba4f9df71be6e2f1c9ecb852e395",
+     "webp_sha256": "78862b7ae994e995784eda79d2b78fce3d9a973696e839354145306141809b34",
+     "webp": "micro-14-confirmed.webp"
+    },
+    {
+     "ms": 7900,
+     "step": 15,
+     "start": "15-a",
+     "action": [
+      "point",
+      320,
+      356
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 8341,
+     "step": 15,
+     "frame": "15-a",
+     "elapsed_ms": 365,
+     "at": [
+      320,
+      356
+     ],
+     "matched": true,
+     "png_sha256": "84ae205136602b372281c634cab6fb0a856a04cffd5a16758b47ffff198d97fd"
+    },
+    {
+     "ms": 8361,
+     "step": 16,
+     "start": "16-b",
+     "action": [
+      "point",
+      602,
+      356
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 8824,
+     "step": 16,
+     "frame": "16-b",
+     "elapsed_ms": 371,
+     "at": [
+      602,
+      356
+     ],
+     "matched": true,
+     "png_sha256": "255e6e981112566e843ddbe3e788f243e5dd1563e700e23ec710c243f614fd02"
+    },
+    {
+     "ms": 8827,
+     "step": 17,
+     "start": "17-segment",
+     "action": [
+      "tap",
+      "添加测量"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 9358,
+     "step": 17,
+     "frame": "17-segment",
+     "elapsed_ms": 455,
+     "at": [
+      1152,
+      625
+     ],
+     "matched": true,
+     "png_sha256": "cbe5e82c4dc7ad2a452cdf3f43317815fe07e7ffd0cdf58c6036628c027a5924"
+    },
+    {
+     "ms": 9368,
+     "step": 18,
+     "start": "18-area",
+     "action": [
+      "tap",
+      "面积"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 9885,
+     "step": 18,
+     "frame": "18-area",
+     "elapsed_ms": 443,
+     "at": [
+      1204,
+      471
+     ],
+     "matched": true,
+     "png_sha256": "590d56d1d93906e41b77c4f6e49e348e4aa5cede931149e2fb77d7a59dfe9deb"
+    },
+    {
+     "ms": 9887,
+     "step": 19,
+     "start": "19-vertex-a",
+     "action": [
+      "point",
+      320,
+      356
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 10322,
+     "step": 19,
+     "frame": "19-vertex-a",
+     "elapsed_ms": 351,
+     "at": [
+      320,
+      356
+     ],
+     "matched": true,
+     "png_sha256": "5325c0373f27c10cb20e1025693be80af5ad359a05a98ac76f9f53509baca480"
+    },
+    {
+     "ms": 10326,
+     "step": 20,
+     "start": "20-vertex-b",
+     "action": [
+      "point",
+      602,
+      356
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 10800,
+     "step": 20,
+     "frame": "20-vertex-b",
+     "elapsed_ms": 400,
+     "at": [
+      602,
+      356
+     ],
+     "matched": true,
+     "png_sha256": "c9157f57bee0ea1699f0f463054dd766c9768f6b9e7b0d41a90d509de70cd1c2"
+    },
+    {
+     "ms": 10803,
+     "step": 21,
+     "start": "21-vertex-c",
+     "action": [
+      "point",
+      602,
+      497
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 11224,
+     "step": 21,
+     "frame": "21-vertex-c",
+     "elapsed_ms": 352,
+     "at": [
+      602,
+      497
+     ],
+     "matched": true,
+     "png_sha256": "e836156ea546c00f0a0c4dd62a79130d78546a9c7f22da51823bfb9b6c03e825"
+    },
+    {
+     "ms": 11228,
+     "step": 22,
+     "start": "22-vertex-d",
+     "action": [
+      "point",
+      320,
+      497
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 11670,
+     "step": 22,
+     "frame": "22-vertex-d",
+     "elapsed_ms": 366,
+     "at": [
+      320,
+      497
+     ],
+     "matched": true,
+     "png_sha256": "7e85e564434a4b976384eee4f5a1607ca189e931a7cda37cfae4eb251af19836"
+    },
+    {
+     "ms": 11674,
+     "step": 23,
+     "start": "23-polygon",
+     "action": [
+      "tap",
+      "添加测量"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 12259,
+     "step": 23,
+     "frame": "23-polygon",
+     "elapsed_ms": 468,
+     "at": [
+      1152,
+      625
+     ],
+     "matched": true,
+     "png_sha256": "2da068be9983ff99ba2a0912560bd8655b7e7c4e1f78fb4460a8b3ab20c9c140"
+    },
+    {
+     "ms": 12322,
+     "step": 24,
+     "start": "24-review",
+     "action": [
+      "tap",
+      "计算并复核"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 12454,
+     "step": 24,
+     "api": "/api/desktop/gemology/microscopy",
+     "action": "preview",
+     "elapsed_ms": 87
+    },
+    {
+     "ms": 13104,
+     "step": 24,
+     "frame": "24-review",
+     "elapsed_ms": 723,
+     "at": [
+      1155,
+      714
+     ],
+     "expected": "7200.00",
+     "matched": true,
+     "png_sha256": "e6e949e9660eaed183f9264b9d40e44df7bbfe939f36fc0c0222e9c2c15ef61f",
+     "webp_sha256": "16b8ec1d1bc83ef5e2fa3a1cc6fba63fde9a1309ead2ffe794b4e6d41ee5007b",
+     "webp": "micro-24-review.webp"
+    },
+    {
+     "ms": 13107,
+     "step": 25,
+     "start": "25-archived",
+     "action": [
+      "tap",
+      "归档测量"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 13231,
+     "step": 25,
+     "api": "/api/desktop/project/analyze",
+     "operation": "microscopy",
+     "elapsed_ms": 106
+    },
+    {
+     "ms": 13332,
+     "step": 25,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 59
+    },
+    {
+     "ms": 13441,
+     "step": 25,
+     "api": "/api/desktop/project/result",
+     "result": "bed81571ec8946e1bf696c88747394c1",
+     "elapsed_ms": 66,
+     "returned": "bed81571ec8946e1bf696c88747394c1"
+    },
+    {
+     "ms": 13703,
+     "step": 25,
+     "framework_issue": "Duplicate keys found."
+    },
+    {
+     "ms": 13744,
+     "step": 25,
+     "api": "/api/desktop/learning",
+     "action": "verify",
+     "result": "1aab9d5196a04082a248dc5839542cfb",
+     "elapsed_ms": 262
+    },
+    {
+     "ms": 13749,
+     "step": 25,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 267
+    },
+    {
+     "ms": 14429,
+     "step": 25,
+     "frame": "25-archived",
+     "elapsed_ms": 1247,
+     "at": [
+      1275,
+      714
+     ],
+     "expected": "实操已通过",
+     "matched": true,
+     "issues": [
+      "Duplicate keys found."
+     ],
+     "png_sha256": "90c73c526b11386816e919b0a2d43af08529833df6ee0e8407637cf7894d2cc8",
+     "webp_sha256": "a9d16438b080881446d63e52dce820f208c96362f632c6aa344617a6c29dcaba",
+     "webp": "micro-25-archived.webp"
+    },
+    {
+     "ms": 14434,
+     "step": 26,
+     "start": "26-table",
+     "action": [
+      "tap",
+      "结果表"
+     ],
+     "task": "显微"
+    },
+    {
+     "ms": 14676,
+     "step": 26,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 205
+    },
+    {
+     "ms": 15051,
+     "step": 26,
+     "frame": "26-table",
+     "elapsed_ms": 545,
+     "at": [
+      547,
+      530
+     ],
+     "matched": true,
+     "png_sha256": "ee50852de94611dae76b4028bade7be2c12f90a0dfbd6f599205d2306c0255b6"
+    }
+   ]
+  },
+  "display": {
+   "facts": {
+    "frames": 20,
+    "actions": {
+     "home": 1,
+     "point": 1,
+     "tap": 5,
+     "drag": 1,
+     "size": 12
+    },
+    "elapsed_ms": 15839,
+    "alerts": [],
+    "sizes": {
+     "09-2560-100": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "10-2560-125": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "11-2560-150": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "12-2560-200": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "13-1920-100": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "14-1920-125": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "15-1920-150": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "16-1920-200": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "17-1366-100": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "18-1366-125": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "19-1366-150": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "数据预览"
+     ],
+     "20-1366-200": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "数据预览"
+     ]
+    }
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 118,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 200
+    },
+    {
+     "ms": 370,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 240,
+     "count": 0
+    },
+    {
+     "ms": 381,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 151
+    },
+    {
+     "ms": 529,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 84
+    },
+    {
+     "ms": 632,
+     "step": 1,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 185
+    },
+    {
+     "ms": 804,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 208,
+     "points": []
+    },
+    {
+     "ms": 828,
+     "step": 1,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 56
+    },
+    {
+     "ms": 982,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 93
+    },
+    {
+     "ms": 1093,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 205
+    },
+    {
+     "ms": 1571,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1526,
+     "expected": "合成观察-1.json",
+     "matched": true,
+     "png_sha256": "6dbdef64bc24320d55e73ef62d68fd51c2035b1f17efe6e67e8c63d0de164f7c"
+    },
+    {
+     "ms": 1574,
+     "step": 2,
+     "start": "02-samples",
+     "action": [
+      "point",
+      206,
+      492
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 1964,
+     "step": 2,
+     "frame": "02-samples",
+     "elapsed_ms": 354,
+     "at": [
+      206,
+      492
+     ],
+     "expected": "教学示例 · 拉曼峰表",
+     "matched": true,
+     "png_sha256": "ebda82081425b0752973a2300d3b7ba8af02d0233617c2360540fb8b2361ac61"
+    },
+    {
+     "ms": 1967,
+     "step": 3,
+     "start": "03-source",
+     "action": [
+      "tap",
+      "教学示例 · 拉曼峰表"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 2107,
+     "step": 3,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 54
+    },
+    {
+     "ms": 2247,
+     "step": 3,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 23
+    },
+    {
+     "ms": 2665,
+     "step": 3,
+     "frame": "03-source",
+     "elapsed_ms": 653,
+     "at": [
+      87,
+      636
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "9ee8498328025dfebc1af19879850f984574316e563694e37fe771d09e7953dd"
+    },
+    {
+     "ms": 2694,
+     "step": 4,
+     "start": "04-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3335,
+     "step": 4,
+     "frame": "04-intake",
+     "elapsed_ms": 585,
+     "at": [
+      1198,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "951262182178cf8c823b2692653c9483aa92ac8b14daa813c6df9710f1bae665"
+    },
+    {
+     "ms": 3339,
+     "step": 5,
+     "start": "05-check",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3542,
+     "step": 5,
+     "api": "/api/pick",
+     "elapsed_ms": 95
+    },
+    {
+     "ms": 3650,
+     "step": 5,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 49
+    },
+    {
+     "ms": 4492,
+     "step": 5,
+     "frame": "05-check",
+     "elapsed_ms": 1077,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "c82788823c8cb837c69d2e350924de42282d608967693ce7e23ae0fdf4e132da"
+    },
+    {
+     "ms": 4495,
+     "step": 6,
+     "start": "06-imported",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 4623,
+     "step": 6,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 78
+    },
+    {
+     "ms": 4756,
+     "step": 6,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 95
+    },
+    {
+     "ms": 4978,
+     "step": 6,
+     "api": "/api/desktop/project/source",
+     "elapsed_ms": 45
+    },
+    {
+     "ms": 5128,
+     "step": 6,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 345
+    },
+    {
+     "ms": 5683,
+     "step": 6,
+     "frame": "06-imported",
+     "elapsed_ms": 1140,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "53109fdfe6f25dd0fef2c8bb34667109494e7a638d0a3db72d3d03c88b654773"
+    },
+    {
+     "ms": 5735,
+     "step": 7,
+     "start": "07-open",
+     "action": [
+      "tap",
+      "在工作区打开"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5940,
+     "step": 7,
+     "api": "/api/desktop/project/open",
+     "elapsed_ms": 167
+    },
+    {
+     "ms": 6036,
+     "step": 7,
+     "api": "/api/state",
+     "elapsed_ms": 31
+    },
+    {
+     "ms": 6188,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 83,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 6192,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 92
+    },
+    {
+     "ms": 6317,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 214,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 6322,
+     "step": 7,
+     "api": "/api/cif",
+     "elapsed_ms": 114,
+     "count": 2
+    },
+    {
+     "ms": 6500,
+     "step": 7,
+     "api": "/api/active",
+     "elapsed_ms": 132
+    },
+    {
+     "ms": 6758,
+     "step": 7,
+     "api": "/api/peaks",
+     "elapsed_ms": 204,
+     "window": null,
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0,
+      692.0
+     ]
+    },
+    {
+     "ms": 7163,
+     "step": 7,
+     "api": "/api/desktop/project/identity",
+     "elapsed_ms": 611
+    },
+    {
+     "ms": 7190,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 636,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 7441,
+     "step": 7,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 424,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 8072,
+     "step": 7,
+     "frame": "07-open",
+     "elapsed_ms": 2263,
+     "at": [
+      356,
+      367
+     ],
+     "expected": "2 个峰",
+     "matched": true,
+     "png_sha256": "39ca72547b46167a1444fb049bdcdc0bd3003f35b86d4e0d69c1d851c050ad14"
+    },
+    {
+     "ms": 8076,
+     "step": 8,
+     "start": "08-range",
+     "action": [
+      "drag",
+      481,
+      377,
+      64,
+      0
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8354,
+     "step": 8,
+     "api": "/api/peaks",
+     "lo": "407.84267241379314",
+     "hi": "490.4633620689655",
+     "elapsed_ms": 235,
+     "window": [
+      407.84267241379314,
+      490.4633620689655
+     ],
+     "x_unit": "cm⁻¹",
+     "centers": [
+      449.0
+     ]
+    },
+    {
+     "ms": 9015,
+     "step": 8,
+     "frame": "08-range",
+     "elapsed_ms": 884,
+     "at": [
+      481,
+      377
+     ],
+     "expected": "1 个峰",
+     "matched": true,
+     "png_sha256": "c7887dc60c597263f94bb0797b04da1df5880ef3c3258bafeaaedd38792905bb"
+    },
+    {
+     "ms": 9029,
+     "step": 9,
+     "start": "09-2560-100",
+     "action": [
+      "size",
+      2560,
+      1440
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 9367,
+     "step": 9,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 184,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 9705,
+     "step": 9,
+     "frame": "09-2560-100",
+     "elapsed_ms": 490,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "a03b52d2df5932dec41c091af7e487cbcb5fded54939e0c600381fa882ce04af"
+    },
+    {
+     "ms": 9707,
+     "step": 10,
+     "start": "10-2560-125",
+     "action": [
+      "size",
+      2048,
+      1152
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10001,
+     "step": 10,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 122,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 10329,
+     "step": 10,
+     "frame": "10-2560-125",
+     "elapsed_ms": 513,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "21ad263d82765c899449972f17f23a971f926bdffb3a9b55cca64cf00ab7c0c2"
+    },
+    {
+     "ms": 10333,
+     "step": 11,
+     "start": "11-2560-150",
+     "action": [
+      "size",
+      1706,
+      960
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10592,
+     "step": 11,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 99,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 10959,
+     "step": 11,
+     "frame": "11-2560-150",
+     "elapsed_ms": 540,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "102036da57a22b61cf1f6ec866f168183e32577a83848005742adb56fcae8749"
+    },
+    {
+     "ms": 10963,
+     "step": 12,
+     "start": "12-2560-200",
+     "action": [
+      "size",
+      1280,
+      720
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 11148,
+     "step": 12,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 50,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 11473,
+     "step": 12,
+     "frame": "12-2560-200",
+     "elapsed_ms": 445,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "2d829042cf772077696ac656de44309f3d3b7f9f7db39d8399d4430dbdb597a5"
+    },
+    {
+     "ms": 11504,
+     "step": 13,
+     "start": "13-1920-100",
+     "action": [
+      "size",
+      1920,
+      1080
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 11723,
+     "step": 13,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 105,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 12081,
+     "step": 13,
+     "frame": "13-1920-100",
+     "elapsed_ms": 426,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "9071081876489e961ace390efca7ed705bb843094f67dabf0964bd0db7786c0d"
+    },
+    {
+     "ms": 12154,
+     "step": 14,
+     "start": "14-1920-125",
+     "action": [
+      "size",
+      1536,
+      864
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 12352,
+     "step": 14,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 69,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 12644,
+     "step": 14,
+     "frame": "14-1920-125",
+     "elapsed_ms": 434,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "6679ceb3a65e3eaec7a3724ffe4ed79491b6ad25eee7ec29a5023f45c25041da"
+    },
+    {
+     "ms": 12647,
+     "step": 15,
+     "start": "15-1920-150",
+     "action": [
+      "size",
+      1280,
+      720
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 12779,
+     "step": 15,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 48,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 13088,
+     "step": 15,
+     "frame": "15-1920-150",
+     "elapsed_ms": 378,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "2d829042cf772077696ac656de44309f3d3b7f9f7db39d8399d4430dbdb597a5"
+    },
+    {
+     "ms": 13145,
+     "step": 16,
+     "start": "16-1920-200",
+     "action": [
+      "size",
+      960,
+      540
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 13367,
+     "step": 16,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 61,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 13671,
+     "step": 16,
+     "frame": "16-1920-200",
+     "elapsed_ms": 480,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "34729e8583e13fd1be897be87d7dde3f7d93c41bd5ac17830de3c8dd41a64be3"
+    },
+    {
+     "ms": 13673,
+     "step": 17,
+     "start": "17-1366-100",
+     "action": [
+      "size",
+      1366,
+      768
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 13950,
+     "step": 17,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 69,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 14320,
+     "step": 17,
+     "frame": "17-1366-100",
+     "elapsed_ms": 565,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "拟合选区",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "c7887dc60c597263f94bb0797b04da1df5880ef3c3258bafeaaedd38792905bb"
+    },
+    {
+     "ms": 14327,
+     "step": 18,
+     "start": "18-1366-125",
+     "action": [
+      "size",
+      1092,
+      614
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 14495,
+     "step": 18,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 58,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 14814,
+     "step": 18,
+     "frame": "18-1366-125",
+     "elapsed_ms": 449,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "峰表",
+      "数据表",
+      "数据预览"
+     ],
+     "png_sha256": "1752ee869b0ed32dd9447b15557da443f5c56d13a5e02d572af66e2348e0339f"
+    },
+    {
+     "ms": 14891,
+     "step": 19,
+     "start": "19-1366-150",
+     "action": [
+      "size",
+      910,
+      512
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15102,
+     "step": 19,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 49,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 15385,
+     "step": 19,
+     "frame": "19-1366-150",
+     "elapsed_ms": 462,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "绘图工作台",
+      "数据预览"
+     ],
+     "png_sha256": "eaabbaa9a5d333f2264c317b6a19d0a389404bb62b7482b9dda5d30ca76701b1",
+     "webp_sha256": "c3cfc5f354dd4e78dc5ddd24fc17df029903632a256421b863d4095f5670aafd",
+     "webp": "display-19-1366-150.webp"
+    },
+    {
+     "ms": 15403,
+     "step": 20,
+     "start": "20-1366-200",
+     "action": [
+      "size",
+      683,
+      384
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15570,
+     "step": 20,
+     "api": "/api/preview",
+     "mode": "spectrum",
+     "elapsed_ms": 61,
+     "x_unit": "cm⁻¹"
+    },
+    {
+     "ms": 15839,
+     "step": 20,
+     "frame": "20-1366-200",
+     "elapsed_ms": 422,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "制图",
+      "科研工作台",
+      "数据预览"
+     ],
+     "png_sha256": "ce2e71bbdb0eb9ef8fa54fe58d10c77273f4b5e250c89b9dd08a701fad394cbf",
+     "webp_sha256": "8574ddd836f77b5fd73a23f8c704488f74ceadeb826138e2321d65430b5bed2e",
+     "webp": "display-20-1366-200.webp"
+    }
+   ]
+  }
+ }
+}

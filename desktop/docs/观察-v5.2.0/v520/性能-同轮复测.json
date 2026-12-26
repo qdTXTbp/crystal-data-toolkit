@@ -1,0 +1,1864 @@
+{
+ "v520Frozen": {
+  "origin": {
+   "candidate": "candidate-v5.2.0-s_o83i9w",
+   "sha256sums": "230933fbdd0831b184c44310bc93c01de7dd995bc536ad06c8e490a447b6f272",
+   "portable_zip": "cd9b04b2edff9fe903a2e3c2790d2f7ea1f84651027f5c0c72bd9ecce4b77a22",
+   "application": "7cd890de3c294a82175d65ab55841d201d23adeb1cf2852cfde5e0e176c7f194",
+   "server": "d3d86306b762495e1ac00c59aa51798a1a29cc6c3bc16a126d5da4308e407ffd",
+   "app_so": "8ea4f1645cfc474658a611176537a8950730ba2a1538402c015355f0250b6bc5",
+   "feedback_driver": "27dbd49ffe1057b8239579f93ddf8d7008d1c77d37c9aaed25ed59d26622b684",
+   "source": "workspace",
+   "program": "a8406a2be13004905257f34851be3686663704eb7ad840ce17c885daadf64d53",
+   "utc": "2026-12-26T05:23:21.582866+00:00",
+   "os": 26300,
+   "driver": "b47ceda05060275ae8797f0b90774787169bbf3c1a9862cb644b86270f38948f",
+   "supplement": "4324594226606d22fbcd0de9cb68d954abe8cf0262e9322c89c9adeb5fd427f2",
+   "adapter": "14e30c9ab8f6b32f0184defb14b4d13c4ae98e7c49c47083ada89a018c9ed687",
+   "launcher": "455c5f425c049f4fb63e1eaa1aa523d89f2d2b584ec976bf26d9a4cb77ce4ac2",
+   "source_files": 198,
+   "inputs_sha256": "2573fbfb2c168d0d70115a132b05bfa4bd00e064550d04967cf5b09c7f5d99db",
+   "drivers": {
+    "test/windows_performance.dart": "a44bb29932cb9096379a18ce98a07462f9766b37cbdbabbcaa44030bb8016601",
+    "test/workspace_performance.dart": "21020332cb97d2abcf8f35aeba1423b1a194609387ccb26b1358cdcc765a61b1",
+    "test/workspace_rotation.dart": "7809e8d3a61ea7ec56721ce545c0e91e8c455e3b6d971e4256a97e573b72d8e4"
+   },
+   "probe_app_so": "dc0d757cfaa68e19d710c913c53d8385c1e52b27a55cd8a8525ade439a06c379"
+  },
+  "small": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 166.967,
+     "checked_ms": 166.969,
+     "imported_ms": 536.655,
+     "overview_ms": 542.177,
+     "analysis_request_ms": 1037.981,
+     "analysis_response_ms": 3356.472,
+     "first_page_ms": 815.161,
+     "plot_frame_ms": 3403.674,
+     "interactive_ms": 3403.674,
+     "analysis_ms": 2318.491,
+     "post_analysis_ms": 47.20199999999977,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 230572032
+    },
+    {
+     "initial_reply_ms": 168.341,
+     "checked_ms": 168.344,
+     "imported_ms": 551.564,
+     "overview_ms": 556.927,
+     "analysis_request_ms": 931.142,
+     "analysis_response_ms": 1358.909,
+     "first_page_ms": 830.192,
+     "plot_frame_ms": 1395.824,
+     "interactive_ms": 1395.824,
+     "analysis_ms": 427.76700000000005,
+     "post_analysis_ms": 36.914999999999964,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 246259712
+    },
+    {
+     "initial_reply_ms": 166.595,
+     "checked_ms": 166.599,
+     "imported_ms": 541.734,
+     "overview_ms": 547.3,
+     "analysis_request_ms": 1608.535,
+     "analysis_response_ms": 2030.746,
+     "first_page_ms": 842.997,
+     "plot_frame_ms": 2060.072,
+     "interactive_ms": 2060.072,
+     "analysis_ms": 422.211,
+     "post_analysis_ms": 29.326000000000022,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 251789312
+    },
+    {
+     "initial_reply_ms": 181.276,
+     "checked_ms": 181.278,
+     "imported_ms": 575.878,
+     "overview_ms": 581.748,
+     "analysis_request_ms": 1612.705,
+     "analysis_response_ms": 2035.119,
+     "first_page_ms": 845.204,
+     "plot_frame_ms": 2065.329,
+     "interactive_ms": 2065.329,
+     "analysis_ms": 422.414,
+     "post_analysis_ms": 30.210000000000264,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 261095424
+    },
+    {
+     "initial_reply_ms": 182.829,
+     "checked_ms": 182.831,
+     "imported_ms": 523.699,
+     "overview_ms": 531.289,
+     "analysis_request_ms": 1600.373,
+     "analysis_response_ms": 2013.92,
+     "first_page_ms": 791.038,
+     "plot_frame_ms": 2044.507,
+     "interactive_ms": 2044.507,
+     "analysis_ms": 413.547,
+     "post_analysis_ms": 30.58699999999999,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 270254080
+    }
+   ],
+   "median_ms": 2060.072,
+   "meets_3s": true,
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 274067456,
+   "medians": {
+    "checked_ms": 168.344,
+    "first_page_ms": 830.192,
+    "analysis_ms": 422.414,
+    "post_analysis_ms": 30.58699999999999,
+    "plot_frame_ms": 2060.072
+   },
+   "inputs_sha256": [
+    "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+    "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+    "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+    "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+    "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3"
+   ],
+   "saved_utc": "2026-12-26T05:24:30.722837+00:00",
+   "timing_medians": {
+    "analysis_ms": 422.414,
+    "analysis_request_ms": 1600.373,
+    "analysis_response_ms": 2030.746,
+    "checked_ms": 168.344,
+    "first_page_ms": 830.192,
+    "imported_ms": 541.734,
+    "initial_reply_ms": 168.341,
+    "interactive_ms": 2060.072,
+    "overview_ms": 547.3,
+    "plot_frame_ms": 2060.072,
+    "post_analysis_ms": 30.587
+   },
+   "spectrum_peak_rss_bytes": 270254080,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 166.967,
+     "median_ms": 168.341,
+     "p95_ms": 182.829,
+     "max_ms": 182.829
+    },
+    "checked_ms": {
+     "first_ms": 166.969,
+     "median_ms": 168.344,
+     "p95_ms": 182.831,
+     "max_ms": 182.831
+    },
+    "imported_ms": {
+     "first_ms": 536.655,
+     "median_ms": 541.734,
+     "p95_ms": 575.878,
+     "max_ms": 575.878
+    },
+    "overview_ms": {
+     "first_ms": 542.177,
+     "median_ms": 547.3,
+     "p95_ms": 581.748,
+     "max_ms": 581.748
+    },
+    "analysis_request_ms": {
+     "first_ms": 1037.981,
+     "median_ms": 1600.373,
+     "p95_ms": 1612.705,
+     "max_ms": 1612.705
+    },
+    "analysis_response_ms": {
+     "first_ms": 3356.472,
+     "median_ms": 2030.746,
+     "p95_ms": 3356.472,
+     "max_ms": 3356.472
+    },
+    "analysis_ms": {
+     "first_ms": 2318.491,
+     "median_ms": 422.414,
+     "p95_ms": 2318.491,
+     "max_ms": 2318.491
+    },
+    "post_analysis_ms": {
+     "first_ms": 47.202,
+     "median_ms": 30.587,
+     "p95_ms": 47.202,
+     "max_ms": 47.202
+    },
+    "interactive_ms": {
+     "first_ms": 3403.674,
+     "median_ms": 2060.072,
+     "p95_ms": 3403.674,
+     "max_ms": 3403.674
+    },
+    "first_page_ms": {
+     "first_ms": 815.161,
+     "median_ms": 830.192,
+     "p95_ms": 845.204,
+     "max_ms": 845.204
+    },
+    "request_to_plot_ms": {
+     "first_ms": 2365.693,
+     "median_ms": 452.624,
+     "p95_ms": 2365.693,
+     "max_ms": 2365.693
+    }
+   }
+  },
+  "million": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 23.354,
+     "checked_ms": 2128.856,
+     "imported_ms": 2298.082,
+     "overview_ms": 2303.12,
+     "analysis_request_ms": 2312.01,
+     "analysis_response_ms": 2499.98,
+     "frame": 908,
+     "analysis_ms": 187.9699999999998,
+     "post_analysis_ms": 12.074999999999818,
+     "flutter_peak_rss_bytes": 204058624,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 2512.055,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251"
+    },
+    {
+     "initial_reply_ms": 21.238,
+     "checked_ms": 358.182,
+     "imported_ms": 547.179,
+     "overview_ms": 553.072,
+     "analysis_request_ms": 561.169,
+     "analysis_response_ms": 749.535,
+     "frame": 1255,
+     "analysis_ms": 188.36599999999999,
+     "post_analysis_ms": 7.8840000000000146,
+     "flutter_peak_rss_bytes": 210374656,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 757.419,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99"
+    },
+    {
+     "initial_reply_ms": 20.984,
+     "checked_ms": 360.132,
+     "imported_ms": 554.557,
+     "overview_ms": 560.854,
+     "analysis_request_ms": 569.772,
+     "analysis_response_ms": 760.451,
+     "frame": 1602,
+     "analysis_ms": 190.67899999999997,
+     "post_analysis_ms": 8.418999999999983,
+     "flutter_peak_rss_bytes": 212373504,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 768.87,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862"
+    },
+    {
+     "initial_reply_ms": 22.832,
+     "checked_ms": 362.817,
+     "imported_ms": 560.109,
+     "overview_ms": 566.351,
+     "analysis_request_ms": 574.894,
+     "analysis_response_ms": 766.174,
+     "frame": 1956,
+     "analysis_ms": 191.27999999999997,
+     "post_analysis_ms": 8.772000000000048,
+     "flutter_peak_rss_bytes": 212373504,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 774.946,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c"
+    },
+    {
+     "initial_reply_ms": 22.509,
+     "checked_ms": 359.625,
+     "imported_ms": 557.092,
+     "overview_ms": 564.073,
+     "analysis_request_ms": 573.753,
+     "analysis_response_ms": 765.404,
+     "frame": 2313,
+     "analysis_ms": 191.65099999999995,
+     "post_analysis_ms": 15.544999999999959,
+     "flutter_peak_rss_bytes": 212373504,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 780.949,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+    }
+   ],
+   "median_ms": 774.946,
+   "meets_3s": true,
+   "crystal_sync": {
+    "atoms": 1000,
+    "animation_callbacks": 450,
+    "rasterized_frames": 450,
+    "elapsed_us": 12025724,
+    "fps": 37.419784455389134,
+    "build_ms_p95": 13.189,
+    "raster_ms_p95": 30.601,
+    "meets_30fps": true,
+    "scope": "ProjectsDialog/CrystalSync",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 0,
+    "pointer_moves": 450,
+    "camera_frames": 450,
+    "logical_width": 1203.2,
+    "logical_height": 493.79999999999995
+   },
+   "ball_stick": {
+    "atoms": 1000,
+    "animation_callbacks": 733,
+    "rasterized_frames": 733,
+    "elapsed_us": 12020518,
+    "fps": 60.97906928802902,
+    "build_ms_p95": 4.31,
+    "raster_ms_p95": 18.96,
+    "meets_30fps": true,
+    "scope": "HomePage/Struct3View",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 2700,
+    "pointer_moves": 733,
+    "camera_frames": 733,
+    "logical_width": 701.2,
+    "logical_height": 440.79999999999995
+   },
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 257949696,
+   "cif_sha256": "81956c6fbb3268a4a2301b14493c47408a2c7803783127c6dc5f3ad70c23f9c2",
+   "inputs_sha256": [
+    "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251",
+    "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99",
+    "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862",
+    "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c",
+    "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+   ],
+   "saved_utc": "2026-12-26T05:24:10.467767+00:00",
+   "timing_medians": {
+    "analysis_ms": 190.679,
+    "analysis_request_ms": 573.753,
+    "analysis_response_ms": 765.404,
+    "checked_ms": 360.132,
+    "imported_ms": 557.092,
+    "initial_reply_ms": 22.509,
+    "interactive_ms": 774.946,
+    "overview_ms": 564.073,
+    "post_analysis_ms": 8.772
+   },
+   "spectrum_peak_rss_bytes": 212373504,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 23.354,
+     "median_ms": 22.509,
+     "p95_ms": 23.354,
+     "max_ms": 23.354
+    },
+    "checked_ms": {
+     "first_ms": 2128.856,
+     "median_ms": 360.132,
+     "p95_ms": 2128.856,
+     "max_ms": 2128.856
+    },
+    "imported_ms": {
+     "first_ms": 2298.082,
+     "median_ms": 557.092,
+     "p95_ms": 2298.082,
+     "max_ms": 2298.082
+    },
+    "overview_ms": {
+     "first_ms": 2303.12,
+     "median_ms": 564.073,
+     "p95_ms": 2303.12,
+     "max_ms": 2303.12
+    },
+    "analysis_request_ms": {
+     "first_ms": 2312.01,
+     "median_ms": 573.753,
+     "p95_ms": 2312.01,
+     "max_ms": 2312.01
+    },
+    "analysis_response_ms": {
+     "first_ms": 2499.98,
+     "median_ms": 765.404,
+     "p95_ms": 2499.98,
+     "max_ms": 2499.98
+    },
+    "analysis_ms": {
+     "first_ms": 187.97,
+     "median_ms": 190.679,
+     "p95_ms": 191.651,
+     "max_ms": 191.651
+    },
+    "post_analysis_ms": {
+     "first_ms": 12.075,
+     "median_ms": 8.772,
+     "p95_ms": 15.545,
+     "max_ms": 15.545
+    },
+    "interactive_ms": {
+     "first_ms": 2512.055,
+     "median_ms": 774.946,
+     "p95_ms": 2512.055,
+     "max_ms": 2512.055
+    },
+    "request_to_plot_ms": {
+     "first_ms": 200.045,
+     "median_ms": 200.045,
+     "p95_ms": 207.196,
+     "max_ms": 207.196
+    }
+   }
+  }
+ },
+ "v510Frozen": {
+  "origin": {
+   "candidate": "candidate-v5.1.0-pwhqql30",
+   "sha256sums": "cabc71fc0040b7ec05f3ba08522297f049c543a64f9bafaef108b51e23ae7b75",
+   "portable_zip": "36cfddbe1e0f932298691f403b9a8e6e70598dc4b56f40c94615ff2bd258472d",
+   "application": "7af11f0810acdabcfb63738190cba667643cc7ed17ead27073892798931c878e",
+   "server": "6bab104b2aaae2be7c94d12f46cd52a5473a6b214e9c449580f264e474973438",
+   "app_so": "fcd100e18930facef8cc0528e69b21cc4e0418152ac6150d35a036f6cf81bdb1",
+   "source": "a5451a37b5a8ec69f28e20dddeb79c7930307874",
+   "program": "58e866d856f77dbbb7147e626c48b5636e1e410a88481c6cd720510c01b23a2c",
+   "utc": "2026-12-26T03:20:30.441901+00:00",
+   "os": 26300,
+   "driver": "b3e0b28e80b588113f819d11325fde528756a6a0183b6b0a38c6ec04ffe8af4c",
+   "supplement": "5c20cc73e37ac9f9eca86edb3555b9eedfdaebfeae8ffa992848071941df0adf",
+   "launcher": "455c5f425c049f4fb63e1eaa1aa523d89f2d2b584ec976bf26d9a4cb77ce4ac2",
+   "repeat_of": "observe52-perf-u0uc8cii",
+   "repeated_utc": "2026-12-26T05:25:50.777860+00:00",
+   "source_files": 155,
+   "inputs_sha256": "bcba27578ad8f0029cddb784336455501ab55b0537310b1cf96a3fcd9522777c",
+   "drivers": {
+    "test/windows_performance.dart": "a44bb29932cb9096379a18ce98a07462f9766b37cbdbabbcaa44030bb8016601",
+    "test/workspace_performance.dart": "ef79171b7737a5046c0781ffb6126492aa9bda7327a7a19ff50a0292f6c475eb",
+    "test/workspace_rotation.dart": "6e4077e2b1abb2252b04caf260cefeb1754e98e563735a0225933df11eaa3106"
+   },
+   "probe_app_so": "4285ff6937d2681930aac7416a6813fefabeff2515013fc4bb93dc9375b27aac"
+  },
+  "small": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 280.231,
+     "checked_ms": 280.233,
+     "imported_ms": 863.384,
+     "overview_ms": 871.292,
+     "analysis_request_ms": 1865.46,
+     "analysis_response_ms": 2391.499,
+     "first_page_ms": 921.437,
+     "plot_frame_ms": 2473.623,
+     "interactive_ms": 2473.623,
+     "analysis_ms": 526.0389999999998,
+     "post_analysis_ms": 82.12400000000025,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 289570816
+    },
+    {
+     "initial_reply_ms": 265.005,
+     "checked_ms": 265.007,
+     "imported_ms": 847.835,
+     "overview_ms": 857.178,
+     "analysis_request_ms": 1812.959,
+     "analysis_response_ms": 2231.216,
+     "first_page_ms": 922.332,
+     "plot_frame_ms": 2276.983,
+     "interactive_ms": 2276.983,
+     "analysis_ms": 418.25699999999983,
+     "post_analysis_ms": 45.76700000000028,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 293015552
+    },
+    {
+     "initial_reply_ms": 226.884,
+     "checked_ms": 226.887,
+     "imported_ms": 754.907,
+     "overview_ms": 762.817,
+     "analysis_request_ms": 1757.18,
+     "analysis_response_ms": 2239.666,
+     "first_page_ms": 813.361,
+     "plot_frame_ms": 2285.437,
+     "interactive_ms": 2285.437,
+     "analysis_ms": 482.4860000000001,
+     "post_analysis_ms": 45.77099999999973,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 293015552
+    },
+    {
+     "initial_reply_ms": 282.263,
+     "checked_ms": 282.265,
+     "imported_ms": 826.133,
+     "overview_ms": 836.698,
+     "analysis_request_ms": 2166.18,
+     "analysis_response_ms": 2706.265,
+     "first_page_ms": 898.503,
+     "plot_frame_ms": 2753.106,
+     "interactive_ms": 2753.106,
+     "analysis_ms": 540.085,
+     "post_analysis_ms": 46.84100000000035,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 293015552
+    },
+    {
+     "initial_reply_ms": 258.772,
+     "checked_ms": 258.774,
+     "imported_ms": 775.356,
+     "overview_ms": 782.403,
+     "analysis_request_ms": 1839.071,
+     "analysis_response_ms": 2383.331,
+     "first_page_ms": 850.345,
+     "plot_frame_ms": 2421.586,
+     "interactive_ms": 2421.586,
+     "analysis_ms": 544.2600000000002,
+     "post_analysis_ms": 38.254999999999654,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 293015552
+    }
+   ],
+   "median_ms": 2421.586,
+   "meets_3s": true,
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 293015552,
+   "medians": {
+    "checked_ms": 265.007,
+    "first_page_ms": 898.503,
+    "analysis_ms": 526.0389999999998,
+    "post_analysis_ms": 45.77099999999973,
+    "plot_frame_ms": 2421.586
+   },
+   "inputs_sha256": [
+    "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+    "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+    "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+    "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+    "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3"
+   ],
+   "saved_utc": "2026-12-26T05:27:05.356298+00:00",
+   "timing_medians": {
+    "analysis_ms": 526.039,
+    "analysis_request_ms": 1839.071,
+    "analysis_response_ms": 2383.331,
+    "checked_ms": 265.007,
+    "first_page_ms": 898.503,
+    "imported_ms": 826.133,
+    "initial_reply_ms": 265.005,
+    "interactive_ms": 2421.586,
+    "overview_ms": 836.698,
+    "plot_frame_ms": 2421.586,
+    "post_analysis_ms": 45.771
+   },
+   "spectrum_peak_rss_bytes": 293015552,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 280.231,
+     "median_ms": 265.005,
+     "p95_ms": 282.263,
+     "max_ms": 282.263
+    },
+    "checked_ms": {
+     "first_ms": 280.233,
+     "median_ms": 265.007,
+     "p95_ms": 282.265,
+     "max_ms": 282.265
+    },
+    "imported_ms": {
+     "first_ms": 863.384,
+     "median_ms": 826.133,
+     "p95_ms": 863.384,
+     "max_ms": 863.384
+    },
+    "overview_ms": {
+     "first_ms": 871.292,
+     "median_ms": 836.698,
+     "p95_ms": 871.292,
+     "max_ms": 871.292
+    },
+    "analysis_request_ms": {
+     "first_ms": 1865.46,
+     "median_ms": 1839.071,
+     "p95_ms": 2166.18,
+     "max_ms": 2166.18
+    },
+    "analysis_response_ms": {
+     "first_ms": 2391.499,
+     "median_ms": 2383.331,
+     "p95_ms": 2706.265,
+     "max_ms": 2706.265
+    },
+    "analysis_ms": {
+     "first_ms": 526.039,
+     "median_ms": 526.039,
+     "p95_ms": 544.26,
+     "max_ms": 544.26
+    },
+    "post_analysis_ms": {
+     "first_ms": 82.124,
+     "median_ms": 45.771,
+     "p95_ms": 82.124,
+     "max_ms": 82.124
+    },
+    "interactive_ms": {
+     "first_ms": 2473.623,
+     "median_ms": 2421.586,
+     "p95_ms": 2753.106,
+     "max_ms": 2753.106
+    },
+    "first_page_ms": {
+     "first_ms": 921.437,
+     "median_ms": 898.503,
+     "p95_ms": 922.332,
+     "max_ms": 922.332
+    },
+    "request_to_plot_ms": {
+     "first_ms": 608.163,
+     "median_ms": 582.515,
+     "p95_ms": 608.163,
+     "max_ms": 608.163
+    }
+   }
+  },
+  "million": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 29.683,
+     "checked_ms": 2061.24,
+     "imported_ms": 2264.408,
+     "overview_ms": 2269.816,
+     "analysis_request_ms": 2280.553,
+     "analysis_response_ms": 2479.792,
+     "frame": 911,
+     "analysis_ms": 199.23900000000003,
+     "post_analysis_ms": 17.608999999999924,
+     "flutter_peak_rss_bytes": 283131904,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 2497.401,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251"
+    },
+    {
+     "initial_reply_ms": 27.218,
+     "checked_ms": 452.211,
+     "imported_ms": 647.832,
+     "overview_ms": 654.704,
+     "analysis_request_ms": 693.435,
+     "analysis_response_ms": 878.221,
+     "frame": 1309,
+     "analysis_ms": 184.78600000000006,
+     "post_analysis_ms": 36.22000000000003,
+     "flutter_peak_rss_bytes": 291250176,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 914.441,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99"
+    },
+    {
+     "initial_reply_ms": 25.169,
+     "checked_ms": 449.96,
+     "imported_ms": 657.644,
+     "overview_ms": 664.486,
+     "analysis_request_ms": 709.469,
+     "analysis_response_ms": 903.803,
+     "frame": 1706,
+     "analysis_ms": 194.33399999999995,
+     "post_analysis_ms": 8.349000000000046,
+     "flutter_peak_rss_bytes": 291250176,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 912.152,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862"
+    },
+    {
+     "initial_reply_ms": 28.57,
+     "checked_ms": 457.462,
+     "imported_ms": 611.448,
+     "overview_ms": 618.826,
+     "analysis_request_ms": 662.55,
+     "analysis_response_ms": 881.799,
+     "frame": 2122,
+     "analysis_ms": 219.24900000000002,
+     "post_analysis_ms": 70.90499999999997,
+     "flutter_peak_rss_bytes": 291250176,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 952.704,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c"
+    },
+    {
+     "initial_reply_ms": 29.042,
+     "checked_ms": 453.199,
+     "imported_ms": 643.829,
+     "overview_ms": 650.292,
+     "analysis_request_ms": 714.65,
+     "analysis_response_ms": 910.926,
+     "frame": 2516,
+     "analysis_ms": 196.27600000000007,
+     "post_analysis_ms": 6.402999999999906,
+     "flutter_peak_rss_bytes": 291250176,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 917.329,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+    }
+   ],
+   "median_ms": 917.329,
+   "meets_3s": true,
+   "crystal_sync": {
+    "atoms": 1000,
+    "animation_callbacks": 371,
+    "rasterized_frames": 371,
+    "elapsed_us": 12034075,
+    "fps": 30.829124797709838,
+    "build_ms_p95": 15.037,
+    "raster_ms_p95": 68.089,
+    "meets_30fps": true,
+    "scope": "ProjectsDialog/CrystalSync",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 0,
+    "pointer_moves": 371,
+    "camera_frames": 371,
+    "logical_width": 1203.2,
+    "logical_height": 493.79999999999995
+   },
+   "ball_stick": {
+    "atoms": 1000,
+    "animation_callbacks": 287,
+    "rasterized_frames": 287,
+    "elapsed_us": 12077048,
+    "fps": 23.764085395702658,
+    "build_ms_p95": 4.886,
+    "raster_ms_p95": 100.127,
+    "meets_30fps": false,
+    "scope": "HomePage/Struct3View",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 2700,
+    "pointer_moves": 287,
+    "camera_frames": 287,
+    "logical_width": 697.2,
+    "logical_height": 458.79999999999995
+   },
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 360808448,
+   "cif_sha256": "81956c6fbb3268a4a2301b14493c47408a2c7803783127c6dc5f3ad70c23f9c2",
+   "inputs_sha256": [
+    "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251",
+    "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99",
+    "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862",
+    "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c",
+    "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+   ],
+   "saved_utc": "2026-12-26T05:26:45.685949+00:00",
+   "timing_medians": {
+    "analysis_ms": 196.276,
+    "analysis_request_ms": 709.469,
+    "analysis_response_ms": 903.803,
+    "checked_ms": 453.199,
+    "imported_ms": 647.832,
+    "initial_reply_ms": 28.57,
+    "interactive_ms": 917.329,
+    "overview_ms": 654.704,
+    "post_analysis_ms": 17.609
+   },
+   "spectrum_peak_rss_bytes": 291250176,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 29.683,
+     "median_ms": 28.57,
+     "p95_ms": 29.683,
+     "max_ms": 29.683
+    },
+    "checked_ms": {
+     "first_ms": 2061.24,
+     "median_ms": 453.199,
+     "p95_ms": 2061.24,
+     "max_ms": 2061.24
+    },
+    "imported_ms": {
+     "first_ms": 2264.408,
+     "median_ms": 647.832,
+     "p95_ms": 2264.408,
+     "max_ms": 2264.408
+    },
+    "overview_ms": {
+     "first_ms": 2269.816,
+     "median_ms": 654.704,
+     "p95_ms": 2269.816,
+     "max_ms": 2269.816
+    },
+    "analysis_request_ms": {
+     "first_ms": 2280.553,
+     "median_ms": 709.469,
+     "p95_ms": 2280.553,
+     "max_ms": 2280.553
+    },
+    "analysis_response_ms": {
+     "first_ms": 2479.792,
+     "median_ms": 903.803,
+     "p95_ms": 2479.792,
+     "max_ms": 2479.792
+    },
+    "analysis_ms": {
+     "first_ms": 199.239,
+     "median_ms": 196.276,
+     "p95_ms": 219.249,
+     "max_ms": 219.249
+    },
+    "post_analysis_ms": {
+     "first_ms": 17.609,
+     "median_ms": 17.609,
+     "p95_ms": 70.905,
+     "max_ms": 70.905
+    },
+    "interactive_ms": {
+     "first_ms": 2497.401,
+     "median_ms": 917.329,
+     "p95_ms": 2497.401,
+     "max_ms": 2497.401
+    },
+    "request_to_plot_ms": {
+     "first_ms": 216.848,
+     "median_ms": 216.848,
+     "p95_ms": 290.154,
+     "max_ms": 290.154
+    }
+   }
+  }
+ },
+ "v520Frozen2": {
+  "origin": {
+   "candidate": "candidate-v5.2.0-s_o83i9w",
+   "sha256sums": "230933fbdd0831b184c44310bc93c01de7dd995bc536ad06c8e490a447b6f272",
+   "portable_zip": "cd9b04b2edff9fe903a2e3c2790d2f7ea1f84651027f5c0c72bd9ecce4b77a22",
+   "application": "7cd890de3c294a82175d65ab55841d201d23adeb1cf2852cfde5e0e176c7f194",
+   "server": "d3d86306b762495e1ac00c59aa51798a1a29cc6c3bc16a126d5da4308e407ffd",
+   "app_so": "8ea4f1645cfc474658a611176537a8950730ba2a1538402c015355f0250b6bc5",
+   "feedback_driver": "27dbd49ffe1057b8239579f93ddf8d7008d1c77d37c9aaed25ed59d26622b684",
+   "source": "workspace",
+   "program": "a8406a2be13004905257f34851be3686663704eb7ad840ce17c885daadf64d53",
+   "utc": "2026-12-26T05:23:21.582866+00:00",
+   "os": 26300,
+   "driver": "b47ceda05060275ae8797f0b90774787169bbf3c1a9862cb644b86270f38948f",
+   "supplement": "4324594226606d22fbcd0de9cb68d954abe8cf0262e9322c89c9adeb5fd427f2",
+   "adapter": "14e30c9ab8f6b32f0184defb14b4d13c4ae98e7c49c47083ada89a018c9ed687",
+   "launcher": "455c5f425c049f4fb63e1eaa1aa523d89f2d2b584ec976bf26d9a4cb77ce4ac2",
+   "repeat_of": "observe52-perf-7lppxmu_",
+   "repeated_utc": "2026-12-26T05:27:09.530483+00:00",
+   "source_files": 198,
+   "inputs_sha256": "2573fbfb2c168d0d70115a132b05bfa4bd00e064550d04967cf5b09c7f5d99db",
+   "drivers": {
+    "test/windows_performance.dart": "a44bb29932cb9096379a18ce98a07462f9766b37cbdbabbcaa44030bb8016601",
+    "test/workspace_performance.dart": "21020332cb97d2abcf8f35aeba1423b1a194609387ccb26b1358cdcc765a61b1",
+    "test/workspace_rotation.dart": "7809e8d3a61ea7ec56721ce545c0e91e8c455e3b6d971e4256a97e573b72d8e4"
+   },
+   "probe_app_so": "dc0d757cfaa68e19d710c913c53d8385c1e52b27a55cd8a8525ade439a06c379"
+  },
+  "small": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 171.348,
+     "checked_ms": 171.35,
+     "imported_ms": 560.791,
+     "overview_ms": 566.443,
+     "analysis_request_ms": 1035.434,
+     "analysis_response_ms": 3219.268,
+     "first_page_ms": 924.233,
+     "plot_frame_ms": 3259.323,
+     "interactive_ms": 3259.323,
+     "analysis_ms": 2183.834,
+     "post_analysis_ms": 40.054999999999836,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 273920000
+    },
+    {
+     "initial_reply_ms": 450.928,
+     "checked_ms": 450.931,
+     "imported_ms": 1000.249,
+     "overview_ms": 1009.142,
+     "analysis_request_ms": 1536.489,
+     "analysis_response_ms": 2073.545,
+     "first_page_ms": 1411.968,
+     "plot_frame_ms": 2130.048,
+     "interactive_ms": 2130.048,
+     "analysis_ms": 537.056,
+     "post_analysis_ms": 56.5029999999997,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 320335872
+    },
+    {
+     "initial_reply_ms": 217.846,
+     "checked_ms": 217.85,
+     "imported_ms": 650.512,
+     "overview_ms": 657.776,
+     "analysis_request_ms": 1201.198,
+     "analysis_response_ms": 1933.2,
+     "first_page_ms": 1022.561,
+     "plot_frame_ms": 1983.915,
+     "interactive_ms": 1983.915,
+     "analysis_ms": 732.002,
+     "post_analysis_ms": 50.71499999999992,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 340578304
+    },
+    {
+     "initial_reply_ms": 221.617,
+     "checked_ms": 221.619,
+     "imported_ms": 745.648,
+     "overview_ms": 752.78,
+     "analysis_request_ms": 2086.143,
+     "analysis_response_ms": 2606.677,
+     "first_page_ms": 1166.814,
+     "plot_frame_ms": 2658.038,
+     "interactive_ms": 2658.038,
+     "analysis_ms": 520.5340000000001,
+     "post_analysis_ms": 51.360999999999876,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 345272320
+    },
+    {
+     "initial_reply_ms": 476.594,
+     "checked_ms": 476.596,
+     "imported_ms": 1084.076,
+     "overview_ms": 1092.119,
+     "analysis_request_ms": 1626.493,
+     "analysis_response_ms": 2240.021,
+     "first_page_ms": 1478.042,
+     "plot_frame_ms": 2290.461,
+     "interactive_ms": 2290.461,
+     "analysis_ms": 613.5280000000002,
+     "post_analysis_ms": 50.4399999999996,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3",
+     "chart_input_points": 100000,
+     "flutter_peak_rss_bytes": 358006784
+    }
+   ],
+   "median_ms": 2290.461,
+   "meets_3s": true,
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 361824256,
+   "medians": {
+    "checked_ms": 221.619,
+    "first_page_ms": 1166.814,
+    "analysis_ms": 613.5280000000002,
+    "post_analysis_ms": 50.71499999999992,
+    "plot_frame_ms": 2290.461
+   },
+   "inputs_sha256": [
+    "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+    "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+    "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+    "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+    "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3"
+   ],
+   "saved_utc": "2026-12-26T05:28:24.152574+00:00",
+   "timing_medians": {
+    "analysis_ms": 613.528,
+    "analysis_request_ms": 1536.489,
+    "analysis_response_ms": 2240.021,
+    "checked_ms": 221.619,
+    "first_page_ms": 1166.814,
+    "imported_ms": 745.648,
+    "initial_reply_ms": 221.617,
+    "interactive_ms": 2290.461,
+    "overview_ms": 752.78,
+    "plot_frame_ms": 2290.461,
+    "post_analysis_ms": 50.715
+   },
+   "spectrum_peak_rss_bytes": 358006784,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 171.348,
+     "median_ms": 221.617,
+     "p95_ms": 476.594,
+     "max_ms": 476.594
+    },
+    "checked_ms": {
+     "first_ms": 171.35,
+     "median_ms": 221.619,
+     "p95_ms": 476.596,
+     "max_ms": 476.596
+    },
+    "imported_ms": {
+     "first_ms": 560.791,
+     "median_ms": 745.648,
+     "p95_ms": 1084.076,
+     "max_ms": 1084.076
+    },
+    "overview_ms": {
+     "first_ms": 566.443,
+     "median_ms": 752.78,
+     "p95_ms": 1092.119,
+     "max_ms": 1092.119
+    },
+    "analysis_request_ms": {
+     "first_ms": 1035.434,
+     "median_ms": 1536.489,
+     "p95_ms": 2086.143,
+     "max_ms": 2086.143
+    },
+    "analysis_response_ms": {
+     "first_ms": 3219.268,
+     "median_ms": 2240.021,
+     "p95_ms": 3219.268,
+     "max_ms": 3219.268
+    },
+    "analysis_ms": {
+     "first_ms": 2183.834,
+     "median_ms": 613.528,
+     "p95_ms": 2183.834,
+     "max_ms": 2183.834
+    },
+    "post_analysis_ms": {
+     "first_ms": 40.055,
+     "median_ms": 50.715,
+     "p95_ms": 56.503,
+     "max_ms": 56.503
+    },
+    "interactive_ms": {
+     "first_ms": 3259.323,
+     "median_ms": 2290.461,
+     "p95_ms": 3259.323,
+     "max_ms": 3259.323
+    },
+    "first_page_ms": {
+     "first_ms": 924.233,
+     "median_ms": 1166.814,
+     "p95_ms": 1478.042,
+     "max_ms": 1478.042
+    },
+    "request_to_plot_ms": {
+     "first_ms": 2223.889,
+     "median_ms": 663.968,
+     "p95_ms": 2223.889,
+     "max_ms": 2223.889
+    }
+   }
+  },
+  "million": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 34.089,
+     "checked_ms": 2840.698,
+     "imported_ms": 3045.227,
+     "overview_ms": 3051.823,
+     "analysis_request_ms": 3067.373,
+     "analysis_response_ms": 3263.964,
+     "frame": 1173,
+     "analysis_ms": 196.5909999999999,
+     "post_analysis_ms": 22.15099999999984,
+     "flutter_peak_rss_bytes": 214016000,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 3286.115,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251"
+    },
+    {
+     "initial_reply_ms": 31.633,
+     "checked_ms": 632.795,
+     "imported_ms": 838.9,
+     "overview_ms": 846.742,
+     "analysis_request_ms": 858.485,
+     "analysis_response_ms": 1076.41,
+     "frame": 1609,
+     "analysis_ms": 217.92500000000007,
+     "post_analysis_ms": 9.493999999999915,
+     "flutter_peak_rss_bytes": 222011392,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 1085.904,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99"
+    },
+    {
+     "initial_reply_ms": 25.883,
+     "checked_ms": 537.898,
+     "imported_ms": 746.761,
+     "overview_ms": 755.507,
+     "analysis_request_ms": 773.125,
+     "analysis_response_ms": 982.704,
+     "frame": 2021,
+     "analysis_ms": 209.57899999999995,
+     "post_analysis_ms": 9.026000000000067,
+     "flutter_peak_rss_bytes": 222109696,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 991.73,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862"
+    },
+    {
+     "initial_reply_ms": 28.803,
+     "checked_ms": 540.399,
+     "imported_ms": 738.56,
+     "overview_ms": 745.585,
+     "analysis_request_ms": 759.097,
+     "analysis_response_ms": 958.214,
+     "frame": 2426,
+     "analysis_ms": 199.11700000000008,
+     "post_analysis_ms": 8.958999999999946,
+     "flutter_peak_rss_bytes": 222109696,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 967.173,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c"
+    },
+    {
+     "initial_reply_ms": 24.417,
+     "checked_ms": 448.119,
+     "imported_ms": 643.063,
+     "overview_ms": 649.249,
+     "analysis_request_ms": 661.189,
+     "analysis_response_ms": 857.988,
+     "frame": 2806,
+     "analysis_ms": 196.7990000000001,
+     "post_analysis_ms": 7.987999999999943,
+     "flutter_peak_rss_bytes": 222109696,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 865.976,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+    }
+   ],
+   "median_ms": 991.73,
+   "meets_3s": true,
+   "crystal_sync": {
+    "atoms": 1000,
+    "animation_callbacks": 125,
+    "rasterized_frames": 125,
+    "elapsed_us": 12361447,
+    "fps": 10.112084774541362,
+    "build_ms_p95": 14.986,
+    "raster_ms_p95": 204.062,
+    "meets_30fps": false,
+    "scope": "ProjectsDialog/CrystalSync",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 0,
+    "pointer_moves": 125,
+    "camera_frames": 125,
+    "logical_width": 1203.2,
+    "logical_height": 493.79999999999995
+   },
+   "ball_stick": {
+    "atoms": 1000,
+    "animation_callbacks": 542,
+    "rasterized_frames": 542,
+    "elapsed_us": 12007998,
+    "fps": 45.13658313400785,
+    "build_ms_p95": 4.504,
+    "raster_ms_p95": 53.077,
+    "meets_30fps": true,
+    "scope": "HomePage/Struct3View",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 2700,
+    "pointer_moves": 542,
+    "camera_frames": 542,
+    "logical_width": 701.2,
+    "logical_height": 440.79999999999995
+   },
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 274681856,
+   "cif_sha256": "81956c6fbb3268a4a2301b14493c47408a2c7803783127c6dc5f3ad70c23f9c2",
+   "inputs_sha256": [
+    "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251",
+    "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99",
+    "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862",
+    "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c",
+    "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+   ],
+   "saved_utc": "2026-12-26T05:28:00.842093+00:00",
+   "timing_medians": {
+    "analysis_ms": 199.117,
+    "analysis_request_ms": 773.125,
+    "analysis_response_ms": 982.704,
+    "checked_ms": 540.399,
+    "imported_ms": 746.761,
+    "initial_reply_ms": 28.803,
+    "interactive_ms": 991.73,
+    "overview_ms": 755.507,
+    "post_analysis_ms": 9.026
+   },
+   "spectrum_peak_rss_bytes": 222109696,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 34.089,
+     "median_ms": 28.803,
+     "p95_ms": 34.089,
+     "max_ms": 34.089
+    },
+    "checked_ms": {
+     "first_ms": 2840.698,
+     "median_ms": 540.399,
+     "p95_ms": 2840.698,
+     "max_ms": 2840.698
+    },
+    "imported_ms": {
+     "first_ms": 3045.227,
+     "median_ms": 746.761,
+     "p95_ms": 3045.227,
+     "max_ms": 3045.227
+    },
+    "overview_ms": {
+     "first_ms": 3051.823,
+     "median_ms": 755.507,
+     "p95_ms": 3051.823,
+     "max_ms": 3051.823
+    },
+    "analysis_request_ms": {
+     "first_ms": 3067.373,
+     "median_ms": 773.125,
+     "p95_ms": 3067.373,
+     "max_ms": 3067.373
+    },
+    "analysis_response_ms": {
+     "first_ms": 3263.964,
+     "median_ms": 982.704,
+     "p95_ms": 3263.964,
+     "max_ms": 3263.964
+    },
+    "analysis_ms": {
+     "first_ms": 196.591,
+     "median_ms": 199.117,
+     "p95_ms": 217.925,
+     "max_ms": 217.925
+    },
+    "post_analysis_ms": {
+     "first_ms": 22.151,
+     "median_ms": 9.026,
+     "p95_ms": 22.151,
+     "max_ms": 22.151
+    },
+    "interactive_ms": {
+     "first_ms": 3286.115,
+     "median_ms": 991.73,
+     "p95_ms": 3286.115,
+     "max_ms": 3286.115
+    },
+    "request_to_plot_ms": {
+     "first_ms": 218.742,
+     "median_ms": 218.605,
+     "p95_ms": 227.419,
+     "max_ms": 227.419
+    }
+   }
+  }
+ },
+ "v510Frozen2": {
+  "origin": {
+   "candidate": "candidate-v5.1.0-pwhqql30",
+   "sha256sums": "cabc71fc0040b7ec05f3ba08522297f049c543a64f9bafaef108b51e23ae7b75",
+   "portable_zip": "36cfddbe1e0f932298691f403b9a8e6e70598dc4b56f40c94615ff2bd258472d",
+   "application": "7af11f0810acdabcfb63738190cba667643cc7ed17ead27073892798931c878e",
+   "server": "6bab104b2aaae2be7c94d12f46cd52a5473a6b214e9c449580f264e474973438",
+   "app_so": "fcd100e18930facef8cc0528e69b21cc4e0418152ac6150d35a036f6cf81bdb1",
+   "source": "a5451a37b5a8ec69f28e20dddeb79c7930307874",
+   "program": "58e866d856f77dbbb7147e626c48b5636e1e410a88481c6cd720510c01b23a2c",
+   "utc": "2026-12-26T03:20:30.441901+00:00",
+   "os": 26300,
+   "driver": "b3e0b28e80b588113f819d11325fde528756a6a0183b6b0a38c6ec04ffe8af4c",
+   "supplement": "5c20cc73e37ac9f9eca86edb3555b9eedfdaebfeae8ffa992848071941df0adf",
+   "launcher": "455c5f425c049f4fb63e1eaa1aa523d89f2d2b584ec976bf26d9a4cb77ce4ac2",
+   "repeat_of": "observe52-perf-u0uc8cii",
+   "repeated_utc": "2026-12-26T05:29:39.115161+00:00",
+   "source_files": 155,
+   "inputs_sha256": "bcba27578ad8f0029cddb784336455501ab55b0537310b1cf96a3fcd9522777c",
+   "drivers": {
+    "test/windows_performance.dart": "a44bb29932cb9096379a18ce98a07462f9766b37cbdbabbcaa44030bb8016601",
+    "test/workspace_performance.dart": "ef79171b7737a5046c0781ffb6126492aa9bda7327a7a19ff50a0292f6c475eb",
+    "test/workspace_rotation.dart": "6e4077e2b1abb2252b04caf260cefeb1754e98e563735a0225933df11eaa3106"
+   },
+   "probe_app_so": "4285ff6937d2681930aac7416a6813fefabeff2515013fc4bb93dc9375b27aac"
+  },
+  "small": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 207.236,
+     "checked_ms": 207.239,
+     "imported_ms": 673.416,
+     "overview_ms": 680.038,
+     "analysis_request_ms": 1826.775,
+     "analysis_response_ms": 2177.635,
+     "first_page_ms": 728.669,
+     "plot_frame_ms": 2311.818,
+     "interactive_ms": 2311.818,
+     "analysis_ms": 350.8600000000001,
+     "post_analysis_ms": 134.183,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 288096256
+    },
+    {
+     "initial_reply_ms": 241.374,
+     "checked_ms": 241.378,
+     "imported_ms": 814.338,
+     "overview_ms": 822.749,
+     "analysis_request_ms": 1751.828,
+     "analysis_response_ms": 2208.455,
+     "first_page_ms": 898.606,
+     "plot_frame_ms": 2261.42,
+     "interactive_ms": 2261.42,
+     "analysis_ms": 456.62699999999995,
+     "post_analysis_ms": 52.965000000000146,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 288096256
+    },
+    {
+     "initial_reply_ms": 225.406,
+     "checked_ms": 225.409,
+     "imported_ms": 736.886,
+     "overview_ms": 746.017,
+     "analysis_request_ms": 1896.439,
+     "analysis_response_ms": 2354.502,
+     "first_page_ms": 934.111,
+     "plot_frame_ms": 2411.038,
+     "interactive_ms": 2411.038,
+     "analysis_ms": 458.0629999999999,
+     "post_analysis_ms": 56.53600000000006,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 293490688
+    },
+    {
+     "initial_reply_ms": 268.715,
+     "checked_ms": 268.717,
+     "imported_ms": 806.612,
+     "overview_ms": 812.957,
+     "analysis_request_ms": 1787.802,
+     "analysis_response_ms": 2275.439,
+     "first_page_ms": 900.006,
+     "plot_frame_ms": 2323.471,
+     "interactive_ms": 2323.471,
+     "analysis_ms": 487.63699999999994,
+     "post_analysis_ms": 48.03200000000015,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 294821888
+    },
+    {
+     "initial_reply_ms": 275.312,
+     "checked_ms": 275.322,
+     "imported_ms": 839.749,
+     "overview_ms": 847.958,
+     "analysis_request_ms": 1838.886,
+     "analysis_response_ms": 2314.571,
+     "first_page_ms": 919.048,
+     "plot_frame_ms": 2360.592,
+     "interactive_ms": 2360.592,
+     "analysis_ms": 475.68499999999995,
+     "post_analysis_ms": 46.021000000000186,
+     "probe_x": 50000.0,
+     "probe_y": 11.0,
+     "sha256": "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3",
+     "display_vertices": 1495,
+     "flutter_peak_rss_bytes": 294821888
+    }
+   ],
+   "median_ms": 2323.471,
+   "meets_3s": true,
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 294821888,
+   "medians": {
+    "checked_ms": 241.378,
+    "first_page_ms": 900.006,
+    "analysis_ms": 458.0629999999999,
+    "post_analysis_ms": 52.965000000000146,
+    "plot_frame_ms": 2323.471
+   },
+   "inputs_sha256": [
+    "704b25c777d0c3382177847a5a0c7dfc3c2687bbf5d1ba462a890323cc64ed13",
+    "e704641ca637af78d6e236f7f10264a99f95c8d62d6d50a1dc44128b060822dd",
+    "8860de4b55ab97a81e312b0d28d2853b3afd54ce3143f770f590e4a677f5fb53",
+    "98903fc5a00987da1e5b44671023e1d57bd0b9c86979e13a1d158d26a1e27e0a",
+    "84b134f2e625a9c312c9a67ef8d6b56b5bcf1bb5c62aea0f09c330d6af6244e3"
+   ],
+   "saved_utc": "2026-12-26T05:30:55.378114+00:00",
+   "timing_medians": {
+    "analysis_ms": 458.063,
+    "analysis_request_ms": 1826.775,
+    "analysis_response_ms": 2275.439,
+    "checked_ms": 241.378,
+    "first_page_ms": 900.006,
+    "imported_ms": 806.612,
+    "initial_reply_ms": 241.374,
+    "interactive_ms": 2323.471,
+    "overview_ms": 812.957,
+    "plot_frame_ms": 2323.471,
+    "post_analysis_ms": 52.965
+   },
+   "spectrum_peak_rss_bytes": 294821888,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 207.236,
+     "median_ms": 241.374,
+     "p95_ms": 275.312,
+     "max_ms": 275.312
+    },
+    "checked_ms": {
+     "first_ms": 207.239,
+     "median_ms": 241.378,
+     "p95_ms": 275.322,
+     "max_ms": 275.322
+    },
+    "imported_ms": {
+     "first_ms": 673.416,
+     "median_ms": 806.612,
+     "p95_ms": 839.749,
+     "max_ms": 839.749
+    },
+    "overview_ms": {
+     "first_ms": 680.038,
+     "median_ms": 812.957,
+     "p95_ms": 847.958,
+     "max_ms": 847.958
+    },
+    "analysis_request_ms": {
+     "first_ms": 1826.775,
+     "median_ms": 1826.775,
+     "p95_ms": 1896.439,
+     "max_ms": 1896.439
+    },
+    "analysis_response_ms": {
+     "first_ms": 2177.635,
+     "median_ms": 2275.439,
+     "p95_ms": 2354.502,
+     "max_ms": 2354.502
+    },
+    "analysis_ms": {
+     "first_ms": 350.86,
+     "median_ms": 458.063,
+     "p95_ms": 487.637,
+     "max_ms": 487.637
+    },
+    "post_analysis_ms": {
+     "first_ms": 134.183,
+     "median_ms": 52.965,
+     "p95_ms": 134.183,
+     "max_ms": 134.183
+    },
+    "interactive_ms": {
+     "first_ms": 2311.818,
+     "median_ms": 2323.471,
+     "p95_ms": 2411.038,
+     "max_ms": 2411.038
+    },
+    "first_page_ms": {
+     "first_ms": 728.669,
+     "median_ms": 900.006,
+     "p95_ms": 934.111,
+     "max_ms": 934.111
+    },
+    "request_to_plot_ms": {
+     "first_ms": 485.043,
+     "median_ms": 514.599,
+     "p95_ms": 535.669,
+     "max_ms": 535.669
+    }
+   }
+  },
+  "million": {
+   "mode": "release-workspace-private",
+   "spectrum_trials": [
+    {
+     "initial_reply_ms": 31.64,
+     "checked_ms": 2224.244,
+     "imported_ms": 2463.269,
+     "overview_ms": 2469.312,
+     "analysis_request_ms": 2485.859,
+     "analysis_response_ms": 2687.497,
+     "frame": 1003,
+     "analysis_ms": 201.63799999999992,
+     "post_analysis_ms": 17.045000000000073,
+     "flutter_peak_rss_bytes": 282628096,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 2704.542,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251"
+    },
+    {
+     "initial_reply_ms": 30.833,
+     "checked_ms": 454.401,
+     "imported_ms": 657.89,
+     "overview_ms": 664.215,
+     "analysis_request_ms": 673.317,
+     "analysis_response_ms": 862.066,
+     "frame": 1394,
+     "analysis_ms": 188.74900000000002,
+     "post_analysis_ms": 55.303,
+     "flutter_peak_rss_bytes": 290213888,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 917.369,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99"
+    },
+    {
+     "initial_reply_ms": 30.155,
+     "checked_ms": 536.853,
+     "imported_ms": 763.409,
+     "overview_ms": 770.766,
+     "analysis_request_ms": 818.492,
+     "analysis_response_ms": 1013.964,
+     "frame": 1820,
+     "analysis_ms": 195.4720000000001,
+     "post_analysis_ms": 15.880999999999972,
+     "flutter_peak_rss_bytes": 290762752,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 1029.845,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862"
+    },
+    {
+     "initial_reply_ms": 28.756,
+     "checked_ms": 458.659,
+     "imported_ms": 737.673,
+     "overview_ms": 744.899,
+     "analysis_request_ms": 786.577,
+     "analysis_response_ms": 991.761,
+     "frame": 2249,
+     "analysis_ms": 205.18399999999997,
+     "post_analysis_ms": 42.92599999999993,
+     "flutter_peak_rss_bytes": 290762752,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 1034.687,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c"
+    },
+    {
+     "initial_reply_ms": 31.104,
+     "checked_ms": 453.459,
+     "imported_ms": 678.554,
+     "overview_ms": 685.358,
+     "analysis_request_ms": 699.406,
+     "analysis_response_ms": 907.19,
+     "frame": 2644,
+     "analysis_ms": 207.7840000000001,
+     "post_analysis_ms": 28.478999999999928,
+     "flutter_peak_rss_bytes": 290762752,
+     "display_vertices": 979,
+     "count": 1000000,
+     "integrated_area": 1000009.0,
+     "interactive_ms": 935.669,
+     "scroll_required": false,
+     "probe_x": 500000.0,
+     "probe_y": 11.0,
+     "points": 1000000,
+     "channels": 2,
+     "sha256": "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+    }
+   ],
+   "median_ms": 1029.845,
+   "meets_3s": true,
+   "crystal_sync": {
+    "atoms": 1000,
+    "animation_callbacks": 312,
+    "rasterized_frames": 312,
+    "elapsed_us": 12082640,
+    "fps": 25.82217131355399,
+    "build_ms_p95": 15.103,
+    "raster_ms_p95": 80.605,
+    "meets_30fps": false,
+    "scope": "ProjectsDialog/CrystalSync",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 0,
+    "pointer_moves": 312,
+    "camera_frames": 312,
+    "logical_width": 1203.2,
+    "logical_height": 493.79999999999995
+   },
+   "ball_stick": {
+    "atoms": 1000,
+    "animation_callbacks": 214,
+    "rasterized_frames": 214,
+    "elapsed_us": 12037073,
+    "fps": 17.778408422047452,
+    "build_ms_p95": 5.106,
+    "raster_ms_p95": 135.948,
+    "meets_30fps": false,
+    "scope": "HomePage/Struct3View",
+    "input": "synthetic-cif-pointer-drag",
+    "bonds": 2700,
+    "pointer_moves": 214,
+    "camera_frames": 214,
+    "logical_width": 697.2,
+    "logical_height": 458.79999999999995
+   },
+   "physical_width": 3168.0,
+   "physical_height": 1812.0,
+   "device_pixel_ratio": 2.5,
+   "refresh_hz": 300.0,
+   "flutter_peak_rss_bytes": 353828864,
+   "cif_sha256": "81956c6fbb3268a4a2301b14493c47408a2c7803783127c6dc5f3ad70c23f9c2",
+   "inputs_sha256": [
+    "221a02e77f6780127180d48833c2e5a6abdba7b030e3d01c0b4f8f9234b14251",
+    "043c88e376e1e7a64a4456a0ef285e128ab587d0b9ec1f986c69feefe2fa9c99",
+    "790330d646a933828b53e690285bc9cd36a684ef65d846c74f8a75be77e67862",
+    "985be788bf4899ce0bd30e615a1b187d2846c69e023b0afd821f0ab26d3de65c",
+    "15675c7ed160dadceead6060b55cb1113947acedfde22c0b89c4f728a44b1e19"
+   ],
+   "saved_utc": "2026-12-26T05:30:34.381603+00:00",
+   "timing_medians": {
+    "analysis_ms": 201.638,
+    "analysis_request_ms": 786.577,
+    "analysis_response_ms": 991.761,
+    "checked_ms": 458.659,
+    "imported_ms": 737.673,
+    "initial_reply_ms": 30.833,
+    "interactive_ms": 1029.845,
+    "overview_ms": 744.899,
+    "post_analysis_ms": 28.479
+   },
+   "spectrum_peak_rss_bytes": 290762752,
+   "time_profiles": {
+    "initial_reply_ms": {
+     "first_ms": 31.64,
+     "median_ms": 30.833,
+     "p95_ms": 31.64,
+     "max_ms": 31.64
+    },
+    "checked_ms": {
+     "first_ms": 2224.244,
+     "median_ms": 458.659,
+     "p95_ms": 2224.244,
+     "max_ms": 2224.244
+    },
+    "imported_ms": {
+     "first_ms": 2463.269,
+     "median_ms": 737.673,
+     "p95_ms": 2463.269,
+     "max_ms": 2463.269
+    },
+    "overview_ms": {
+     "first_ms": 2469.312,
+     "median_ms": 744.899,
+     "p95_ms": 2469.312,
+     "max_ms": 2469.312
+    },
+    "analysis_request_ms": {
+     "first_ms": 2485.859,
+     "median_ms": 786.577,
+     "p95_ms": 2485.859,
+     "max_ms": 2485.859
+    },
+    "analysis_response_ms": {
+     "first_ms": 2687.497,
+     "median_ms": 991.761,
+     "p95_ms": 2687.497,
+     "max_ms": 2687.497
+    },
+    "analysis_ms": {
+     "first_ms": 201.638,
+     "median_ms": 201.638,
+     "p95_ms": 207.784,
+     "max_ms": 207.784
+    },
+    "post_analysis_ms": {
+     "first_ms": 17.045,
+     "median_ms": 28.479,
+     "p95_ms": 55.303,
+     "max_ms": 55.303
+    },
+    "interactive_ms": {
+     "first_ms": 2704.542,
+     "median_ms": 1029.845,
+     "p95_ms": 2704.542,
+     "max_ms": 2704.542
+    },
+    "request_to_plot_ms": {
+     "first_ms": 218.683,
+     "median_ms": 236.263,
+     "p95_ms": 248.11,
+     "max_ms": 248.11
+    }
+   }
+  }
+ }
+}

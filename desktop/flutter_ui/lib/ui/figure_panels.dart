@@ -7,6 +7,8 @@ import '../api.dart';
 import 'preset_buttons.dart';
 import 'tool_drafts.dart';
 import 'publication_rules.dart';
+import 'print_proof.dart';
+import 'studio_controls.dart';
 
 class FigurePanels extends StatefulWidget {
   const FigurePanels(
@@ -17,7 +19,8 @@ class FigurePanels extends StatefulWidget {
       required this.records,
       required this.assets,
       required this.methods,
-      this.workflowLayout});
+      this.studio=false,this.english=false,this.workflowLayout});
+  final bool studio,english;
   final Api api;
   final String project, initial;
   final List records, assets;
@@ -49,6 +52,9 @@ class _FigurePanelsState extends State<FigurePanels> {
   bool shared = false, mono = false, tiff = false, eps = false, busy = false;
   String message = '';
   Uint8List? preview;
+  PrintProof? proof;
+  final page=GlobalKey<ProofFrameState>();
+  Map<String,dynamic> get proofSpec=>{'kind':'panels','project':widget.project,'options':spec(includeIds:true)};
   final linked = <String, List<double>?>{};
   Map ranges = {};
 
@@ -265,6 +271,7 @@ class _FigurePanelsState extends State<FigurePanels> {
     if (busy) return;
     setState(() {
       preview = null;
+      proof=null;
       message = '';
       f();
     });
@@ -402,6 +409,22 @@ class _FigurePanelsState extends State<FigurePanels> {
       message = '';
     });
     try {
+      if(widget.studio&&!workflow){
+        if(export){
+          if(proof?.matches(proofSpec)!=true)throw const FormatException('版面已变化，请重新预览。');
+          final path=await proof!.save(context,widget.api,widget.english);
+          if(mounted&&path!=null)Navigator.pop(context,path);
+        }else{
+          final current=await PrintProof.preview(widget.api,proofSpec);
+          if(mounted){
+            setState((){
+              proof=current;preview=current.image;ranges=current.description['ranges']??{};
+            });
+            page.currentState?.showPage();
+          }
+        }
+        return;
+      }
       final response = await widget.api.postJson('/api/desktop/figures', {
         'project': widget.project,
         'action': export ? 'export' : 'preview',
@@ -697,8 +720,27 @@ class _FigurePanelsState extends State<FigurePanels> {
                 }))
       ]);
 
+  Widget proofPage(){
+    String tr(String zh,String en)=>widget.english?en:zh;
+    return ProofFrame(key:page,english:widget.english,title:tr('多子图排版','Multi-panel layout'),
+      summary:'${width.toStringAsFixed(1)} × ${height.toStringAsFixed(1)} mm   ·   $dpi dpi   ·   ${preview==null?
+        tr("拖动子图编辑版面，计算范围不变","Drag panels to arrange the page, without changing data"):tr("预览已锁定","Reviewed layout")}',
+      busy:busy,error:message.isEmpty?null:message,leftName:tr('子图','Panels'),rightName:tr('版面','Layout'),
+      left:Padding(padding:const EdgeInsets.all(8),child:results()),
+      right:Padding(padding:const EdgeInsets.symmetric(horizontal:9),child:settings()),
+      page:preview==null?canvas():ProofImage(bytes:preview!,width:width,english:widget.english),
+      actions:[
+        StudioAction(preview==null?tr('预览排版','Preview'):tr('返回布局','Layout'),Icons.grid_view_outlined,
+          ids.length<2||busy?null:(){if(preview==null){submit(false);}else{edit((){});page.currentState?.showPage();}},
+          key:const Key('plate-preview')),
+        const SizedBox(width:7),
+        StudioAction(tr('导出多子图','Export'),Icons.save_alt_outlined,busy||preview==null?null:()=>submit(true),
+          primary:preview!=null,key:const Key('plate-export'))
+      ]);
+  }
+
   @override
-  Widget build(BuildContext context) => PopScope(
+  Widget build(BuildContext context) => widget.studio&&!workflow?proofPage():PopScope(
       canPop: !busy,
       child: Dialog(
           insetPadding: const EdgeInsets.all(12),

@@ -101,6 +101,9 @@ class SpectrumJobs(unittest.TestCase):
         asset = self.db.asset(self.project, derived["asset"])
         self.assertEqual(json.loads(asset["metadata"])["derivation"]["result"], derived["record"]["id"])
         self.assertEqual(asset["content"], Path(saved["path"]).read_bytes())
+        unlinked = outputs.inspect(self.db, self.project, saved["output"], self.root/"分析结果")
+        self.assertEqual(unlinked["status"], "verified")
+        self.assertNotIn("spectrum", unlinked)
         self.assertEqual(outputs.inspect(self.db, self.project, saved["output"], self.root/"分析结果",
                                         saved["record"]["id"])["status"], "verified")
         self.assertEqual(sha256(self.path.read_bytes()).hexdigest(), self.digest)

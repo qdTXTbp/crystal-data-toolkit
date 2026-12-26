@@ -132,7 +132,31 @@ def external_status(root, key):
         return "unavailable"
 
 
-def delivery(root):
+class _PendingCopy(dict):
+    """Wire-compatible result. Its undo is deliberately never serialized."""
+
+    def __init__(self, result, base, final, owner):
+        super().__init__(result, path=str(final))
+        self.base = base
+        self.final = final
+        self.owner = owner
+
+    def rollback(self, checksum):
+        from core.output import discard_created
+
+        with _external_lock:
+            _external.pop((self.base, self.get("output")), None)
+        discard_created(self.final, self.owner, complete=True, checksum=checksum)
+        try:
+            self.final.lstat()
+        except FileNotFoundError:
+            return
+        except OSError:
+            pass
+        raise ValueError("导出登记失败。所选位置的文件已变化、正在使用或归属无法核实，未删除。请核对保存位置。")
+
+
+def delivery(root, *, transaction=False):
     """Bind this job's local output root and choice before dispatching a worker.
 
     Registered project assets must stay available for history, verification
@@ -160,15 +184,24 @@ def delivery(root):
                 with export_target(src.parent, src.name) as (stage, final):
                     with src.open("rb") as source, stage.open("xb") as target:
                         before = os.fstat(source.fileno())
+                        if transaction:
+                            created = os.fstat(target.fileno())
                         shutil.copyfileobj(source, target, length=1024 * 1024)
                         after = os.fstat(source.fileno())
                         if (target.tell() != before.st_size or
                                 (before.st_size, before.st_mtime_ns) != (after.st_size, after.st_mtime_ns)):
                             raise ValueError("导出文件在写入时发生了变化。")
+                    if transaction:
+                        # A destination can be replaced as soon as it is published.
+                        # Capture the completed private file, after its handle closes.
+                        owner = stage.lstat()
+                        if (not stat.S_ISREG(owner.st_mode) or not os.path.samestat(created, owner)
+                                or owner.st_size != before.st_size):
+                            raise ValueError("待交付文件发生变化，已停止导出。")
             key = result.get("output")
             if isinstance(key, str) and key:
                 try:
-                    info = final.lstat()
+                    info = owner if transaction else final.lstat()
                 except OSError:
                     pass  # Delivery already succeeded. Do not report an export failure.
                 else:
@@ -176,8 +209,12 @@ def delivery(root):
                         _external[base, key] = final, info
                         if len(_external) > 2048:
                             _external.popitem(last=False)
+            if transaction:
+                return _PendingCopy(result, base, final, owner)
             return {**result, "path": str(final)}
         except (ValueError, OSError) as exc:
+            if transaction:
+                raise ValueError(f"未保存到所选位置，已取消本次登记。{exc}") from exc
             raise ValueError(f"工具中的文件已保留，但未保存到所选位置。{exc}") from exc
     return deliver
 
@@ -222,7 +259,7 @@ def run_interactive(method, path, handler, arg):
         raise ValueError("选择保存位置期间光谱已更改，请重新导出。")
     with destination(chosen, plan.folder):
         if not path.startswith("/api/desktop/") or path in (
-                "/api/desktop/learning", "/api/desktop/project/issues",
+                "/api/desktop/learning", "/api/desktop/project/issues", "/api/desktop/figures/proof",
                 "/api/desktop/project/protection", "/api/desktop/project/archive"):
             return handler(arg)
         if ((path == "/api/desktop/workflows/groups" and arg.get("action") == "export_start")

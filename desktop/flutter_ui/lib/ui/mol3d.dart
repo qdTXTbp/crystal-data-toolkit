@@ -1,5 +1,8 @@
 import 'dart:math' as math;
+import 'dart:typed_data' show Float32List;
+import 'dart:ui' show PointMode;
 
+import 'package:flutter/foundation.dart' show listEquals, setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
@@ -121,8 +124,11 @@ int _parseColor(String s) {
 
 /// 相机：绕 y 轴偏航、绕 x 轴俯仰、整体缩放。
 class Camera3 {
-  Camera3({this.yaw = 0.6, this.pitch = 0.35, this.zoom = 1.0});
+  Camera3({this.yaw = 0.6, this.pitch = 0.35, this.zoom = 1.0,
+      this.panX = 0, this.panY = 0});
   double yaw, pitch, zoom;
+  // Fractions of the current viewport. A pan moves every layer and pick target.
+  double panX, panY;
 
   static const double maxPitch = 1.5533; // 89°
 
@@ -142,12 +148,14 @@ class Camera3 {
     yaw = horizontal < 1e-12 ? 0 : math.atan2(-vector[0], vector[2]);
     pitch = math.atan2(vector[1], horizontal);
     zoom = 1;
+    panX = panY = 0;
   }
 
   void reset() {
     yaw = 0.6;
     pitch = 0.35;
     zoom = 1.0;
+    panX = panY = 0;
   }
 }
 
@@ -193,14 +201,14 @@ class Projection3 {
       final extent =
           math.max(1e-9, math.max(math.max(-loX, hiX), math.max(-loY, hiY)));
       scale = math.min(fitX, fitY) * camera.zoom / (2 * extent);
-      ox = width / 2;
-      oy = height / 2;
+      ox = width * (.5 + camera.panX);
+      oy = height * (.5 + camera.panY);
     } else {
       scale = math.min(fitX / math.max(1e-9, hiX - loX),
               fitY / math.max(1e-9, hiY - loY)) *
           camera.zoom;
-      ox = (width - (hiX + loX) * scale) / 2;
-      oy = (height + (hiY + loY) * scale) / 2;
+      ox = (width - (hiX + loX) * scale) / 2 + width * camera.panX;
+      oy = (height + (hiY + loY) * scale) / 2 + height * camera.panY;
     }
   }
   final double cy, sy, cp, sp;
@@ -392,17 +400,19 @@ class _Struct3ViewState extends State<Struct3View> {
           child: ClipRect(
               child: CustomPaint(
             size: Size(w, h),
+            // The unchanged structure may sit behind a rotating dialog.
+            isComplex: geometry.atoms.length >= 128,
             painter: _Struct3Painter(
                 geometry,
                 pts,
-                widget.selected,
-                widget.highlight ?? const <int>{},
+                widget.selected.isEmpty ? const <int>{} : Set.unmodifiable(widget.selected),
+                widget.highlight?.isNotEmpty == true ? Set.unmodifiable(widget.highlight!) : const <int>{},
                 style,
-                camera,
+                Camera3(yaw:camera.yaw,pitch:camera.pitch,zoom:camera.zoom,panX:camera.panX,panY:camera.panY),
                 frame,
                 widget.showCell,
                 widget.showAxes,
-                widget.order),
+                widget.order.isEmpty ? const <int>[] : List.unmodifiable(widget.order)),
           )),
         ),
       );
@@ -453,15 +463,28 @@ class _Struct3Painter extends CustomPainter {
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
     if (style.drawBonds && g.bonds.isNotEmpty) {
-      // Dense original indices make the bond lookup independent of depth order.
-      final pos = List<Offset>.filled(pts.length, Offset.zero);
+      // Preserve each segment and its original endpoints. One line batch
+      // avoids thousands of display-list operations per drag, while picking
+      // and numerical measurements still use the full-precision geometry.
+      final pos = List<Projected?>.filled(pts.length, null);
       for (final p in pts) {
-        pos[p.index] = Offset(p.x, p.y);
+        pos[p.index] = p;
       }
+      final segments = Float32List(g.bonds.length * 4);
+      int cursor = 0;
       for (final b in g.bonds) {
         if (b.i < 0 || b.i >= pos.length || b.j < 0 || b.j >= pos.length)
           continue;
-        canvas.drawLine(pos[b.i], pos[b.j], bondPaint);
+        final a = pos[b.i]!, z = pos[b.j]!;
+        segments[cursor++] = a.x;
+        segments[cursor++] = a.y;
+        segments[cursor++] = z.x;
+        segments[cursor++] = z.y;
+      }
+      if (cursor != 0) {
+        canvas.drawRawPoints(PointMode.lines,
+            cursor == segments.length ? segments : Float32List.sublistView(segments,0,cursor),
+            bondPaint);
       }
     }
     final fill = Paint();
@@ -514,7 +537,13 @@ class _Struct3Painter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _Struct3Painter old) => true;
+  bool shouldRepaint(covariant _Struct3Painter old) =>
+      g != old.g ||
+      cam.yaw != old.cam.yaw || cam.pitch != old.cam.pitch ||
+      cam.zoom != old.cam.zoom || cam.panX != old.cam.panX || cam.panY != old.cam.panY ||
+      style != old.style || showCell != old.showCell || showAxes != old.showAxes ||
+      !setEquals(selected, old.selected) || !setEquals(highlight, old.highlight) ||
+      !listEquals(order, old.order);
 }
 
 /// 结构显示样式。Tkinter 版有球棍 / 空间填充 / 线框三种，这里保持一致。

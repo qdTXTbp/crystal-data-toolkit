@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="654" viewBox="0 0 1200 654" role="img" aria-labelledby="title desc">
+<title id="title">光谱选区   ·   demo.csv</title><desc id="desc">原件   ·   通道 1   ·   407.843 – 490.463 cm⁻¹   ·   55 点</desc>
+<metadata id="crystal-provenance">{"source": {"project": "155a4dfd45ce44ee914f503b06648f52", "asset": "24ba80a444354f299ebb810e18de5962", "name": "demo.csv", "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929", "metadata_sha256": "1eaaec0feb363304090299e2a629c0f692602dbadcc2d8f09a11c39e58d757ad", "kind": "raman", "channel": 0, "channel_name": "Intensity", "axis": "\u62c9\u66fc\u4f4d\u79fb (cm\u207b\u00b9)", "x_unit": "cm\u207b\u00b9", "x_basis": "import", "y_unit": "", "raw_unit": "", "signal": "", "direction": "ascending", "parent": null, "parent_version": null, "parent_sha256": null, "parent_params_sha256": null, "derivative": 0, "algorithm": "spectrum-workspace-1", "engine": "5.2.0"}, "result": null, "version": null, "output_sha256": null, "operation": null, "params_sha256": null, "options_sha256": null, "range": [407.84267241379314, 490.4633620689655], "sampled_range": [408.5, 489.5], "points": 55, "peak_count": 0, "columns": [{"role": "input", "label": "Intensity", "unit": ""}], "peak_positions": []}</metadata>
+<rect width="100%" height="100%" fill="#FFF"/><g font-family="Microsoft YaHei UI, Arial, sans-serif" font-size="16" fill="#243B58">
+<text x="50" y="48" font-size="25" font-weight="600">光谱选区   ·   demo.csv</text>
+<text x="50" y="82" font-size="18" fill="#425974">原件   ·   通道 1   ·   407.843 – 490.463 cm⁻¹   ·   55 点</text>
+<text x="144" y="132" font-weight="600">信号 (单位未注明)</text>
+<line x1="144" x2="174" y1="158" y2="158" stroke="#526987" stroke-width="3"/><text x="182" y="163" >输入信号</text>
+<line x1="144" x2="1136" y1="200.0" y2="200.0" stroke="#DBE3ED"/><text x="132" y="205" text-anchor="end">503.875</text>
+<line x1="144" x2="1136" y1="260.4" y2="260.4" stroke="#DBE3ED"/><text x="132" y="265.4" text-anchor="end">443.763</text>
+<line x1="144" x2="1136" y1="320.8" y2="320.8" stroke="#DBE3ED"/><text x="132" y="325.8" text-anchor="end">383.651</text>
+<line x1="144" x2="1136" y1="381.2" y2="381.2" stroke="#DBE3ED"/><text x="132" y="386.2" text-anchor="end">323.539</text>
+<line x1="144" x2="1136" y1="441.6" y2="441.6" stroke="#DBE3ED"/><text x="132" y="446.6" text-anchor="end">263.427</text>
+<line x1="144" x2="1136" y1="502.0" y2="502.0" stroke="#DBE3ED"/><text x="132" y="507" text-anchor="end">203.315</text>
+<line x1="144.0" x2="144.0" y1="200" y2="502" stroke="#E5EBF2"/><text x="144" y="529" text-anchor="middle">407.842672</text>
+<line x1="342.4" x2="342.4" y1="200" y2="502" stroke="#E5EBF2"/><text x="342.4" y="529" text-anchor="middle">424.36681</text>
+<line x1="540.8" x2="540.8" y1="200" y2="502" stroke="#E5EBF2"/><text x="540.8" y="529" text-anchor="middle">440.890948</text>
+<line x1="739.2" x2="739.2" y1="200" y2="502" stroke="#E5EBF2"/><text x="739.2" y="529" text-anchor="middle">457.415086</text>
+<line x1="937.6" x2="937.6" y1="200" y2="502" stroke="#E5EBF2"/><text x="937.6" y="529" text-anchor="middle">473.939224</text>
+<line x1="1136.0" x2="1136.0" y1="200" y2="502" stroke="#E5EBF2"/><text x="1136" y="529" text-anchor="middle">490.463362</text>
+<text x="640" y="562" text-anchor="middle" font-weight="600">拉曼位移 (cm⁻¹)</text>
+<svg x="144" y="200" width="992" height="302" viewBox="407.84267241379314 -503.8755 82.62068965517238 300.561" preserveAspectRatio="none" overflow="hidden">
+<polyline data-role="input" data-points="55" stroke="#526987" stroke-width="2.1" vector-effect="non-scaling-stroke" transform="scale(1,-1)" stroke-linejoin="round" fill="none" points="408.5,221.77 410.0,235.94 411.5,236.89 413.0,250.34 414.5,270.02 416.0,274.16 417.5,283.0 419.0,305.08 420.5,314.51 422.0,319.32 423.5,340.03 425.0,355.15 426.5,357.86 428.0,373.85 429.5,393.12 431.0,396.21 432.5,405.48 434.0,425.7 435.5,431.21 437.0,433.61 438.5,450.85 440.0,459.51 441.5,456.62 443.0,467.33 444.5,478.22 446.0,472.67 447.5,474.74 449.0,485.42 450.5,479.94 452.0,473.31 453.5,480.58 455.0,477.03 456.5,463.64 458.0,464.57 459.5,463.33 461.0,446.54 462.5,439.49 464.0,439.36 465.5,422.87 467.0,408.08 468.5,406.81 470.0,393.57 471.5,373.25 473.0,368.41 474.5,359.78 476.0,337.5 477.5,327.42 479.0,322.91 480.5,302.61 482.0,287.15 483.5,284.74 485.0,269.6 486.5,250.34 488.0,247.31 489.5,238.86 "/>
+</svg>
+<text x="50" y="624" font-size="13" fill="#536880">SHA-256   7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929</text>
+<text x="1150" y="624" font-size="13" text-anchor="end" fill="#536880">24ba80a444354f299ebb810e18de5962</text>
+</g></svg>

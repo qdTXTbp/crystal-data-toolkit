@@ -18,6 +18,9 @@ import 'grid_plot.dart';
 import 'absorption_bands.dart';
 
 part 'workflow_drafts.dart';
+part 'workflow_language.dart';
+part 'workflow_studio.dart';
+part 'workflow_history.dart';
 
 const workflowPath = '/api/desktop/workflows';
 const _names = {
@@ -55,7 +58,7 @@ const _fields = {
   workflowColorOp: <String>[],
   seriesTrendOp: <String>[],
   'preprocess': ['spikes','sigma','smooth','window','compare','baseline','degree','normalize','step','derivative'],
-  'peaks': ['threshold', 'distance'],
+  'peaks': ['threshold', 'distance','baseline'],
   'fit': ['threshold','distance','lo','hi','max_peaks','shape','background'],
   'simulate': ['lo', 'hi', 'wavelength', 'fwhm'],
   'sheet_grid': <String>[],
@@ -152,19 +155,33 @@ bool workflowEdge(String a, String b) => (b == workflowColorOp || b == seriesTre
         : a == 'preprocess' && (b == 'peaks' || b == 'fit') ||
             a == 'peaks' && b == 'fit';
 
+// JSON object key order is not part of the recipe. Node order and the order
+// of ranges, manual seeds and layout panels are scientifically meaningful.
+bool _sameRecipe(Object? a,Object? b){
+  if(a==b)return true;
+  if(a is Map&&b is Map){
+    return a.length==b.length&&a.keys.every((k)=>b.containsKey(k)&&_sameRecipe(a[k],b[k]));
+  }
+  if(a is List&&b is List){
+    return a.length==b.length&&a.indexed.every((p)=>_sameRecipe(p.$2,b[p.$1]));
+  }
+  return false;
+}
+
 Set<String> workflowAffected(Map? saved, Map spec) {
   final old = {
     for (final n in saved?['nodes'] ?? []) n['op']: n,
     for (final n in saved?['output'] ?? []) n['op']: n,
   };
   final changed = <String>{};
-  if (saved != null && (saved['channel'] != spec['channel'] || saved['kind'] != spec['kind'])) {
+  if (saved != null && (saved['channel'] != spec['channel'] || saved['kind'] != spec['kind'] ||
+    !_sameRecipe(saved['basis'],spec['basis']))) {
     changed.add('source');
   }
   for (final n in [...spec['nodes'], ...?spec['output']]) {
     final List? panels = n['op'] == 'layout'
         ? (n['options']['plate']?['panels']) : null;
-    if (jsonEncode(n) != jsonEncode(old[n['op']]) ||
+    if (!_sameRecipe(n,old[n['op']]) ||
         changed.contains(n['from']) ||
         (panels?.any((p) => changed.contains(p['op'])) ?? false)) {
       changed.add(n['op']);
@@ -181,7 +198,11 @@ class WorkflowDialog extends StatefulWidget {
       required this.api,
       required this.project,
       required this.assets,
-      this.active, this.initialSpec, this.importFiles, this.draftDirectory});
+      this.active, this.initialSpec, this.importFiles, this.draftDirectory,
+      this.reviewedResult,this.english=false,this.initialRunId});
+  final String? initialRunId;
+  final Map? reviewedResult;
+  final bool english;
   final Directory? draftDirectory;
   final Future<WorkflowImport?> Function()? importFiles;
   final Map? initialSpec;
@@ -219,7 +240,7 @@ class _FlowState extends State<WorkflowDialog> {
       draft!.store(state);
       return true;
     } catch (_) {
-      setState(() => error = '本机草稿写入失败或已被其他窗口修改。已保留当前编辑，请先另存模板。');
+      setState(() => error = t('本机草稿写入失败或已被其他窗口修改。已保留当前编辑，请先另存模板。','Cannot save the local draft. Check other windows or save a separate template.'));
       return false;
     }
   }
@@ -230,7 +251,7 @@ class _FlowState extends State<WorkflowDialog> {
     _confirming = true;
     try {
       final choice = await _leaveWorkflow(context, draft,
-          importing: importing, restoring: restoring);
+          importing: importing, restoring: restoring,english:en);
       if (!mounted || choice == null) return false;
       if (choice == _WorkflowChoice.keep) {
         final state = <String,dynamic>{
@@ -268,11 +289,11 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> _discardSaved() async {
     final discard = await showDialog<bool>(context: context, builder: (ctx) =>
-        AlertDialog(title: const Text('放弃这份本机草稿？'),
-          content: const Text('已保存的模板和任务不受影响。'),
+        AlertDialog(title: Text(t('放弃这份本机草稿？','Discard this local draft?')),
+          content: Text(t('已保存的模板和任务不受影响。','Saved templates and runs stay unchanged.')),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(ctx,true), child: const Text('放弃草稿')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(t('取消','Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(ctx,true), child: Text(t('放弃草稿','Discard draft'))),
           ]));
     if (mounted && discard == true) _writeDraft(null);
   }
@@ -284,7 +305,7 @@ class _FlowState extends State<WorkflowDialog> {
         context: context, barrierDismissible: false,
         builder: (_) => WorkflowGroupsDialog(
             api: widget.api, project: widget.project, anchor: asset['id'],
-            flow: dirty ? null : flow,
+            flow: dirty ? null : flow,english:en,
             onConfigure: () => configure = true));
     if (!mounted) return;
     if (result != null) {
@@ -308,7 +329,11 @@ class _FlowState extends State<WorkflowDialog> {
   }
   late Map asset;
   List templates = [], runs = [];
-  Map? flow, run;
+  Map? flow, run, basis;
+  final undoSteps=<Map>[],redoSteps=<Map>[];
+  final inspectorKey=GlobalKey();
+  bool checking=false;
+  void _update(VoidCallback fn){if(mounted)setState(fn);}
   List? output;
   String? error;
   String selected = 'quality';
@@ -326,6 +351,7 @@ class _FlowState extends State<WorkflowDialog> {
         'schema': output == null ? 1 : 2,
         'kind': asset['kind'],
         'channel': channel,
+        if(basis!=null)'basis':basis,
         'nodes': [
           for (final op in ['quality', ...ops])
             if (nodes.containsKey(op)) nodes[op]
@@ -338,7 +364,7 @@ class _FlowState extends State<WorkflowDialog> {
       {'op': op, 'from': parent, 'options': <String, dynamic>{}};
   bool get dirty =>
       flow == null ||
-      jsonEncode(flow!['spec']) != jsonEncode(spec) ||
+      !_sameRecipe(flow!['spec'],spec) ||
       title.text.trim() != flow!['title'];
   bool get finished => run != null && done.length == nodes.length;
   bool get review =>
@@ -364,8 +390,12 @@ class _FlowState extends State<WorkflowDialog> {
       asset = assets.firstWhere((a) => a['id'] == widget.active,
           orElse: () => assets.first);
       reset();
-      if (widget.initialSpec != null) load(widget.initialSpec!);
-      work(refresh);
+      final requestedRun=widget.initialRunId;
+      if(requestedRun==null&&widget.initialSpec!=null)load(widget.initialSpec!);
+      work(()async{
+        await refresh();
+        if(mounted&&requestedRun!=null)await restore(requestedRun);
+      });
     }
   }
 
@@ -377,6 +407,7 @@ class _FlowState extends State<WorkflowDialog> {
   }
 
   void reset() {
+    undoSteps.clear();redoSteps.clear();basis=null;
     flow = null;
     positions.clear();
     canvas = false;
@@ -404,7 +435,7 @@ class _FlowState extends State<WorkflowDialog> {
     if (batch.added.isEmpty) return;
     final next = available(batch.assets);
     final chosen = next.where((a) => a['id'] == batch.added.first).firstOrNull;
-    if (chosen == null) throw const FormatException('新原件暂不支持工作流。请在样品页检查。');
+    if (chosen == null) throw FormatException(t('新原件暂不支持工作流。请在样品页检查。','This source is unavailable for workflows. Check the sample.'));
     assets = next;
     asset = chosen;
     imported.addAll(batch.added);
@@ -415,7 +446,7 @@ class _FlowState extends State<WorkflowDialog> {
   Widget importButton() => OutlinedButton.icon(
       onPressed: busy ? null : () => work(importSource),
       icon: const Icon(Icons.file_open_outlined),
-      label: const Text('导入原件'));
+      label: Text(t('导入原件','Import source')));
 
   Widget importSummary() => ConstrainedBox(
       constraints: const BoxConstraints(maxHeight: 108),
@@ -426,7 +457,7 @@ class _FlowState extends State<WorkflowDialog> {
     selected = 'quality';
     await save();
     if (!mounted) return;
-    if (dirty) throw const FormatException('模板已保存，但归档参数有变化。请加载保存的模板并核对后单步执行质检。');
+    if (dirty) throw FormatException(t('模板已保存，但归档参数有变化。请加载保存的模板并核对后单步执行质检。','Saved settings changed. Reload the template, verify it and step through quality review.'));
     await execute(false);
   }
 
@@ -441,7 +472,7 @@ class _FlowState extends State<WorkflowDialog> {
 
   void startBands() {
     if (!canStartBands) return;
-    setState(() {
+    change(() {
       nodes = {
         'quality': node('quality', 'source'),
         'absorption': node('absorption', 'quality'),
@@ -455,13 +486,13 @@ class _FlowState extends State<WorkflowDialog> {
   Future<Map?> trendSettings(Map previous) => showDialog<Map>(
       context: context, barrierDismissible: false,
       builder: (_) => SeriesTrendDialog(api: widget.api, project: widget.project,
-          asset: const {}, english: false, workflowOptions: previous));
+          asset: const {}, english: en, workflowOptions: previous));
 
   Future<void> startTrend() async {
     if (!canStartTrend) return;
     final options = await trendSettings(const {});
     if (!mounted || options == null) return;
-    setState(() {
+    change(() {
       nodes = {
         'quality': node('quality', 'source'),
         seriesTrendOp: {...node(seriesTrendOp, 'quality'), 'options': options},
@@ -476,7 +507,7 @@ class _FlowState extends State<WorkflowDialog> {
         context: context,
         builder: (_) => const WorkflowColorOptions(previous: {}));
     if (!mounted || options == null) return;
-    setState(() {
+    change(() {
       nodes = {
         'quality': node('quality', 'source'),
         workflowColorOp: {...node(workflowColorOp, 'quality'), 'options': options}
@@ -485,10 +516,11 @@ class _FlowState extends State<WorkflowDialog> {
     });
   }
 
-  void load(Map raw, {Map? saved, Map? execution}) {
+  void load(Map raw, {Map? saved, Map? execution,bool rewinding=false}) {
     if (raw['kind'] != asset['kind'] ||
         (channels.isNotEmpty && raw['channel'] >= channels.length))
-      throw const FormatException('请先选择相同类型且通道匹配的原件。');
+      throw FormatException(t('请先选择相同类型且通道匹配的原件。','Choose a source of the same type and channel.'));
+    if(!rewinding){undoSteps.clear();redoSteps.clear();}
     draft?.editing = false;
     flow = saved;
     run = execution;
@@ -501,6 +533,7 @@ class _FlowState extends State<WorkflowDialog> {
         n['options'] = colorTemplateFields(n['options'] ?? {});
       }
     }
+    basis=copy['basis'];
     output = copy['output'];
     positions.clear();
     for (final op in cards) {
@@ -543,21 +576,40 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> restore(String id) async {
     final saved = await call('status', {'run': id});
-    if (!mounted || !await _guard() || !mounted) return;
-    asset = assets.firstWhere((v) => v['id'] == saved['asset']);
+    if(!mounted)return;
+    final owner=assets.where((v)=>v['id']==saved['asset']).firstOrNull;
+    if(owner==null)throw FormatException(t('任务原件已不可用。','The original source is unavailable.'));
+    checkedRun(saved,id:id,source:owner);
+    if(!await _guard()||!mounted)return;
+    asset=owner;
     reset();
     load(saved['flow']['spec'], saved: saved['flow'], execution: saved);
+    final focus=saved['state']?['error']?['op']??
+      nodes.keys.where((op)=>!done.containsKey(op)).firstOrNull??nodes.keys.last;
+    if(nodes.containsKey(focus))selected=focus;
   }
 
   Future<void> advance(String action, [Map<String, dynamic>? extra]) async {
-    run = await call(
-        action, {'run': run!['id'], 'revision': run!['revision'], ...?extra});
-    if (mounted) setState(() {});
+    final owner=run!['id'],revision=run!['revision'];
+    final failed=run!['state']?['error']?['op'];
+    final retry=action=='step'&&failed!=null&&extra==null;
+    final next=await call(retry?'retry':action, {
+      'run':owner,'revision':revision,if(retry)...{...identity,'node':failed},...?extra});
+    if(!mounted||run?['id']!=owner||run?['revision']!=revision)return;
+    checkedRun(next,id:owner);
+    if(next['project']!=null&&(next['revision'] is! int||next['revision']<=revision)){
+      throw FormatException(t('任务版本未更新，请从历史重新打开。','The run revision did not advance. Reopen it from history.'));
+    }
+    run=next;
+    if(next['state']?['error']?['op'] case final String failedOp){
+      if(nodes.containsKey(failedOp))selected=failedOp;
+    }
+    setState(() {});
   }
 
   Future<void> save() async {
-    if (colorNeedsInput) throw const FormatException('请先设置色度节点的四项参数。');
-    if (trendNeedsInput) throw const FormatException('请先指定序列帧范围、横轴和窗口。');
+    if (colorNeedsInput) throw FormatException(t('请先设置色度节点的四项参数。','Configure all four color settings first.'));
+    if (trendNeedsInput) throw FormatException(t('请先指定序列帧范围、横轴和窗口。','Set the frame range, axis and windows first.'));
     final saved = await call('save', {
       'title': title.text.trim(),
       'spec': spec,
@@ -601,8 +653,10 @@ class _FlowState extends State<WorkflowDialog> {
     }
     setState(() => playing = all);
     if (run == null) {
-      run =
-          await call('start', {'asset': asset['id'], 'template': flow!['id']});
+      final started=await call('start',{...identity,'template':flow!['id']});
+      if(!mounted)return;
+      checkedRun(started);
+      run=started;
       await refresh();
     }
     if (colorReview != null || trendReview != null) return;
@@ -633,28 +687,36 @@ class _FlowState extends State<WorkflowDialog> {
           text: const JsonEncoder.withIndent('  ').convert(valid['spec'])));
       if (mounted)
         ScaffoldMessenger.of(context)
-            .showSnackBar(const SnackBar(content: Text('已复制工作流 JSON，含节点、参数和画布布局')));
+            .showSnackBar(SnackBar(content: Text(t('已复制工作流 JSON，含节点、参数和画布布局','Copied workflow JSON with nodes, options and layout'))));
     } else {
       final value = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
       if (value.isEmpty || value.length > 16384)
-        throw const FormatException('请复制 16 KB 内的工作流 JSON。');
+        throw FormatException(t('请复制 16 KB 内的工作流 JSON。','Copy workflow JSON up to 16 KB.'));
       final valid = await call('validate', {'spec': jsonDecode(value)});
       if (mounted && await _guard() && mounted) load(valid['spec']);
     }
   }
 
   void link(String from, String op) {
-    if (!workflowEdge(from, op) || !nodes.containsKey(from)) return;
+    if (!workflowEdge(from, op) ||
+        !nodes.containsKey(from)&&from!='absorption'&&from!='sheet_table') return;
     if (from == 'peaks') {
       final opts = nodes[op]?['options'] ?? {};
       if ((opts['initial_peaks'] ?? []).isNotEmpty ||
           opts['distance'] != null || opts['threshold'] != null) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('请先清除拟合节点的手动初值、峰距和阈值，再连接寻峰。现有参数已保留。')));
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(t('请先清除拟合节点的手动初值、峰距和阈值，再连接寻峰。现有参数已保留。','Clear the fit seeds, spacing and threshold before connecting peaks. Your settings are unchanged.'))));
         return;
       }
     }
-    setState(() {
+    if(from=='preprocess'&&op=='peaks'&&(nodes[op]?['options']?['baseline']??'none')!='none'){
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t(
+        '请先关闭寻峰背景，避免与上游预处理重复扣底。','Remove the peaks baseline before connecting preprocessing.'))));
+      return;
+    }
+    change(() {
+      if(!nodes.containsKey(from)&&from=='absorption')nodes[from]=node(from,'quality');
+      if(!nodes.containsKey(from)&&from=='sheet_table')nodes[from]=node(from,'quality');
       nodes[op] = {...nodes[op] ?? node(op, from), 'from': from};
       selected = op;
     });
@@ -673,8 +735,9 @@ class _FlowState extends State<WorkflowDialog> {
              ? AbsorptionBandDialog(api: widget.api, project: widget.project,
                  record: nodes[op]!['options'],
                  workflowUnit: asset['kind'] == 'uvvis' ? 'nm' : 'cm⁻¹')
-             : _Settings(op, nodes[op]!['options'], reviewed: nodes[op]!['from']=='peaks'));
-    if (mounted && opts != null) setState(() => nodes[op]!['options'] = opts);
+             : _Settings(op, nodes[op]!['options'], english:en,
+               prepared:nodes[op]!['from']=='preprocess',reviewed: nodes[op]!['from']=='peaks'));
+    if (mounted && opts != null) change(() => nodes[op]!['options'] = opts);
   }
 
   Future<void> configureOutput([String? target, bool statistics = false]) async {
@@ -683,9 +746,9 @@ class _FlowState extends State<WorkflowDialog> {
         barrierDismissible: false,
         builder: (_) => ReportDialog({
               'flow': {'spec': spec}
-            }, widget.api, setup: true, single: true, target: target,
+            }, widget.api, setup: true, single: true, target: target, english: en,
                 newStatistics: statistics));
-    if (mounted && value != null) setState(() => output = value);
+    if (mounted && value != null) change(() => output = value);
   }
 
   Future<void> exchangeOutput() async {
@@ -694,13 +757,13 @@ class _FlowState extends State<WorkflowDialog> {
         context: context,
         barrierDismissible: false,
         builder: (_) => ReportExchangeDialog(
-            api: widget.api, spec: jsonDecode(snapshot)));
+            api: widget.api, spec: jsonDecode(snapshot), english: en));
     if (!mounted || branch == null) return;
     if (jsonEncode(spec) != snapshot) {
-      setState(() => error = '工作流已更改，请重新预览报告模板。');
+      setState(() => error = t('工作流已更改，请重新预览报告模板。','The workflow changed. Preview the report template again.'));
       return;
     }
-    setState(() {
+    change(() {
       output = branch;
       error = null;
     });
@@ -724,7 +787,7 @@ class _FlowState extends State<WorkflowDialog> {
                     ? output!.first['from']
                     : eligible.last, true),
             icon: const Icon(Icons.analytics_outlined),
-            label: const Text('连接多样品统计')));
+            label: Text(t('连接多样品统计','Add multi-sample statistics'))));
   }
 
   Widget outputBranch() {
@@ -754,20 +817,20 @@ class _FlowState extends State<WorkflowDialog> {
                         onPressed:
                             nodes.length < 2 ? null : () => configureOutput(),
                         icon: const Icon(Icons.post_add),
-                        label: const Text('连接排版与报告')),
-                    const Text('也可拖入上方分析节点')
+                        label: Text(t('连接排版与报告','Add layout and report'))),
+                    Text(t('也可拖入上方分析节点','Or drag an analysis node here'))
                   ] else ...[
-                    Text(_names[output![0]['from']]!),
+                    Text(name(output![0]['from'])),
                     if (flow != null && stale.contains('layout'))
-                      const Text('排版、报告与导出待更新'),
+                      Text(t('排版、报告与导出待更新','Layout, report and export need updating')),
                     for (final value in [
                       if (grouped)
-                        "统计　${statisticsLabels[output!.first['options']['group_by']]}${flow != null && stale.contains('statistics') ? ' · 待重算' : ''}",
-                      "排版　${out![0]['options']['width']} mm",
+                        "${t('统计', 'Statistics')}　${reportGroup(output!.first['options']['group_by'], en)}${flow != null && stale.contains('statistics') ? t(' · 待重算', ' · Rerun') : ''}",
+                      "${t('排版', 'Layout')}　${out![0]['options']['width']} mm",
                       if (out[0]['options']['plate'] != null)
-                        "多子图　${out[0]['options']['plate']['panels'].length} 张",
-                      reportTypes[out[1]['options']['kind']]!,
-                      "导出　${out[2]['options']['formats'].join(' / ')}"
+                        "${t('多子图', 'Panels')}　${out[0]['options']['plate']['panels'].length}${en ? '' : ' 张'}",
+                      reportKind(out[1]['options']['kind'], en),
+                      "${t('导出', 'Export')}　${out[2]['options']['formats'].join(' / ')}"
                     ]) ...[
                       const Icon(Icons.arrow_forward, size: 16),
                       ActionChip(
@@ -775,26 +838,26 @@ class _FlowState extends State<WorkflowDialog> {
                           onPressed: () => configureOutput())
                     ],
                     IconButton(
-                        tooltip: '移除输出节点',
-                        onPressed: () => setState(() => output = null),
+                        tooltip: t('移除输出节点','Remove output nodes'),
+                        onPressed: () => change(() => output = null),
                         icon: const Icon(Icons.link_off))
                   ],
                   OutlinedButton.icon(
                       key: const ValueKey('exchange-report-template'),
                       onPressed: busy ? null : exchangeOutput,
                       icon: const Icon(Icons.swap_horiz_outlined),
-                      label: const Text('交换报告模板')),
+                      label: Text(t('交换报告模板','Exchange report template'))),
                   if (grouped)
-                    const Text('请保存模板后从“多样品工作流”执行统计、预览和导出。')
+                    Text(t('请保存模板后从“多样品工作流”执行统计、预览和导出。','Save the template, then use multi-sample mode for statistics, preview and export.'))
                   else if (finished && !dirty)
                     FilledButton.tonalIcon(
                         onPressed: () => showDialog<void>(
                             context: context,
                             barrierDismissible: false,
                             builder: (_) =>
-                                ReportDialog(run!, widget.api, single: true)),
+                                ReportDialog(run!, widget.api, single: true, english: en)),
                         icon: const Icon(Icons.description_outlined),
-                        label: const Text('预览与导出报告'))
+                        label: Text(t('预览与导出报告','Preview and export report')))
                 ])));
   }
 
@@ -804,20 +867,19 @@ class _FlowState extends State<WorkflowDialog> {
     final parent = nodes[op]?['from'];
     final ready = op == 'source' || (done[op] != null && !stale.contains(op));
     final active = selected == op;
+    final failed=run?['state']?['error']?['op']==op;
     Widget tile = Material(
         color: active ? palette.primaryContainer : palette.surface,
         shape: RoundedRectangleBorder(
             side: BorderSide(
-                color: active ? palette.primary : palette.outlineVariant),
+                color: failed?palette.error:active ? palette.primary : palette.outlineVariant),
             borderRadius: BorderRadius.circular(12)),
         child: InkWell(
             onTap: () {
               if (!has) {
                 if (op == bandOp) {
-                  nodes.putIfAbsent('absorption', () => node('absorption', 'quality'));
                   link('absorption', op);
                 } else if(op=='paper_table'){
-                  nodes.putIfAbsent('sheet_table',()=>node('sheet_table','quality'));
                   link('sheet_table',op);
                 } else {
                   link('quality', op);
@@ -830,22 +892,22 @@ class _FlowState extends State<WorkflowDialog> {
                 padding: const EdgeInsets.all(10),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Icon(
-                      ready
+                      failed?Icons.error_outline:ready
                           ? Icons.check_circle_outline
                           : has
                               ? Icons.account_tree_outlined
                               : Icons.add_circle_outline,
-                      color: palette.primary),
-                  Text(_names[op]!,
+                      color: failed?palette.error:palette.primary),
+                  Text(name(op),maxLines:2,overflow:TextOverflow.ellipsis,textAlign:TextAlign.center,
                       style: Theme.of(context).textTheme.titleSmall),
                   Text(
                       !has
-                          ? '点击添加'
+                          ? t('点击添加','Click to add')
                           : parent == null
-                              ? '只读'
+                              ? t('只读','Read only')
                               : done[op] != null && !ready
-                                  ? '待重算'
-                                  : '← ${_names[parent]}',
+                                  ? t('待重算','Recalculate')
+                                  : '← ${name(parent)}',
                       style: Theme.of(context).textTheme.bodySmall)
                 ]))));
     if (has && op != 'source') {
@@ -857,7 +919,7 @@ class _FlowState extends State<WorkflowDialog> {
               borderRadius: BorderRadius.circular(12),
               child: Padding(
                   padding: const EdgeInsets.all(12),
-                  child: Text(_names[op]!,
+                  child: Text(name(op),
                       style: TextStyle(color: palette.onPrimary)))),
           child: tile);
     }
@@ -876,20 +938,25 @@ class _FlowState extends State<WorkflowDialog> {
         result = done[selected],
         opts = n?['options'] ?? {};
     final state = run?['state'];
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    return Column(key:inspectorKey,crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (state?['error'] != null)
-        Text('${_names[state['error']['op']]} · ${state['error']['message']}',
+        Text('${name(state['error']['op'])} · ${state['error']['message']}',
             style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (review)
-        for (final w in done['quality']['warnings']) Text('请复核 · $w'),
+        for (final w in done['quality']['warnings']) Text(t('请复核 · $w','Review · $w')),
       if (trendReview != null && !dirty) PendingTrend(pending: trendReview!),
       if (colorReview != null && !dirty)
-        const Text('色度计算已暂停。请复核当前样品的透过率、参比、发光和光程条件。'),
+        Text(t('色度计算已暂停。请复核当前样品的透过率、参比、发光和光程条件。','Review transmission, reference, emission and path length before continuing.')),
       if (peakReview != null && !dirty)
-        Text('峰表 v${peakReview!["version"]} 已就绪。复核并勾选后再拟合，已保存的峰表不会改写。'),
+        Text(t('峰表 v${peakReview!["version"]} 已就绪。复核并勾选后再拟合，已保存的峰表不会改写。',
+          'Peak table v${peakReview!["version"]} is ready. Select peaks before fitting. The archived table stays unchanged.')),
       if (selected == 'fit' && n?['from'] == 'peaks')
-        const Text('峰型拟合将使用上游峰表。每份样品在拟合前单独复核，预处理沿用寻峰所用的版本。'),
-      Text(_names[selected]!, style: Theme.of(context).textTheme.titleMedium),
+        Text(t('峰型拟合将使用上游峰表。每份样品在拟合前单独复核，预处理沿用寻峰所用的版本。','Review the upstream peaks separately for each sample before fitting. The same preprocessing is used.')),
+      Text(name(selected), style: Theme.of(context).textTheme.titleMedium),
+      if(n!=null)...[
+        Text(t('输入 · ','Input · ')+name(n['from'])+' · ${asset['name']}'),
+        nodeDetails(n),
+      ],
       if (selected == 'source')
         SelectableText(
             '${asset['name']} · ${asset['kind']}\nSHA-256 ${asset['sha256']}'),
@@ -899,12 +966,12 @@ class _FlowState extends State<WorkflowDialog> {
             TextButton.icon(
                 onPressed: () => edit(selected),
                 icon: const Icon(Icons.tune),
-                label: const Text('节点参数')),
+                label: Text(t('节点参数','Node settings'))),
           if (selected == 'peaks' || selected == 'fit')
             for (final p in ['quality', 'preprocess', if (selected=='fit') 'peaks'])
               if (nodes.containsKey(p))
                 ChoiceChip(
-                    label: Text('接在${_names[p]}后'),
+                    label: Text(t('接在${_names[p]}后','After ${name(p)}')),
                     selected: n['from'] == p,
                     onSelected: (_) => link(p, selected)),
           if (selected != 'quality' &&
@@ -912,7 +979,7 @@ class _FlowState extends State<WorkflowDialog> {
               !(selected == 'absorption' && nodes.containsKey(bandOp)) &&
               !(selected=='sheet_table' && nodes.containsKey('paper_table')))
             TextButton(
-                onPressed: () => setState(() {
+                onPressed: () => change(() {
                       nodes.remove(selected);
                       if (output?[0]['from'] == selected) {
                         output = null;
@@ -922,7 +989,7 @@ class _FlowState extends State<WorkflowDialog> {
                         if (panels != null && panels.any((p) => p['op'] == selected)) {
                           style!.remove('plate');
                           ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('多子图引用了已移除的节点，请重新配置拼版。')));
+                              SnackBar(content: Text(t('多子图引用了已移除的节点，请重新配置拼版。','A referenced node was removed. Review the figure layout.'))));
                         }
                       }
                       for (final v in nodes.values) {
@@ -930,26 +997,26 @@ class _FlowState extends State<WorkflowDialog> {
                       }
                       selected = 'quality';
                     }),
-                child: const Text('移除节点'))
+                child: Text(t('移除节点','Remove node')))
         ]),
       if (nodes['absorption'] != null && nodes['absorption']!['options']['unit'] == null)
         TextButton.icon(onPressed: () => edit('absorption'), icon: const Icon(Icons.warning_amber),
-            label: const Text('请先指定吸光度换算的输入单位')),
+            label: Text(t('请先指定吸光度换算的输入单位','Specify the input unit for absorbance'))),
       if (colorNeedsInput)
         TextButton.icon(onPressed: () => edit(workflowColorOp),
             icon: const Icon(Icons.warning_amber),
-            label: const Text('请先设置色度节点的四项参数')),
+            label: Text(t('请先设置色度节点的四项参数','Configure all four color settings'))),
       if (nodes.containsKey(seriesTrendOp))
-        const Text('序列趋势直接连接质检，按原始帧序计算。全局通道只用于质检和其他节点，每份样品在保存趋势前暂停复核。'),
+        Text(t('序列趋势直接连接质检，按原始帧序计算。全局通道只用于质检和其他节点，每份样品在保存趋势前暂停复核。','Series trends follow quality review in the original frame order. Confirm each sample before saving.')),
       if (trendNeedsInput)
         TextButton.icon(onPressed: () => edit(seriesTrendOp),
             icon: const Icon(Icons.warning_amber),
-            label: const Text('请先指定序列帧范围、趋势横轴和特征窗')),
+            label: Text(t('请先指定序列帧范围、趋势横轴和特征窗','Specify frame range, trend axis and feature windows'))),
       if (selected == seriesTrendOp && n != null && !trendNeedsInput)
         Text(trendConditions(opts))
       else if (selected == workflowColorOp && !colorNeedsInput)
         Text(colorConditions(opts))
-      else if (selected != seriesTrendOp && opts.isNotEmpty)
+      else if (!en && selected != seriesTrendOp && opts.isNotEmpty)
         Text([
           for (final k in opts.keys)
             if (k == 'windows') '指定窗口 ${opts[k].length} 个'
@@ -965,7 +1032,7 @@ class _FlowState extends State<WorkflowDialog> {
           OutlinedButton.icon(
               onPressed: () => _close(result['id']),
               icon: const Icon(Icons.open_in_new),
-              label: const Text('打开结果与出版工具'))
+              label: Text(t('打开结果与出版工具','Open result and publication tools')))
       ]
     ]);
   }
@@ -976,13 +1043,13 @@ class _FlowState extends State<WorkflowDialog> {
       return PopScope(
           canPop: !busy,
           child: AlertDialog(
-              title: const Text('科研工作流'),
+              title: Text(t('科研工作流','Research workflow')),
               content: SizedBox(width: 480, child: SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(widget.importFiles == null
-                        ? '请先导入光谱、XRD、晶体结构或宝石观察，或在数据表编辑器中保存派生版本。'
-                        : '从光谱、粉末 XRD 或 CIF 开始。导入后会自动选中首个成功归档的原件，再由你确认通道和执行质检。'),
+                        ? t('请先导入光谱、XRD、晶体结构或宝石观察，或在数据表编辑器中保存派生版本。','Import a spectrum, XRD, structure or observation, or save a derived version in the sheet editor.')
+                        : t('从光谱、粉末 XRD 或 CIF 开始。导入后会自动选中首个成功归档的原件，再由你确认通道和执行质检。','Start with spectra, powder XRD or CIF. Verify the channel and run QC on the first imported source.')),
                     if (busy) const LinearProgressIndicator(),
                     if (importNotice != null) importSummary(),
                     if (error != null) SelectableText(error!,
@@ -991,7 +1058,7 @@ class _FlowState extends State<WorkflowDialog> {
               actions: [
                 TextButton(
                     onPressed: busy ? null : () => Navigator.pop(context),
-                    child: const Text('关闭')),
+                    child: Text(t('关闭','Close'))),
                 if (widget.importFiles != null) importButton()
               ]));
     }
@@ -1001,7 +1068,8 @@ class _FlowState extends State<WorkflowDialog> {
           if (!didPop && !busy) _close(result);
         },
         child: AlertDialog(
-            title: const Text('科研工作流'),
+            title: studioToolbar(),
+            insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:14),
             content: SizedBox(
                 width: 890,
                 child: SingleChildScrollView(
@@ -1052,8 +1120,8 @@ class _FlowState extends State<WorkflowDialog> {
                                                           overflow: TextOverflow
                                                               .ellipsis))
                                               ],
-                                              onChanged: run == null
-                                                  ? (i) => setState(
+                                              onChanged: run == null&&basis==null
+                                                  ? (i) => change(
                                                       () => channel = i!)
                                                   : null)),
                                     PopupMenuButton<Map>(
@@ -1068,9 +1136,9 @@ class _FlowState extends State<WorkflowDialog> {
                                                     child: Text(
                                                         '${t['title']} v${t['version']} · ${t['spec']['kind']}'))
                                             ],
-                                        child: const Padding(
-                                            padding: EdgeInsets.all(10),
-                                            child: Text('加载模板 ▾'))),
+                                        child: Padding(
+                                            padding: const EdgeInsets.all(10),
+                                            child: Text(t('加载模板 ▾','Load template ▾')))),
                                     PopupMenuButton<String>(
                                         enabled: runs.isNotEmpty,
                                         onSelected: (id) =>
@@ -1080,41 +1148,43 @@ class _FlowState extends State<WorkflowDialog> {
                                                 PopupMenuItem(
                                                     value: r['id'],
                                                     child: Text(
-                                                        '${r['title']} v${r['version']} · ${assets.firstWhere((a) => a['id'] == r['asset'])['name']} · ${r['updated']}'))
+                                                        '${r['title']} v${r['version']} · ${assets.where((a) => a['id'] == r['asset']).firstOrNull?['name']??r['asset']} · ${r['updated']}'))
                                             ],
-                                        child: const Padding(
-                                            padding: EdgeInsets.all(10),
-                                            child: Text('恢复任务 ▾'))),
+                                        child: Padding(
+                                            padding: const EdgeInsets.all(10),
+                                            child: Text(t('恢复任务 ▾','Resume run ▾')))),
                                     TextButton(
                                         onPressed: () => work(() async {
                                           if (await _guard() && mounted) reset();
                                         }),
-                                        child: const Text('新建'))
+                                        child: Text(t('新建','New')))
                                   ]),
+                              sourceLine(),
                               if (importNotice != null) importSummary(),
                               if (draft?.warning != null)
                                 Text(draft!.warning!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                               if (draft?.editing == true)
-                                const Text('正在编辑本机草稿。请保存为模板后再执行，历史任务不会自动继续。')
+                                Text(t('正在编辑本机草稿。请保存为模板后再执行，历史任务不会自动继续。','Editing a local draft. Save it as a template to run it. Previous runs stay paused.'))
                               else if (draft?.saved != null)
                                 Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                                  Text('本机草稿 · ${draft!.saved!["title"].toString().isEmpty ? "未命名工作流" : draft!.saved!["title"]}'),
-                                  TextButton(onPressed: () => work(_restoreDraft), child: const Text('恢复草稿')),
-                                  TextButton(onPressed: () => work(_discardSaved), child: const Text('放弃草稿')),
+                                  Text(t('本机草稿 · ','Local draft · ')+(draft!.saved!["title"].toString().isEmpty ? t('未命名工作流','Untitled') : draft!.saved!["title"] as String)),
+                                  TextButton(onPressed: () => work(_restoreDraft), child: Text(t('恢复草稿','Restore draft'))),
+                                  TextButton(onPressed: () => work(_discardSaved), child: Text(t('放弃草稿','Discard draft'))),
                                 ]),
                               if (_batchRequested)
                                 Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-                                  const Text('核对原件和通道，填写模板名称并配置节点，或加载已有模板。'),
+                                  Text(t('核对原件和通道，填写模板名称并配置节点，或加载已有模板。','Verify the source and channel, name and configure a template, or load one.')),
                                   FilledButton(
                                     onPressed: !templateNeedsInput && !cancelled &&
                                         title.text.trim().isNotEmpty && nodes.length > 1
                                         ? _returnToGroups : null,
-                                    child: Text(dirty ? '保存模板并返回多样品工作流' : '返回多样品工作流')),
+                                    child: Text(dirty ? t('保存模板并返回多样品工作流','Save and return to multi-sample') : t('返回多样品工作流','Return to multi-sample'))),
                                   TextButton(onPressed: () => setState(() => _batchRequested = false),
-                                    child: const Text('暂不批量')),
+                                    child: Text(t('暂不批量','Stay here'))),
                                 ]),
                               if (imported.contains(asset['id']) && run == null)
-                                Text('已选中 · ${asset['name']}。请核对原件和通道，填写模板名称后先执行质检，或加载已有模板并单步执行。'),
+                                Text(t('已选中 · ${asset['name']}。请核对原件和通道，填写模板名称后先执行质检，或加载已有模板并单步执行。',
+          'Selected · ${asset['name']}. Verify the source and channel, name the template and run QC or load an existing template.')),
                               Wrap(
                                   spacing: 8,
                                   crossAxisAlignment: WrapCrossAlignment.center,
@@ -1127,7 +1197,7 @@ class _FlowState extends State<WorkflowDialog> {
                                             readOnly: busy,
                                             onChanged: (_) => setState(() {}),
                                             decoration: InputDecoration(
-                                                labelText: '模板名称',
+                                                labelText: t('模板名称','Template name'),
                                                 suffixText: flow == null
                                                     ? null
                                                     : 'v${flow!['version']}'))),
@@ -1136,7 +1206,7 @@ class _FlowState extends State<WorkflowDialog> {
                                           onPressed: !templateNeedsInput && title.text.trim().isNotEmpty && nodes.length > 1
                                               ? () => work(checkSource) : null,
                                           icon: const Icon(Icons.fact_check_outlined),
-                                          label: const Text('保存模板并质检')),
+                                          label: Text(t('保存模板并质检','Save template and run QC'))),
                                     OutlinedButton(
                                         onPressed: !templateNeedsInput && dirty && !cancelled &&
                                                 title.text.trim().isNotEmpty &&
@@ -1144,55 +1214,55 @@ class _FlowState extends State<WorkflowDialog> {
                                             ? () => work(save)
                                             : null,
                                         child: Text(
-                                            run == null ? '保存模板' : '保存并更新任务')),
+                                            run == null ? t('保存模板','Save template') : t('保存并更新任务','Save and revise run'))),
                                     TextButton(
                                         onPressed: templateNeedsInput ? null : () =>
                                             work(() => transfer(true)),
-                                        child: const Text('复制 JSON')),
+                                        child: Text(t('复制 JSON','Copy JSON'))),
                                     TextButton(
                                         onPressed: () =>
                                             work(() => transfer(false)),
-                                        child: const Text('粘贴导入')),
+                                        child: Text(t('粘贴导入','Paste JSON'))),
                                     OutlinedButton.icon(
                                         icon: const Icon(
                                             Icons.library_books_outlined),
                                         onPressed: _groups,
-                                        label: const Text('多样品工作流'))
+                                        label: Text(t('多样品工作流','Multi-sample')))
                                   ]),
                               const SizedBox(height: 14),
                               if (canStartTrend)
                                 OutlinedButton.icon(
                                   onPressed: startTrend,
                                   icon: const Icon(Icons.show_chart),
-                                  label: const Text('改用序列特征窗趋势流程')),
+                                  label: Text(t('改用序列特征窗趋势流程','Switch to series trends'))),
                               if (canStartBands && ops.contains(workflowColorOp))
                                 OutlinedButton.icon(
                                   onPressed: startColor,
                                   icon: const Icon(Icons.palette_outlined),
-                                  label: const Text('改用透射色度流程')),
+                                  label: Text(t('改用透射色度流程','Switch to transmission color'))),
                               if (canStartBands)
                                 OutlinedButton.icon(
                                   onPressed: startBands,
                                   icon: const Icon(Icons.area_chart_outlined),
-                                  label: const Text('改用吸光度与吸收带流程')),
+                                  label: Text(t('改用吸光度与吸收带流程','Switch to absorbance and bands'))),
                               Text(asset['kind']=='table'
-                                  ? '派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。'
-                                  : '实验性功能。点击添加节点，或将「质量检查」「预处理」「寻峰」拖到目标节点。卡片下方标明上游来源。'),
+                                  ? t('派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。','Saved roles and units are used. Paper tables connect to derived tables. Changing data versions requires a new task.')
+                                  : t('实验性功能。点击添加节点，或将「质量检查」「预处理」「寻峰」拖到目标节点。卡片下方标明上游来源。','Experimental. Click to add a node or drag Quality check, Preprocess or Peaks onto a target.')),
                               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     TextButton.icon(
                                         onPressed: () => setState(() => canvas = !canvas),
                                         icon: Icon(canvas ? Icons.view_agenda_outlined : Icons.hub_outlined),
-                                        label: Text(canvas ? '紧凑排列' : '自由画布')),
+                                        label: Text(canvas ? t('紧凑排列','Compact view') : t('自由画布','Free canvas'))),
                                     if (canvas) ...[
                                       TextButton.icon(
-                                          onPressed: () => setState(() {
+                                          onPressed: () => change(() {
                                             positions.clear();
                                             viewId++;
                                           }),
                                           icon: const Icon(Icons.auto_awesome_mosaic_outlined),
-                                          label: const Text('自动排列')),
-                                      const Text('拖顶部横柄移动，拖卡片连线。滚轮缩放，拖空白处平移。'),
+                                          label: Text(t('自动排列','Auto arrange'))),
+                                      Text(t('拖顶部横柄移动，拖卡片连线。滚轮缩放，拖空白处平移。','Drag handles to move and cards to connect. Scroll to zoom and drag empty space to pan.')),
                                     ]
                                   ]),
                               if (canvas)
@@ -1201,8 +1271,10 @@ class _FlowState extends State<WorkflowDialog> {
                                     operations: cards,
                                     parents: {for (final n in nodes.values) n['op']: n['from']},
                                     positions: positions,
-                                    names: _names,
-                                    onMove: (op, xy) => setState(() => positions[op] = xy),
+                                    names: en?_flowEnglish:_names,
+                                    english:en,stale:flow==null?const <String>{}:stale,
+                                    failed:run?['state']?['error']?['op'],
+                                    onMove: (op, xy) => change(() => positions[op] = xy),
                                     tile: box)
                               else
                                 Wrap(spacing: 8, runSpacing: 6, children: [
@@ -1213,71 +1285,73 @@ class _FlowState extends State<WorkflowDialog> {
                               panel()
                             ])))),
             actions: [
-              if (busy && !_confirming && !reviewingSample) const LinearProgressIndicator(),
+              if (busy && !_confirming && !reviewingSample&&!checking) const LinearProgressIndicator(),
               if (error != null)
                 Text(error!,
                     style:
                         TextStyle(color: Theme.of(context).colorScheme.error)),
               if (run != null)
                 Text(
-                    '${done.length}/${nodes.length} 步${cancelled ? ' · 已取消，已存结果保留' : paused ? ' · 已暂停' : ''}'),
+                    t('${done.length}/${nodes.length} 步${cancelled ? ' · 已取消，已存结果保留' : paused ? ' · 已暂停' : ''}',
+                    '${done.length}/${nodes.length} steps${cancelled?' · Cancelled, results kept':paused?' · Paused':''}')),
               TextButton(
                   onPressed: busy ? null : () => _close(),
-                  child: const Text('关闭')),
+                  child: Text(t('关闭','Close'))),
               if (playing)
                 OutlinedButton(
                     onPressed: stop
                         ? null
                         : () => setState(() => stop = cancelAtBoundary = true),
-                    child: const Text('当前步后取消')),
+                    child: Text(t('当前步后取消','Cancel after step'))),
               if (playing)
                 OutlinedButton(
                     onPressed: stop ? null : () => setState(() => stop = true),
-                    child: Text(stop ? '正在收尾' : '当前步后暂停')),
+                    child: Text(stop ? t('正在收尾','Finishing') : t('当前步后暂停','Pause after step'))),
               if (cancelled)
                 FilledButton(
                     onPressed: busy ? null : () => work(() => advance('resume')),
-                    child: const Text('恢复已取消任务')),
+                    child: Text(t('恢复已取消任务','Resume cancelled run'))),
               if (run != null && !cancelled && !finished && !playing && !dirty)
                 TextButton(
                     onPressed: busy ? null : () => work(() => advance('cancel')),
-                    child: const Text('取消任务')),
+                    child: Text(t('取消任务','Cancel run'))),
               if (run != null && !paused && !finished && !playing)
                 TextButton(
                     onPressed: busy ? null : () => work(() => advance('pause')),
-                    child: const Text('暂停')),
+                    child: Text(t('暂停','Pause'))),
               if (!cancelled)
               OutlinedButton(
                   onPressed: busy || dirty || finished
                       ? null
                       : () => work(() => execute(false)),
-                  child: Text(trendReview != null ? '预览序列并单步'
-                      : colorReview != null ? '复核色度并单步'
-                      : peakReview != null ? '复核峰表并单步' : review
-                      ? '确认复核并单步'
+                  child: Text(trendReview != null ? t('预览序列并单步','Preview series and step')
+                      : colorReview != null ? t('复核色度并单步','Review color and step')
+                      : peakReview != null ? t('复核峰表并单步','Review peaks and step') : review
+                      ? t('确认复核并单步','Confirm and step')
                       : run?['state']['error'] != null
-                          ? '重试失败步'
-                          : '单步执行')),
+                          ? t('重试失败步','Retry failed step')
+                          : t('单步执行','Run next step'))),
               if (!cancelled)
               FilledButton(
                   onPressed: busy || dirty || finished
                       ? null
                       : () => work(() => execute(true)),
                   child: Text(finished
-                      ? '已完成'
-                      : trendReview != null ? '预览并复核序列趋势'
-                      : colorReview != null ? '复核样品色度'
-                      : peakReview != null ? '复核峰表并拟合' : review
-                          ? '确认复核并继续'
+                      ? t('已完成','Completed')
+                      : trendReview != null ? t('预览并复核序列趋势','Review series')
+                      : colorReview != null ? t('复核样品色度','Review color')
+                      : peakReview != null ? t('复核峰表并拟合','Review and fit') : review
+                          ? t('确认复核并继续','Confirm and continue')
                           : run == null
-                              ? '运行全部'
-                              : '继续运行'))
+                              ? t('运行全部','Run all')
+                              : t('继续运行','Continue')))
             ]));
   }
 }
 
 class _Settings extends StatefulWidget {
-  const _Settings(this.op, this.old, {this.reviewed = false});
+  const _Settings(this.op, this.old, {this.reviewed = false,this.english=false,this.prepared=false});
+  final bool english,prepared;
   final bool reviewed;
   final String op;
   final Map old;
@@ -1286,6 +1360,7 @@ class _Settings extends StatefulWidget {
 }
 
 class _SettingsState extends State<_Settings> {
+  String t(String zh,String english)=>widget.english?english:zh;
   late final values = {
     for (final k in _fields[widget.op]!) if(widget.old.containsKey(k)) k: widget.old[k].toString()
   };
@@ -1303,24 +1378,24 @@ class _SettingsState extends State<_Settings> {
       }
       final n = num.tryParse(v);
       if (n == null || !n.isFinite) {
-        setState(() => error = '请检查${_labels[k]}');
+        setState(() => error = t('请检查${_labels[k]}','Check ${_fieldTitle(k,true)}'));
         return;
       }
       options[k] = n;
     }
     if (widget.op == 'absorption' && options['unit'] == null) {
-      setState(() => error = '请选择原始纵轴单位。');
+      setState(() => error = t('请选择原始纵轴单位。','Choose the source signal unit.'));
       return;
     }
     if(widget.op=='fit'){
       if(peaks.length>(options['max_peaks']??4)){
-        setState(()=>error='初始峰超过峰数上限，默认最多 4 个。');return;
+        setState(()=>error=t('初始峰超过峰数上限，默认最多 4 个。','Too many initial peaks. The default limit is four.'));return;
       }
       if(peaks.isNotEmpty && peaks.first['area_ratio']!=null){
-        setState(()=>error='峰位最小的初始峰是面积基准，不能设置面积比。');return;
+        setState(()=>error=t('峰位最小的初始峰是面积基准，不能设置面积比。','The lowest initial peak is the area reference. Leave its ratio empty.'));return;
       }
       if(shared['share_width']==true && peaks.map((p)=>p['fwhm']).toSet().length>1){
-        setState(()=>error='共享半高宽时各初始峰宽度须一致。');return;
+        setState(()=>error=t('共享半高宽时各初始峰宽度须一致。','Shared widths require equal initial FWHM.'));return;
       }
       if(peaks.isNotEmpty)options['initial_peaks']=peaks;
       for(final key in shared.keys){
@@ -1332,51 +1407,52 @@ class _SettingsState extends State<_Settings> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-          title: Text('${_names[widget.op]}参数'),
+          title: Text(t('${_names[widget.op]}参数','${_nodeTitle(widget.op,true)} options')),
           content: SizedBox(
               width: 360,
               child: SingleChildScrollView(
                   child: Column(children: [
                 if (widget.op == 'absorption')
-                  const Text('直接使用原谱。透过率换算为 A = −log₁₀(T)，百分数先除以 100。请核对所有原件的纵轴单位。')
+                  Text(t('直接使用原谱。透过率换算为 A = −log₁₀(T)，百分数先除以 100。请核对所有原件的纵轴单位。','Use raw spectra. A = −log₁₀(T). Divide percentages by 100 first. Check every source signal unit.'))
                 else
-                  const Text('留空沿用该方法默认值。范围与间距使用原件横轴单位。'),
-                if (widget.reviewed) const Text('初值来自寻峰结果。请在寻峰节点设置阈值与间距，运行时逐样品复核。'),
+                  Text(t('留空沿用该方法默认值。范围与间距使用原件横轴单位。','Leave blank for defaults. Ranges and spacing use source axis units.')),
+                if (widget.reviewed) Text(t('初值来自寻峰结果。请在寻峰节点设置阈值与间距，运行时逐样品复核。','Set threshold and spacing in Peaks, then review seeds per sample.')),
                 for (final k in _fields[widget.op]!)
                   if (!(widget.reviewed && (k=='distance' || k=='threshold')))
                   if (_choices.containsKey(k))
                     DropdownButtonFormField<String>(
                         initialValue: values[k] ?? '',
-                        decoration: InputDecoration(labelText: _labels[k]),
+                        decoration: InputDecoration(labelText: _fieldTitle(k,widget.english)),
                         items: [
                           DropdownMenuItem(
-                              value: '', child: Text(k == 'unit' ? '请选择' : '方法默认值')),
-                          for (final v in _choices[k]!)
+                              value: '', child: Text(k == 'unit' ? t('请选择','Choose') : t('方法默认值','Method default'))),
+                          for (final v in widget.op=='peaks'&&k=='baseline'?
+                            (widget.prepared?const ['none']:const ['none','linear','asls','snip']):_choices[k]!)
                             DropdownMenuItem(
-                                value: v, child: Text(_translations[v]!))
+                                value: v, child: Text(_choiceTitle(v,widget.english)))
                         ],
                         onChanged: (v) => setState(() => values[k] = v!))
                   else
                     TextFormField(
                         initialValue: values[k],
-                        decoration: InputDecoration(labelText: _labels[k]),
+                        decoration: InputDecoration(labelText: _fieldTitle(k,widget.english)),
                         onChanged: (v) => values[k] = v),
                 if(widget.op=='fit') ...[
                   if(values['background']=='exponential')
-                    const Text('背景 A exp[−k(x−x₀)]，x₀ 为区间内最小采样坐标，沿横轴递增方向衰减，无常数项。'),
+                    Text(t('背景 A exp[−k(x−x₀)]，x₀ 为区间内最小采样坐标，沿横轴递增方向衰减，无常数项。','Background A exp[−k(x−x₀)] decays from the smallest selected coordinate with no offset.')),
                   for(final k in shared.keys)
-                    CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(_labels[k]!),value:shared[k],
+                    CheckboxListTile(contentPadding:EdgeInsets.zero,title:Text(_fieldTitle(k,widget.english)),value:shared[k],
                       onChanged:(v)=>setState(()=>shared[k]=v!)),
                   if (!widget.reviewed) WorkflowPeaks(initial:peaks,changed:(v)=>peaks=v)
                 ],
-                if(widget.op=='paper_table') const Text('沿用数据表时按各列单独设置取位。误差有效数字只用于统一括号或 ± 模式。'),
-                if(widget.op=='preprocess')const Text('导数支路仅供对照。寻峰和拟合需接在未求导的预处理或质量检查之后。'),
+                if(widget.op=='paper_table') Text(t('沿用数据表时按各列单独设置取位。误差有效数字只用于统一括号或 ± 模式。','Sheet mode uses column precision. Significant digits apply to bracket and ± modes.')),
+                if(widget.op=='preprocess')Text(t('导数支路仅供对照。寻峰和拟合需接在未求导的预处理或质量检查之后。','Derivatives are for review only. Connect peaks and fitting to quality or non-derivative preprocessing.')),
                 if (error != null) Text(error!,style:TextStyle(color:Theme.of(context).colorScheme.error))
               ]))),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('取消')),
-            FilledButton(onPressed: apply, child: const Text('应用参数'))
+                child: Text(t('取消','Cancel'))),
+            FilledButton(onPressed: apply, child: Text(t('应用参数','Apply settings')))
           ]);
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 import 'tool_windows.dart';
 import 'tool_session.dart';
@@ -28,6 +30,7 @@ import 'pls.dart';
 import 'spectral_stats.dart';
 import 'spectral_options.dart';
 import 'publication.dart';
+import 'studio_report.dart';
 import 'publication_rules.dart';
 import 'project_status.dart';
 import 'paper_table.dart';
@@ -66,6 +69,30 @@ import 'crystal_sync.dart';
 import 'cif_index.dart';
 import 'xrd_difference_dialog.dart';
 import 'xrd_phases.dart';
+import 'command_registry.dart';
+import 'studio_hub.dart';
+import 'studio_controls.dart';
+import 'studio_sources.dart';
+import 'studio_frame.dart';
+import 'spectrum_document.dart';
+import 'spectrum_sessions.dart';
+import 'studio_intake.dart';
+import 'diffraction_review.dart';
+import 'calibration_review.dart';
+import 'micro_studio_session.dart';
+import 'crystal_studio_session.dart';
+import 'crystal_studio_view.dart';
+import 'spectrum_inspector.dart';
+import 'spectrum_view.dart';
+import 'spectrum_canvas.dart';
+import 'studio_tasks.dart';
+
+part 'sample_workspace.dart';
+part 'sample_commands.dart';
+part 'studio_example.dart';
+part 'studio_crystal.dart';
+part 'studio_micro.dart';
+part 'studio_diffraction.dart';
 
 const _kinds = {
   'uvvis': 'UV–Vis–NIR · nm',
@@ -207,9 +234,11 @@ const _guideNotes = {
 
 class ProjectsDialog extends StatefulWidget {
   const ProjectsDialog(
-      {super.key, required this.api, this.windows, this.onKind, this.onOpenTool, this.onLearn, this.english=false, this.workspace, this.tutorialKind, this.practice, this.recent});
+      {super.key, required this.api, this.windows, this.studio, this.onStudioChange,this.onKind, this.onOpenTool, this.onLearn, this.english=false, this.workspace, this.tutorialKind, this.practice, this.recent});
   // Embedded on the main route. Only course and recovery flows push a dialog.
   final ToolWindows? windows;
+  final StudioHub? studio;
+  final VoidCallback? onStudioChange;
   final ValueChanged<String?>? onKind;
   final Future<void> Function(Map<String, dynamic>)? onOpenTool;
   final VoidCallback? onLearn;
@@ -224,12 +253,19 @@ class ProjectsDialog extends StatefulWidget {
 }
 
 class ProjectsState extends State<ProjectsDialog> {
-  bool get working => _busy;
+  final _frame=GlobalKey<StudioFrameState>();
+  final _sheetDock=SheetDock();
+  late final _crystalSessions=CrystalStudioSessions(api,()=>widget.windows?.root);
+  late final _microSessions=MicroStudioSessions(api,()=>widget.windows?.root);
+  late final _sessions=SpectrumSessions(api,()=>widget.windows?.root,_afterFreeze);
+  Object? _lastSignal;
+  void _studioChanged(VoidCallback change){if(mounted)setState(change);}
+  bool get working => _busy || widget.studio!=null && (_sessions.working || _microSessions.working || _crystalSessions.working);
   bool matches(Map? origin,String? path)=>path!=null&&origin?['active']==path&&
       origin?['originProject']==id&&origin?['originAsset']==_assetId&&_assetId!=null&&
       origin?['originHash']==_source(_assetId)?['sha256'];
   String? _announcedKind;
-  bool get _independent => widget.windows != null && !_inLesson && !_guiding;
+  bool get _independent => widget.windows != null && !_inLesson && (widget.studio!=null || !_guiding);
   Map<String,dynamic>? _source(Object? key) =>
       (_project?['assets'] as List? ?? []).cast<Map<String,dynamic>>()
           .where((item) => item['id']==key).firstOrNull;
@@ -347,7 +383,27 @@ class ProjectsState extends State<ProjectsDialog> {
   DocumentLayout layout = DocumentLayout();
   final _spectrumChanges = ValueNotifier<int>(0);
   Future<void> _writes = Future.value();
-  Future<void> flushLayout() => _writes;
+  // A mounted tab can be only one of many open documents. Flushing and
+  // checking the entire session keeps background edits visible at shutdown.
+  List<String> flushDraftRisks(){
+    if(widget.studio==null)return const [];
+    _sessions.flush();
+    _microSessions.flush();
+    _crystalSessions.flush();
+    return [
+      for(final doc in _sessions.items.values)
+        if(doc.hasChanges && (doc.persistenceError!=null || doc.draftFile==null))
+          '${doc.project} / ${doc.asset["name"]} · ${doc.key}',
+      for(final doc in _microSessions.items.values)
+        if(doc.dirty && !doc.savedDraft) '${doc.project} / ${doc.asset["name"]} · ${doc.asset["id"]}',
+      for(final doc in _crystalSessions.items.values)
+        if(doc.dirty && !doc.persisted) '${doc.key.project} / CIF · ${doc.key.asset}',
+    ];
+  }
+  Future<void> flushLayout() {
+    if(widget.studio!=null){_sheetDock.flush();_sessions.flush();_microSessions.flush();_crystalSessions.flush();}
+    return _writes;
+  }
   void _saveLayout() {
     final project = id;
     if (project == null || !_project!.containsKey('documents')) return;
@@ -422,6 +478,7 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   void _selectSource(String asset) {
+    if(_project?['tutorial']?['asset']!=asset)_guiding=false;
     layout.open(OpenDocument(asset, null, 'source'));
     _saveLayout();
     _assetId = asset;
@@ -430,7 +487,9 @@ class ProjectsState extends State<ProjectsDialog> {
     _notice = '';
   }
 
-  bool _busy = false;
+  bool _taskRunning=false;
+  bool get _busy=>_taskRunning || widget.studio!=null&&_sheetDock.working;
+  set _busy(bool value)=>_taskRunning=value;
   Api get api => widget.api;
   String? get id => _project?['id'] as String?;
 
@@ -478,6 +537,8 @@ class ProjectsState extends State<ProjectsDialog> {
 
   @override
   void dispose() {
+    if(widget.studio!=null){_sessions.dispose();_microSessions.dispose();_crystalSessions.dispose();}
+    _sheetDock.dispose();
     _spectrumChanges.dispose();
     _name.dispose();
     super.dispose();
@@ -902,23 +963,26 @@ class ProjectsState extends State<ProjectsDialog> {
     }
   }
 
-  Future<void> _workflow([Map? initialSpec]) async {
+  Future<void> _workflow([Map? initialSpec,String? initialRunId]) async {
     final project = id!;
     final result = await _toolDialog<String>(
         context: context, barrierDismissible: false,
         builder: (_) => WorkflowDialog(api:api,project:project,draftDirectory:_inLesson ? null : widget.windows?.root,assets:_project!['assets'],active:_assetId,
-            initialSpec:initialSpec, importFiles:_inLesson ? null : () => _workflowImport(project)));
+            english:widget.english, reviewedResult:_result?['asset']==_assetId ? _result:null,
+            initialSpec:initialSpec, initialRunId:initialRunId, importFiles:_inLesson ? null : () => _workflowImport(project)));
     if (!mounted || id != project) return;
     await _pick(project);
     if (mounted && id == project && result != null) await _readResult(result);
   }
 
-  Future<void> _batch() async {
+  Future<void> _batch([String? job]) async {
     final project = id!;
     final result = await showDialog<String>(
         context: context,
         barrierDismissible: false,
-        builder: (_) => BatchDialog(api: api, project: project,openWorkflow:_workflow));
+        builder: (_) => BatchDialog(api:api,project:project,openWorkflow:_workflow,
+          initialJob:job, english:widget.english,
+          initialSelection: widget.studio==null || job!=null?null:{..._checked}));
     if (!mounted) return;
     await _pick(project);
     if (mounted && result != null) await _readResult(result);
@@ -1027,7 +1091,7 @@ class ProjectsState extends State<ProjectsDialog> {
         context: context,
         barrierDismissible: false,
         builder: (_) => GemDialog(
-            api: api, project: project, name: _project!['name'].toString()));
+            api: api, project: project, english:widget.english, name: _project!['name'].toString()));
     if (result == null || !mounted) return;
     await _pick(project);
     if (mounted) setState(() => _showResult(result));
@@ -1057,12 +1121,15 @@ class ProjectsState extends State<ProjectsDialog> {
     return _importFiles(kind);
   }
 
-  Future<WorkflowImport?> _importFiles(String kind, {bool workspace = false}) async {
+  Future<WorkflowImport?> _importFiles(String kind, {bool workspace = false, List<String>? dropped,
+      Map<String,String> reviewed=const {}}) async {
     final projectId = id;
     if (projectId == null) return null;
     final source = workspace ? widget.workspace : null;
     final List<dynamic> paths;
-    if (source != null) {
+    if (dropped != null) {
+      paths = dropped;
+    } else if (source != null) {
       paths = [source['path']];
     } else {
       final picker = await api.getJson(switch (kind) {
@@ -1075,6 +1142,17 @@ class ProjectsState extends State<ProjectsDialog> {
       paths = picker['paths'] as List<dynamic>? ?? [];
     }
     if (paths.isEmpty || !mounted || id != projectId) return null;
+    final tableSelections=<String,Map<String,dynamic>>{};
+    if(widget.studio!=null && kind=='table'){
+      final candidates=paths.whereType<String>().where((s)=>textInputs.contains(inputSuffix(s))).toSet().toList();
+      for(final (index,path) in candidates.indexed){
+        if(!mounted||projectId!=id)return null;
+        final layout=await chooseTableLayout(context,api:api,path:path,index:index+1,
+          count:candidates.length,english:widget.english,expected:reviewed[path]??source?['sha256']);
+        if(!mounted||projectId!=id||layout==null)return null;
+        tableSelections[path]=layout;
+      }
+    }
     final xlsxSelections = <String, Map<String, dynamic>>{};
     if (kind == 'table') {
       final files = paths.whereType<String>().where(isXlsxPath).toSet().toList();
@@ -1167,6 +1245,8 @@ class ProjectsState extends State<ProjectsDialog> {
       if (opusSelections.isNotEmpty) 'opus_selections': opusSelections,
       if (spcSelections.isNotEmpty) 'spc_selections': spcSelections,
       if (xlsxSelections.isNotEmpty) 'xlsx_selections': xlsxSelections,
+      if (tableSelections.isNotEmpty) 'table_selections': tableSelections,
+      if (reviewed.isNotEmpty) 'reviewed_files': reviewed,
       if (jcampSelections.isNotEmpty) 'jcamp_selections': jcampSelections,
       ...?checked
     }) as Map<String, dynamic>;
@@ -1733,18 +1813,33 @@ class ProjectsState extends State<ProjectsDialog> {
     final data =
         await api.postJson(outputPath, {'action': 'list', 'project': project});
     if (!mounted || id != project) return;
-    final result = await showDialog<String>(
+    final result = await showDialog<Object>(
         context: context,
-        builder: (_) => OutputHistory(
+        builder: (_) => OutputHistory(allowSource:widget.studio!=null,
             api: api,
             project: project,
             items: data['items'],
             english: widget.english,
             methods: _methods));
-    if (mounted && result != null && id == project) await _readResult(result);
+    if (!mounted || id!=project) return;
+    if(result is String)await _readResult(result);
+    if(result is Map<String,dynamic>)await _locateSelection(result);
   }
 
   Future<void> _export(String kind) async {
+    if(kind=='report'&&_project!=null){
+      final sample=id;
+      final decision=await _toolDialog<(String,String)>(context:context,barrierDismissible:false,
+        builder:(_)=>StudioReport(api:api,sample:_project!,active:_result?['id'],methods:_methods,
+          english:widget.english,directory:_inLesson?null:widget.windows?.root));
+      if(!mounted||sample!=id||decision==null)return;
+      if(decision.$1=='record'){
+        await _readResult(decision.$2);
+      }else{
+        setState(()=>_notice=(widget.english?'Report saved to ':'报告已保存到 ')+decision.$2);
+      }
+      return;
+    }
     final suffix =
         kind == 'report' ? '' : '&result=' + (_result!['id'] as String);
     final saved = await api.getJson('$base/project/$kind?id=$id$suffix')
@@ -1814,7 +1909,7 @@ class ProjectsState extends State<ProjectsDialog> {
         builder: (_) => FigurePanels(
             api: api,
             project: id!,
-            initial: record['id'],
+            initial: record['id'], studio:true,english:widget.english,
             records: _project!['results'],
             assets: _project!['assets'],
             methods: _methods));
@@ -1834,7 +1929,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final file = await _toolDialog<String>(
         context: context,
         builder: (_) => PublicationDialog(
-            api: api,
+            api: api, studio:true,english:widget.english,
             project: id!,
             record: record,
             records: guided ? const [] : _project?['results'] as List? ?? [],
@@ -1875,7 +1970,7 @@ class ProjectsState extends State<ProjectsDialog> {
     final asset=_source(record['asset']);
     if(_independent&&asset!=null)return _launch('micro',asset,parent:record,extra:{'source':source});
     final saved=await _toolDialog<Map<String,dynamic>>(context:context,barrierDismissible:false,
-      builder:(_)=>MicroscopyDialog(api:api,project:project,record:record,source:source));
+      builder:(_)=>MicroscopyDialog(api:api,project:project,english:widget.english,record:record,source:source));
     if(!mounted||saved==null||project!=id)return;
     await _pick(project);
     if(mounted&&id==project)setState(()=>_showResult(saved));
@@ -1932,7 +2027,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if(!mounted)return;
       if(_independent)return _launch('xrd',asset,parent:previous,extra:{'catalog':catalog['items']});
       options=await _toolDialog<Map>(context:context,barrierDismissible:false,builder:(_)=>PhasesDialog(
-        api:api,asset:asset,catalog:(catalog['items'] as List)
+        api:api,asset:asset,english:widget.english,catalog:(catalog['items'] as List)
           .where((a)=>widget.practice==null||a['project']==project).toList(),previous:previous));
     }
     if(!mounted||id!=project||options==null)return;
@@ -2000,13 +2095,11 @@ class ProjectsState extends State<ProjectsDialog> {
               onPressed: _busy
                   ? null
                   : () => _work(() => _readResult(trace['parent']))),
-          if (changes != null)
-            Text(changes.isEmpty
-                ? '参数未变'
-                : changes.entries
-                    .map((e) =>
-                        '${parameterNames[e.key] ?? e.key} ${e.value[0]} → ${e.value[1]}')
-                    .join(' · '))
+          if (changes != null && changes.isNotEmpty)
+            ExpansionTile(tilePadding:EdgeInsets.zero,title:Text(widget.english?'Parameter changes':'参数变更 · ${changes.length}'),
+              children:[for(final item in changes.entries)
+                StudioValue(parameterNames[item.key]??item.key,
+                  '${item.value[0]??"—"} → ${item.value[1]??"—"}')])
         ]),
       if (trace != null)
         ExpansionTile(
@@ -2077,7 +2170,7 @@ class ProjectsState extends State<ProjectsDialog> {
               }))
         ]),
       if(data['spectral_stats']?['mode']=='pca')
-        MatrixView(key:ValueKey(record['id']),info:data['spectral_stats']),
+        MatrixView(key:ValueKey(('matrix', record['id'])),info:data['spectral_stats']),
       if (data['evidence'] case final Map evidence)
         SelectableText('参考来源  ${evidence["citation"]}\n参考条件  ${evidence["conditions"]}'),
       if(data['projection']!=null && asset!=null)
@@ -2086,11 +2179,11 @@ class ProjectsState extends State<ProjectsDialog> {
       if (data['section']?['neighbors'] case final List neighbors)
         Neighbors(rows:neighbors),
       if(data['multiphase'] case final Map view)
-        PhaseReadout(key:ValueKey(record['id']),view:view),
+        PhaseReadout(key:ValueKey(('phases', record['id'])),view:view),
       if(data['line_width']!=null) WidthSummary(data:data),
       if(data['cell_refinement'] case final Map fit) RefinedCell(fit:fit),
       if (record['operation'] == 'instrument_method')
-        InstrumentMethodSummary(key: ValueKey(record['id']), api: api, record: record,
+        InstrumentMethodSummary(key: ValueKey(('instrument', record['id'])), api: api, record: record,
             english: widget.english,
             reconstruct: asset == null || _inLesson || _busy ? null : () =>
                 _work(() => _analyze(asset, quantitationOp, instrument: record))),
@@ -2099,7 +2192,7 @@ class ProjectsState extends State<ProjectsDialog> {
           data['sheet_plot'] == true ||
           data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
         ComparisonPreview(
-            key: ValueKey(record['id']),
+            key: ValueKey(('figure', record['id'])),
             api: api,
             project: record['project'],
             result: record['id'],
@@ -2116,7 +2209,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (data['fit_diagnostics'] case final Map stats) FitDiagnostics(stats:stats),
       if (data['statistics'] != null) StatisticsView(rows: data['statistics']),
       if (record['operation']=='extension') ...[
-        ComparisonPreview(key:ValueKey(record['id']),api:api,project:record['project'],
+        ComparisonPreview(key:ValueKey(('extension', record['id'])),api:api,project:record['project'],
           result:record['id'],description:'扩展分析 · 出版预览'),
         ExpansionTile(title:const Text('扩展结果与版本'), children:[
           SelectableText("${record['params']['id']} · v${record['params']['version']} · ${record['params']['digest']}"),
@@ -2131,13 +2224,13 @@ class ProjectsState extends State<ProjectsDialog> {
           data['series'] != null) ...[
         if (data['spectral_view'] != null)
           ComparisonPreview(
-              key: ValueKey(record['id']),
+              key: ValueKey(('comparison', record['id'])),
               api: api,
               project: record['project'],
               result: record['id'],
               spectra: true)
         else
-          PeakReview(key: ValueKey(record['id']), data: {...data, 'rows': []}),
+          PeakReview(key: ValueKey(('statistics', record['id'])), data: {...data, 'rows': []}),
         if (record['operation'] == 'baselines') ...[
           const Text('选择处理方式生成独立峰表，保留本次比较记录。'),
           Wrap(spacing: 8, children: [
@@ -2172,19 +2265,19 @@ class ProjectsState extends State<ProjectsDialog> {
           data['sheet_plot'] != true &&
           data['series'] is List &&
           (data['series'] as List).isNotEmpty)
-        PeakReview(key: ValueKey(record['id']), data: data)
+        PeakReview(key: ValueKey(('peaks', record['id'])), data: data)
       else if (record['operation'] == 'absorption')
-        PeakReview(key: ValueKey(record['id']), data: {...data, 'rows': []})
+        PeakReview(key: ValueKey(('absorption', record['id'])), data: {...data, 'rows': []})
       else if (record['operation'] == vendorComparisonOp)
-        VendorComparisonResult(key: ValueKey(record['id']), api: api, record: record,
+        VendorComparisonResult(key: ValueKey(('vendor', record['id'])), api: api, record: record,
             english: widget.english, source: (key) => _work(() => _readResult(key)))
       else if (record['operation'] == plsOp)
-        PlsResults(key: ValueKey(record['id']), data: data, english: widget.english)
+        PlsResults(key: ValueKey(('pls', record['id'])), data: data, english: widget.english)
       else if (record['operation'] == quantitationOp)
         QuantitationTable(key: ValueKey((quantitationOp, record['id'])), data: data,
             unit: record['params']['unit'], english: widget.english)
       else if (data['rows'] is List)
-        RecordTable(key: ValueKey(record['id']), rows: data['rows']),
+        RecordTable(key: ValueKey(('table', record['id'])), rows: data['rows']),
       Wrap(spacing: 8, children: [
         if (record['operation'] == seriesTrendOp && (data[seriesTrendOp]?['valid'] ?? 0) >= 2)
           FilledButton.tonalIcon(
@@ -2292,7 +2385,8 @@ class ProjectsState extends State<ProjectsDialog> {
                   : () => showDialog<void>(
                       context: context,
                       builder: (_) => ReferenceDialog(
-                          api: api, project: id!, result: record['id'])),
+                          api: api, project: id!, result: record['id'], english: widget.english,
+                          sample: sampleTitle, digest: record['params']?['provenance']?['output_sha256'])),
               icon: const Icon(Icons.manage_search),
               label: const Text('RRUFF 峰位证据')),
         if (const {'peaks', 'fit', 'absorption', 'simulate', 'cell', 'sites', 'preprocess'}
@@ -2579,6 +2673,7 @@ class ProjectsState extends State<ProjectsDialog> {
         SelectableText('${derivedLabel ?? "原件"} SHA-256\n${active["sha256"]}')
       ],
     ]);
+    if(widget.studio!=null) return _studioWorkspace(assets,records,active,info,derivedLabel);
     final embedded = widget.onOpenTool != null;
     final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (!embedded) const Text('样品与分析记录'),
@@ -3069,6 +3164,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   if (assets.isNotEmpty)
                     DocumentBar(
                         layout: layout,
+                        english: widget.english,
                         label: label,
                         busy: _busy,
                         select: (doc) => _work(() => _activate(doc)),

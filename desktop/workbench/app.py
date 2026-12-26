@@ -162,6 +162,9 @@ def _instrument_summary(asset):
 
 def verify_calibration(store, result):
     """Check the source model and any attached workflow before reusing a result."""
+    if "workspace" in result.get("params", {}) or "workspace" in result.get("data", {}):
+        from .spectrum_workspace_view import restore
+        restore(store, store.asset(result["project"], result["asset"]), result)
     if result["operation"] == "paper_table":
         from .paper_sources import verify
         verify(store, result)
@@ -177,7 +180,17 @@ def verify_calibration(store, result):
         verify_source(store, result)
 
 
-def result_report(store, project, overview=None):
+def report_has_figure(result, *, archived):
+    data = result["data"]
+    if data.get("photo_preview") or result["operation"] == "instrument_method":
+        return False
+    specialist = ("microscopy", "absorption_bands", "colorimetry", "gem_report", "quantitation",
+                  "pls", "vendor_comparison", "beam_correction", "series_trend")
+    return any(data.get(k) for k in specialist) or (archived and any(data.get(k)
+               for k in ("series", "paper_table", "projection", "grid_plot", "section", "gsas_profile")))
+
+
+def result_report(store, project, overview=None, *, proof=None):
     overview = overview or store.overview(project)
     title = escape(overview["name"])
     sources = {asset["id"]: asset["name"] for asset in overview["assets"]}
@@ -186,10 +199,20 @@ def result_report(store, project, overview=None):
         f"{_profile_summary(asset)}{_instrument_summary(asset)}<code>SHA-256 {asset['sha256']}</code></li>" for asset in overview["assets"]
     )
     sections = []
-    for item in reversed(overview["results"]):
+    intro = ""
+    heading = title + " · 分析报告"
+    if proof is not None:
+        from .figure_proof import _hash, _summary, report_intro, report_entry
+        heading, intro = report_intro(proof)
+    for index, item in enumerate(reversed(overview["results"])):
         result = store.result(project, item["id"])
         verify_calibration(store, result)
-        params = result["params"]
+        if proof is not None:
+            reviewed = proof["results"][index]
+            if reviewed["id"] != result["id"] or reviewed["parameters_sha256"] != _hash(result["params"]) or (
+                    reviewed["sha256"] != _summary(result)["sha256"]):
+                raise ValueError("生成期间报告引用的结果发生变化，请重新预览。")
+        params = dict(result["params"])
         if "measured" in params:
             params["measured"] = sources.get(params["measured"], params["measured"])
         data = desktop_view(result)["data"]
@@ -214,18 +237,24 @@ def result_report(store, project, overview=None):
         elif data.get("pls"):
             from .pls_plot import report
             metrics = report(data)
-        if (data.get("microscopy") or data.get("absorption_bands") or data.get("colorimetry")
-                or data.get("gem_report") or data.get("quantitation") or data.get("pls")
-                or data.get("vendor_comparison") or data.get("beam_correction") or data.get("series_trend")):
+        show_image = proof is None or proof["options"]["figures"]
+        if show_image and report_has_figure(result, archived=proof is not None):
             import base64
             from .publication import build
             annotated=base64.b64encode(build(result,overview["name"],{},preview=True)).decode("ascii")
             alt=LABELS[result["operation"]]
             photo=f'<img width="620" style="max-width:100%" alt="{alt}" src="data:image/png;base64,{annotated}">'
-        if data.get("photo_preview"):
+        if show_image and data.get("photo_preview"):
             photo = '<img width="480" alt="包裹体照片" src="data:image/jpeg;base64,' + escape(data["photo_preview"]) + '">'
+        label = LABELS[result['operation']]
+        lead = ""
+        if proof is not None:
+            lead = report_entry(reviewed)
+            label = f"{index+1}　{label} · v{reviewed['version'] or '未标明'}"
+            if photo:
+                photo = f"<figure>{photo}<figcaption>图 {index+1} · {label} · 归档结果 {escape(result['id'])} 的嵌入图像</figcaption></figure>"
         sections.append(
-            f"<section><h2>{LABELS[result['operation']]}</h2>"
+            f"<section id='item-{index+1}'><h2>{label}</h2>{lead}"
             f"<p>{escape(sources[result['asset']])} · {escape(result['created'])} · "
             f"计算引擎 {escape(result['engine'])}</p>"
             f"<p>{escape(data['summary'])}</p>{metrics}<p>{warnings}</p>{photo}"
@@ -233,11 +262,13 @@ def result_report(store, project, overview=None):
             f"{tables}</section>"
         )
     return ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
-            f"<title>{title} · 分析报告</title>"
+            f"<title>{heading}</title>"
             "<style>body{font:16px system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#132748}"
             "h1,h2{color:#1758d1}th{background:#e5efff}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d9e3f1;padding:6px;text-align:left}"
-            "code,pre{overflow-wrap:anywhere}section{margin:32px 0}</style>"
-            f"<main><h1>{title} · 分析报告</h1><h2>原始数据</h2><ul>{assets}</ul>"
+            "code,pre{overflow-wrap:anywhere}pre{white-space:pre-wrap}section{margin:32px 0}table{overflow-wrap:anywhere}"
+            "article,figure{margin:1em 0;break-inside:avoid}td,th{text-align:left}a{color:#174d9e}tr{break-inside:avoid}"
+            "figcaption,aside{font-size:14px;color:#345270}img{height:auto;max-width:100%}h2{break-after:avoid}</style>"
+            f"<main><h1>{heading}</h1>{intro}<h2>原始数据</h2><ul>{assets}</ul>"
             + ("".join(sections) or "<p>还没有分析记录。</p>") + "</main></html>").encode("utf-8")
 
 

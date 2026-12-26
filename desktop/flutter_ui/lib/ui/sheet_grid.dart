@@ -14,6 +14,7 @@ class SheetGrid extends StatefulWidget {
       required this.columns,
       required this.shown,
       required this.selection,
+      this.highlightedRows=const {},
       required this.select,
       required this.edit,
       required this.vertical,
@@ -23,6 +24,7 @@ class SheetGrid extends StatefulWidget {
   final List<Map<String, dynamic>> columns;
   final String Function(int, int) shown;
   final SheetRange selection;
+  final Set<int> highlightedRows;
   final ValueChanged<SheetRange> select;
   final void Function(int, int) edit;
   final ScrollController vertical, horizontal;
@@ -43,6 +45,37 @@ class _SheetGridState extends State<SheetGrid> {
   Offset? latest;
   (int, int)? start;
   Timer? timer;
+  Timer? _tapWindow;
+  (int, int)? _lastCell;
+  Offset? _lastPoint;
+
+  // A double-tap recognizer holds back the first tap. Selecting a column
+  // must complete before a subsequent toolbar click (including Check).
+  void _select(int i, int j) {
+    widget.focus.requestFocus();
+    final (a, b, _, _) = widget.selection;
+    widget.select(HardwareKeyboard.instance.isShiftPressed
+        ? (a, b, i, j)
+        : (i, j, i, j));
+  }
+
+  void _tap(int i, int j, TapUpDetails tap) {
+    final point = tap.globalPosition;
+    final edit = _tapWindow?.isActive == true &&
+        _lastCell == (i, j) &&
+        !HardwareKeyboard.instance.isShiftPressed &&
+        (_lastPoint! - point).distance <= kTouchSlop;
+    _tapWindow?.cancel();
+    _select(i, j);
+    if (edit) {
+      widget.edit(i, j);
+    } else if (!HardwareKeyboard.instance.isShiftPressed) {
+      _lastCell = (i, j);
+      _lastPoint = point;
+      _tapWindow = Timer(kDoubleTapTimeout, () => _lastCell = null);
+    }
+  }
+
   Size size = Size.zero;
   static const w = SheetGrid.cellWidth,
       h = SheetGrid.rowHeight,
@@ -90,6 +123,7 @@ class _SheetGridState extends State<SheetGrid> {
     if (pointer != e.pointer || down == null) return;
     if (latest == null && (e.localPosition - down!).distance < kTouchSlop)
       return;
+    _tapWindow?.cancel();
     latest = e.localPosition;
     extend();
     timer ??= Timer.periodic(const Duration(milliseconds: 60), (_) {
@@ -132,30 +166,29 @@ class _SheetGridState extends State<SheetGrid> {
   @override
   void dispose() {
     finish();
+    _tapWindow?.cancel();
     super.dispose();
   }
 
   Widget cell(int i, int j, ColorScheme colors) {
     final (a, b, c, d) = widget.selection;
-    final selected = i >= math.min(a, c) &&
+    final selected = widget.highlightedRows.isNotEmpty ? widget.highlightedRows.contains(i) : i >= math.min(a, c) &&
         i <= math.max(a, c) &&
         j >= math.min(b, d) &&
         j <= math.max(b, d);
     final active = i == c && j == d;
     final value = widget.shown(i, j);
     final label = Text(value, maxLines: 1, overflow: TextOverflow.ellipsis);
-    return GestureDetector(
+    return Semantics(
+      onTap: () => _select(i, j),
+      onLongPress: () => widget.edit(i, j),
+      child: GestureDetector(
         key: ValueKey('cell-$i-$j'),
-        onTap: () {
-          widget.focus.requestFocus();
-          widget.select(HardwareKeyboard.instance.isShiftPressed
-              ? (a, b, i, j)
-              : (i, j, i, j));
-        },
-        onDoubleTap: () => widget.edit(i, j),
+        excludeFromSemantics: true,
+        onTapUp: (tap) => _tap(i, j, tap),
         child: Container(
             width: w,
-            alignment: Alignment.centerLeft,
+            alignment: double.tryParse(value)?.isFinite==true ? Alignment.centerRight:Alignment.centerLeft,
             padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
                 color: selected ? colors.primaryContainer : null,
@@ -164,7 +197,7 @@ class _SheetGridState extends State<SheetGrid> {
                     width: active ? 1.6 : .5)),
             child: widget.columns[j]['uncertainty'] != null
                 ? Tooltip(message: value, child: label)
-                : label));
+                : label)));
   }
 
   @override

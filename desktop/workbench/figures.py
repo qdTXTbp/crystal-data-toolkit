@@ -4,7 +4,7 @@ from io import BytesIO
 from math import isfinite
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from . import publication as pub, sheet_limits, spectrum_output
+from . import artwork, publication as pub, sheet_limits, spectrum_output
 from .axis_quantities import normalize, sheet_axis
 from .app import LABELS, csv_result
 from .result_tables import matrix
@@ -135,7 +135,9 @@ def axis_key(record, name, evidence=None):
             mode = prep.get("normalize", "none")
             inputs = params.get("provenance", {}).get("inputs", [])
             conditions = (inputs[0].get("conditions") or {}) if inputs else {}
-            unit = normalize(conditions.get("intensity_unit") or "") if mode == "none" else ""
+            workspace = params.get("workspace", {})
+            unit = normalize(workspace.get("source", {}).get("y_unit") or
+                             conditions.get("intensity_unit") or "") if mode == "none" else ""
             if not unit and mode == "none":
                 if not inputs or not inputs[0].get("sha256"):
                     raise ValueError("请先明确原谱的强度单位再共享 Y 轴。")
@@ -297,7 +299,7 @@ def package(cfg, records, project, titles, preview, ranges=None):
         files.update({letter+"/"+key:content for key, content in entries.items()})
     files["caption.txt"] = "\n\n".join(captions).encode()
     files["layout.json"] = pack(cfg).encode()
-    files["manifest.json"] = pack({"project":project, "panels":cfg["panels"],
+    files["manifest.json"] = pack({"project":project, "panels":cfg["panels"], "rendering":artwork.rendering(files),
         "sha256":{k:sha256(v).hexdigest() for k,v in files.items()}}).encode()
     stream = BytesIO()
     with ZipFile(stream,"w",ZIP_DEFLATED) as archive:

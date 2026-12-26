@@ -29,8 +29,13 @@ def inventory():
     tests = {}
     for path in sorted(TESTS.glob('test_*.py')):
         tree = ast.parse(path.read_text(encoding='utf-8-sig'), filename=str(path))
-        unit = any(isinstance(c, ast.ClassDef) and any(
-            ast.unparse(b).split('.')[-1] == 'TestCase' for b in c.bases) for c in ast.walk(tree))
+        # A shared fixture may inherit TestCase in a different module. Running
+        # such a file as a script can exit 0 without executing a single test.
+        unit = any(isinstance(c, ast.ClassDef) and (
+            any(ast.unparse(b).split('.')[-1] == 'TestCase' for b in c.bases)
+            or any(isinstance(f, (ast.FunctionDef, ast.AsyncFunctionDef)) and
+                   f.name.startswith('test_') for f in c.body))
+            for c in tree.body)
         tests[path.stem] = 'unit' if unit else 'script'
     return tests
 
@@ -51,6 +56,7 @@ def stage(dest):
     files = set()
     for pattern in ('*.py', '*.ps1', '*.txt', 'LICENSE', 'tests/*.py', 'tests/*.json',
                     'tests/*.csv', 'flutter_ui/assets/logo.png', 'flutter_ui/pubspec.yaml',
+                    'flutter_ui/tool/command_catalog.dart',
                     'flutter_ui/windows/CMakeLists.txt',
                     'flutter_ui/windows/flutter/CMakeLists.txt'):
         files.update(ROOT.glob(pattern))

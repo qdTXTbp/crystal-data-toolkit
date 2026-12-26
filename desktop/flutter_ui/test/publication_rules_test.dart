@@ -95,7 +95,9 @@ void main() {
     ))));
     await t.pumpAndSettle();
     Future<Map> tap(String label) async {
-      final item = find.text(label);
+      final item = const {'图例', '黑白线型', '横轴反向'}.contains(label)
+          ? find.widgetWithText(FilterChip, label)
+          : find.text(label);
       await t.ensureVisible(item);
       await t.tap(item);
       await t.pumpAndSettle();

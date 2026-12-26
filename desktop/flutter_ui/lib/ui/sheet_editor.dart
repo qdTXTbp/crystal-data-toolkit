@@ -14,6 +14,11 @@ import 'sheet_plot.dart';
 import 'sheet_frame.dart';
 import 'sheet_offset.dart';
 import 'sheet_transfer.dart';
+import 'studio_controls.dart';
+import 'studio_intake.dart' show tableRoles;
+import 'package:flutter/foundation.dart' show compute;
+
+part 'studio_sheet.dart';
 
 typedef SheetRows = List<List<String>>;
 typedef Columns = List<Map<String, dynamic>>;
@@ -28,10 +33,18 @@ class SheetEditor extends StatefulWidget {
       this.initialView,
       this.references = const [],
       this.pinnedSource,
+      this.dock,
+      this.english=false,
+      this.onDerived,
+      this.inspect,
       required this.asset});
   final Map? initialView;
   final List<Map> references;
   final String? pinnedSource;
+  final SheetDock? dock;
+  final bool english;
+  final Future<void> Function(String asset)? onDerived;
+  final VoidCallback? inspect;
   final ValueChanged<Map<String, dynamic>?>? onViewport;
   final Api api;
   final String project;
@@ -52,7 +65,14 @@ class _SheetEditorState extends State<SheetEditor> {
   int get right => math.max(c, endC);
   bool header = false, busy = true;
   String status = '', hash = '';
+  void _sheetChange(VoidCallback update){if(mounted)setState(update);}
   bool chart = false;
+  bool brush=false;
+  Set<int> marked=const {};
+  SheetAudit? audit;
+  bool readingAudit=false;
+  bool get unsafe => dirty && !draftSaved && !finished;
+  void _dropReview(){audit=null;marked=const {};}
   Map issues = {};
   SheetIssue? _entryIssue;
 
@@ -197,6 +217,7 @@ class _SheetEditorState extends State<SheetEditor> {
   @override
   void initState() {
     super.initState();
+    widget.dock?._attach(this);
     horizontal.addListener(queueView);
     vertical.addListener(queueView);
     load();
@@ -205,6 +226,7 @@ class _SheetEditorState extends State<SheetEditor> {
   @override
   void dispose() {
     if (!busy) remember();
+    widget.dock?._detach(this);
     debounce?.cancel();
     gridFocus.dispose();
     vertical.dispose();
@@ -247,6 +269,7 @@ class _SheetEditorState extends State<SheetEditor> {
   }
 
   void restore(Snapshot state) {
+    _dropReview();
     _entryIssue = null;
     rows = state.$1;
     columns = state.$2;
@@ -567,7 +590,11 @@ class _SheetEditorState extends State<SheetEditor> {
       Map<String, String>? markDefaults,
       Map<String, List<double>>? capture,
       String? Function(Map)? validateText}) async {
-    if (busy) return;
+    if (busy || finished) return;
+    if(marked.isNotEmpty && !const {'定位','复制','撤销','重做','保存派生版本','重算'}.contains(action)){
+      setState(()=>status=widget.english?'Noncontiguous highlights are read-only. Select a cell or a consecutive range to edit.':'不连续高亮只供核对。请点选单元格或连续区域后编辑。');
+      return;
+    }
     setState(() {
       busy = true;
       status = '';
@@ -584,6 +611,7 @@ class _SheetEditorState extends State<SheetEditor> {
           final range = parseSheetRange(address, rows.length, columns.length);
           if (range == null)
             throw const FormatException('地址无效或超出表格范围。请使用 B12 或 R12C2 等格式。');
+          _dropReview();
           selection = range;
           revealAfterLayout(r, c);
           queueView();
@@ -596,7 +624,8 @@ class _SheetEditorState extends State<SheetEditor> {
         case '首行为表头':
           replace(rows, columns, first: !header);
         case '复制':
-          final block = encodeSheetTsv(rows, top, left, bottom, right);
+          final block = marked.isEmpty?encodeSheetTsv(rows, top, left, bottom, right):
+            encodeSheetTsv([for(final i in marked.toList()..sort())rows[i]],0,0,marked.length-1,columns.length-1);
           await Clipboard.setData(ClipboardData(text: block));
         case '粘贴':
           final text = (await Clipboard.getData('text/plain'))?.text;
@@ -883,9 +912,21 @@ class _SheetEditorState extends State<SheetEditor> {
             ]);
           }
         case '保存派生版本':
+          if(!dirty || issues.isNotEmpty || unsafe)throw const FormatException('请完成草稿暂存并修正公式后再保存。');
           final result = await transfer.write('save', rows, columns, header);
           if (mounted) {
             forget();
+            if(widget.dock!=null){
+              final saved=result['id'];
+              if(saved is! String || saved.isEmpty || saved==widget.asset['id'])throw const FormatException('未收到新的派生版本。');
+              await widget.onDerived!(saved);
+              if(mounted){
+                finished=false;
+                undo.clear();redo.clear();original=null;
+                await load();
+              }
+              return;
+            }
             Navigator.pop(context, result['id']);
           }
         case '保留草稿关闭':
@@ -1057,6 +1098,7 @@ class _SheetEditorState extends State<SheetEditor> {
   void selectRange(SheetRange next, {bool reveal = false}) {
     if (busy || finished) return;
     setState(() {
+      _dropReview();
       selection = next;
     });
     gridFocus.requestFocus();
@@ -1168,6 +1210,7 @@ class _SheetEditorState extends State<SheetEditor> {
           columns: columns,
           shown: shown,
           selection: selection,
+          highlightedRows: marked,
           select: selectRange,
           focus: gridFocus,
           vertical: vertical,
@@ -1178,6 +1221,10 @@ class _SheetEditorState extends State<SheetEditor> {
           }));
   @override
   Widget build(BuildContext context) {
+    if(widget.dock!=null){
+      widget.dock!._schedule(this);
+      return _studioSheet();
+    }
     final size = windowSize!;
     final compact = size.height < 600;
     final compactButton = compact

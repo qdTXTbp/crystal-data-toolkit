@@ -4,7 +4,7 @@ import json
 import math
 from uuid import uuid4
 
-from . import analysis, preprocessing, fit_diagnostics
+from . import analysis, preprocessing, fit_diagnostics, workflow_recipes
 from .fit_profiles import SHAPES
 from .store import name, now, pack, input_record
 
@@ -25,7 +25,7 @@ LIMITS = {"threshold": (0,100), "distance": (0,1e9), "window": (3,101), "max_pea
           "lo": (-1e9,1e9), "hi": (-1e9,1e9), "wavelength": (.5,3), "fwhm": (.02,5),
           "sigma": (1,100), "degree": (1,6), "step": (0,1e9), "derivative": (0,2), "digits": (1,2)}
 FIELDS = {"absorption": ("unit",), "absorption_bands": ("auto","windows","baseline","threshold","distance"),
-          "preprocess": ("spikes","smooth","window","baseline","normalize","compare","sigma","degree","step","derivative"), "peaks": ("threshold","distance"),
+          "preprocess": ("spikes","smooth","window","baseline","normalize","compare","sigma","degree","step","derivative"), "peaks": ("threshold","distance","baseline"),
           "fit": ("threshold","distance","lo","hi","max_peaks","shape","background",
                   "share_width","share_eta","initial_peaks"),
           "paper_table": ("mode","digits"),
@@ -55,7 +55,7 @@ def valid_edge(source, target):
 def validate(raw):
     if (not isinstance(raw,dict) or type(raw.get("schema")) is not int or
             raw["schema"] not in (1,2) or
-            raw.keys()-{"positions"}!=({"schema","kind","channel","nodes"} | ({"output"} if raw["schema"]==2 else set())) or
+            raw.keys()-{"positions", "basis"}!=({"schema","kind","channel","nodes"} | ({"output"} if raw["schema"]==2 else set())) or
             not isinstance(raw["kind"],str) or raw["kind"] not in OPS):
         raise ValueError("请检查工作流格式版本、字段及原件类型。")
     kind, channel, nodes = raw["kind"], raw["channel"], raw["nodes"]
@@ -115,6 +115,9 @@ def validate(raw):
                         (field in ("max_peaks","window","derivative","degree","digits") and type(v) is not int) or
                         (field=="window" and v%2==0)):
                     raise ValueError(f"{field} 越界或类型错误，平滑窗口须为奇数。")
+        if op=="peaks" and (options.get("baseline", "none") not in analysis.BASELINES or
+                             parent=="preprocess" and options.get("baseline", "none")!="none"):
+            raise ValueError("寻峰背景不可用或与预处理重复，请在预处理阶段设置基线。")
         if op=="simulate":
             lo,hi=options.get("lo",5),options.get("hi",90)
             if not 1<=lo<hi<=175 or hi-lo<2:
@@ -152,6 +155,8 @@ def validate(raw):
     result=dict(schema=raw["schema"],kind=kind,channel=channel,nodes=[
         {"op":op,"from":by_op[op]["from"],"options":by_op[op]["options"]}
         for op in ("quality",*OPS[kind]) if op in by_op])
+    if "basis" in raw:
+        result["basis"]=workflow_recipes.validate_basis(raw["basis"], result)
     if raw["schema"]==2:
         from .report_nodes import branch
         result["output"]=branch(result["nodes"],raw["output"])
@@ -168,7 +173,8 @@ def template(row):
 
 def affected(old,new):
     changed=set()
-    if old["kind"]!=new["kind"] or old["channel"]!=new["channel"]:
+    if (old["kind"]!=new["kind"] or old["channel"]!=new["channel"] or
+            old.get("basis")!=new.get("basis")):
         changed.add("source")
     before={node["op"]:node for node in old["nodes"]+old.get("output",[])}
     for node in new["nodes"]+new.get("output",[]):
@@ -238,6 +244,13 @@ def verify_state(db,run,*,restoring=False):
             or state.get("cancelled") and not state.get("paused")):
         raise ValueError("工作流状态或修订号无效。")
     done=state["done"]
+    # 5.1 only stored the latest error. Capture its original checkpoint
+    # before a retry, pause or template revision can alter the upstream IDs.
+    # Reads change the in-memory copy only. A subsequent commit saves it.
+    if "error" in state and "failures" not in state:
+        workflow_recipes.remember_failure(run,legacy=True)
+    if "failures" in state:
+        workflow_recipes.verify_failures(db,run,restoring=restoring)
     if state.get("reviewed") and "quality" not in done:
         raise ValueError("缺少已复核的质检记录。")
     if "color_review" in state:
@@ -374,6 +387,8 @@ def step(store,run,selection=None,color_confirmation=None,trend_confirmation=Non
     asset=store.asset(run["project"],run["asset"])
     if input_record(asset)["sha256"]!=state["sha256"]:
         raise ValueError("工作流输入已改变。")
+    if "basis" in spec:
+        workflow_recipes.describe(store, asset, spec)
     state.pop("error",None)
     if asset["kind"]=="table" and sheet_hash(asset["metadata"]) != state.get("sheet_sha256"):
         raise ValueError("工作流数据表列定义或来源已改变。")
@@ -450,6 +465,7 @@ def step(store,run,selection=None,color_confirmation=None,trend_confirmation=Non
         state.pop("color_review",None)
         state.pop("trend_review",None)
         state["error"]=dict(op=op,message=str(e))
+        workflow_recipes.remember_failure(run)
         with store.connect() as db:
             commit(db,run)
 
@@ -457,6 +473,10 @@ def step(store,run,selection=None,color_confirmation=None,trend_confirmation=Non
 def handle(store,body,*,group=None):
     action=body.get("action")
     project=body.get("project")
+    if action in ("inspect_runs","method_catalog","draft_method","preflight"):
+        if group is not None:
+            raise ValueError("请从单样品工作流检查方法。")
+        return workflow_recipes.handle(store,body)
     with store.connect() as db:
         if action=="save":
             return save(db,body)
@@ -464,7 +484,12 @@ def handle(store,body,*,group=None):
             return {"spec":validate(body.get("spec"))}
         if action=="list":
             flows=[template(row) for row in db.execute("SELECT * FROM workflow_templates ORDER BY rowid DESC")]
-            runs=[dict(row) for row in db.execute("""SELECT r.id,r.asset,r.template,r.updated,t.title,t.version
+            runs=[dict(row) for row in db.execute("""SELECT r.id,r.asset,r.template,r.updated,t.title,t.version,r.revision,
+               json_extract(r.state,'$.error.op') failed,
+               json_extract(r.state,'$.paused') paused,
+               json_extract(r.state,'$.cancelled') cancelled,
+               json_array_length(t.spec,'$.nodes') total,
+               (SELECT COUNT(*) FROM json_each(r.state,'$.done')) completed
                FROM workflow_runs r JOIN workflow_templates t ON r.template=t.id
                WHERE r.project=? AND json_extract(r.state,'$.group') IS NULL ORDER BY r.updated DESC,r.rowid DESC""",(project,))]
             return dict(templates=flows,runs=runs)
@@ -478,6 +503,10 @@ def handle(store,body,*,group=None):
                 raise ValueError("原件类型或通道与模板不匹配。")
             from .workflow_series import check_spec
             check_spec(meta,spec)
+            if body.get("asset_sha256",asset["sha256"])!=asset["sha256"]:
+                raise ValueError("工作流原件版本已变化，请重新核对。")
+            if "basis" in spec:
+                workflow_recipes.describe(store,asset,spec)
             key=uuid4().hex
             state=initial_state(asset)
             db.execute("INSERT INTO workflow_runs VALUES(?,?,?,?,?,?,?)",
@@ -507,10 +536,14 @@ def handle(store,body,*,group=None):
         if action=="trend_preview":
             from .workflow_series import preview
             return preview(store,run,body.get("revision"))
+        if action=="retry":
+            workflow_recipes.check_retry(db,run,body)
+            action="step"
         if action=="revise":
             flow=spec_for(db,body.get("template"))
             old,new=run["flow"]["spec"],flow["spec"]
-            if old["kind"]!=new["kind"] or old["channel"]!=new["channel"]:
+            if (old["kind"]!=new["kind"] or old["channel"]!=new["channel"] or
+                    old.get("basis")!=new.get("basis")):
                 raise ValueError("改变原件类型或通道需新建任务。")
             # Moving cards or changing only publication settings must retain
             # the whole analysis checkpoint, including a pending review or error.

@@ -46,7 +46,19 @@ def load(db,ref,kind):
     with db.connect() as conn:
         sample=conn.execute("SELECT name FROM projects WHERE id=?",(project,)).fetchone()[0]
     prep=params.get("preparation")
-    if prep is not None:
+    if params.get("workspace") or (prep or {}).get("workspace"):
+        # This exact segment may depend on a manually anchored, frozen parent.
+        # Reapplying preprocessing to the whole scan would change the inputs.
+        signal = data["series"][0]
+        xs, ys, channel = signal["x"], signal["y"], params["channel"]
+        if prep and "workspace" in prep:
+            # Compare numerical processing settings across samples without
+            # treating the two independent source IDs as numerical parameters.
+            stage = prep["workspace"]
+            prep = dict(prep)
+            prep["workspace"] = dict(range=stage["range"], algorithm=stage["source"]["algorithm"],
+                                     input_unit=stage["source"]["y_unit"], parent=stage["source"]["parent"])
+    elif prep is not None:
         xs,ys,_,channel=preprocessing.spectrum(preprocessing.calculate(asset,prep)[1],prep)
     else:
         xs,ys,_,channel=analysis.selected_series(asset,params)
@@ -66,7 +78,7 @@ def load(db,ref,kind):
     model=bounded_fit.Model(x,y,seeds,params["shape"],params["background"],settings,lo,hi)
     label=dict(sample=sample,name=asset["name"],project=project,result=ref["id"],asset=asset["id"],
                lo=lo,hi=hi,channel=channel,version=trace["version"])
-    unit=source["conditions"].get("intensity_unit") or ""
+    unit=(params.get("workspace") or {}).get("source", {}).get("y_unit", source["conditions"].get("intensity_unit") or "")
     return dict(source=source,model=model,y=y,label=label,seeds=seeds,settings=settings,
                 unit=unit,prep=prep,warnings=[w for w in data.get("warnings",[])
                     if w!=data.get("fit_diagnostics",{}).get("overlap_note")])

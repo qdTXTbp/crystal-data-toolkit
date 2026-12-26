@@ -11,7 +11,27 @@ def _same_output(before, current, complete):
                  (current.st_size, current.st_mtime_ns)))
 
 
-def _discard_windows(path, owner, complete):
+def _verified_fd(fd, owner, complete, checksum):
+    current = os.fstat(fd)
+    if not _same_output(owner, current, complete):
+        return False
+    if checksum is None:
+        return True
+    # Only transactional rollback needs a full-content comparison. Bound the
+    # read by the original length, even if another process appends to the file.
+    from hashlib import sha256
+    digest = sha256()
+    left = current.st_size
+    while left:
+        chunk = os.read(fd, min(1024 * 1024, left))
+        if not chunk:
+            return False
+        digest.update(chunk)
+        left -= len(chunk)
+    return digest.hexdigest() == checksum and _same_output(owner, os.fstat(fd), True)
+
+
+def _discard_windows(path, owner, complete, checksum=None):
     """Pin the directory entry during rollback. Never delete by name after a check."""
     import ctypes
     from ctypes import wintypes
@@ -32,7 +52,7 @@ def _discard_windows(path, owner, complete):
         kernel.CloseHandle(wintypes.HANDLE(handle))
         raise
     try:
-        if _same_output(owner, os.fstat(fd), complete):
+        if _verified_fd(fd, owner, complete, checksum):
             # FileDispositionInfo deletes only this handle's file on close.
             flag = wintypes.BOOL(1)
             kernel.SetFileInformationByHandle(wintypes.HANDLE(handle), 4,
@@ -41,15 +61,23 @@ def _discard_windows(path, owner, complete):
         os.close(fd)
 
 
-def discard_created(path, owner, *, complete=False):
+def discard_created(path, owner, *, complete=False, checksum=None):
     """Best-effort rollback, only for a file we opened exclusively."""
     if owner is None:
         return
     try:
         if os.name == "nt":
-            _discard_windows(path, owner, complete)
+            _discard_windows(path, owner, complete, checksum)
         elif _same_output(owner, path.lstat(), complete):
-            path.unlink()
+            if checksum is None:
+                path.unlink()
+                return
+            fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | getattr(os, "O_NOFOLLOW", 0))
+            try:
+                if _verified_fd(fd, owner, complete, checksum) and _same_output(owner, path.lstat(), True):
+                    path.unlink()
+            finally:
+                os.close(fd)
     except OSError:
         pass  # Preserve the primary failure if cleanup itself was refused.
 

@@ -1,5 +1,6 @@
 """Planar microscopy on immutable gem observations. Pixel coordinates use oriented image edges."""
 import base64
+from datetime import datetime
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -17,7 +18,32 @@ def photo(asset, *, full=False):
     if asset["kind"] != "gem":
         raise ValueError("请选择有照片的宝石观察记录。")
     input_record(asset)
+    return _display(json.loads(asset["content"]), full=full)
+
+
+def inspect_photo(path):
+    """Read before choosing a sample. Keep the input and its metadata local."""
+    from .gemology import snapshot
+    source = json.loads(snapshot({}, path))
+    return dict(_display(source, full=False), photo_name=source["photo_name"])
+
+
+def document(asset, expected):
+    if asset["kind"] != "gem" or asset["sha256"] != expected:
+        raise ValueError("记录与所选原件不符，请重新打开宝石观察记录。")
+    input_record(asset)
     source = json.loads(asset["content"])
+    details = dict(project=asset["project"], asset=asset["id"], asset_sha256=expected,
+                   fields=source["fields"], photo_name=source.get("photo_name"),
+                   has_photo=bool(source.get("photo")))
+    if source.get("related"):
+        details["related"] = source["related"]
+    if details["has_photo"]:
+        details.update(_display(source, full=True))
+    return details
+
+
+def _display(source, *, full):
     if not source.get("photo"):
         raise ValueError("该观察未保存照片。")
     raw = base64.b64decode(source["photo"], validate=True)
@@ -131,7 +157,27 @@ def calculate(asset,options):
     scale=length/span
     unit=calibration["unit"]
     cal=dict(points=points,length=length,unit=unit,source=source)
+    # Earlier records contain just the scale endpoints and source. Do not
+    # infer acquisition conditions from zoom, filenames or another photo.
+    for key, label in (("magnification", "适用倍率"), ("direction", "拍摄方向")):
+        if key in calibration:
+            if not isinstance(calibration[key], str):
+                raise ValueError(f"请检查{label}。")
+            cal[key] = name(calibration[key], label, 80)
+    if "recorded_at" in calibration:
+        stamp = calibration["recorded_at"]
+        try:
+            instant = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+            if instant.tzinfo is None or len(stamp) > 40:
+                raise ValueError
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("标尺确认时间须包含日期、时间和时区。") from exc
+        cal["recorded_at"] = stamp
     params=dict(confirmed=True,calibration=cal,items=[],photo_sha256=view["photo_sha256"])
+    if "asset_sha256" in options:
+        if options["asset_sha256"] != asset["sha256"]:
+            raise ValueError("观察记录版本已变化，请从当前照片重新校准。")
+        params["asset_sha256"] = asset["sha256"]
     rows=[]
     warnings=["实验性平面测量。标尺和测量对象须共面、等比例。照片上的夹角和投影面积不能推断三维形态。"]
     if span<30:

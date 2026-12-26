@@ -85,7 +85,10 @@ def main():
         from pathlib import Path
         manifest = (Path(ROOT) / "flutter_ui/pubspec.yaml").read_text(encoding="utf8")
         release = next(s.split()[1].split("+")[0] for s in manifest.splitlines() if s.startswith("version:"))
-        check("health 与桌面版本一致", h.get("version") == release.removesuffix(".0"), h.get("version"))
+        # Only the original 5.0 release advertised a two-part version.
+        version = h.get("version")
+        check("health 与桌面版本一致",
+              version == release or (release == "5.0.0" and version == "5.0"), version)
         check("health 带数据根", bool(h.get("data_root")))
 
         st = get("/api/state")

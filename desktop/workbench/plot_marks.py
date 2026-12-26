@@ -227,10 +227,12 @@ def sheet_curve(ax, curve, cfg, i, label, gap=None, *, inset=False):
         from .spectral_views import symbol
         pattern = symbol(i)["dash"]
         dash = (0,pattern) if pattern else "-"
+    from .artwork import stroke
+    ink, weight, dash, cap = stroke(cfg, i, i, ink, cfg["line"]*curve["line"]/1.35, dash)
     alpha=curve.get("opacity",1)
     ax.plot(xs,ys,color=ink,label=label,marker=marker if curve["markers"] else None,markersize=3,
             linestyle=dash,alpha=alpha,
-            lw=cfg["line"]*curve["line"]/1.35)
+            lw=weight)
     if not curve["markers"]:
         isolated=[(x,y) for j,(x,y) in enumerate(zip(xs,ys))
                   if x is not None and y is not None
@@ -247,7 +249,7 @@ def sheet_curve(ax, curve, cfg, i, label, gap=None, *, inset=False):
                 valid.append((x,y,e))
         if valid:
             x,y,e=zip(*valid)
-            ax.errorbar(x,y,yerr=e,fmt="none",ecolor=ink,elinewidth=.7,capsize=2,alpha=alpha)
+            ax.errorbar(x,y,yerr=e,fmt="none",ecolor=ink,elinewidth=.7,capsize=cap,alpha=alpha)
 
 
 def peak_labels(ax, rows, size):

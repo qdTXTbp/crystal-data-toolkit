@@ -270,14 +270,14 @@ class _EditorHostState extends State<ToolHost> {
         return FitDialog(
             api: api, project: project, asset: asset, parent: parent);
       case 'micro':
-        return MicroscopyDialog(
+        return MicroscopyDialog(english:data['english']==true,
             api: api, project: project, record: parent, source: data['source']);
       case 'xrd':
-        return PhasesDialog(
+        return PhasesDialog(english:data['english']==true,
             api: api, asset: asset, catalog: data['catalog'], previous: parent);
       case 'panels':
         return FigurePanels(
-            api: api,
+            api: api,studio:true,english:data['english']==true,
             project: project,
             initial: parent['id'],
             records: data['history'],
@@ -285,7 +285,7 @@ class _EditorHostState extends State<ToolHost> {
             methods: (data['methods'] as Map).cast<String, String>());
       case 'publication':
         return PublicationDialog(
-            api: api,
+            api: api,studio:true,english:data['english']==true,
             project: project,
             record: parent,
             records: data['history'],

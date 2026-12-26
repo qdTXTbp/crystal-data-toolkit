@@ -35,7 +35,7 @@ def _legacy_warning(record):
             number = curve.get("number") if operation == "contrast" else 1
             if not isinstance(number, int) or not 1 <= number <= len(inputs):
                 continue
-            expected = _source_points(inputs[number - 1])
+            expected = (data.get("workspace") or {}).get("points") or _source_points(inputs[number - 1])
         n = len(curve.get("x", []))
         if isinstance(expected, int) and expected > 3000 and 0 < n <= 3000:
             label = curve["number"] if operation == "contrast" else i + 1
@@ -97,6 +97,11 @@ def publication_data(record):
 
 def caption_lines(record):
     data = record["data"]
+    if scope := data.get("workspace"):
+        lo, hi = scope["range"]
+        source = scope["source"]
+        unit = scope["output_unit"] or "单位未标明"
+        return [f"分析选区 {lo}–{hi} {source['x_unit']}。计算网格 {scope['points']} 点，输出信号 {unit}。"]
     if record.get("operation") == "absorption" and len(data.get("series", [])) == 1:
         n = len(data.get("rows", []))
         if n > len(data["series"][0]["x"]):

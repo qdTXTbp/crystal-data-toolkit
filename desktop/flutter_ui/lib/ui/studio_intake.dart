@@ -1,0 +1,398 @@
+import 'package:flutter/material.dart';
+import '../api.dart';
+import 'studio_controls.dart';
+
+const _previewPath = '/api/desktop/documents/inspect';
+const textInputs = {'.csv', '.txt', '.dat', '.asc', '.xy', '.tsv', '.dpt'};
+String inputName(String path) => path.split(RegExp(r'[\\/]')).last;
+String inputSuffix(String path) {
+  final name = inputName(path);
+  final p = name.lastIndexOf('.');
+  return p < 0 ? '' : name.substring(p).toLowerCase();
+}
+
+/// A suffix is only a routing hint. Parsers and column inspectors are the
+/// authority for axes, blocks and techniques. Never infer IR from cm⁻¹ alone.
+Set<String> compatibleInputs(String path) {
+  final ext = inputSuffix(path);
+  if (textInputs.contains(ext) || ext == '.xlsx')
+    return {'raman', 'ir', 'uvvis', 'xrd', 'table'};
+  if (ext == '.cif') return {'structure', 'gsas_cif'};
+  if (ext == '.cif2') return {'structure'};
+  if (const {'.jpeg', '.jpg', '.png'}.contains(ext)) return {'photo'};
+  if (const {'.gsa', '.gsas', '.raw'}.contains(ext)) return {'xrd'};
+  if (ext == '.opus' || RegExp(r'^\.\d{1,6}$').hasMatch(ext))
+    return {'ir', 'raman', 'uvvis'};
+  if (const {'.jws', '.jrs', '.spc', '.dx', '.jdx'}.contains(ext))
+    return {'raman', 'ir', 'uvvis', 'xrd'};
+  return {};
+}
+
+String kindLabel(String id, bool en) => switch (id) {
+      'raman' => en ? 'Raman · cm⁻¹' : '拉曼 · cm⁻¹',
+      'ir' => en ? 'IR · cm⁻¹' : '红外 · cm⁻¹',
+      'uvvis' => 'UV–Vis–NIR · nm',
+      'xrd' => en ? 'Powder XRD · 2θ (°)' : '粉末 XRD · 2θ (°)',
+      'table' => en ? 'Worksheet · choose roles' : '数据表 · 自选列角色',
+      'structure' => en ? 'Crystal structure · CIF' : '晶体结构 · CIF',
+      'gsas_cif' => en ? 'GSAS-II exchange · CIF' : 'GSAS-II 精修交换 · CIF',
+      'photo' => en ? 'Micrograph' : '显微照片',
+      _ => id,
+    };
+
+class IntakePreview extends StatelessWidget {
+  const IntakePreview(this.data,
+      {super.key, required this.english, this.parsed = true});
+  final Map data;
+  final bool english, parsed;
+  @override
+  Widget build(BuildContext context) {
+    final source = data['source_lines'] as List? ?? [];
+    final rows = data['rows'] as List? ?? [];
+    final encoding = data['encoding'] ?? '—';
+    String t(String zh, String en) => english ? en : zh;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (source.isNotEmpty)
+        ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            dense: true,
+            title: Text('${t('原始文件预览', 'Source preview')} · $encoding',
+                style: const TextStyle(fontSize: 13)),
+            children: [
+              _lines(context,
+                  source.map((row) => '${row[0]}    ${row[1]}').join('\n'))
+            ]),
+      if (parsed && rows.isNotEmpty)
+        ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            dense: true,
+            title: Text(
+                t('解析预览 · 行号取自原件', 'Parsed rows · original line numbers'),
+                style: const TextStyle(fontSize: 13)),
+            children: [
+              _lines(
+                  context,
+                  rows
+                      .map((row) =>
+                          '${row[0]}    ${(row[1] as List).map((v) => v == '' ? '∅' : v).join('  │  ')}')
+                      .join('\n'))
+            ]),
+    ]);
+  }
+
+  Widget _lines(BuildContext context, String text) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      color: Theme.of(context).colorScheme.surfaceContainer,
+      child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SelectableText(text,
+              style: const TextStyle(
+                  fontFeatures: [FontFeature.tabularFigures()],
+                  fontSize: 13,
+                  height: 1.55))));
+}
+
+typedef IntakeSelection = ({String kind, Map<String, String> reviewed});
+
+class DropReview extends StatefulWidget {
+  const DropReview(
+      {super.key,
+      required this.api,
+      required this.paths,
+      required this.english,
+      required this.sample});
+  final Api api;
+  final List<String> paths;
+  final String? sample;
+  final bool english;
+  @override
+  State<DropReview> createState() => _DropReviewState();
+}
+
+class _DropReviewState extends State<DropReview> {
+  late final options =
+      widget.paths.map(compatibleInputs).reduce((a, b) => a.intersection(b));
+  String? kind;
+  bool busy = false;
+  Map? data;
+  String? error;
+  late final path = widget.paths
+      .where((p) => textInputs.contains(inputSuffix(p)))
+      .firstOrNull;
+  String t(String zh, String en) => widget.english ? en : zh;
+  @override
+  void initState() {
+    super.initState();
+    if (options.length == 1 && !options.contains('xrd')) kind = options.single;
+    if (options.isEmpty) {
+      error = t('格式不受支持或不同技术混在一起。请分开拖入，未知变体可先在原厂工具导出带单位的文本。',
+          'Unsupported or mixed file types. Drop compatible inputs together or export a text file with units from the instrument.');
+    } else if (options.contains('photo') && widget.paths.length > 1) {
+      error = t('显微照片请逐张打开，分别核对标尺。',
+          'Open micrographs one at a time to confirm their scales.');
+    } else if (path != null) {
+      busy = true;
+      _inspect();
+    }
+  }
+
+  Future<void> _inspect() async {
+    try {
+      final snapshot = await widget.api
+          .postJson(_previewPath, {'mode': 'text', 'path': path}) as Map;
+      if (!mounted) return;
+      if (snapshot['name'] != inputName(path!) || snapshot['sha256'] is! String)
+        throw const FormatException('预览与文件不符。');
+      data = snapshot;
+    } catch (e) {
+      error = '$e';
+    }
+    if (mounted) setState(() => busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = kind == 'photo';
+    final sample = widget.sample;
+    final one = widget.paths.length == 1;
+    final text = path != null;
+    return AlertDialog(
+        insetPadding: const EdgeInsets.all(16),
+        scrollable: true,
+        title: Text(t('核对拖入的文件', 'Review dropped files')),
+        content: SizedBox(
+            width: 590,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (busy) const LinearProgressIndicator(),
+                  StudioValue(t('文件数', 'Files'), widget.paths.length),
+                  if (one)
+                    SelectableText(inputName(widget.paths.first),
+                        style: const TextStyle(fontWeight: FontWeight.w600))
+                  else
+                    ExpansionTile(
+                        title: Text(t('完整文件清单', 'All files')),
+                        tilePadding: EdgeInsets.zero,
+                        children: [
+                          for (final p in widget.paths) SelectableText(p)
+                        ]),
+                  if (data != null) ...[
+                    Text(
+                        '${data!['name']}  ·  ${data!['encoding']}  ·  ${data!['size']} B'),
+                    IntakePreview(data!, english: widget.english),
+                  ],
+                  if (error != null)
+                    StudioNotice(error!, error: true)
+                  else ...[
+                    if (!photo)
+                      StudioValue(t('导入目标', 'Destination'),
+                          sample ?? t('下一步命名新样品', 'Name a new sample next')),
+                    if (photo)
+                      StudioNotice(t('先看图，确认后再归档。每张照片单独校准。',
+                          'Inspect the image before archiving. Calibrate each photograph separately.'))
+                    else ...[
+                      const SizedBox(height: 8),
+                      StudioHeading(
+                          t('选择测量技术与实际单位',
+                              'Choose the technique and actual unit'),
+                          icon: Icons.straighten),
+                      Wrap(spacing: 8, runSpacing: 5, children: [
+                        for (final k in options)
+                          ChoiceChip(
+                              key: ValueKey('drop-$k'),
+                              selected: kind == k,
+                              label: Text(kindLabel(k, widget.english)),
+                              onSelected:
+                                  busy ? null : (_) => setState(() => kind = k))
+                      ]),
+                      const SizedBox(height: 8),
+                      Text(text
+                          ? t('文本导入只使用明确选择的物理量，不会换算或填补空值。拉曼位移和红外波数均可能标为 cm⁻¹。',
+                              'Choose the measured quantity. No unit conversion or gap filling is applied. Raman shift and IR wavenumber can both use cm⁻¹.')
+                          : t('扩展名仅用于选择读取方式。实际格式、谱块与单位仍需由读取器核对。',
+                              'File names route the inspection. The parser still checks format, blocks and units.')),
+                    ]
+                  ]
+                ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(t('取消', 'Cancel'))),
+          FilledButton(
+              key: const Key('confirm-drop'),
+              onPressed: kind == null || busy || error != null
+                  ? null
+                  : () => Navigator.pop<IntakeSelection>(context, (
+                        kind: kind!,
+                        reviewed: <String, String>{
+                          if (data != null) path!: data!['sha256']
+                        }
+                      )),
+              child: Text(
+                  photo ? t('预览照片', 'Preview photo') : t('继续核对', 'Continue')))
+        ]);
+  }
+}
+
+Future<Map<String, dynamic>?> chooseTableLayout(BuildContext ctx,
+    {required Api api,
+    required String path,
+    required bool english,
+    required int index,
+    required int count,
+    String? expected}) async {
+  final data =
+      await api.postJson(_previewPath, {'mode': 'table', 'path': path}) as Map;
+  if (!ctx.mounted) return null;
+  if (data['name'] != inputName(path) ||
+      data['sha256'] is! String ||
+      expected != null && data['sha256'] != expected) {
+    throw FormatException(english
+        ? 'Source changed. Inspect this file again.'
+        : '文件内容已改变，请重新核对来源。');
+  }
+  return showDialog<Map<String, dynamic>>(
+      context: ctx,
+      builder: (_) => TableLayoutReview(data,
+          english: english, index: index, count: count));
+}
+
+const tableRoles = {
+  '普通': 'General',
+  'X': 'X',
+  'Y': 'Y',
+  '右Y': 'Right Y',
+  'Z': 'Z',
+  '误差': 'Error',
+  '标签': 'Label',
+  '分组': 'Group',
+  '备注': 'Notes'
+};
+
+class TableLayoutReview extends StatefulWidget {
+  const TableLayoutReview(this.data,
+      {super.key, required this.english, this.index = 1, this.count = 1});
+  final Map data;
+  final bool english;
+  final int index, count;
+  @override
+  State<TableLayoutReview> createState() => _TableLayoutReviewState();
+}
+
+class _TableLayoutReviewState extends State<TableLayoutReview> {
+  bool header = false;
+  late final columns = [
+    for (final _ in widget.data['columns'])
+      <String, String>{'role': '普通', 'unit': ''}
+  ];
+  String t(String zh, String en) => widget.english ? en : zh;
+  @override
+  Widget build(BuildContext context) {
+    final data = widget.data;
+    final irregular = data['irregular'] as List;
+    final problems = [
+      if (irregular.isNotEmpty)
+        '${t('列数与首行不符，请检查原行', 'Width differs from first record at lines')} ${irregular.map((r) => "${r['line']} (${r['columns']})").join(', ')}',
+      if (header && data['count'] < 2)
+        t('只有一行，不能单独用作表头。', 'A header requires at least one data row.'),
+      if (columns.where((col) => col['role'] == 'X').length > 1)
+        t('只能指定一个 X 列。', 'Choose just one X column.'),
+    ];
+    return AlertDialog(
+        insetPadding: const EdgeInsets.all(12),
+        title: Text(
+            '${t('数据表导入检查', 'Inspect worksheet')} · ${widget.index} / ${widget.count}'),
+        content: SizedBox(
+            width: 780,
+            height: 620,
+            child: ListView(children: [
+              SelectableText(data['name'],
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+              Wrap(spacing: 20, children: [
+                Text(
+                    "${data['count']} × ${data['width']} · ${data['encoding']}"),
+                Text("${t('空单元格', 'Empty cells')} ${data['blanks']}"),
+                Text("${t('非有限值', 'Non-finite')} ${data['nonfinite']}")
+              ]),
+              IntakePreview(data, english: widget.english),
+              if (problems.isNotEmpty)
+                StudioNotice(problems.join('\n'), error: true),
+              CheckboxListTile(
+                  key: const Key('import-header'),
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(t('首条记录是表头', 'Use first record as header')),
+                  value: header,
+                  onChanged: (v) => setState(() => header = v == true)),
+              Text(
+                  t('不自动补零、删行或猜测单位。原文保留，分隔符后的未加引号前导空格按解析规则忽略。数值统计包含表头所在行。',
+                      'No gap filling, row removal or unit inference. The original is retained. Unquoted leading spaces after a delimiter are ignored. Counts include the first record.'),
+                  style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 10),
+              for (final (i, col) in columns.indexed)
+                LayoutBuilder(builder: (context, box) {
+                  final stats = data['columns'][i];
+                  final hint = header ? data['labels'][i] : '';
+                  final title = Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text('C${i + 1}  $hint',
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(
+                            "${t('数值', 'Numeric')} ${stats['numeric']} · ${t('缺失', 'Empty')} ${stats['blank']}",
+                            style: const TextStyle(fontSize: 12))
+                      ]);
+                  final inputs = Row(children: [
+                    Expanded(
+                        child: StudioChoice<String>(
+                            t('列角色', 'Role'),
+                            col['role']!,
+                            {
+                              for (final r in tableRoles.entries)
+                                r.key: widget.english ? r.value : r.key
+                            },
+                            (v) => setState(() => col['role'] = v),
+                            key: ValueKey('import-role-$i'))),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: TextFormField(
+                            key: ValueKey('import-unit-$i'),
+                            initialValue: col['unit'],
+                            maxLength: 48,
+                            decoration: InputDecoration(
+                                labelText: t('单位 · 可留空', 'Unit · optional'),
+                                isDense: true,
+                                counterText: ''),
+                            onChanged: (v) => col['unit'] = v.trim())),
+                  ]);
+                  if (box.maxWidth < 460)
+                    return Column(children: [title, inputs]);
+                  return Row(children: [
+                    Expanded(flex: 4, child: title),
+                    Expanded(flex: 6, child: inputs)
+                  ]);
+                })
+            ])),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(t('取消', 'Cancel'))),
+          FilledButton(
+              key: const Key('import-table-accept'),
+              onPressed: problems.isNotEmpty
+                  ? null
+                  : () => Navigator.pop(context, <String, dynamic>{
+                        'columns': columns,
+                        'header': header,
+                        'sha256': data['sha256']
+                      }),
+              child: Text(widget.index < widget.count
+                  ? t('下一份', 'Next')
+                  : t('按此定义导入', 'Confirm import')))
+        ]);
+  }
+}

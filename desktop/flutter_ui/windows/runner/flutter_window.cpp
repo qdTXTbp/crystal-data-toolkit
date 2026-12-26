@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <commdlg.h>
+#include <shellapi.h>
+#include <string>
 #include <optional>
 #include <flutter/method_channel.h>
 #include <flutter/method_result_functions.h>
@@ -53,6 +55,7 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  if (workspace_) DragAcceptFiles(GetHandle(), TRUE);
   using Value = flutter::EncodableValue;
   flutter::MethodChannel<Value> workspace(
       flutter_controller_->engine()->messenger(), "crystal/workspace",
@@ -127,6 +130,37 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
   // AppLifecycleListener.onExitRequested. Drain the workspace first. Never
   // destroy an engine from inside its own reply callback.
   if (message == WM_DISPLAYCHANGE) KeepVisible(hwnd);
+  if (message == WM_DROPFILES) {
+    const auto drop = reinterpret_cast<HDROP>(wparam);
+    if (workspace_ && flutter_controller_ && !closing_ && !close_ready_) {
+      // Do not read any content or open dropped files in the Windows runner.
+      // The Flutter intake dialog confirms technique, units and destination.
+      const UINT count = DragQueryFileW(drop, 0xFFFFFFFF, nullptr, 0);
+      flutter::EncodableList paths;
+      if (count <= 500) {
+        paths.reserve(count);
+        for (UINT i = 0; i < count; ++i) {
+          const UINT n = DragQueryFileW(drop, i, nullptr, 0);
+          if (n == 0 || n > 32766) break;
+          std::wstring path(static_cast<size_t>(n) + 1, L'\0');
+          if (DragQueryFileW(drop, i, path.data(), n + 1) != n) break;
+          const auto value = Utf8FromUtf16(path.c_str());
+          if (value.empty()) break;
+          paths.emplace_back(value);
+        }
+      }
+      using Value = flutter::EncodableValue;
+      flutter::MethodChannel<Value> channel(
+          flutter_controller_->engine()->messenger(), "crystal/workspace",
+          &flutter::StandardMethodCodec::GetInstance());
+      flutter::EncodableMap packet;
+      packet[Value("count")] = Value(static_cast<int64_t>(count));
+      packet[Value("paths")] = Value(std::move(paths));
+      channel.InvokeMethod("dropFiles", std::make_unique<Value>(std::move(packet)));
+    }
+    DragFinish(drop);
+    return 0;
+  }
   if (workspace_ && flutter_controller_ && !close_ready_) {
     if (closing_ && message == kWorkspaceFlushed) {
       closing_ = false;

@@ -2,14 +2,15 @@
 from html import escape
 
 TITLE = "科研算法说明"
-VERSION = "v5.1.0"
+VERSION = "v5.2.0"
 INTRO = ("本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。"
          "复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。"
          "下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。")
 
 # title, implementation modules, corresponding test modules, notes, hand check
 SECTIONS = (
-    ("光谱坐标、缺测和大文件", "analysis large_spectrum spectrum_jobs spectrum_worker spectrum_output excel_tables jws_metadata beam_correction", "large_spectrum spectrum_jobs spectrum_output excel_tables jasco jasco_beam_roles", (
+    ("光谱坐标、缺测和大文件", "analysis intake spectrum_workspace spectrum_workspace_source spectrum_workspace_export figure_proof large_spectrum spectrum_jobs spectrum_worker spectrum_output excel_tables jws_metadata beam_correction", "studio_intake spectrum_workspace spectrum_workspace_formats figure_proof large_spectrum spectrum_jobs spectrum_output excel_tables jasco jasco_beam_roles", (
+        "工作台按样品、原件摘要、通道、单位、区间、处理来源和参数核对预览。显示简化不更改计算点。选区导出使用闭区间中的实测点，预处理后的结果须按其自身网格、单位和父记录解释。应用只更新草稿，归档时校验预览摘要。图层样式及界面主题不修改源数组。",
         "XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。",
         "普通曲线接受 3–150,000 个采样点、1–32 个强度通道。横坐标严格单调，降序数据连同强度一起反转计算。非有限值、重复或折返坐标会被拒绝。离散索引峰表请按普通表格导入。",
         "拉曼位移及红外波数用 cm⁻¹，UV–Vis–NIR 波长用正值 nm，粉末 XRD 横坐标用 0–180° 的 2θ。反向显示不会把波数换成波长。",
@@ -27,10 +28,11 @@ SECTIONS = (
         "端点直线连接首尾读数。多项式使用缩放到 [−1,1] 的横坐标和 Legendre 基，需至少阶数加 2 个点。自适应选项迭代压低高于拟合背景的目标值，最多 30 轮。强荧光和宽带应对照原谱、背景和差值。",
         "最大值归一化除以最大绝对读数，面积归一化对扣底后各点绝对值作梯形积分，L2 除以欧氏范数。零尺度停止计算。用实际坐标做数值梯度，二阶导数重复求梯度，边界使用二阶差分近似。",
     ), "等距 X = 0、1、2，扣底后 Y = −1、1、−1。面积归一化的除数为 2，同窗有符号梯形积分为 0。"),
-    ("峰表、吸收窗口和面扫描", "analysis spectral_bands spectral_map gem_windows absorption_bands", "peak_quality spectral_statistics gem_windows absorption_workflow", (
+    ("峰表、吸收窗口和面扫描", "analysis spectral_bands spectral_map gem_windows absorption_bands reference raman_references", "raman_reference_scope peak_quality spectral_statistics gem_windows absorption_workflow", (
         "吸光度换算使用原值 A 或 A = −log₁₀(T)，百分数先除以 100。工作流从同一通道换算结果读取吸收窗。自动候选按原吸光度突出度筛查，积分可按端点直线扣底。候选与指定窗口可能重叠，不可重复合计。",
         "宝石联合对照按原始通道在窗口两端连线扣底，负谷翻转后按梯形积分，保留异号贡献。各组限同技术单谱配对。条件缺失、峰归属未确认或读数有风险时，位置和半高宽差值留空。",
-        "峰表按横坐标升序编号。最小峰距用横轴单位，峰高阈值用百分数。原始读数与扣底后读数分别保留。单点尖峰的宽度分辨率有限。出版图密集处可省略编号，完整记录以峰表为准。",
+        "本机拉曼库按经校验的轴单位及原始或处理状态读取扫描，在参考谱与所选实测谱的共同范围内核对峰位。原谱浏览仅展示参考峰。配对使用已归档峰表或拟合结果，区间外参考峰单列。容差、仪器分辨率及光源会影响命中，不可据此单独鉴定。",
+        "峰表按横坐标升序编号。自动找峰按点数平滑，按突出度排序筛选，保留相隔至少三个采样序号且实际横坐标差达到最小峰距的峰。对不等距采样须核对局部峰形。峰高阈值用百分数。原始读数与扣底后读数分别保留。单点尖峰的宽度分辨率有限。出版图密集处可省略编号，完整记录以峰表为准。",
         "指定窗口必须在实测范围内且至少含 3 个实测点。仅在边界需要时线性插值。可先扣两端直线，负向吸收选择负峰后翻转符号，再对全窗做有符号梯形积分。一个窗口含多峰时不能把面积归给某单峰。比值分母缺失或为零时应留空。",
         "面扫描按测点坐标分组，分别映射空间 X、Y、谱轴及强度列。每个测点内不得有重复的谱轴值。核查逐点状态和窗口覆盖，缺测位置不得解释为零强度。",
     ), "波长 500、510、520 nm，透过率 80、60、80 %。选择端点直线和负向吸收，峰高为 20 个百分点，窗口面积为 200 %·nm。"),
@@ -52,7 +54,8 @@ SECTIONS = (
         "默认逐谱除以最大绝对读数。关闭归一化须统一强度单位。余弦相似度使用向量夹角，Pearson 先减去各谱均值再算余弦。恒定信号无法计算相关性。层次聚类使用 1−Pearson 和平均连接。",
         "PCA 先按变量减去样品均值，再对样品 Gram 矩阵特征分解。最多报告三个可辨识主成分，最大绝对载荷定为正。解释率按全部特征值之和归一。分组受区间与归一化影响，不能自动用于产地或处理方式判断。",
     ), "两谱 (1,2,3) 与 (3,4,5) 的 Pearson 为 1，但余弦小于 1。两者相差恒定背景。"),
-    ("晶胞、晶面与配位几何", "lattice coordination crystal_section crystal_views site_differences", "lattice crystal_section site_differences", (
+    ("晶胞、晶面与配位几何", "lattice coordination crystal_section crystal_views site_differences crystal_workspace", "lattice crystal_section site_differences crystal_workspace", (
+        "三维测量按所点原子的周期平移和三维坐标计算，不取最短像。A–B–C 的顶点是 B，A–B–C–D 的有向二面角沿 B–C。旧切片和三维测量采用相反的有向角符号约定。复核时保留工具、点序与平移，共线或重合导致的未定义角不能记为零。",
         "独立位点按显式标签和元素匹配，需人工确认设置、晶轴和原点。以首图晶胞度量对照图减首图的分数坐标差。先用逐分量取整得到距离上界 R，再按 (100)、(010)、(001) 面间距 d 枚举满足 |Δi+nᵢ| ≤ R/d 的整数平移并取最短距离。等距时仅报长度。RMS 为匹配位点距离平方均值的平方根，无占位加权。占位差仅取两份均明确给出的合法值。不展开对称等价点，不拟合结构或传播精修误差。",
         "以基矢为行组成矩阵 A。晶胞体积取 |det A|，晶向向量为 [u v w] A，晶面法向解 A n = (h,k,l)ᵀ，晶面间距为 1/‖n‖。长度用 Å，体积用 Å³，角度用度。晶面夹角报告 0–90° 的较小夹角。",
         "按指定中心、半径和元素筛选周期邻位。距离截断仅用来计数。部分占位、未知占位、无序和重合位点可能导致配位数及多面体指标停报。检查 CIF 对称操作、原点、轴设置和占位警告后再跨样品比较。",

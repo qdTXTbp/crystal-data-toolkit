@@ -12,7 +12,10 @@ class WorkflowCanvas extends StatefulWidget {
       required this.positions,
       required this.onMove,
       required this.tile,
-      required this.names});
+      required this.names,this.english=false,this.stale=const {},this.failed});
+  final bool english;
+  final Set<String> stale;
+  final String? failed;
   final List<String> operations;
   final Map<String, String> parents;
   final Map<String, List<int>> positions;
@@ -92,7 +95,8 @@ class _CanvasState extends State<WorkflowCanvas> {
         (e.value & const Size(_width, _height))
             .overlaps(next & const Size(_width, _height)))) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('节点位置重叠，已还原。请拖到空白位置。')));
+          .showSnackBar(SnackBar(content: Text(widget.english?
+            'That position overlaps another node. Drag to an empty area.':'节点位置重叠，已还原。请拖到空白位置。')));
       return;
     }
     widget.onMove(op, xy);
@@ -101,7 +105,7 @@ class _CanvasState extends State<WorkflowCanvas> {
   Widget _grip(String op, Color color) {
     final settings = MediaQuery.gestureSettingsOf(context);
     return Tooltip(
-      message: '拖动调整位置 · ${widget.names[op]}',
+      message: widget.english?'Drag to move · ${widget.names[op]}':'拖动调整位置 · ${widget.names[op]}',
       child: MouseRegion(
         cursor: SystemMouseCursors.move,
         child: RawGestureDetector(
@@ -189,7 +193,7 @@ class _CanvasState extends State<WorkflowCanvas> {
                                         points,
                                         widget.parents,
                                         colors.primary,
-                                        colors.outlineVariant),
+                                        colors.outlineVariant,widget.stale,widget.failed,colors.error),
                                     child: Stack(children: [
                                       for (final op in order)
                                         Positioned(
@@ -225,7 +229,7 @@ class _CanvasState extends State<WorkflowCanvas> {
                             elevation: 1,
                             borderRadius: BorderRadius.circular(24),
                             child: IconButton(
-                                tooltip: '显示所有节点',
+                                tooltip: widget.english?'Fit all nodes':'显示所有节点',
                                 icon: const Icon(Icons.fit_screen_outlined),
                                 onPressed: () => fit(c.biggest, points)))),
                   ])));
@@ -234,7 +238,10 @@ class _CanvasState extends State<WorkflowCanvas> {
 }
 
 class _Connections extends CustomPainter {
-  _Connections(this.points, this.parents, this.color, this.grid);
+  _Connections(this.points, this.parents, this.color, this.grid,this.stale,this.failed,this.error);
+  final Set<String> stale;
+  final String? failed;
+  final Color error;
   final Map<String, Offset> points;
   final Map<String, String> parents;
   final Color color, grid;
@@ -272,6 +279,7 @@ class _Connections extends CustomPainter {
         path.moveTo(from.dx, from.dy);
         path.lineTo(to.dx, to.dy);
       }
+      pen.color=entry.key==failed?error:stale.contains(entry.key)?error.withValues(alpha:.64):color;
       canvas.drawPath(path, pen);
       final metric = path.computeMetrics().first;
       final tip = metric.getTangentForOffset(metric.length);
@@ -283,7 +291,7 @@ class _Connections extends CustomPainter {
             ..relativeLineTo(-v.dx * 8 + wing.dx, -v.dy * 8 + wing.dy)
             ..relativeLineTo(-2 * wing.dx, -2 * wing.dy)
             ..close(),
-          Paint()..color = color);
+          Paint()..color = pen.color);
     }
   }
 

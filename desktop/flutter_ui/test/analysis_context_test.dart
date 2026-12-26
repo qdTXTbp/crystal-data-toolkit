@@ -75,6 +75,16 @@ class _AnalysisApi extends BootApi {
           'count': 2,
           'missing': 0
         };
+      case '/api/curve/summary':
+        return {
+          'window': [400.0, 600.0],
+          'x_unit': 'nm',
+          'counts': [101],
+          'sources': [
+            {'name': leafName(_a), 'sha256': 'a' * 64},
+          ],
+          'confirmation': 'f' * 64,
+        };
       case '/api/export':
       case '/api/report':
         return <String, dynamic>{'path': 'synthetic-output', 'peaks': 1};
@@ -250,7 +260,15 @@ void main() {
     await run;
     expect(api.batches.single['paths'], [_c, _b]);
     home.sel = <double>[400, 600];
-    await home.doExport('peaks');
+    final exporting = home.doExport('peaks');
+    await t.pumpAndSettle();
+    expect(find.text('范围 · 选区优先 · 400.0 – 600.0 nm'), findsOneWidget);
+    expect(api.sent.where((u) => u.path == '/api/export'), isEmpty);
+    await t.tap(find.text('选择保存位置'));
+    await t.pumpAndSettle();
+    await exporting;
+    final exported = api.sent.singleWhere((u) => u.path == '/api/export');
+    expect(exported.queryParameters['confirmation'], 'f' * 64);
     await home.makeReport();
     for (final uri in api.sent
         .where((u) => {'/api/report', '/api/export'}.contains(u.path))) {

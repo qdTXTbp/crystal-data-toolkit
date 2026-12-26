@@ -404,6 +404,12 @@ class Projects:
                         previous["operation"] in {"compare", "difference"}))
             if previous["asset"] != asset_id or (previous["operation"] != operation and not derived):
                 raise ValueError("父结果与当前文件或方法不匹配。")
+        if operation in ("preprocess", "peaks", "fit", "baselines"):
+            from_workspace = previous and previous["params"].get("workspace")
+            reads_frozen = previous and previous["operation"] == "preprocess" and operation in ("peaks", "fit")
+            if ({"workspace", "workspace_method", "range"}.intersection(options or {}) or
+                    from_workspace and not reads_frozen):
+                raise ValueError("光谱工作区记录带有选区和输入版本，请在工作区恢复并预览后另存。")
         if operation == "vendor_comparison":
             if (instrument_record is None or not parent or workflow or batch
                     or previous["operation"] not in ("quantitation", "pls")):
@@ -661,6 +667,9 @@ class Projects:
                   "engine": analysis.legacy._MANUAL_VERSION, "created": now()}
         with self.connect() as db:
             db.execute("BEGIN IMMEDIATE")
+            if batch and batch.get("proof_sha256"):
+                from .batch_plans import check_write as check_batch_write
+                check_batch_write(self, db, asset, batch)
             if quant_group is not None:
                 from .workflow_quantitation import check_write
                 check_write(db, project, quant_group, operation, params, data, inputs)
@@ -673,11 +682,7 @@ class Projects:
             if operation in ("pls", "quantitation"):
                 from .calibration_reuse import check_batch
                 check_batch(db, project, operation, params, data, inputs)
-            params["provenance"]["version"] = 1 + db.execute(
-                "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
-                (project, asset_id, operation)).fetchone()[0]
-            result["params"] = pack(params)
-            db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
+            self.insert_result(db, result, params)
             if workflow:
                 from .workflows import checkpoint
                 checkpoint(db,workflow,result)
@@ -688,6 +693,15 @@ class Projects:
                 if saved.rowcount!=1:
                     raise ValueError("此任务项已由其他窗口处理。")
         return self.unpack_result(result)
+
+    @staticmethod
+    def insert_result(db, result, params):
+        """Allocate and insert under the caller's transaction, including paired workspace results."""
+        params["provenance"]["version"] = 1 + db.execute(
+            "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
+            (result["project"], result["asset"], result["operation"])).fetchone()[0]
+        result["params"] = pack(params)
+        db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
 
     @staticmethod
     def unpack_result(result):

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'tool_drafts.dart';
+import 'model_inputs.dart';
 
 import '../api.dart';
 import 'calibration_history.dart';
@@ -57,6 +58,24 @@ class _PlsDialogState extends State<PlsDialog> {
   int _page = 0;
   bool _confirmed = false, _busy = false;
   String _filter = '';
+  final _input = ModelInputFocus();
+
+  @override
+  void dispose() {
+    _input.dispose();
+    super.dispose();
+  }
+
+  ModelChoice get _choice => ModelChoice(
+      english: widget.english, files: _files, roles: _rolesById, levels: _values, groups: _groups,
+      settings: _fields, channel: _channel);
+
+  void _locate(String id, String field) {
+    setState(() {
+      _input.locate(id, field);
+      _error = null;
+    });
+  }
   Map<String, dynamic>? _reviewed, _preview;
   Map? _imported, _draft;
   String? _transfer;
@@ -94,7 +113,7 @@ class _PlsDialogState extends State<PlsDialog> {
     _fixed.clear();
     _groups.clear();
     _values.clear();
-    _filter = '';
+    _filter = ''; _input.filter.clear();
     const defaults = {'analyte': '', 'unit': '', 'lo': '', 'hi': '', 'points': '101',
       'components': '2', 'folds': '3', 'tolerance_pct': '10', 'max_rmsep': ''};
     for (final field in defaults.entries) {
@@ -370,6 +389,14 @@ class _PlsDialogState extends State<PlsDialog> {
         setState(() { _reviewed = options; _preview = reply; _busy = false; _page = 2; });
       }
     } catch (e) {
+      if (mounted && e is FormatException) {
+        if (_page == 0 && !(_locked)) {
+          _input.method(_fields, _signal);
+        } else if (_page == 1) {
+          final issue = _choice.issues.entries.firstOrNull;
+          if (issue != null) _locate(issue.key, issue.value.field);
+        }
+      }
       if (mounted) setState(() { _busy = false; _error = e is FormatException ? e.message : e.toString(); });
     }
   }
@@ -378,7 +405,7 @@ class _PlsDialogState extends State<PlsDialog> {
       Map<String, String>? source, String? id}) {
     final values = source ?? _fields;
     return SizedBox(width: width, child: TextFormField(
-      key: ValueKey('pls-$key'), initialValue: values[id ?? key],
+      key: ValueKey('pls-$key'), focusNode: _input.field(key), initialValue: values[id ?? key],
       decoration: InputDecoration(labelText: title, hintText: hint),
       onChanged: (v) => _edit(() => values[id ?? key] = v),
     ));
@@ -388,7 +415,7 @@ class _PlsDialogState extends State<PlsDialog> {
       {double width = 208}) => SizedBox(width: width, child: InputDecorator(
     decoration: InputDecoration(labelText: label),
     child: DropdownButtonHideUnderline(child: DropdownButton<T>(
-      key: ValueKey('pls-$key'), isExpanded: true, isDense: true, value: value,
+      key: ValueKey('pls-$key'), focusNode: _input.field(key), isExpanded: true, isDense: true, value: value,
       hint: Text(tr('请选择', 'Choose')),
       items: [for (final item in items.entries)
         DropdownMenuItem(value: item.key, child: Text(item.value, overflow: TextOverflow.ellipsis))],
@@ -552,11 +579,15 @@ class _PlsDialogState extends State<PlsDialog> {
   }
 
   Widget _samples() {
-    final shown = _files.where((a) => a['id'] == _anchor ||
-        '${a["name"]} ${_groups[a["id"]] ?? ""}'.toLowerCase().contains(_filter)).toList();
-    final count = _rolesById.values.where((r) => r != 'exclude').length;
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Expanded(child: ListView.builder(key: ValueKey('pls-list-$_filter'),
+    final choice = _choice;
+    final shown = _input.arrange(_files, (a) => a['id'] == _anchor ||
+        '${a["name"]} ${_groups[a["id"]] ?? ""}'.toLowerCase().contains(_filter));
+    final count = choice.selected.length;
+    return ModelSamples(
+      revision: _input.revision,
+      summary: ModelAssignments(choice: choice, locate: _locate),
+      files: ListView.builder(key: _input.revision == 0 ? ValueKey('pls-list-$_filter')
+                  : ValueKey(('pls', _filter, _input.revision)),
         itemCount: shown.length + 1,
         itemBuilder: (_, i) => i == 0 ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (_imported != null)
@@ -573,19 +604,19 @@ class _PlsDialogState extends State<PlsDialog> {
           Text(tr('独立测试须含至少两个浓度。测试误差超限、质控缺失或未通过、超范围或光谱漂移时，不报告相应未知样浓度。',
               'Use at least two independent test levels. Predictions are withheld for failed or missing checks, extrapolation or spectral drift.')),
           const Divider(),
-        ]) : _sample(shown[i - 1]))),
-      Row(children: [
-        Expanded(child: TextField(decoration: InputDecoration(
+        ]) : _sample(shown[i - 1])),
+      filter: Row(children: [
+        Expanded(child: TextField(key: const ValueKey('model-filter'), controller: _input.filter,decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search), hintText: tr('筛选文件或材料组', 'Filter by file or group'), isDense: true),
-          onChanged: (v) => setState(() => _filter = v.trim().toLowerCase()))),
+          onChanged: (v) => setState(() { _input.pinned = null; _filter = v.trim().toLowerCase(); }))),
         const SizedBox(width: 10), Text(tr('已选 $count / 100', 'Selected $count / 100')),
       ]),
-      CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
+      confirm: CheckboxListTile(contentPadding: EdgeInsets.zero, controlAffinity: ListTileControlAffinity.leading,
         dense: true, value: _confirmed,
         title: Text(tr('已核对信号、光程及测量条件，确认材料组独立，重复测量未跨用途。',
             'I checked signal, path length and acquisition conditions. Replicates stay within one group and role.')),
         onChanged: (v) => setState(() { _confirmed = v == true; _error = null; })),
-    ]);
+    );
   }
 
   Widget _review() {
@@ -644,7 +675,7 @@ class _PlsDialogState extends State<PlsDialog> {
                       : tr('退出导入，返回新建', 'Leave import and restore draft'))),
               TextButton(onPressed: _busy ? null : () {
                 if (_page == 0) { Navigator.pop(context); return; }
-                setState(() { _page--; _error = null; _filter = ''; });
+                setState(() { _page--; _error = null; _filter = ''; _input.filter.clear(); });
               }, child: Text(_page == 0 ? tr('取消', 'Cancel') : tr('上一步', 'Back'))),
               FilledButton.icon(key: const ValueKey('pls-next'), onPressed: _busy ? null : _next,
                 icon: Icon(_page == 2 ? Icons.save_outlined : Icons.arrow_forward), label: Text(actions[_page])),

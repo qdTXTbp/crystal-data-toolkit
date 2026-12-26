@@ -1,6 +1,7 @@
 import 'preset_buttons.dart';
 import 'instrument_text.dart';
 import 'package:flutter/material.dart';
+import 'studio_intake.dart';
 import '../api.dart';
 import 'spectrum_task.dart';
 
@@ -269,6 +270,8 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (checking) const LinearProgressIndicator(),
+              if(!checking && data?['source_lines']!=null)
+                IntakePreview(data!,english:widget.english,parsed:false),
               if (!checking && choice != null)
                 PresetButtons(
                     api: widget.api,

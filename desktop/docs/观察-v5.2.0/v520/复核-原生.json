@@ -1,0 +1,249 @@
+{
+  "package": {
+    "SHA256SUMS.txt": {
+      "sha256": "6712e9824da91689bb35a9950ef7753aa8f717662fe89d93acba29b64beb317e",
+      "bytes": 225
+    },
+    "CrystalDataToolkit-v5.2.0-windows-portable.zip": {
+      "sha256": "419178b381f91cf3c6b1386ceb75cc2532681898fbc62e096dfbedd25d9a2e16",
+      "bytes": 109318662
+    },
+    "CrystalDataToolkit-v5.2.0-windows-setup.exe": {
+      "sha256": "05e083ee8c1896217e13c38a8439b7d8a041b661c8c8463e243a68935ae8d104",
+      "bytes": 75111143
+    }
+  },
+  "origins": {
+    "native": {
+      "candidate": "candidate-v5.2.0-of9rhy55",
+      "sha256sums": "6712e9824da91689bb35a9950ef7753aa8f717662fe89d93acba29b64beb317e",
+      "portable_zip": "419178b381f91cf3c6b1386ceb75cc2532681898fbc62e096dfbedd25d9a2e16",
+      "application": "7cd890de3c294a82175d65ab55841d201d23adeb1cf2852cfde5e0e176c7f194",
+      "server": "df9873e2e2e7747f1f59a357a749f3c8eeed4e9e664c9614bbb785d26d47ed6f",
+      "app_so": "9271a1cb5b2acc1c65f59f77e453c48bf8e91a1e0e81c659cdbfffd096d0c0f9",
+      "utc": "2026-12-26T05:56:01.986465+00:00",
+      "os": 26300
+    },
+    "drop": {
+      "candidate": "candidate-v5.2.0-of9rhy55",
+      "sha256sums": "6712e9824da91689bb35a9950ef7753aa8f717662fe89d93acba29b64beb317e",
+      "portable_zip": "419178b381f91cf3c6b1386ceb75cc2532681898fbc62e096dfbedd25d9a2e16",
+      "application": "7cd890de3c294a82175d65ab55841d201d23adeb1cf2852cfde5e0e176c7f194",
+      "server": "df9873e2e2e7747f1f59a357a749f3c8eeed4e9e664c9614bbb785d26d47ed6f",
+      "app_so": "9271a1cb5b2acc1c65f59f77e453c48bf8e91a1e0e81c659cdbfffd096d0c0f9",
+      "utc": "2026-12-26T05:56:01.986465+00:00",
+      "os": 26300
+    },
+    "drop-multi": {
+      "candidate": "candidate-v5.2.0-of9rhy55",
+      "sha256sums": "6712e9824da91689bb35a9950ef7753aa8f717662fe89d93acba29b64beb317e",
+      "portable_zip": "419178b381f91cf3c6b1386ceb75cc2532681898fbc62e096dfbedd25d9a2e16",
+      "application": "7cd890de3c294a82175d65ab55841d201d23adeb1cf2852cfde5e0e176c7f194",
+      "server": "df9873e2e2e7747f1f59a357a749f3c8eeed4e9e664c9614bbb785d26d47ed6f",
+      "app_so": "9271a1cb5b2acc1c65f59f77e453c48bf8e91a1e0e81c659cdbfffd096d0c0f9",
+      "utc": "2026-12-26T05:56:01.986465+00:00",
+      "os": 26300
+    }
+  },
+  "receipts": {
+    "native": {
+      "ready_ms": 1846.3,
+      "desktop": "inactive",
+      "dpi": 240,
+      "client": [
+        3168,
+        1812
+      ],
+      "clicks": [
+        {
+          "ms": 2111.6,
+          "label": "打开拉曼示例\n30 秒看图 · 5 分钟完成峰表",
+          "x": 1444,
+          "y": 1103
+        },
+        {
+          "ms": 3076.0,
+          "label": "预处理",
+          "x": 752,
+          "y": 485
+        },
+        {
+          "ms": 4105.8,
+          "label": "预览",
+          "x": 1579,
+          "y": 395
+        },
+        {
+          "ms": 6575.7,
+          "label": "应用",
+          "x": 1579,
+          "y": 395
+        },
+        {
+          "ms": 7628.0,
+          "label": "找峰",
+          "x": 948,
+          "y": 485
+        },
+        {
+          "ms": 8696.9,
+          "label": "预览",
+          "x": 1579,
+          "y": 395
+        },
+        {
+          "ms": 9808.1,
+          "label": "应用",
+          "x": 1579,
+          "y": 395
+        },
+        {
+          "ms": 10887.0,
+          "label": "归档",
+          "x": 1579,
+          "y": 395
+        }
+      ],
+      "home_ms": 2111.6,
+      "home": [
+        "晶体数据处理工具\nv5.2.0  /  科研工作台",
+        "打开拉曼示例\n30 秒看图 · 5 分钟完成峰表"
+      ],
+      "archive": "已归档 · v2",
+      "archive_ms": 11891.5,
+      "close_ms": 177.8,
+      "exit": 0,
+      "marker": "closed",
+      "verified": {
+        "file": "合成拉曼.csv",
+        "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+        "axis": "拉曼位移 (cm⁻¹)",
+        "prepared": "23719162ba694ecaa1156b4331d89c19",
+        "parent": "23719162ba694ecaa1156b4331d89c19",
+        "peaks": "611625ab020b46f19a4e9255ad2ec1f3",
+        "x": [
+          464.0,
+          608.0
+        ]
+      },
+      "review": []
+    },
+    "drop": {
+      "ready_ms": 2005.3,
+      "desktop": "inactive",
+      "dpi": 240,
+      "client": [
+        3168,
+        1812
+      ],
+      "clicks": [
+        {
+          "ms": 2419.5,
+          "label": "取消",
+          "x": 1970,
+          "y": 1418
+        }
+      ],
+      "home_ms": 2303.1,
+      "home": [
+        "晶体数据处理工具\nv5.2.0  /  科研工作台",
+        "打开拉曼示例\n30 秒看图 · 5 分钟完成峰表"
+      ],
+      "post_drop_ms": 2304.4,
+      "drop_count": 1,
+      "review_ms": 2419.4,
+      "review": [
+        "核对拖入的文件",
+        "隔离验证 · 拉曼谱.csv  ·  UTF-8 BOM  ·  686 B",
+        "原始文件预览 · UTF-8 BOM",
+        "选择测量技术与实际单位",
+        "取消"
+      ],
+      "back_ms": 3153.3,
+      "cancelled": true,
+      "close_ms": 178.2,
+      "exit": 0,
+      "marker": "closed",
+      "verified": {
+        "file": "隔离验证 · 拉曼谱.csv",
+        "size": 686,
+        "sha256": "3a8c077698e38f985617ee963857a9adb2f08882abac71b818e0505bc44e657a",
+        "records": {
+          "projects": 0,
+          "assets": 0,
+          "results": 0,
+          "outputs": 0
+        }
+      }
+    },
+    "drop-multi": {
+      "ready_ms": 1887.8,
+      "desktop": "inactive",
+      "dpi": 240,
+      "client": [
+        3168,
+        1812
+      ],
+      "clicks": [
+        {
+          "ms": 2342.9,
+          "label": "完整文件清单",
+          "x": 1584,
+          "y": 561
+        },
+        {
+          "ms": 3011.3,
+          "label": "取消",
+          "x": 1970,
+          "y": 1556
+        }
+      ],
+      "home_ms": 2222.9,
+      "home": [
+        "晶体数据处理工具\nv5.2.0  /  科研工作台",
+        "打开拉曼示例\n30 秒看图 · 5 分钟完成峰表"
+      ],
+      "post_drop_ms": 2224.9,
+      "drop_count": 2,
+      "review_ms": 2342.8,
+      "review": [
+        "核对拖入的文件",
+        "完整文件清单",
+        "隔离验证 · 拉曼谱.csv  ·  UTF-8 BOM  ·  686 B",
+        "原始文件预览 · UTF-8 BOM",
+        "选择测量技术与实际单位",
+        "取消"
+      ],
+      "list_ms": 3011.2,
+      "list_checked": [
+        "隔离验证 · 拉曼谱.csv",
+        "第二份对照 · 样品 乙.csv"
+      ],
+      "back_ms": 3742.4,
+      "cancelled": true,
+      "close_ms": 162.7,
+      "exit": 0,
+      "marker": "closed",
+      "verified": {
+        "files": [
+          {
+            "file": "隔离验证 · 拉曼谱.csv",
+            "size": 686,
+            "sha256": "3a8c077698e38f985617ee963857a9adb2f08882abac71b818e0505bc44e657a"
+          },
+          {
+            "file": "第二份对照 · 样品 乙.csv",
+            "size": 686,
+            "sha256": "6d44797913074a25994fa6b984d5706d1a6dc86da2a7f7c6b7c34c69ec38a8ba"
+          }
+        ],
+        "records": {
+          "projects": 0,
+          "assets": 0,
+          "results": 0,
+          "outputs": 0
+        }
+      }
+    }
+  }
+}

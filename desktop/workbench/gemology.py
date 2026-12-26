@@ -12,7 +12,32 @@ FIELDS = ("观察者", "测点", "测次", "折射率下限", "折射率上限",
 NUMERIC = {"折射率下限", "折射率上限", "双折射实测值", "相对密度"}
 
 
-def snapshot(values, photo=None):
+def related_sources(store, project, links):
+    # References document the observation. They are not measurement inputs or
+    # scientific confirmation that the linked files describe the same point.
+    from .store import input_record
+    if not isinstance(links, list) or len(links) > 32:
+        raise ValueError("同一观察最多关联 32 份样品原件。")
+    result, seen = [], set()
+    for link in links:
+        key = link.get("id") if isinstance(link, dict) else None
+        if not isinstance(key, str) or key in seen or link.get("project", project) != project:
+            raise ValueError("关联原件重复或样品不匹配，请重新选择。")
+        seen.add(key)
+        try:
+            asset = store.asset(project, key)
+        except LookupError:
+            raise ValueError("关联原件不在该样品中，请重新选择。") from None
+        if asset["kind"] not in {"structure", "gsas_cif", "xrd", "raman", "ir", "uvvis"}:
+            raise ValueError("只能关联同一样品的光谱、CIF 和 XRD。")
+        if link.get("sha256") != asset["sha256"]:
+            raise ValueError("关联原件版本不符，请刷新并重新选择。")
+        proof = input_record(asset)
+        result.append({k: proof[k] for k in ("id", "name", "kind", "sha256")})
+    return result
+
+
+def snapshot(values, photo=None, *, related=None):
     record = {}
     for key in FIELDS:
         text = "" if values.get(key) is None else str(values[key]).strip()
@@ -34,6 +59,8 @@ def snapshot(values, photo=None):
     if not photo and not any(v is not None for k,v in record.items() if k not in FIELDS[:3]):
         raise ValueError("请填写至少一项观察结果。")
     payload = {"fields":record}
+    if related:
+        payload["related"] = related
     if photo:
         from PIL import Image
         path = Path(photo)
@@ -60,6 +87,10 @@ def observation(content):
         warnings.append("相对密度测量方法未记录。")
     data = {"summary":"宝石观察记录 · "+(record["测点"] or "测点未知"), "warnings":warnings,
             "rows":[{"项目":k,"观察值":v} for k,v in record.items()]}
+    if obj.get("related"):
+        data["related"] = obj["related"]
+        for entry in data["related"]:
+            data["rows"].append({"项目": "关联原件", "观察值": f'{entry["name"]} · {entry["sha256"]}'})
     if obj.get("photo"):
         from PIL import Image, ImageOps
         with Image.open(io.BytesIO(base64.b64decode(obj["photo"]))) as image:

@@ -7,7 +7,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .tex_report import standalone, text as latex_escape
 from .app import LABELS, csv_result
 from .store import pack
-from . import plot_marks, spectrum_output
+from . import artwork, plot_marks, spectrum_output
 from .result_tables import display, matrix, report_tables
 
 _RENDER = RLock()
@@ -242,7 +242,7 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         footer = (5 + .65*cfg["font"]*math.ceil(len(view["legend"])/legend_cols)) if cfg["legend"] else 0
         height = size*math.ceil(len(view["panels"])/columns) + footer
     settings = print_settings(cfg)
-    if data.get("_full_spectrum"):
+    if data.get("_full_spectrum") or data.get("workspace"):
         settings["path.simplify"] = False
     with _RENDER, mpl.rc_context(settings):
         paper=data.get("paper_table")
@@ -392,11 +392,10 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 # Only fitted components get a lighter stroke. Comparison series
                 # and background curves retain the chosen physical line width.
                 component = i >= 2 and residual and not reflections and not data.get("comparison")
-                line, = ax.plot(curve["x"], curve["y"], color="#222" if cfg["mono"] else color,
-                                lw=cfg["line"]*(.7 if component else 1), linestyle="-",
+                dash = (0, style["dash"]) if style["dash"] else "-"
+                ink, weight, dash, _ = artwork.stroke(cfg, i, i, color, cfg["line"]*(.7 if component else 1), dash)
+                line, = ax.plot(curve["x"], curve["y"], color=ink, lw=weight, linestyle=dash,
                                 label=("分量" if i==2 else "_") if component else label)
-                if style["dash"]:
-                    line.set_dashes(style["dash"])
                 if i >= 8:
                     line.set_marker(style["marker"])
                     line.set_markersize(3)
@@ -410,10 +409,13 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                     handles.extend(extra)
                     labels.extend(names)
                     right.margins(y=.08)
-                ax.legend(handles,labels,loc="lower center",bbox_to_anchor=(.5,1.01),frameon=False,
-                          fontsize=max(6,cfg["font"]-1),ncol=1 if data.get("sheet_plot") and width<120 else (2 if width<120 else 3))
+                corner = cfg.get("appearance", {}).get("legend", "above")
+                position = (dict(loc="lower center", bbox_to_anchor=(.5, 1.01)) if corner == "above" else
+                            dict(loc="upper " + corner))
+                columns = 1 if corner != "above" or (data.get("sheet_plot") and width<120) else (2 if width<120 else 3)
+                ax.legend(handles, labels, **position, frameon=False, fontsize=max(6,cfg["font"]-1), ncol=columns)
                 ax.margins(y=.08)
-            ax.set_ylabel(data.get("ylabel","相对强度" if reflections else "强度"))
+            ax.set_ylabel(artwork.label(data.get("ylabel","相对强度" if reflections else "强度"), cfg, "y"))
             if data.get("display_offsets") and not cfg["legend"]:
                 for side, axis in (("left", ax), ("right", right)):
                     if axis is not None and any(v["side"] == side for v in data["display_offsets"]):
@@ -428,16 +430,17 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 hkl_axis.set_ylabel("hkl",rotation=0,labelpad=12)
             if residual:
                 lower.axhline(0,lw=.5,color="#999")
-                lower.plot(residual["x"],residual["y"],color="#183850" if not cfg["mono"] else "black",lw=cfg["line"]*.7)
+                ink, weight, dash, _ = artwork.stroke(cfg, "residual", len(curves), "#183850", cfg["line"]*.7)
+                lower.plot(residual["x"],residual["y"],color=ink,lw=weight,linestyle=dash)
                 lower.set_ylabel(residual.get("axis_label","残差"))
                 lower.yaxis.set_major_locator(mpl.ticker.MaxNLocator(3))
-                lower.set_xlabel(data.get("axis","X"))
+                lower.set_xlabel(artwork.label(data.get("axis","X"), cfg, "x"))
                 lower.xaxis.set_major_locator(mpl.ticker.MaxNLocator(5 if width<120 else 8))
             elif reflections:
-                hkl_axis.set_xlabel(data.get("axis","X"))
+                hkl_axis.set_xlabel(artwork.label(data.get("axis","X"), cfg, "x"))
                 hkl_axis.xaxis.set_major_locator(mpl.ticker.MaxNLocator(5 if width<120 else 8))
             else:
-                ax.set_xlabel(data.get("axis","X"))
+                ax.set_xlabel(artwork.label(data.get("axis","X"), cfg, "x"))
                 ax.xaxis.set_major_locator(mpl.ticker.MaxNLocator(5 if width<120 else 8))
             axes_config=data.get("axes",{})
             if gap and gap.mark:
@@ -446,6 +449,8 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 ax.set_xscale("log")
             if axes_config.get("yLog"):
                 ax.set_yscale("log")
+            if data.get("workspace"):
+                ax.set_xlim(*data["workspace"]["range"])
             frame = data.get("plot_limits") if data.get("sheet_plot") else None
             if frame:
                 if not (gap and gap.mark):
@@ -551,6 +556,7 @@ def describe(record, title, cfg, outputs):
         *spectrum_output.caption_lines(record),
         *(["指标 "+pack(data["metrics"])] if data.get("metrics") else []),
         *(["脚注 "+cfg["footnote"]] if "footnote" in cfg else []),
+        *(["图层版式（仅绘制） "+pack(cfg["appearance"])] if cfg.get("appearance") else []),
         f"结果 {record['id']} · 版本 {trace.get('version','未知')} · 引擎 {record['engine']}",
         "参数 "+pack({k:v for k,v in params.items() if k!="provenance"}),
         *(["归一化 "+pack(data["normalization"])] if data.get("normalization") else []),
@@ -753,6 +759,10 @@ def build(record, project_name, options, preview=False):
     batch = record["params"].get("provenance", {}).get("batch", {})
     cfg = style({**batch.get("publication", {}), **options})
     data=spectrum_output.publication_data(record)
+    if "appearance" in options:
+        view = artwork.validate(data, options["appearance"])
+        if view:
+            cfg["appearance"] = view
     if "reverse" not in options and data.get("axes",{}).get("xReverse"):
         cfg["reverse"]=True
     if "mono" not in options and data.get("spectral_view"):
@@ -827,7 +837,9 @@ def build(record, project_name, options, preview=False):
     manifest={"project":record["project"],"result":record["id"],"inputs":source,
               "parent":trace.get("parent"),"version":trace.get("version"),
               "method":record["operation"],"engine":record["engine"],"batch":trace.get("batch"),
-              "style":cfg,"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
+              "style":cfg,"rendering":artwork.rendering(outputs),"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
+    if data.get("workspace"):
+        manifest["workspace"] = data["workspace"]
     if data.get("sheet_plot") and data.get("plot_limits"):
         manifest["plot_limits"] = data["plot_limits"]
     if data.get("display_offsets"):

@@ -28,7 +28,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 </style>
 <body>
 
-<header><div><small>v5.1.0</small><h1>科研算法说明</h1><p>本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。</p></div></header>
+<header><div><small>v5.2.0</small><h1>科研算法说明</h1><p>本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。</p></div></header>
 <main><aside><input type="search" aria-label="检索算法" placeholder="检索公式、单位或方法">
 <output aria-live="polite"></output><nav>
 <a href="#m1">01　光谱坐标、缺测和大文件</a>
@@ -46,6 +46,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <a href="#m13">13　单变量光谱外标与独立质控</a>
 </nav></aside><div>
 <section id="m1"><h2><span>01</span>光谱坐标、缺测和大文件</h2>
+<p>工作台按样品、原件摘要、通道、单位、区间、处理来源和参数核对预览。显示简化不更改计算点。选区导出使用闭区间中的实测点，预处理后的结果须按其自身网格、单位和父记录解释。应用只更新草稿，归档时校验预览摘要。图层样式及界面主题不修改源数组。</p>
 <p>XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。</p>
 <p>普通曲线接受 3–150,000 个采样点、1–32 个强度通道。横坐标严格单调，降序数据连同强度一起反转计算。非有限值、重复或折返坐标会被拒绝。离散索引峰表请按普通表格导入。</p>
 <p>拉曼位移及红外波数用 cm⁻¹，UV–Vis–NIR 波长用正值 nm，粉末 XRD 横坐标用 0–180° 的 2θ。反向显示不会把波数换成波长。</p>
@@ -55,7 +56,7 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p>仪器文本的行号与光谱网格　XYDATA 标记产生内部选列表头，点列沿用文件物理行号。先对原始数据核对 NPOINTS、FIRSTX、LASTX 和有向 DELTAX，再按已选列执行掩蔽或插值。步长比较使用相对容差 0.001、绝对容差 1e-8。导出时按原始列号匹配声明单位，重新核对归档记录并逐行对应。DPT 不自动补充缺失的测量声明。旧版多谱平均、相减和相似度入口要求相同横轴声明和相同坐标网格，方向相反时同步反转信号与横轴。现有入口只取第一条可用信号，需先核对信号种类。见仪器文本练习。</p>
 <p>大谱预览与分析曲线分开处理。导出区间按实测点截取。要继续常规分析，请选出 3–150,000 个实测点后派生曲线，核对记录中的实际端点与来源摘要。不得将显示抽稀点用作全谱分析输入。后台计算与归档分开。取消先于归档生效时，当前结果和派生文件一并撤回。</p>
 <p class="check"><strong>手算核对　</strong>输入 (3,30)、(2,20)、(1,10)，计算序列从 (1,10) 开始。只反转横坐标会使峰与强度错配。</p>
-<footer>实现文件　workbench/analysis.py、workbench/large_spectrum.py、workbench/spectrum_jobs.py、workbench/spectrum_worker.py、workbench/spectrum_output.py、workbench/excel_tables.py、workbench/jws_metadata.py、workbench/beam_correction.py<br>核对入口　tests/test_large_spectrum.py、tests/test_spectrum_jobs.py、tests/test_spectrum_output.py、tests/test_excel_tables.py、tests/test_jasco.py、tests/test_jasco_beam_roles.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/intake.py、workbench/spectrum_workspace.py、workbench/spectrum_workspace_source.py、workbench/spectrum_workspace_export.py、workbench/figure_proof.py、workbench/large_spectrum.py、workbench/spectrum_jobs.py、workbench/spectrum_worker.py、workbench/spectrum_output.py、workbench/excel_tables.py、workbench/jws_metadata.py、workbench/beam_correction.py<br>核对入口　tests/test_studio_intake.py、tests/test_spectrum_workspace.py、tests/test_spectrum_workspace_formats.py、tests/test_figure_proof.py、tests/test_large_spectrum.py、tests/test_spectrum_jobs.py、tests/test_spectrum_output.py、tests/test_excel_tables.py、tests/test_jasco.py、tests/test_jasco_beam_roles.py</footer></section>
 <section id="m2"><h2><span>02</span>尖峰、平滑、基线和导数</h2>
 <p>工作流与批量原谱质检使用单独的保守筛查。对至少七点的拉曼、红外及紫外可见近红外谱，五点中值残差须超过稳健一阶差分噪声的 12 倍且不小于局部幅差的 75%。仅保留连续一至两点、两侧各两点可用、局部最大与最小步距比不超过 1.5，且整段跳变超过两侧四点幅差六倍的候选。不据此删除窄峰或修复读数。</p>
 <p>先校验原件，再检测尖峰。检测至少需 7 点，候选宽度上限为 2 点。标记模式保留读数，修复模式在原坐标上用未标记点线性插值，端点不外推。真实窄峰也可能被标记，须核对重复测量。</p>
@@ -68,11 +69,12 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <section id="m3"><h2><span>03</span>峰表、吸收窗口和面扫描</h2>
 <p>吸光度换算使用原值 A 或 A = −log₁₀(T)，百分数先除以 100。工作流从同一通道换算结果读取吸收窗。自动候选按原吸光度突出度筛查，积分可按端点直线扣底。候选与指定窗口可能重叠，不可重复合计。</p>
 <p>宝石联合对照按原始通道在窗口两端连线扣底，负谷翻转后按梯形积分，保留异号贡献。各组限同技术单谱配对。条件缺失、峰归属未确认或读数有风险时，位置和半高宽差值留空。</p>
-<p>峰表按横坐标升序编号。最小峰距用横轴单位，峰高阈值用百分数。原始读数与扣底后读数分别保留。单点尖峰的宽度分辨率有限。出版图密集处可省略编号，完整记录以峰表为准。</p>
+<p>本机拉曼库按经校验的轴单位及原始或处理状态读取扫描，在参考谱与所选实测谱的共同范围内核对峰位。原谱浏览仅展示参考峰。配对使用已归档峰表或拟合结果，区间外参考峰单列。容差、仪器分辨率及光源会影响命中，不可据此单独鉴定。</p>
+<p>峰表按横坐标升序编号。自动找峰按点数平滑，按突出度排序筛选，保留相隔至少三个采样序号且实际横坐标差达到最小峰距的峰。对不等距采样须核对局部峰形。峰高阈值用百分数。原始读数与扣底后读数分别保留。单点尖峰的宽度分辨率有限。出版图密集处可省略编号，完整记录以峰表为准。</p>
 <p>指定窗口必须在实测范围内且至少含 3 个实测点。仅在边界需要时线性插值。可先扣两端直线，负向吸收选择负峰后翻转符号，再对全窗做有符号梯形积分。一个窗口含多峰时不能把面积归给某单峰。比值分母缺失或为零时应留空。</p>
 <p>面扫描按测点坐标分组，分别映射空间 X、Y、谱轴及强度列。每个测点内不得有重复的谱轴值。核查逐点状态和窗口覆盖，缺测位置不得解释为零强度。</p>
 <p class="check"><strong>手算核对　</strong>波长 500、510、520 nm，透过率 80、60、80 %。选择端点直线和负向吸收，峰高为 20 个百分点，窗口面积为 200 %·nm。</p>
-<footer>实现文件　workbench/analysis.py、workbench/spectral_bands.py、workbench/spectral_map.py、workbench/gem_windows.py、workbench/absorption_bands.py<br>核对入口　tests/test_peak_quality.py、tests/test_spectral_statistics.py、tests/test_gem_windows.py、tests/test_absorption_workflow.py</footer></section>
+<footer>实现文件　workbench/analysis.py、workbench/spectral_bands.py、workbench/spectral_map.py、workbench/gem_windows.py、workbench/absorption_bands.py、workbench/reference.py、workbench/raman_references.py<br>核对入口　tests/test_raman_reference_scope.py、tests/test_peak_quality.py、tests/test_spectral_statistics.py、tests/test_gem_windows.py、tests/test_absorption_workflow.py</footer></section>
 <section id="m4"><h2><span>04</span>峰型、半高宽和拟合面积</h2>
 <p>从已审阅峰表启动拟合时，初始中心取原峰位，高度取突出度，宽度取半高宽。共享宽度取所选半高宽中位数。初值不等于最终测量值。按原件摘要、峰表版本、通道、处理版本和选定峰号追溯。</p>
 <p>单指数背景为 A exp[−k(x−x₀)]，x₀ 是区间最小实测坐标，A、k 均非负，不另加常数。若 k 的局部 95% 区间含零，暂停报告不确定度。自动补入的残差候选峰须独立复核。</p>
@@ -95,13 +97,14 @@ header div,section{padding:0;border:0}section,section[hidden]{display:block;brea
 <p class="check"><strong>手算核对　</strong>两谱 (1,2,3) 与 (3,4,5) 的 Pearson 为 1，但余弦小于 1。两者相差恒定背景。</p>
 <footer>实现文件　workbench/spectral_statistics.py、workbench/spectral_noise.py<br>核对入口　tests/test_spectral_statistics.py、tests/test_spectral_noise.py</footer></section>
 <section id="m7"><h2><span>07</span>晶胞、晶面与配位几何</h2>
+<p>三维测量按所点原子的周期平移和三维坐标计算，不取最短像。A–B–C 的顶点是 B，A–B–C–D 的有向二面角沿 B–C。旧切片和三维测量采用相反的有向角符号约定。复核时保留工具、点序与平移，共线或重合导致的未定义角不能记为零。</p>
 <p>独立位点按显式标签和元素匹配，需人工确认设置、晶轴和原点。以首图晶胞度量对照图减首图的分数坐标差。先用逐分量取整得到距离上界 R，再按 (100)、(010)、(001) 面间距 d 枚举满足 |Δi+nᵢ| ≤ R/d 的整数平移并取最短距离。等距时仅报长度。RMS 为匹配位点距离平方均值的平方根，无占位加权。占位差仅取两份均明确给出的合法值。不展开对称等价点，不拟合结构或传播精修误差。</p>
 <p>以基矢为行组成矩阵 A。晶胞体积取 |det A|，晶向向量为 [u v w] A，晶面法向解 A n = (h,k,l)ᵀ，晶面间距为 1/‖n‖。长度用 Å，体积用 Å³，角度用度。晶面夹角报告 0–90° 的较小夹角。</p>
 <p>按指定中心、半径和元素筛选周期邻位。距离截断仅用来计数。部分占位、未知占位、无序和重合位点可能导致配位数及多面体指标停报。检查 CIF 对称操作、原点、轴设置和占位警告后再跨样品比较。</p>
 <p>同位点混占只画代表原子时，计量仍须累加各物种的占位率。经典 (001) 截段重算混占和分数坐标，保留截段内的笛卡尔位置。衍射使用独立物种位置，同一位置占位率之和超过 1 + 10⁻⁶ 时拒绝计算，不自动归一化。</p>
 <p>键长畸变用平均绝对偏差除以平均长度。体积按邻位凸包计算，只处理 4–16 个非共面邻位。图上旋转、投影与裁切不改变结构参数。</p>
 <p class="check"><strong>手算核对　</strong>边长 5 Å 的立方晶胞体积为 125 Å³，(200) 面间距为 2.5 Å，[010] 位于该面内。</p>
-<footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py、workbench/crystal_views.py、workbench/site_differences.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py、tests/test_site_differences.py</footer></section>
+<footer>实现文件　workbench/lattice.py、workbench/coordination.py、workbench/crystal_section.py、workbench/crystal_views.py、workbench/site_differences.py、workbench/crystal_workspace.py<br>核对入口　tests/test_lattice.py、tests/test_crystal_section.py、tests/test_site_differences.py、tests/test_crystal_workspace.py</footer></section>
 <section id="m8"><h2><span>08</span>粉末 XRD 物相对照与晶胞精修</h2>
 <p>GSAS-II 交换 CIF 逐块解析相与位点。质量分数和标准不确定度按所选量纲同时换算为百分数，如 0.625(4) 对应 62.5% 与 0.4 个百分点。总量偏差超过 0.1 个百分点即拒绝，不作归一化。单波长核对容差 0.00005 Å，仅作文件一致性检查。相名匹配反射表，分数坐标保留原值，缺失标准不确定度留空。未独立复算物相定量或精修协方差。</p>
 <p>单相峰位比对使用完整模拟网格。对每组缩放 s 与零点偏移 b，在实测谱上按 s·2θ + b 线性插值，舍去区间外点，不作外推。双方均先做五点移动平均，再减去约 2° 的移动中值背景，以相关系数选择最佳对齐。端点窗口截短，偶数点取中间两项中的较大者。有效重叠至少 30 点。</p>

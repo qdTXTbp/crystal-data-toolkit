@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>晶体数据处理工具 · v5.1.0 工作台回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5fa;color:#122744;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:1400px;margin:auto;padding:12px 18px}header,nav,.scrub,footer{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+h1{margin:0;font-size:19px;font-weight:650}header{justify-content:space-between}p{margin:0}
+small,footer{font-size:13px;color:#455a74}a{color:#124caa;text-underline-offset:4px}
+button,select{border:1px solid #b4c4da;border-radius:6px;background:white;color:#142e52;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#1559bc}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #cb6105;outline-offset:3px}
+#play{background:#1454b3;border-color:#1454b3;color:white;min-width:83px}
+nav{margin:11px 0}nav a{margin-left:auto}#slider{flex:1;accent-color:#1454b3;min-width:120px}
+#counter{min-width:65px;text-align:right;font-variant-numeric:tabular-nums}
+figure{margin:0;background:#e1e9f3;border:1px solid #cfdae8;border-radius:8px;padding:6px}
+figure a{display:flex;align-items:center;justify-content:center;min-height:170px;height:calc(100vh - 244px);max-height:768px}
+img{display:block;object-fit:contain;width:100%;height:100%}
+.scrub{margin:7px 0;flex-wrap:nowrap}#line{font-size:16px;font-weight:600}footer{justify-content:space-between;margin-top:5px}
+@media(max-width:740px){main{padding:10px}figure a{height:auto}img{height:auto}nav a{margin-left:0}button,select{padding:6px 9px}}
+</style>
+<main>
+<header><h1>晶体数据处理工具 · v5.1.0 工作台</h1><small>Windows · Flutter 调试渲染 · 合成教学样本</small></header>
+<nav aria-label="回放控制">
+<select id="group" aria-label="查看任务"></select>
+<button id="previous">上一帧</button><button id="play">播放</button><button id="next">下一帧</button>
+<a href="记录.json">动作与核验记录</a>
+</nav>
+<figure><a id="open" href="empty-01-home.webp" target="_blank" rel="noopener"><img id="shot" src="empty-01-home.webp" alt="空库工作台首页"></a></figure>
+<div class="scrub"><input id="slider" type="range" min="1" max="41" value="1" aria-label="选择帧"><output id="counter">1 / 41</output></div>
+<p id="line" aria-live="polite"></p>
+<footer><span id="details"></span><span>左右键翻帧 · 点图查看原尺寸 · 每 2.5 秒一帧，时间来自各自的脚本</span></footer>
+<noscript>请打开同目录中的 WebP 图片和记录文件。</noscript>
+</main>
+<script>
+'use strict';
+const frames=[
+  ["空库练习","empty",1,"中文工作台首页，已完成语言设置，研究库为空。","empty-01-home.webp",1112,1366,768],
+  ["空库练习","empty",2,"选择拉曼光谱，建立合成样品。","empty-02-practice.webp",1780,1366,768],
+  ["空库练习","empty",3,"进入预处理，原始光谱共 801 点。","empty-03-prepare.webp",2272,1366,768],
+  ["空库练习","empty",4,"展开背景扣除方式。","empty-04-background.webp",2639,1366,768],
+  ["空库练习","empty",5,"选中端点连线。","empty-05-linear.webp",2995,1366,768],
+  ["空库练习","empty",6,"预览显示处理前后均为 801 点。","empty-06-preview.webp",3714,1366,768],
+  ["空库练习","empty",7,"处理谱另存为新结果。","empty-07-prepared.webp",4382,1366,768],
+  ["空库练习","empty",8,"在处理谱上打开找峰。","empty-08-peaks.webp",4804,1366,768],
+  ["空库练习","empty",9,"检测到 464、608 cm⁻¹ 处的两个峰。","empty-09-result.webp",5438,1366,768],
+  ["空库练习","empty",10,"确认结果表有两行。","empty-10-table.webp",5869,1366,768],
+  ["导入与选区","spectra",5,"按拉曼单位预检 demo.csv，共 600 个采样点。","spectra-05-check.webp",3701,1366,768],
+  ["导入与选区","spectra",7,"打开工作区，原谱标有 449、692 两峰。","spectra-07-open.webp",6814,1366,768],
+  ["导入与选区","spectra",8,"拖选含 55 个采样点的区间，峰表剩一行，主图仍标两个峰。","spectra-08-range.webp",7813,1366,768],
+  ["导入与选区","range",9,"另一次相同拖选后拟合，服务返回 55 点，单峰中心约 450.022 cm⁻¹。","range-09-fit-window.webp",12772,1366,768],
+  ["导入与选区","spectra",10,"绘图页底部触发 3.8 逻辑像素的 Flutter 调试溢出。","spectra-10-chart.webp",9126,1366,768],
+  ["导入与选区","spectra",12,"右栏直接导出 SVG，没有发送选区，文件含全谱 600 点。","spectra-12-direct-svg.webp",11076,1366,768],
+  ["导入与选区","spectra",13,"绘图工作台预览请求带有相同的选区上下限。","spectra-13-studio.webp",11907,1366,768],
+  ["导入与选区","spectra",14,"绘图工作台导出的 SVG 仅含 55 个采样点。","spectra-14-studio-svg.webp",12861,1366,768],
+  ["导入与选区","spectra",17,"导出历史仍只列教学图表包，未新增这三次导出。","spectra-17-history.webp",14456,1366,768],
+  ["导入与选区","spectra",20,"红外模式下可选 b1、b2，b3 为紫外可见光谱。","spectra-20-jcamp.webp",16119,1366,768],
+  ["导入与选区","spectra",21,"选择 b2，整份原始 JCAMP 文件保留。","spectra-21-b2.webp",16552,1366,768],
+  ["样品对照","spectra",31,"三条候选光谱中按来源选择两条，排除另一份同名 demo.csv。","spectra-31-two.webp",23189,1366,768],
+  ["样品对照","spectra",33,"归一化叠加图。强度单位未知，程序没有合并计算原始强度均值。","spectra-33-overlay.webp",24730,1366,768],
+  ["拟合与追溯","raman",13,"拟合弹窗从原谱截取 437.5–485 cm⁻¹ 的 96 个采样点。","raman-13-interval.webp",7150,1366,768],
+  ["拟合与追溯","raman",18,"出版图表预览包含拟合曲线、分量和残差。","raman-18-publisher.webp",9830,1366,768],
+  ["拟合与追溯","raman",21,"展开新图表包，记录指向合成拉曼.csv 的分峰拟合 v2。","raman-21-origin.webp",11791,1366,768],
+  ["拟合与追溯","raman",22,"应用核验项目副本。画面中的路径仅为隔离的教学测试目录。","raman-22-verified.webp",12457,1366,768],
+  ["拟合与追溯","raman",25,"从历史返回同一编号的拟合结果表。","raman-25-record-table.webp",13721,1366,768],
+  ["晶体与 XRD","crystal",8,"依次点选四个原子，显示距离、夹角和二面角。","crystal-08-dihedral.webp",5786,1366,768],
+  ["晶体与 XRD","crystal",10,"故意在 CIF 上调用多相 XRD。界面要求先选择实测谱。","crystal-10-wrong-source.webp",6534,1366,768],
+  ["晶体与 XRD","crystal",14,"改选合成偏移谱，再选教学晶胞作为参考。","crystal-14-reference.webp",8134,1366,768],
+  ["晶体与 XRD","crystal",15,"计算已归档，调试渲染器报告组件键冲突。","crystal-15-archived.webp",9193,1366,768],
+  ["晶体与 XRD","crystal",16,"切换到结果表，读取六条候选反射。","crystal-16-table.webp",9656,1366,768],
+  ["显微标尺与 ROI","micro",8,"通过学习中心进入合成照片练习。","micro-08-photo.webp",5119,1366,768],
+  ["显微标尺与 ROI","micro",14,"用图内 100 μm 标尺校准，点选间距为 199.58 像素。","micro-14-confirmed.webp",7872,1366,768],
+  ["显微标尺与 ROI","micro",24,"在同一标尺下复核 AB 长度 120 μm 与四边形面积 7200 μm²。","micro-24-review.webp",13104,1366,768],
+  ["显微标尺与 ROI","micro",25,"复核后归档。调试渲染器报告组件键冲突。","micro-25-archived.webp",14429,1366,768],
+  ["工作流与工具","spectra",34,"进入科研工作流。","spectra-34-workflow.webp",25509,1366,768],
+  ["工作流与工具","spectra",36,"通过 Ctrl+K 打开命令搜索。","spectra-36-palette.webp",26748,1366,768],
+  ["有效窗口","display",19,"910×512 逻辑窗口。两侧栏仍占位，首屏未命中峰表。","display-19-1366-150.webp",15385,910,512],
+  ["有效窗口","display",20,"683×384 逻辑窗口。纵轴刻度和图标题重叠，Flutter 未报溢出。","display-20-1366-200.webp",15839,683,384]
+];
+const el=id=>document.getElementById(id), group=el('group'), slider=el('slider');
+let i=0, timer=null;
+for (const title of new Set(frames.map(row=>row[0]))) group.add(new Option(title,title));
+slider.max=frames.length;
+function stop(){
+  clearInterval(timer);
+  timer=null;
+  el('play').textContent='播放';
+}
+function show(index){
+  i=Math.min(frames.length-1,Math.max(0,index));
+  const [title,run,step,note,file,ms,w,h]=frames[i];
+  el('shot').src=file;
+  el('shot').alt=note;
+  el('open').href=file;
+  el('line').textContent=note;
+  el('details').textContent=[run+' 第 '+step+' 步',(ms/1000).toFixed(3)+' 秒',w+' × '+h].join('  ·  ');
+  group.value=title;
+  slider.value=i+1;
+  el('counter').textContent=(i+1)+' / '+frames.length;
+  el('previous').disabled=i===0;
+  el('next').disabled=i===frames.length-1;
+  if(i===frames.length-1) stop();
+}
+function go(index){stop();show(index)}
+group.onchange=()=>go(frames.findIndex(row=>row[0]===group.value));
+slider.oninput=()=>go(Number(slider.value)-1);
+el('previous').onclick=()=>go(i-1);
+el('next').onclick=()=>go(i+1);
+el('play').onclick=()=>{
+  if(timer!==null){stop();return}
+  if(i===frames.length-1)show(0);
+  el('play').textContent='暂停';
+  timer=setInterval(()=>show(i+1),2500);
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+document.addEventListener('keydown',e=>{
+  if(e.target===group||e.target===slider||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(e.key==='ArrowLeft')go(i-1);
+  if(e.key==='ArrowRight')go(i+1);
+});
+show(Number(location.hash.slice(1))>0 ? Math.floor(Number(location.hash.slice(1)))-1 : 0);
+</script>
+</html>

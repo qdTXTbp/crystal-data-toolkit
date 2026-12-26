@@ -78,7 +78,9 @@ void main() {
                       },
                       child: const Text('open'))))));
       Future<void> tap(String label) async {
-        final finder = find.text(label).last;
+        final finder = label == '选择晶系及轴设置'
+            ? find.widgetWithText(DropdownButton<String>, label)
+            : find.text(label).last;
         await t.ensureVisible(finder);
         await t.pumpAndSettle();
         await t.tap(finder);

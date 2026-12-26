@@ -15,10 +15,14 @@ import 'geom.dart';
 import 'ui/tool_session.dart';
 import 'ui/tool_windows.dart';
 import 'ui/tool_window_view.dart';
-import 'ui/research_navigation.dart';
+import 'ui/command_registry.dart';
+import 'ui/studio_hub.dart';
+import 'ui/studio_frame.dart';
+import 'ui/studio_controls.dart';
 import 'ui/view_math.dart';
 import 'ui/hit_test.dart';
 import 'ui/api_payloads.dart';
+import 'ui/quick_curve_export.dart';
 import 'ui/mol3d.dart';
 import 'ui/periodic_table.dart';
 import 'ui/molecule3d_view.dart';
@@ -39,6 +43,8 @@ import 'ui/crystal_snapshot.dart';
 import 'ui/mol_editor.dart';
 import 'theme.dart';
 import 'ui/theme_preference.dart';
+
+part 'ui/home_commands.dart';
 
 /// 后端地址。
 ///
@@ -82,89 +88,6 @@ class _CrystalAppState extends State<CrystalApp> {
 }
 
 /// 一次预览的结果：图片字节 + 绘图区几何（缩放/选区都靠它换算）。
-class _PaletteDialog extends StatefulWidget {
-  final Tok tok;
-  final TextEditingController controller;
-  final List<Map<String, Object>> items;
-  final bool english;
-  const _PaletteDialog(
-      {required this.tok, required this.controller, required this.items,this.english=false});
-
-  @override
-  State<_PaletteDialog> createState() => _PaletteDialogState();
-}
-
-class _PaletteDialogState extends State<_PaletteDialog> {
-  String q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final tok = widget.tok;
-    final list = widget.items
-        .where((e) => q.isEmpty ||
-            (e['t'] as String).toLowerCase().contains(q.toLowerCase()))
-        .toList();
-    return Dialog(
-      backgroundColor: tok.panel,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-      child: SizedBox(
-        width: 520,
-        height: 420,
-        child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.all(10),
-            child: TextField(
-              controller: widget.controller,
-              autofocus: true,
-              style: TextStyle(fontSize: 12.5, color: tok.text),
-              decoration: InputDecoration(
-                isDense: true,
-                hintText: widget.english?'Search commands (Ctrl+K)':'输入命令…（Ctrl+K）',
-                hintStyle: TextStyle(fontSize: 12, color: tok.dim2),
-                prefixIcon: Icon(Icons.search, size: 16, color: tok.dim2),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                  borderSide: BorderSide(color: tok.line),
-                ),
-              ),
-              onChanged: (v) => setState(() => q = v),
-              onSubmitted: (_) {
-                if (list.isNotEmpty) Navigator.pop(context, list.first);
-              },
-            ),
-          ),
-          Expanded(
-            child: ListView.builder(
-              itemCount: list.length,
-              itemBuilder: (c, i) {
-                final e = list[i];
-                return InkWell(
-                  onTap: () => Navigator.pop(context, e),
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    child: Row(children: [
-                      Icon(Icons.chevron_right, size: 14, color: tok.dim2),
-                      const SizedBox(width: 6),
-                      Expanded(child:Text(e['t'] as String,
-                          style: TextStyle(fontSize: 12, color: tok.text))),
-                    ]),
-                  ),
-                );
-              },
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.all(8),
-            child: Text(list.isEmpty?(widget.english?'No matches · clear the search to retry':'无匹配项 · 清空后重试或搜索学习中心'):widget.english?'Enter to run · Esc to close':'回车执行第一条 ・ Esc 关闭',
-                style: TextStyle(fontSize: 9.5, color: tok.dim2)),
-          ),
-        ]),
-      ),
-    );
-  }
-}
-
 class Preview {
   Preview(this.png, this.geom);
   final Uint8List png;
@@ -218,7 +141,11 @@ class _HomePageState extends State<HomePage> {
   final _recovery = RecoverySession();
   static const _sessionChannel = MethodChannel('crystal/workspace');
   Future<bool>? _exitWork;
-  int _stage=0;
+  final _studioSignal=ValueNotifier<int>(0);
+  late final _studio=StudioHub(
+    execute:_dispatch,current:_commandContext,report:_notify,isEnglish:()=>_english,
+    context:()=>context,windows:_editors,root:_nativeTools?_preferencesRoot:null);
+  void _shellChange(VoidCallback change)=>setState(change);
   String? _sampleKind;
   Map<String,dynamic>? _projectOrigin, _spectrumOrigin, _geometryPayload;
   late final _windows=ToolWindows((s){if(mounted)_notify(s);});
@@ -241,6 +168,7 @@ class _HomePageState extends State<HomePage> {
         _notify('请先完成正在进行的操作或返回工作台，然后再退出。');
         return false;
       }
+      if(!await _confirmDraftRisks(leaving:true) || !mounted)return false;
       if(!await _windows.shutdown(context))return false;
       await _flushSession();
       approved=true;
@@ -266,6 +194,7 @@ class _HomePageState extends State<HomePage> {
   Map? _startupIssue;
   bool _english=false;
   bool _setupOpen=false;
+  bool _receivingDrop=false;
   bool _research = true;
   GlobalKey<ProjectsState> _library = GlobalKey<ProjectsState>();
 
@@ -369,6 +298,27 @@ class _HomePageState extends State<HomePage> {
   bool _readingTable = false;
   String? _tableOwner;
   PeakSettings _peakSettings = const PeakSettings();
+
+  // A deliberate selection takes priority over zoom. Keep the exact unrounded
+  // endpoints for analysis and export, including the regular figure tab.
+  List<double>? get _curveWindow => sel ?? view;
+  String? _curveVersion;
+  String? get _sourceVersion => _curveVersion ?? _spectrumOrigin?['originHash'] as String?;
+  Map<String, String> get _identityQuery => {
+    'verify': '1',
+    if (_sourceVersion != null) 'source_sha256': _sourceVersion!,
+  };
+
+  void _verifyCurve(Map reply, List<double>? interval) {
+    if (reply.containsKey('window')) checkCurveWindow(reply, interval);
+    final version = reply['source_sha256'] as String?;
+    if (version == null) return;
+    if (_sourceVersion != null && version != _sourceVersion) {
+      throw const FormatException('光谱版本已变化，请重新选择原件。');
+    }
+    _curveVersion = version;
+  }
+
   String get _expectedCurve => '&expected=' + Uri.encodeQueryComponent(active ?? '');
   String get _axisText => _axisLabel.isEmpty || _axisLabel.contains(_xUnit)
       ? (_axisLabel.isEmpty ? _xUnit : _axisLabel)
@@ -417,6 +367,8 @@ class _HomePageState extends State<HomePage> {
 
   void _clearCurveResults() {
     _leaveQuickView();
+    _curveVersion = null;
+    _spectrumOrigin = null;
     ++_previewId;
     ++_peakId;
     ++_tableId;
@@ -562,7 +514,6 @@ class _HomePageState extends State<HomePage> {
   }
   bool serverDown = false;
   final FocusNode keyFocus = FocusNode();
-  final TextEditingController cmdQ = TextEditingController();
   bool advOpen = false;
   bool advGrid = true;
   bool advTitle = true;
@@ -632,6 +583,10 @@ class _HomePageState extends State<HomePage> {
     super.initState();
 
     _sessionChannel.setMethodCallHandler((call) async {
+      if(call.method=='dropFiles'){
+        await _handleDrop(call.arguments);
+        return true;
+      }
       if (call.method != 'prepareClose') throw MissingPluginException();
       return _prepareClose();
     });
@@ -837,6 +792,8 @@ class _HomePageState extends State<HomePage> {
     _exitListener.dispose();
     _recovery.close();
     keyFocus.dispose();
+    _studioSignal.dispose();
+    _studio.dispose();
     super.dispose();
   }
 
@@ -952,10 +909,12 @@ class _HomePageState extends State<HomePage> {
     final source = active;
     if (source == null) return;
     final request = ++_peakId;
-    final query = _peakSettings.analysis(source, sel);
+    final interval = _curveWindow;
+    final query = {..._peakSettings.analysis(source, interval), ..._identityQuery};
     try {
       final j = await api.getJson(ToolCall('/api/peaks', query).url) as Map<String, dynamic>;
       if (!mounted || request != _peakId || active != source) return;
+      _verifyCurve(j, interval);
       setState(() {
         _xUnit = axisUnit(j);
         _axisLabel = j['xlabel']?.toString().trim() ?? '';
@@ -1052,7 +1011,8 @@ class _HomePageState extends State<HomePage> {
 
   Map<String,String> _appliedLabels = const {};
   Map<String,String> _plotOptions() => {
-    ...rangeQuery(view, axis: true),
+    'mode': tab == 2 ? 'figure' : 'spectrum',
+    ...rangeQuery(_curveWindow, axis: true),
     ..._peakSettings.query,
     ..._appliedLabels,
     'grid': advGrid ? '1' : '0',
@@ -1065,7 +1025,6 @@ class _HomePageState extends State<HomePage> {
     'frame': advFrame ? '1' : '0',
   };
 
-  String _viewQuery() => '&${Uri(queryParameters: _plotOptions()).query}';
 
   void _applyAdvanced() {
     try {
@@ -1109,10 +1068,14 @@ class _HomePageState extends State<HomePage> {
     'polar', 'diffraction', 'heatmap', 'ternary',
   ];
 
-  Future<Uint8List?> _safeBytes(String path) async {
+  final _quickChart = QuickChartPreview();
+
+  Future<Uint8List?> _safeBytes(String path, {bool chart = false}) async {
     final request = ++_altId;
     try {
-      final bytes = await api.getBytes(path);
+      final bytes = chart
+          ? await _quickChart.load(api, path, _sourceVersion)
+          : await api.getBytes(path);
       if (!mounted || request != _altId) return null;
       return bytes;
     } catch (e) {
@@ -1257,7 +1220,8 @@ class _HomePageState extends State<HomePage> {
       if (name != 'peaks') (operation ? 'op' : 'name'): name,
       ..._peakSettings.query,
     };
-    var window = sel;
+    var window = name == 'peaks' ? _curveWindow : sel;
+    if (name == 'peaks') query.addAll(_identityQuery);
     try {
       if (multi) {
         query['paths'] = selectedCurves(selected, maximum: pairs.contains(name) ? 2 : null);
@@ -1284,6 +1248,9 @@ class _HomePageState extends State<HomePage> {
       }
       if (name == 'subtract_k') query['k'] = (k ?? substK).toString();
       if (name == 'replace') {
+        if (selected.isEmpty || source != selected.first) {
+          throw const FormatException('请先打开勾选的第一条光谱 A，在 A 上选择要替换的区间。');
+        }
         if (!useSelection) window = manualWindow(_loCtrl.text, _hiCtrl.text) ?? window;
         if (window == null) throw const FormatException('请先拖选要替换的谱段，或填写两个替换端点。');
       }
@@ -1314,6 +1281,7 @@ class _HomePageState extends State<HomePage> {
         note = '${result['rows'] ?? '—'} × ${result['cols'] ?? '—'} · ${result['count'] ?? '—'} 个点位'
             ' · 缺峰 ${result['missing'] ?? '—'}';
       } else if (name == 'peaks') {
+        _verifyCurve(result, window);
         note = '${(result['peaks'] as List?)?.length ?? 0} 个峰 · ${axisUnit(result)}';
       } else if (result['verdict'] != null) {
         note = result['verdict'].toString();
@@ -1568,7 +1536,6 @@ class _HomePageState extends State<HomePage> {
         _invalidateStructure();
         _leaveQuickView();
         _projectOrigin=null;
-        _stage=2;
         _structurePath=paths.first;
         unawaited(_checkArchive(_structurePath));
         cifName = (r['name'] as String?) ?? paths.first.split(RegExp(r'[\\/]')).last;
@@ -1593,7 +1560,7 @@ class _HomePageState extends State<HomePage> {
       return;
     }
     final selection = _selectionId;
-    final interval = sel;
+    final interval = _curveWindow;
     final settings = _peakSettings;
     _notify('正在生成报告 · ${_rangeLabel(interval)}…');
     try {
@@ -1613,17 +1580,31 @@ class _HomePageState extends State<HomePage> {
   Map<String, String> _chartOptions() => chartParameters(
     type: chartKeys[chartType], source: active ?? '',
     title: advTitle ? (_appliedLabels['ttl'] ?? '') : '',
-    window: sel ?? view, selected: pickedPaths, peaks: _peakSettings,
+    window: _curveWindow, selected: pickedPaths, peaks: _peakSettings,
   );
 
-  Future<void> _saveChart(String url) async {
-    final selection = _selectionId;
-    final j = await api.getJson(url);
-    if (!mounted || selection != _selectionId) return;
+  Future<void> _saveChart(String url, {bool workbench = true}) async {
+    final source = Uri.parse(url).queryParameters['expected'];
+    if (source == null || source != active) {
+      throw const FormatException('当前光谱已切换，请重新打开图表。');
+    }
+    String state() => jsonEncode([
+      _selectionId, active, sel, view, tab, chartType, _plotOptions(),
+      pickedPaths.toList(), fitView, _moleculePng != null,
+    ]);
+    final initial = state();
+    bool current() => mounted && initial == state();
+    final path = await exportQuickCurve(
+      context: context, api: api, url: url, current: current,
+      version: () => _sourceVersion, selected: sel != null,
+      workbench: workbench, english: _english,
+      sample: _spectrumOrigin?['originName'] as String? ?? _archiveLabels[source],
+    );
+    if (!current()) return;
     setState(() {
-      _lastExport = (j['path'] ?? j['saved']) as String?;
+      _lastExport = path;
       _lastReport = null;
-      status = '已导出 · ${_lastExport ?? ""}';
+      status = '已导出 · $path';
     });
   }
 
@@ -1645,19 +1626,20 @@ class _HomePageState extends State<HomePage> {
         return;
       }
       final custom = tab == 2 && chartType > 0 && figures.contains(fmt);
-      final interval = fmt == 'peaks' ? sel : (custom || !figures.contains(fmt)) ? sel ?? view : view;
+      final interval = _curveWindow;
       final request = custom
-          ? ToolCall('/api/chart/export', {..._chartOptions(), 'fmt': fmt})
+          ? ToolCall('/api/chart/export', {
+              ..._chartOptions(), 'fmt': fmt, 'chart_preview': _quickChart.stamp,
+            })
           : ToolCall('/api/export', {
-              ...(_plotOptions()..remove('xmin')..remove('xmax')),
+              ..._plotOptions(),
               'fmt': fmt, 'save': '1', 'expected': source,
-              ...rangeQuery(interval, axis: true),
               if (fmt == 'peaks') ...rangeQuery(interval),
             });
-      _notify('导出 ${fmt.toUpperCase()} · ${_rangeLabel(interval)}…');
-      await _saveChart(request.url);
+      _notify('正在核对导出范围…');
+      await _saveChart(request.url, workbench: false);
     } on FormatException catch (e) {
-      _fail(e.message);
+      if (mounted && selection == _selectionId) _fail(e.message);
     } catch (e) {
       if (!mounted || selection != _selectionId) return;
       if (e is ExportCancelled) {
@@ -1692,7 +1674,9 @@ class _HomePageState extends State<HomePage> {
         if (q.containsKey('paths')) {
           _altNote = '${chartNames[chartType]} · 按勾选顺序 ${pickedPaths.length} 条';
         }
-        _alt = _safeBytes(ToolCall('/api/chart', {...q, 'fmt': 'png', 't': '$seq'}).url);
+        _alt = _safeBytes(ToolCall('/api/chart', {
+          ...q, 'fmt': 'png', 't': '$seq',
+        }).url, chart: true);
       } on FormatException catch (e) {
         ++_altId;
         _altErr = e.message;
@@ -1712,24 +1696,20 @@ class _HomePageState extends State<HomePage> {
       geom = null;
       return;
     }
-    final mode = tab == 2 ? 'figure' : 'spectrum';
     final request = ++_previewId;
-    final q = '/api/preview?w=' +
-        w.round().toString() +
-        '&h=' +
-        h.round().toString() +
-        '&mode=' +
-        mode +
-        '&meta=1' +
-        _expectedCurve +
-        _viewQuery() +
-        '&t=' +
-        seq.toString();
+    final interval = _curveWindow;
+    final q = ToolCall('/api/preview', {
+      ..._plotOptions(), ..._identityQuery,
+      'expected': active!, 'meta': '1',
+      'w': '${w.round()}', 'h': '${h.round()}', 't': '$seq',
+    }).url;
+    geom = null;
     _prevErr = '';
     _prev = () async {
       try {
         final m = await api.getJson(q) as Map<String, dynamic>;
         if (!mounted || request != _previewId) return null;
+        _verifyCurve(m, interval);
         final g = PlotGeom.fromJson(m['geom'] as Map<String, dynamic>);
         geom = g;
         return Preview(base64Decode(m['png'] as String), g);
@@ -1751,9 +1731,11 @@ class _HomePageState extends State<HomePage> {
     final ToolCall call;
     final List<double>? interval;
     try {
-      call = fitRequest(source: source, lower: _fitLo.text, upper: _fitHi.text,
+      interval = manualWindow(_fitLo.text, _fitHi.text) ?? _curveWindow;
+      final fit = fitRequest(source: source,
+          lower: interval?.first.toString() ?? '', upper: interval?.last.toString() ?? '',
           count: fitN, shared: fitShare, band: fitBand, requireRange: requireRange);
-      interval = manualWindow(_fitLo.text, _fitHi.text);
+      call = ToolCall(fit.path, {...fit.query, ..._peakSettings.query, ..._identityQuery});
     } on FormatException catch (e) {
       _fail(e.message);
       return;
@@ -1772,14 +1754,16 @@ class _HomePageState extends State<HomePage> {
       fitView = false;
       picked = null;
       sel = interval;
+      _syncWindowFields();
       peaks = [];
       status = '拟合中 · $detail';
     });
-    unawaited(loadPeaks());
+    _redrawCurve();
     try {
       final raw = await api.getJson(call.url);
       if (!current()) return;
       final result = Map<String,dynamic>.from(raw as Map);
+      _verifyCurve(result, interval);
       final image = _resultImage(result);
       final note = 'R² = ${measurementText(result['r2'], digits: 5)} · ${(result['peaks'] as List?)?.length ?? 0} 个峰';
       setState(() {
@@ -1895,8 +1879,46 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _syncWindowFields() {
+    _fitLo.text = _loCtrl.text = sel?.first.toString() ?? '';
+    _fitHi.text = _hiCtrl.text = sel?.last.toString() ?? '';
+  }
+
+  void _redrawCurve() {
+    final box = _lastCanvasSize ?? const Size(1200, 700);
+    _refreshPreview(w: box.width, h: box.height);
+    if (tab == 2 && chartType > 0) _refreshAlt(box.width, box.height);
+    unawaited(loadPeaks());
+  }
+
+  void _changeCurveWindow({List<double>? selection, List<double>? viewport}) {
+    setState(() {
+      final sync = sel != null || selection != null;
+      view = viewport;
+      sel = selection;
+      if (sync) _syncWindowFields();
+      picked = null;
+      fit = null;
+      fitPng = null;
+      fitView = false;
+      peaks = [];
+      ++_fitId;
+      fitting = false;
+      seq++;
+      final scope = sel != null ? '选区' : view == null ? '范围' : '当前视野';
+      status = '预览、找峰与导出 · $scope ${_rangeLabel(_curveWindow)}';
+    });
+    _redrawCurve();
+  }
+
+  bool _selectionLocked() {
+    if (sel == null) return false;
+    _notify('当前选区已锁定。请先清除选区，再缩放或平移。');
+    return true;
+  }
+
   void _zoomAt(Offset local, double factor) {
-    if (fitView) return;
+    if (fitView || _selectionLocked()) return;
     final g = geom;
     if (g == null) return;
     final box = _lastCanvasSize;
@@ -1908,11 +1930,7 @@ class _HomePageState extends State<HomePage> {
     final center = dataX(px, g, view);
     final next = zoomRange(cur, center, factor);
     if (next == cur) return;
-    setState(() {
-      view = next;
-      seq++;
-      _refreshPreview(w: box.width, h: box.height);
-    });
+    _changeCurveWindow(viewport: next);
   }
 
   void _endDrag() {
@@ -1939,19 +1957,16 @@ class _HomePageState extends State<HomePage> {
 
     if (panMode) {
       final shiftPx = b.dx - a.dx;
-      if (shiftPx.abs() < 2) return;
+      if (shiftPx.abs() < 2 || _selectionLocked()) return;
       final cur = view ?? [g.xmin, g.xmax];
-      setState(() {
-        view = panRange(cur, g, shiftPx / fit.scale);
-        seq++;
-        _refreshPreview(w: box.width, h: box.height);
-      });
+      _changeCurveWindow(viewport: panRange(cur, g, shiftPx / fit.scale));
       return;
     }
     if (dx < 6 && dy < 6) {
       // 当作点击：选最近的峰
-      final x = dataX(fit.toImgX(b.dx), g, view);
-      final tol = (view == null ? (g.xmax - g.xmin) : (view![1] - view![0])) / g.pw * 14;
+      final interval = _curveWindow;
+      final x = dataX(fit.toImgX(b.dx), g, interval);
+      final tol = ((interval?.last ?? g.xmax) - (interval?.first ?? g.xmin)) / g.pw * 14;
       final hit = nearestPeak(peaks, x, tol);
       setState(() {
         picked = hit;
@@ -1961,21 +1976,10 @@ class _HomePageState extends State<HomePage> {
       });
       return;
     }
-    final x1 = dataX(fit.toImgX(a.dx), g, view);
-    final x2 = dataX(fit.toImgX(b.dx), g, view);
+    final x1 = dataX(fit.toImgX(a.dx), g, _curveWindow);
+    final x2 = dataX(fit.toImgX(b.dx), g, _curveWindow);
     if (x1 == x2 || !x1.isFinite || !x2.isFinite) return;
-    setState(() {
-      sel = orderedRange(x1, x2);
-      _fitLo.text = _loCtrl.text = sel!.first.toString();
-      _fitHi.text = _hiCtrl.text = sel!.last.toString();
-      picked = null;
-      this.fit = null;
-      peaks = [];
-      ++_fitId;
-      fitting = false;
-      status = '已选 ${_rangeLabel(sel)}（可点「对选区拟合」）';
-    });
-    loadPeaks();
+    _changeCurveWindow(selection: orderedRange(x1, x2), viewport: view);
   }
 
   Size? _lastCanvasSize;
@@ -2011,7 +2015,7 @@ class _HomePageState extends State<HomePage> {
             _ImportFiles: CallbackAction<_ImportFiles>(onInvoke: (_) { _importCurrent(); return null; }),
           },
           child: Focus(
-            focusNode: keyFocus, autofocus: true,
+            focusNode: keyFocus, autofocus: true,onKeyEvent:_studioKey,
             child: Scaffold(
               key: _scaffold,
               backgroundColor: tok.bg,
@@ -2035,13 +2039,13 @@ class _HomePageState extends State<HomePage> {
                     ]))
                   : Column(children: [
                       _topBar(tight),
-                      _tabs(compact),
                       Expanded(child: IndexedStack(
                         sizing: StackFit.expand,
                         index: _research ? 0 : 1,
                         children: [
                           ExcludeFocus(excluding: !_research, child: TickerMode(enabled: _research,
                             child: ProjectsDialog(key: _library, api: api, english: _english,
+                              studio:_studio,onStudioChange:(){if(mounted)_studioSignal.value++;},
                               windows:_editors,onKind:(kind){
                                 if(mounted&&_sampleKind!=kind)setState(()=>_sampleKind=kind);
                               },
@@ -2051,6 +2055,7 @@ class _HomePageState extends State<HomePage> {
                             Expanded(child: Row(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
+                                if(!compact)SizedBox(width:52,child:_quickNavigation(compact)),
                                 if (!compact && _showFiles) SizedBox(width: Dim.left, child: _leftTree()),
                                 Expanded(child: tab == 0 && files.isEmpty
                                   ? DesktopWelcome(english:_english,tok: tok, tutorials: [
@@ -2085,7 +2090,7 @@ class _HomePageState extends State<HomePage> {
     final archive=path==null ? null : _archiveLabels[path]??_tr('核对归档中');
     final filename = path?.split(RegExp(r'[\\/]')).last;
     return DesktopHeader(english:_english,
-      tok: tok, compact: compact,
+      tok: tok, compact: compact,controls:_headerActions(),
       subtitle: _research ? [
         if (_installedVersion?.isNotEmpty == true) 'v$_installedVersion',
         _tr('科研工作台'),
@@ -2108,48 +2113,6 @@ class _HomePageState extends State<HomePage> {
       ],
     );
   }
-
-  List<DesktopAction> _quickActions(bool compact) => [
-    DesktopAction('样品', Icons.science_outlined, _showProjects),
-    DesktopAction('文件', Icons.folder_outlined, () {
-      if (compact) { _scaffold.currentState?.openDrawer(); }
-      else { setState(() => _showFiles = !_showFiles); }
-    }),
-    DesktopAction('参数', Icons.tune, () {
-      if (compact) { _scaffold.currentState?.openEndDrawer(); }
-      else { setState(() => _showInspector = !_showInspector); }
-    }),
-    ...switch (tab) {
-      1 => [
-        DesktopAction('导入 CIF', Icons.add_box_outlined, importCif),
-        if(cifName==null)DesktopAction('三维测量', Icons.view_in_ar_outlined, _openCrystalWalk),
-        DesktopAction('XRD 模拟', Icons.stacked_line_chart, _quickXrd),
-        if(_geom3!=null) DesktopAction('另存当前视角',Icons.add_photo_alternate_outlined,_saveCurrentView),
-        DesktopAction('多面体出版图', Icons.photo_outlined, exportFigure),
-        DesktopAction('导出 CIF', Icons.download_outlined, () => _exportStruct('cif')),
-      ],
-      2 => [
-        DesktopAction('绘图工作台', Icons.bar_chart, _openWorkbench),
-        DesktopAction('导出 SVG', Icons.download_outlined, () => doExport('svg')),
-        DesktopAction('导出 PDF', Icons.picture_as_pdf_outlined, () => doExport('pdf')),
-      ],
-      3 => [
-        DesktopAction('RRUFF 本地检索', Icons.storage_outlined, () => _runRruff()),
-        DesktopAction('搜索命令', Icons.search, openPalette),
-      ],
-      4 => [
-        DesktopAction('分峰拟合', Icons.multiline_chart, runFit),
-        DesktopAction('批处理', Icons.play_circle_outline, startBatch),
-        DesktopAction('分析报告', Icons.description_outlined, makeReport),
-      ],
-      _ => [
-        if (compact) DesktopAction('峰表与数据', Icons.table_rows_outlined, _openPeakTable),
-        DesktopAction('导入文件夹', Icons.create_new_folder_outlined, addFolder),
-        DesktopAction('打开工作表', Icons.table_chart_outlined, _showSheet),
-        DesktopAction('绘图工作台', Icons.bar_chart, _openWorkbench),
-      ],
-    },
-  ];
 
   Future<void> _openPeakTable() async {
     await showDialog<void>(context: context, builder: (dialogContext) => AlertDialog(
@@ -2205,7 +2168,6 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _research = false;
       if(cif)_projectOrigin = reply;
-      _stage=cif?2:1;
     });
     if (cif) await _openCurrentCrystal();
   }
@@ -2231,7 +2193,10 @@ class _HomePageState extends State<HomePage> {
     try{
       final status=await client.postJson(protectionPath,{'action':'catalog'}) as Map;
       if(!mounted||client!=api||_exitWork!=null)return;
-      if(_nativeTools&&!_windows.active)_windows.root=Directory(status['folder']+'/tool-drafts');
+      if(_nativeTools&&!_windows.active){
+        _windows.root=Directory(status['folder']+'/tool-drafts');
+        _library.currentState?.bindDraftFolder();
+      }
       final interrupted=_recovery.begin(status['folder'],tick:tick);
       if(!_recovery.owner)return;
       if(interrupted||status['unreadable']==true){
@@ -2243,13 +2208,45 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<bool> _confirmDraftRisks({required bool leaving}) async {
+    final names = _library.currentState?.flushDraftRisks() ?? const <String>[];
+    if(names.isEmpty)return true;
+    return studioConfirm(context,
+      title:_english ? 'Some changes could not be saved' : '部分编辑尚未安全暂存',
+      body:Text([
+        _english ? 'Return to check the draft location or archive the work. Continuing will lose unsaved edits in these documents.'
+          : '建议返回检查草稿目录或先归档。继续操作会丢失下列文档中未能暂存的编辑。',
+        ...names
+      ].join('\n')),
+      cancel:_english ? 'Return to workspace' : '返回工作台',
+      accept:leaving ? (_english ? 'Discard changes and quit' : '放弃未暂存编辑并退出')
+          : (_english ? 'Switch without saving' : '切换时放弃未暂存编辑'));
+  }
+
+  bool _cannotSwitchData() {
+    if(_windows.active){
+      _notify(_english ? 'Save drafts and close the editor windows before switching data folders.'
+        : '请先保留草稿并关闭编辑窗口，再切换数据目录。');
+      return true;
+    }
+    if(_library.currentState?.working==true || _exitWork!=null || _receivingDrop ||
+        batching || _batchStarting || _structBusy || fitting || _openingCrystal){
+      _notify(_english ? 'Finish the current task or retry saving the sheet draft before switching data folders.'
+        : '请先完成当前任务，或重试暂存表格草稿，再切换数据目录。');
+      return true;
+    }
+    return false;
+  }
+
+  bool _choosingDataRoot=false;
   Future<void> _chooseDataRoot() async {
-    if(_windows.active){_notify('请先保留草稿并关闭编辑窗口，再切换数据目录。');return;}
+    if(_choosingDataRoot || _cannotSwitchData())return;
+    _choosingDataRoot=true;
     try {
       await _library.currentState?.flushLayout();
       if (!mounted) return;
       final current = await api.getJson('/api/desktop/data') as Map<String, dynamic>;
-      if (!mounted) return;
+      if (!mounted || _cannotSwitchData() || !await _confirmDraftRisks(leaving:false) || !mounted) return;
       final result = await showDialog<ReconnectedData>(
         context: context,
         barrierDismissible: false,
@@ -2290,14 +2287,10 @@ class _HomePageState extends State<HomePage> {
       await _beginProtection();
     } catch (e) {
       if (mounted) _fail(_english ? 'Could not switch folders · $e' : '无法切换数据目录 · $e');
+    } finally {
+      _choosingDataRoot=false;
     }
   }
-
-  Widget _tabs(bool compact) => ResearchNavigation(
-    tok:tok,stage:_stage,kind:_research?_sampleKind:tab==1&&_structurePath!=null?'structure':
-        files.where((f)=>f.path==active).firstOrNull?.kind,
-    english:_english,changeStage:(i)=>setState(()=>_stage=i),run:_navigate,
-    windows:_editors,preferences:_nativeTools?File(_preferencesRoot.path+'/navigation.json'):null);
 
   Future<void> _navigate(String action) async {
     switch(action){
@@ -2305,18 +2298,15 @@ class _HomePageState extends State<HomePage> {
       case 'learn':_learning();return;
       case 'library':_switchTab(3);return;
       case 'structure':
-        if (_research && _sampleKind != null) {
+        if (_research && _sampleKind == 'structure') {
           await _library.currentState?.navigate('crystal');
           return;
         }
         _switchTab(1);return;
       case 'data':
-        if (_research && _sampleKind != null) {
-          final curve = const {'ir', 'raman', 'uvvis', 'xrd'}.contains(_sampleKind);
-          await _library.currentState?.navigate(curve ? 'open' : 'source');
-          return;
-        }
-        _switchTab(0);return;
+        if (!_research) await _showProjects();
+        if (mounted) await _library.currentState?.runStudio('data');
+        return;
       case 'open':
       case 'plot':
         if(_research){await _library.currentState?.navigate('open');if(!mounted||_research)return;}
@@ -2346,18 +2336,6 @@ class _HomePageState extends State<HomePage> {
         if(tab!=1&&active!=null){await makeReport();return;}
         _notify('请先打开要报告的光谱。');return;
     }
-    if(!_research&&action!='import'){
-      // Never apply a quick file command to an unrelated background project.
-      if(action=='fit'||action=='peaks'||action=='preprocess'||action=='quant'||action=='pls'||action=='table'||action=='xrd'||action=='color'||action=='section'){
-        final origin=tab==1?_projectOrigin:_spectrumOrigin;
-        if(_library.currentState?.matches(origin,_workspacePath)!=true){
-          _notify('请先将当前原件归档到样品，然后选择对应的分析工具。');
-          await _archiveCurrent();return;
-        }
-      }
-      await _showProjects();
-    }
-    if(action=='import'&&!_research){_importCurrent();return;}
     await _library.currentState?.navigate(action);
   }
 
@@ -3166,12 +3144,14 @@ class _HomePageState extends State<HomePage> {
       _fail('请先选择一条光谱。');
       return;
     }
+    final preview = QuickChartPreview();
     await showDialog<void>(context: context, builder: (c) => WorkbenchDialog(
       initialType: chartKeys[chartType], source: active!,
       selected: pickedPaths.toList(), peaks: _peakSettings,
-      initialWindow: sel ?? view, axisUnit: _xUnit,
+      initialWindow: _curveWindow, axisUnit: _xUnit,
       initialTitle: advTitle ? (_appliedLabels['ttl'] ?? '') : '',
-      loader: api.getBytes, onExportUrl: _saveChart,
+      loader: (url) => preview.load(api, url, _sourceVersion),
+      onExportUrl: (url) => _saveChart('$url&chart_preview=${preview.stamp}'),
     ));
   }
 
@@ -3994,14 +3974,22 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 Positioned(
-                  left: 8,
-                  bottom: 8,
-                  child: Text(
-                    (sel == null ? '滚轮缩放 · Shift 拖动平移 · 拖出选区 · $_xUnit'
-                        : '选区 ${measurementText(sel!.first)} – ${measurementText(sel!.last)} $_xUnit') +
-                        (view == null ? '' : ' · 已缩放'),
-                    style: TextStyle(fontSize: 10, color: tok.dim2),
-                  ),
+                  left: 8, right: 8, bottom: 8,
+                  child: Row(children: [
+                    Expanded(child: Text(
+                      _curveWindow == null
+                          ? '滚轮缩放 · Shift 拖动平移 · 拖出选区 · $_xUnit'
+                          : '预览、找峰与导出 · ${sel == null ? "当前视野" : "选区优先"} '
+                            '${measurementText(_curveWindow!.first, digits: 6)} – '
+                            '${measurementText(_curveWindow!.last, digits: 6)} $_xUnit',
+                      style: TextStyle(fontSize: 10, color: tok.dim2),
+                    )),
+                    if (sel != null)
+                      TextButton(
+                        onPressed: () => _changeCurveWindow(viewport: view),
+                        child: const Text('清除选区'),
+                      ),
+                  ]),
                 ),
               ],
             ),
@@ -4149,106 +4137,8 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  List<Map<String, Object>> _commands() {
-    return [
-      for(final entry in tasks.entries)
-        {'t':entry.value.$1+' · '+entry.value.$2,'r':()=>_navigate(entry.key)},
-      {'t': '语言与可选组件 · 首次启动向导 · Language and components · Setup', 'r': _setup},
-      {'t': '样品与分析记录', 'r': _showProjects},
-      {'t': '科研术语卡 · 归一化 峰面积 拟合误差 匹配分数 离线说明', 'r': () => showResearchTerms(context)},
-      for (final entry in tutorialTitles.entries)
-        {'t': '教学示例 · ${entry.value} · ${const {"raman":"拉曼光谱 寻峰 峰表","xrd":"晶体 衍射 粉末比对 合成谱","gem":"宝石学 相对密度 观察统计"}[entry.key]}',
-         'r': () => _projectDialog(null, tutorialKind:entry.key)},
-      {'t': '项目保护与迁移 · 增量快照 · 项目包', 'r': _protect},
-      {'t': '数据目录', 'r': _chooseDataRoot},
-      if (_research) ...[
-        {'t': '导入数据 · 光谱、CIF 或表格', 'r': _importCurrent},
-        {'t': '检索 · 矿物和参考峰', 'r': () => _switchTab(3)},
-        {'t': '分析 · 光谱处理与批量任务', 'r': () => _switchTab(4)},
-      ],
-      // A project document and a tool file may refer to different samples.
-      // Expose file operations only while their target is visible.
-      if (!_research) ...[
-      {'t': '绘图工作台', 'r': _openWorkbench},
-      {'t': '打开工作表', 'r': _showSheet},
-      {'t': '导入 CIF', 'r': importCif},
-      {'t': 'XRD 模拟', 'r': _quickXrd},
-      {'t': 'RRUFF 本地检索', 'r': _runRruff},
-      {'t': 'ROD 在线检索', 'r': _searchRod},
-      {'t': '添加文件', 'r': addFiles},
-      {'t': '添加文件夹 / 数据包', 'r': addFolder},
-      {'t': '标定曲线（定量）', 'r': runQuant},
-      {'t': '未知鉴定（全库检索）', 'r': () => runTool('identify')},
-      {'t': '批量鉴定', 'r': () => runTool('identify_batch')},
-      {'t': '配对比较', 'r': () => runTool('pair')},
-      {'t': '批量配对', 'r': () => runTool('pair_batch')},
-      {'t': '峰位检索（参考峰表）', 'r': runPeakSearch},
-      {'t': '聚类分析', 'r': () => runTool('cluster')},
-      {'t': '二维成像热图', 'r': () => runTool('map')},
-      {'t': '多谱叠加', 'r': () => runTool('overlay')},
-      {'t': '拼版 A/B/C', 'r': () => runTool('grid')},
-      {'t': '平均光谱', 'r': () => runOp('average')},
-      {'t': '相减 A−B', 'r': () => runOp('subtract')},
-      {'t': '拼接', 'r': () => runOp('concat')},
-      {'t': '相似度矩阵', 'r': () => runOp('similarity')},
-      {'t': '谱段替换', 'r': runReplace},
-      {'t': '峰拟合（选中峰）', 'r': runFit},
-      {'t': '元素周期表（选元素给曲线配色）', 'r': () async {
-          setState(() { _research = false; tab = 2; });
-          final e = await _pickElementBig();
-          if (e != null) _toggleElem(e);
-        }},
-      {'t': '清空元素配色', 'r': () async {
-          setState(() => elemPicked.clear());
-          _refreshPreview(
-              w: _lastCanvasSize?.width ?? 1200,
-              h: _lastCanvasSize?.height ?? 700);
-        }},
-      {'t': '配色：色盲友好 / 莫兰迪 / Nature', 'r': () async {
-          const seq = ['okabe', 'morandi', 'npg', 'tableau', 'mono'];
-          final i = seq.indexOf(advPalette);
-          setState(() => advPalette = seq[(i + 1) % seq.length]);
-          _refreshPreview(
-              w: _lastCanvasSize?.width ?? 1200,
-              h: _lastCanvasSize?.height ?? 700);
-        }},
-      {'t': '切换文件树分组（文件夹 / 格式）', 'r': () async {
-          setState(() => treeMode = treeMode == 'folder' ? 'type' : 'folder');
-        }},
-      {'t': '导出出版图（多面体）', 'r': exportFigure},
-      {'t': '导出多面板图 A/B/C/D', 'r': exportPanels},
-      {'t': '导出旋转 GIF', 'r': exportAnim},
-      {'t': '导出 PNG', 'r': () => doExport('png')},
-      {'t': '导出 SVG', 'r': () => doExport('svg')},
-      {'t': '导出 PDF', 'r': () => doExport('pdf')},
-      {'t': '导出 CSV', 'r': () => doExport('csv')},
-      {'t': '导出 Excel（带图表）', 'r': () => doExport('xlsx')},
-      {'t': '导出峰表 CSV', 'r': () => doExport('peaks')},
-      {'t': '生成 HTML 报告', 'r': makeReport},
-      {'t': '开始批处理', 'r': startBatch},
-      {'t': '查矿物信息库', 'r': searchMineral},
-      ],
-      {'t':'科研助手 · 查功能与参数','r':_researchAssistant},
-      {'t':'学习中心 · 互动课程 · 新手引导','r':_learning},
-      {'t': '使用说明书', 'r': showManual},
-      {'t': '环境自检（数据目录/库/可写）', 'r': showHealth},
-      {'t': '检查更新 · 下载新版本 · 安装包与绿色包', 'r': _showUpdates},
-      if (!_research) {'t': '最近打开', 'r': showRecent},
-      {'t': '打开数据文件夹', 'r': () async {
-        try {
-          await api.getJson('/api/openfolder?which=data');
-        } catch (_) {}
-      }},
-      {'t': '切换主题（浅/深）', 'r': _toggleTheme},
-      {'t': '切换到「结构」页', 'r': () => _switchTab(1)},
-      {'t': '切换到「绘图」页', 'r': () => _switchTab(2)},
-      {'t': '切换到「文件」页', 'r': () => _switchTab(0)},
-    ];
-  }
-
   void _switchTab(int i) {
     if(_research||tab!=i)_leaveQuickView();
-    _stage=const [0,2,3,2,2][i];
     _research = false;
     setState(() {
       tab = i;
@@ -4262,26 +4152,7 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> openPalette() async {
-    cmdQ.clear();
-    if (!mounted) return;
-    final chosen = await showDialog<Map<String, Object>>(
-      context: context,
-      builder: (c) => _PaletteDialog(
-        tok: tok,
-        controller: cmdQ,
-        english:_english,
-        items: _commands().map((item){
-          final label=item['t'] as String;
-          final name=_tr(label);
-          return name==label?item:<String,Object>{...item,'t':'$name · $label'};
-        }).toList(),
-      ),
-    );
-    if (chosen != null) {
-      (chosen['r'] as void Function())();
-    }
-  }
+  Future<void> openPalette() => _studio.directory();
 
   Widget _advCheck(String label, bool value, ValueChanged<bool> onChanged) {
     return Row(children: [
@@ -4544,9 +4415,6 @@ class _HomePageState extends State<HomePage> {
     setState(() => status = msg);
     if(_research&&msg.isNotEmpty){
       ScaffoldMessenger.maybeOf(context)?..hideCurrentSnackBar()..showSnackBar(SnackBar(content:Text(msg)));
-    }
-    if (_research) {
-      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
     }
   }
 
@@ -5002,15 +4870,12 @@ class _HomePageState extends State<HomePage> {
                       // 右栏只有 ~290px，18 族放不下：用可横向滑动的表格，
                       // 单元保持可读字号；要看整张表点「放大」。
                       const SizedBox(height: 4),
-                      SizedBox(
-                        height: 9 * 20,
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          child: PeriodicTableGrid(
-                            cellWidth: 22,
-                            selected: elemPicked.map((e) => e.symbol).toSet(),
-                            onPick: _toggleElem,
-                          ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: PeriodicTableGrid(
+                          cellWidth: 22,
+                          selected: elemPicked.map((e) => e.symbol).toSet(),
+                          onPick: _toggleElem,
                         ),
                       ),
                       Padding(
@@ -5085,7 +4950,7 @@ class _HomePageState extends State<HomePage> {
                   if (active != null && tab != 1 && tab != 3)
                     _section('当前光谱', [
                       _kv('横轴', _axisText),
-                      _kv('范围', _rangeLabel(sel)),
+                      _kv(sel != null ? '选区' : view != null ? '当前视野' : '范围', _rangeLabel(_curveWindow)),
                       _kv('峰阈值', '${_peakSettings.threshold} %'),
                       _kv('最小间距', '${_peakSettings.distance} $_xUnit'),
                     ]),

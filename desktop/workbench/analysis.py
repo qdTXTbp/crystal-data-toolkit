@@ -244,7 +244,10 @@ def inspect(asset):
         return {"cell": st["cell"], "sites": len(st["sites"]), "space_group": st["sg_name"],
                 "warnings": st["warnings"]}
     if kind == "table" and suffix in TEXT:
-        return table_preview(asset)
+        out = table_preview(asset)
+        if (asset.get("mapping") or {}).get("table") is not None:
+            out["mapping"] = asset["mapping"]
+        return out
     if suffix in jcamp.SUFFIXES:
         block, (axis, xs, series) = jcamp.inspect_selection(asset)
         return dict(quality=None, mapping=asset.get("mapping"), source_axis=axis, axis=AXIS[kind],
@@ -294,6 +297,8 @@ def inspect(asset):
 
 
 def table_rows(asset):
+    if asset.get("kind") == "table" and (asset.get("mapping") or {}).get("table") is not None:
+        return (row for _, row in curve_import.records(asset["content"]))
     if asset.get("suffix") == ".xlsx" and asset.get("kind") == "table":
         from .excel_tables import extract
         return iter(extract(asset)[0])

@@ -1,0 +1,2808 @@
+{
+ "original_report_sha256": "f828750e6658c4883f41f9ca0b84b8a8a4c7157cf60a333a7e32b189ef58897b",
+ "scenes": {
+  "StandardDisplay": {
+   "snapshot": "observe52-u6fkycu8",
+   "run": "studioStandardDisplay",
+   "facts": {
+    "frames": 20,
+    "actions": {
+     "home": 1,
+     "key": 1,
+     "tap": 3,
+     "scopeInput": 2,
+     "finishScope": 1,
+     "size": 12
+    },
+    "elapsed_ms": 29246,
+    "alerts": [],
+    "sources": [
+     {
+      "id": "486eaa782e1442b6a0a64cc37e752c82",
+      "name": "合成拉曼.csv",
+      "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+      "kind": "raman",
+      "points": 801
+     },
+     {
+      "id": "65f35bba71454aa5a9668ff5995fbcb5",
+      "name": "demo.csv",
+      "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+      "kind": "raman",
+      "points": 600
+     }
+    ],
+    "results": [
+     {
+      "id": "b4153d4debe54ad7805e54e32f766657",
+      "asset": "486eaa782e1442b6a0a64cc37e752c82",
+      "operation": "peaks"
+     }
+    ]
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home",
+      1366,
+      768
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 62,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 181
+    },
+    {
+     "ms": 527,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 455,
+     "count": 0
+    },
+    {
+     "ms": 666,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 462
+    },
+    {
+     "ms": 673,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 114
+    },
+    {
+     "ms": 861,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 163,
+     "points": []
+    },
+    {
+     "ms": 899,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 6
+    },
+    {
+     "ms": 908,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 16
+    },
+    {
+     "ms": 1385,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1333,
+     "expected": "打开拉曼示例",
+     "matched": true,
+     "png_sha256": "5e555136c9fb9cc1bcf11de1ca02580a7981f2c183b29edd614fe21c300e633e"
+    },
+    {
+     "ms": 1388,
+     "step": 2,
+     "start": "02-example",
+     "action": [
+      "key",
+      "start-demo"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 1596,
+     "step": 2,
+     "api": "/api/desktop/project/tutorial",
+     "action": "start",
+     "kind": "raman",
+     "elapsed_ms": 137
+    },
+    {
+     "ms": 1615,
+     "step": 2,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 12
+    },
+    {
+     "ms": 1737,
+     "step": 2,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 66
+    },
+    {
+     "ms": 2152,
+     "step": 2,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 392
+    },
+    {
+     "ms": 2162,
+     "step": 2,
+     "api": "/api/desktop/spectroscopy/workspace",
+     "action": "read",
+     "elapsed_ms": 151,
+     "points": 801,
+     "range": [
+      300.0,
+      700.0
+     ],
+     "source": {
+      "project": "5127b272ef244f46b19cbaf75a838dbd",
+      "asset": "486eaa782e1442b6a0a64cc37e752c82",
+      "channel": 0,
+      "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+      "parent": null,
+      "x_unit": "cm⁻¹"
+     }
+    },
+    {
+     "ms": 2479,
+     "step": 2,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 290
+    },
+    {
+     "ms": 3344,
+     "step": 2,
+     "frame": "02-example",
+     "elapsed_ms": 1909,
+     "at": [
+      627,
+      467
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "a23eab0473984c6e2ef57cdb097295db1da989068a6287ff75d249bcf464c25e"
+    },
+    {
+     "ms": 3347,
+     "step": 3,
+     "start": "03-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 3993,
+     "step": 3,
+     "frame": "03-intake",
+     "elapsed_ms": 586,
+     "at": [
+      1057,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "ff1674aa0e18ff3f3a3e95a8b02cd8cf7519a9bcc9ea9db359f5adcc704ec940"
+    },
+    {
+     "ms": 3997,
+     "step": 4,
+     "start": "04-checked",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 4130,
+     "step": 4,
+     "api": "/api/pick",
+     "elapsed_ms": 106
+    },
+    {
+     "ms": 4306,
+     "step": 4,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 119
+    },
+    {
+     "ms": 5147,
+     "step": 4,
+     "frame": "04-checked",
+     "elapsed_ms": 1094,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "aa9fb4ec07aeaa412d66e7421854a526e5fb092feaeefea7b3b2bc1ecf8d5ff4"
+    },
+    {
+     "ms": 5150,
+     "step": 5,
+     "start": "05-csv",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5337,
+     "step": 5,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 154
+    },
+    {
+     "ms": 5424,
+     "step": 5,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 38
+    },
+    {
+     "ms": 5653,
+     "step": 5,
+     "api": "/api/desktop/spectroscopy/workspace",
+     "action": "read",
+     "elapsed_ms": 16,
+     "points": 600,
+     "range": [
+      200.0,
+      1098.5
+     ],
+     "source": {
+      "project": "5127b272ef244f46b19cbaf75a838dbd",
+      "asset": "65f35bba71454aa5a9668ff5995fbcb5",
+      "channel": 0,
+      "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+      "parent": null,
+      "x_unit": "cm⁻¹"
+     }
+    },
+    {
+     "ms": 5659,
+     "step": 5,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 195
+    },
+    {
+     "ms": 6717,
+     "step": 5,
+     "frame": "05-csv",
+     "elapsed_ms": 1510,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "c58934ad3a406f197fd389151deaae1787a364934e652a668123605862c9e4a9"
+    },
+    {
+     "ms": 6720,
+     "step": 6,
+     "start": "06-from",
+     "action": [
+      "scopeInput",
+      "scope-low",
+      "407.84267241379314"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 7659,
+     "step": 6,
+     "frame": "06-from",
+     "elapsed_ms": 883,
+     "matched": true,
+     "png_sha256": "e6954a03b2dab222bdc08355aabc740d992f91b07fafc1a812f7e148376885fc"
+    },
+    {
+     "ms": 7663,
+     "step": 7,
+     "start": "07-to",
+     "action": [
+      "scopeInput",
+      "scope-high",
+      "490.4633620689655"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8451,
+     "step": 7,
+     "frame": "07-to",
+     "elapsed_ms": 740,
+     "matched": true,
+     "png_sha256": "001f807ce19d2e6bb07faa5c3b19b3e060cedc2c6f871b4656ba05a862c5d7c8"
+    },
+    {
+     "ms": 8454,
+     "step": 8,
+     "start": "08-selected",
+     "action": [
+      "finishScope"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 9070,
+     "step": 8,
+     "frame": "08-selected",
+     "elapsed_ms": 566,
+     "matched": true,
+     "png_sha256": "3c0d8ce272e02455a6b620ebab209c314b56c080fe103d59a0a1d53232a6c1b4"
+    },
+    {
+     "ms": 9073,
+     "step": 9,
+     "start": "09-2560-100",
+     "action": [
+      "size",
+      2560,
+      1440,
+      2560,
+      1440,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 9820,
+     "step": 9,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 110
+    },
+    {
+     "ms": 11016,
+     "step": 9,
+     "frame": "09-2560-100",
+     "elapsed_ms": 470,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       2560,
+       1440
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        2224.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "ef6573f801d9f09eb31265839ce176094cd07064d4e0591ebfe4d968a833d1ba"
+    },
+    {
+     "ms": 11020,
+     "step": 10,
+     "start": "10-2560-125",
+     "action": [
+      "size",
+      2048,
+      1152,
+      2560,
+      1440,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 11775,
+     "step": 10,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 144
+    },
+    {
+     "ms": 12864,
+     "step": 10,
+     "frame": "10-2560-125",
+     "elapsed_ms": 474,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       2048,
+       1152
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1712.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "7ff0ef2e055cf819ca4299905122e67a39fa4b610ecc336737f08f572b604603"
+    },
+    {
+     "ms": 12868,
+     "step": 11,
+     "start": "11-2560-150",
+     "action": [
+      "size",
+      1706,
+      960,
+      2560,
+      1440,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 13497,
+     "step": 11,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 95
+    },
+    {
+     "ms": 14556,
+     "step": 11,
+     "frame": "11-2560-150",
+     "elapsed_ms": 436,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       1706,
+       960
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1370.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "645770281185717b920ad98d3d481a0e8940e68e48e569b292c2cb1c87140c8d"
+    },
+    {
+     "ms": 14559,
+     "step": 12,
+     "start": "12-2560-200",
+     "action": [
+      "size",
+      1280,
+      720,
+      2560,
+      1440,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 15167,
+     "step": 12,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 100
+    },
+    {
+     "ms": 16274,
+     "step": 12,
+     "frame": "12-2560-200",
+     "elapsed_ms": 416,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       1280,
+       720
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        944.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "618baec3b851d676d9f4e6ba50db83ef64451d1520486786c013b4d0fb7c2278"
+    },
+    {
+     "ms": 16277,
+     "step": 13,
+     "start": "13-1920-100",
+     "action": [
+      "size",
+      1920,
+      1080,
+      1920,
+      1080,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 16877,
+     "step": 13,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 79
+    },
+    {
+     "ms": 17941,
+     "step": 13,
+     "frame": "13-1920-100",
+     "elapsed_ms": 403,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       1920,
+       1080
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1584.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "e1f1fa78d78fe7bf8b846cfd6c8757e74a5239a0545ea9948b9cb4b7a54bbcd7"
+    },
+    {
+     "ms": 17945,
+     "step": 14,
+     "start": "14-1920-125",
+     "action": [
+      "size",
+      1536,
+      864,
+      1920,
+      1080,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 18536,
+     "step": 14,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 84
+    },
+    {
+     "ms": 19597,
+     "step": 14,
+     "frame": "14-1920-125",
+     "elapsed_ms": 414,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       1536,
+       864
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1200.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "b1370707f3b55087b6708e74f1a7b239880a313e3c7d0df5e04776ae5206c9d1"
+    },
+    {
+     "ms": 19600,
+     "step": 15,
+     "start": "15-1920-150",
+     "action": [
+      "size",
+      1280,
+      720,
+      1920,
+      1080,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 20216,
+     "step": 15,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 93
+    },
+    {
+     "ms": 21289,
+     "step": 15,
+     "frame": "15-1920-150",
+     "elapsed_ms": 442,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       1280,
+       720
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        944.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "618baec3b851d676d9f4e6ba50db83ef64451d1520486786c013b4d0fb7c2278"
+    },
+    {
+     "ms": 21292,
+     "step": 16,
+     "start": "16-1920-200",
+     "action": [
+      "size",
+      960,
+      540,
+      1920,
+      1080,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 21844,
+     "step": 16,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 80
+    },
+    {
+     "ms": 22903,
+     "step": 16,
+     "frame": "16-1920-200",
+     "elapsed_ms": 405,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       960,
+       540
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        639.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        936.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "3cd40b4a04d7501a6c0903e58319f217b4fe26fd45b7be267858b8396fa7bcc7"
+    },
+    {
+     "ms": 22906,
+     "step": 17,
+     "start": "17-1366-100",
+     "action": [
+      "size",
+      1366,
+      768,
+      1366,
+      768,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 23505,
+     "step": 17,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 79
+    },
+    {
+     "ms": 24623,
+     "step": 17,
+     "frame": "17-1366-100",
+     "elapsed_ms": 436,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       1366,
+       768
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1030.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "3c0d8ce272e02455a6b620ebab209c314b56c080fe103d59a0a1d53232a6c1b4"
+    },
+    {
+     "ms": 24626,
+     "step": 18,
+     "start": "18-1366-125",
+     "action": [
+      "size",
+      1092,
+      614,
+      1366,
+      768,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 25180,
+     "step": 18,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 81
+    },
+    {
+     "ms": 26299,
+     "step": 18,
+     "frame": "18-1366-125",
+     "elapsed_ms": 404,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       1092,
+       614
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        549.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        756.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "8d443695977147b9705560253875d32a9bb49a43a5214971c2048ac07d29781f",
+     "webp": "StandardDisplay-18-1366-125.webp",
+     "webp_sha256": "e6c63bd9aa039ce611b41e81a08e0cd44b4c24950e53a6325a61e29890165aac"
+    },
+    {
+     "ms": 26302,
+     "step": 19,
+     "start": "19-1366-150",
+     "action": [
+      "size",
+      910,
+      512,
+      1366,
+      768,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 26826,
+     "step": 19,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 79
+    },
+    {
+     "ms": 27824,
+     "step": 19,
+     "frame": "19-1366-150",
+     "elapsed_ms": 399,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       910,
+       512
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        295.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        574.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "b1b021b30295cc8c526501fdaacf1e3d6665be9b603b902212cdd514b60ac2f5",
+     "webp": "StandardDisplay-19-1366-150.webp",
+     "webp_sha256": "99977bc2fe814186728515b0e8fec0ce34fc134dd1d7cb670b6dc7d78105fa92"
+    },
+    {
+     "ms": 27828,
+     "step": 20,
+     "start": "20-1366-200",
+     "action": [
+      "size",
+      683,
+      384,
+      1366,
+      768,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 28267,
+     "step": 20,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 45
+    },
+    {
+     "ms": 29246,
+     "step": 20,
+     "frame": "20-1366-200",
+     "elapsed_ms": 360,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       683,
+       384
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        295.5,
+        121.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "视图",
+       "label_visible": true,
+       "size": [
+        63.5,
+        32.0
+       ],
+       "center": [
+        364.75,
+        121.0
+       ],
+       "opened": true,
+       "modes": [
+        "框选",
+        "缩放",
+        "平移",
+        "复位视野"
+       ],
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "018903b47eb24659d6d425f020d2ae48cd72ce3ceb703fdc5d8b8fe291a30711",
+     "webp": "StandardDisplay-20-1366-200.webp",
+     "webp_sha256": "2f04fba9222c47e82c005a5e3ffdc6c9b215ef70293f8c62b9406d1a0481fc4e"
+    }
+   ],
+   "displayed_version": "5.2.0"
+  },
+  "ExpertDisplay": {
+   "snapshot": "observe52-u6fkycu8",
+   "run": "studioExpertDisplay",
+   "facts": {
+    "frames": 22,
+    "actions": {
+     "home": 1,
+     "tap": 4,
+     "expertMode": 1,
+     "key": 1,
+     "scopeInput": 2,
+     "finishScope": 1,
+     "size": 12
+    },
+    "elapsed_ms": 29451,
+    "alerts": [],
+    "sources": [
+     {
+      "id": "8965655a57214c19b5452b00936233ff",
+      "name": "合成拉曼.csv",
+      "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+      "kind": "raman",
+      "points": 801
+     },
+     {
+      "id": "6c16e83e207542ee8a049c3602e383b8",
+      "name": "demo.csv",
+      "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+      "kind": "raman",
+      "points": 600
+     }
+    ],
+    "results": [
+     {
+      "id": "de627c81f4fb4376990d96d111edd014",
+      "asset": "8965655a57214c19b5452b00936233ff",
+      "operation": "peaks"
+     }
+    ]
+   },
+   "events": [
+    {
+     "ms": 0,
+     "step": 1,
+     "start": "01-home",
+     "action": [
+      "home",
+      1366,
+      768
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 64,
+     "step": 1,
+     "api": "/api/state",
+     "elapsed_ms": 182
+    },
+    {
+     "ms": 535,
+     "step": 1,
+     "api": "/api/cif",
+     "elapsed_ms": 460,
+     "count": 0
+    },
+    {
+     "ms": 684,
+     "step": 1,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 470
+    },
+    {
+     "ms": 692,
+     "step": 1,
+     "api": "/api/desktop/setup",
+     "action": "preferences",
+     "elapsed_ms": 126
+    },
+    {
+     "ms": 866,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "catalog",
+     "elapsed_ms": 148,
+     "points": []
+    },
+    {
+     "ms": 886,
+     "step": 1,
+     "api": "/api/desktop/updates",
+     "action": "startup",
+     "elapsed_ms": 4
+    },
+    {
+     "ms": 896,
+     "step": 1,
+     "api": "/api/desktop/project/protection",
+     "action": "tick",
+     "elapsed_ms": 15
+    },
+    {
+     "ms": 1411,
+     "step": 1,
+     "frame": "01-home",
+     "elapsed_ms": 1358,
+     "expected": "打开拉曼示例",
+     "matched": true,
+     "png_sha256": "5e555136c9fb9cc1bcf11de1ca02580a7981f2c183b29edd614fe21c300e633e"
+    },
+    {
+     "ms": 1414,
+     "step": 2,
+     "start": "02-modes",
+     "action": [
+      "tap",
+      "普通模式"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 1906,
+     "step": 2,
+     "frame": "02-modes",
+     "elapsed_ms": 450,
+     "at": [
+      925,
+      31
+     ],
+     "expected": "专业模式",
+     "matched": true,
+     "png_sha256": "d2b05c5f5b67dd7fed450b409f5144e8aa7de276e7c70772fd3177ad08e14968"
+    },
+    {
+     "ms": 1908,
+     "step": 3,
+     "start": "03-expert",
+     "action": [
+      "expertMode"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 2565,
+     "step": 3,
+     "frame": "03-expert",
+     "elapsed_ms": 616,
+     "at": [
+      894,
+      106
+     ],
+     "expected": "专业模式",
+     "matched": true,
+     "png_sha256": "56c84a6b8be91946ef8f0ce59b5d3baa481b590ca5ee46cc4e152f1c74eefc25"
+    },
+    {
+     "ms": 2568,
+     "step": 4,
+     "start": "04-example",
+     "action": [
+      "key",
+      "start-demo"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 2725,
+     "step": 4,
+     "api": "/api/desktop/project/tutorial",
+     "action": "start",
+     "kind": "raman",
+     "elapsed_ms": 133
+    },
+    {
+     "ms": 2771,
+     "step": 4,
+     "api": "/api/desktop/projects",
+     "elapsed_ms": 12
+    },
+    {
+     "ms": 2868,
+     "step": 4,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 61
+    },
+    {
+     "ms": 3163,
+     "step": 4,
+     "api": "/api/desktop/spectroscopy/workspace",
+     "action": "read",
+     "elapsed_ms": 44,
+     "points": 801,
+     "range": [
+      300.0,
+      700.0
+     ],
+     "source": {
+      "project": "6aedef1302bc4003a6b963ae75620fc4",
+      "asset": "8965655a57214c19b5452b00936233ff",
+      "channel": 0,
+      "sha256": "21a820c429b1548f4682b2db36bfe1ca3630898a46dc2f52795731ecd78a7820",
+      "parent": null,
+      "x_unit": "cm⁻¹"
+     }
+    },
+    {
+     "ms": 3428,
+     "step": 4,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 528
+    },
+    {
+     "ms": 3546,
+     "step": 4,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 68
+    },
+    {
+     "ms": 4374,
+     "step": 4,
+     "frame": "04-example",
+     "elapsed_ms": 1745,
+     "at": [
+      627,
+      467
+     ],
+     "expected": "合成拉曼.csv",
+     "matched": true,
+     "png_sha256": "a4caf1bd2fd0cc12b247178b227bd4eb1b776b2c5168b81805996af6c4d1b0d7"
+    },
+    {
+     "ms": 4377,
+     "step": 5,
+     "start": "05-intake",
+     "action": [
+      "tap",
+      "导入数据"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5015,
+     "step": 5,
+     "frame": "05-intake",
+     "elapsed_ms": 567,
+     "at": [
+      1057,
+      31
+     ],
+     "expected": "导入到 ·",
+     "matched": true,
+     "png_sha256": "1947a452b601b9390d9c9be49ccf606d7b0bf98025b77c60b53f5949be7f7a3f"
+    },
+    {
+     "ms": 5018,
+     "step": 6,
+     "start": "06-checked",
+     "action": [
+      "tap",
+      "拉曼 · cm⁻¹"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 5184,
+     "step": 6,
+     "api": "/api/pick",
+     "elapsed_ms": 118
+    },
+    {
+     "ms": 5342,
+     "step": 6,
+     "api": "/api/desktop/project/check",
+     "kind": "raman",
+     "elapsed_ms": 111
+    },
+    {
+     "ms": 6190,
+     "step": 6,
+     "frame": "06-checked",
+     "elapsed_ms": 1112,
+     "at": [
+      683,
+      270
+     ],
+     "expected": "600 点",
+     "matched": true,
+     "png_sha256": "7b272e5e504790828ff231425d2fb21bb2d1a467fbf8f84e1b2679f96c853251"
+    },
+    {
+     "ms": 6193,
+     "step": 7,
+     "start": "07-csv",
+     "action": [
+      "tap",
+      "确认单位并导入"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 6328,
+     "step": 7,
+     "api": "/api/desktop/project/import",
+     "kind": "raman",
+     "elapsed_ms": 109
+    },
+    {
+     "ms": 6353,
+     "step": 7,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 22
+    },
+    {
+     "ms": 6611,
+     "step": 7,
+     "api": "/api/desktop/spectroscopy/workspace",
+     "action": "read",
+     "elapsed_ms": 17,
+     "points": 600,
+     "range": [
+      200.0,
+      1098.5
+     ],
+     "source": {
+      "project": "6aedef1302bc4003a6b963ae75620fc4",
+      "asset": "6c16e83e207542ee8a049c3602e383b8",
+      "channel": 0,
+      "sha256": "7b846cb168b582a7bda76e4aea1df7d0d643d645656c0b2c81feb44367df0929",
+      "parent": null,
+      "x_unit": "cm⁻¹"
+     }
+    },
+    {
+     "ms": 6619,
+     "step": 7,
+     "api": "/api/desktop/documents",
+     "elapsed_ms": 224
+    },
+    {
+     "ms": 7661,
+     "step": 7,
+     "frame": "07-csv",
+     "elapsed_ms": 1406,
+     "at": [
+      1000,
+      696
+     ],
+     "expected": "demo.csv",
+     "matched": true,
+     "png_sha256": "286f87e0568cf1106cb92f88c13d703d1d6977fbc3e6fe758e1d108b19357a48"
+    },
+    {
+     "ms": 7665,
+     "step": 8,
+     "start": "08-from",
+     "action": [
+      "scopeInput",
+      "scope-low",
+      "407.84267241379314"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 8662,
+     "step": 8,
+     "frame": "08-from",
+     "elapsed_ms": 937,
+     "matched": true,
+     "png_sha256": "ceb3fd1346d422b603f454bcf85ecd974a15807def4c5bb98842f3de809a4495"
+    },
+    {
+     "ms": 8665,
+     "step": 9,
+     "start": "09-to",
+     "action": [
+      "scopeInput",
+      "scope-high",
+      "490.4633620689655"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 9435,
+     "step": 9,
+     "frame": "09-to",
+     "elapsed_ms": 712,
+     "matched": true,
+     "png_sha256": "7860b698f192f9820b8bcef333cae220e30541dd44f8cdb3eefac9f7e3dbd520"
+    },
+    {
+     "ms": 9438,
+     "step": 10,
+     "start": "10-selected",
+     "action": [
+      "finishScope"
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10066,
+     "step": 10,
+     "frame": "10-selected",
+     "elapsed_ms": 572,
+     "matched": true,
+     "png_sha256": "d2d0ac3bdfb12794e4e213a8c8e88244b73ef49d99b02fa98f9a3628f4094608"
+    },
+    {
+     "ms": 10069,
+     "step": 11,
+     "start": "11-2560-100",
+     "action": [
+      "size",
+      2560,
+      1440,
+      2560,
+      1440,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 10918,
+     "step": 11,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 153
+    },
+    {
+     "ms": 12113,
+     "step": 11,
+     "frame": "11-2560-100",
+     "elapsed_ms": 482,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       2560,
+       1440
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        2224.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "1db7f0dd938961b89089b83075a2cac1df2db6cbdfa5a7e9e903766e936eff7f"
+    },
+    {
+     "ms": 12128,
+     "step": 12,
+     "start": "12-2560-125",
+     "action": [
+      "size",
+      2048,
+      1152,
+      2560,
+      1440,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 12807,
+     "step": 12,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 98
+    },
+    {
+     "ms": 13875,
+     "step": 12,
+     "frame": "12-2560-125",
+     "elapsed_ms": 451,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       2048,
+       1152
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1712.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "46d21f98411d7adee65dab6027d70251007c333f9ba0581402ee88e362db06a2"
+    },
+    {
+     "ms": 13878,
+     "step": 13,
+     "start": "13-2560-150",
+     "action": [
+      "size",
+      1706,
+      960,
+      2560,
+      1440,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 14467,
+     "step": 13,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 84
+    },
+    {
+     "ms": 15505,
+     "step": 13,
+     "frame": "13-2560-150",
+     "elapsed_ms": 406,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       1706,
+       960
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1370.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "010bc1595fd549666c09816e04bf2656e88f678aa9d9490febe308464c7f425a"
+    },
+    {
+     "ms": 15508,
+     "step": 14,
+     "start": "14-2560-200",
+     "action": [
+      "size",
+      1280,
+      720,
+      2560,
+      1440,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 16062,
+     "step": 14,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 74
+    },
+    {
+     "ms": 17099,
+     "step": 14,
+     "frame": "14-2560-200",
+     "elapsed_ms": 405,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       2560,
+       1440
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       1280,
+       720
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        944.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "8df03d3dd532461dcd883504ea4d94f6b90936d725b2f19c528d031e77970727"
+    },
+    {
+     "ms": 17102,
+     "step": 15,
+     "start": "15-1920-100",
+     "action": [
+      "size",
+      1920,
+      1080,
+      1920,
+      1080,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 17707,
+     "step": 15,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 92
+    },
+    {
+     "ms": 18754,
+     "step": 15,
+     "frame": "15-1920-100",
+     "elapsed_ms": 391,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       1920,
+       1080
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1584.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "79deddb134c2cae8d752255d214d4a196fd8b5a6ba4b41b3d4ade0348c6c7105"
+    },
+    {
+     "ms": 18757,
+     "step": 16,
+     "start": "16-1920-125",
+     "action": [
+      "size",
+      1536,
+      864,
+      1920,
+      1080,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 19310,
+     "step": 16,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 70
+    },
+    {
+     "ms": 20334,
+     "step": 16,
+     "frame": "16-1920-125",
+     "elapsed_ms": 392,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       1536,
+       864
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1200.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "267a85437b3ee0a035f5bfdd82d6d452aad96e45b02a01b034ddbd21c97950a5"
+    },
+    {
+     "ms": 20337,
+     "step": 17,
+     "start": "17-1920-150",
+     "action": [
+      "size",
+      1280,
+      720,
+      1920,
+      1080,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 20885,
+     "step": 17,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 63
+    },
+    {
+     "ms": 21938,
+     "step": 17,
+     "frame": "17-1920-150",
+     "elapsed_ms": 405,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       1280,
+       720
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        944.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "8df03d3dd532461dcd883504ea4d94f6b90936d725b2f19c528d031e77970727"
+    },
+    {
+     "ms": 21941,
+     "step": 18,
+     "start": "18-1920-200",
+     "action": [
+      "size",
+      960,
+      540,
+      1920,
+      1080,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 22448,
+     "step": 18,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 58
+    },
+    {
+     "ms": 23475,
+     "step": 18,
+     "frame": "18-1920-200",
+     "elapsed_ms": 390,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1920,
+       1080
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       960,
+       540
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        639.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        936.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "95d5922b1cb1c8af2dc084cc6bc6a0b9c9b42089c99ae6257087bf141d6dce1f"
+    },
+    {
+     "ms": 23478,
+     "step": 19,
+     "start": "19-1366-100",
+     "action": [
+      "size",
+      1366,
+      768,
+      1366,
+      768,
+      100
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 24056,
+     "step": 19,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 79
+    },
+    {
+     "ms": 25052,
+     "step": 19,
+     "frame": "19-1366-100",
+     "elapsed_ms": 419,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 100,
+      "logical_px": [
+       1366,
+       768
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        647.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        1030.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "d2d0ac3bdfb12794e4e213a8c8e88244b73ef49d99b02fa98f9a3628f4094608"
+    },
+    {
+     "ms": 25055,
+     "step": 20,
+     "start": "20-1366-125",
+     "action": [
+      "size",
+      1092,
+      614,
+      1366,
+      768,
+      125
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 25565,
+     "step": 20,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 69
+    },
+    {
+     "ms": 26582,
+     "step": 20,
+     "frame": "20-1366-125",
+     "elapsed_ms": 387,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 125,
+      "logical_px": [
+       1092,
+       614
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        549.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        756.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "bd035be33e058b8e7d69100826751414420da413abec5b1016956efd6350c6ae"
+    },
+    {
+     "ms": 26585,
+     "step": 21,
+     "start": "21-1366-150",
+     "action": [
+      "size",
+      910,
+      512,
+      1366,
+      768,
+      150
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 27066,
+     "step": 21,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 54
+    },
+    {
+     "ms": 28048,
+     "step": 21,
+     "frame": "21-1366-150",
+     "elapsed_ms": 387,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 150,
+      "logical_px": [
+       910,
+       512
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        295.5,
+        167.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "谱线图层",
+       "label_visible": false,
+       "size": [
+        48.0,
+        48.0
+       ],
+       "center": [
+        574.0,
+        211.0
+       ],
+       "opened": true,
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "b1b021b30295cc8c526501fdaacf1e3d6665be9b603b902212cdd514b60ac2f5"
+    },
+    {
+     "ms": 28052,
+     "step": 22,
+     "start": "22-1366-200",
+     "action": [
+      "size",
+      683,
+      384,
+      1366,
+      768,
+      200
+     ],
+     "task": "光谱"
+    },
+    {
+     "ms": 28468,
+     "step": 22,
+     "api": "/api/desktop/project",
+     "elapsed_ms": 33
+    },
+    {
+     "ms": 29451,
+     "step": 22,
+     "frame": "22-1366-200",
+     "elapsed_ms": 360,
+     "matched": true,
+     "hittable": [
+      "导入数据",
+      "数据表"
+     ],
+     "toolbar": {
+      "screen_px": [
+       1366,
+       768
+      ],
+      "scale_percent": 200,
+      "logical_px": [
+       683,
+       384
+      ],
+      "run-spectrum.compare": {
+       "hit": true,
+       "name": "叠加",
+       "label_visible": true,
+       "size": [
+        69.0,
+        32.0
+       ],
+       "center": [
+        295.5,
+        121.0
+       ],
+       "opened": true,
+       "returned": true
+      },
+      "spectrum-layers": {
+       "hit": true,
+       "name": "视图",
+       "label_visible": true,
+       "size": [
+        63.5,
+        32.0
+       ],
+       "center": [
+        364.75,
+        121.0
+       ],
+       "opened": true,
+       "modes": [
+        "框选",
+        "缩放",
+        "平移",
+        "复位视野"
+       ],
+       "returned": true
+      }
+     },
+     "commands": [
+      "run-preprocess",
+      "run-peaks",
+      "run-fit",
+      "run-spectrum.compare",
+      "spectrum-layers",
+      "run-spectrum.export",
+      "run-spectrum.preview",
+      "run-spectrum.archive"
+     ],
+     "png_sha256": "018903b47eb24659d6d425f020d2ae48cd72ce3ceb703fdc5d8b8fe291a30711",
+     "webp": "ExpertDisplay-22-1366-200.webp",
+     "webp_sha256": "2f04fba9222c47e82c005a5e3ffdc6c9b215ef70293f8c62b9406d1a0481fc4e"
+    }
+   ],
+   "displayed_version": "5.2.0"
+  }
+ },
+ "snapshots": {
+  "observe52-u6fkycu8": {
+   "utc": "2026-12-26T04:41:41.651917+00:00",
+   "os": 26300,
+   "ui": {
+    "source": "workspace",
+    "dart_files": 178,
+    "tree_sha256": "30deb3c509d7cddd9fc116a3483c3f5116c6ccc3f89328e8c3089da3cb1b54be",
+    "icons": {
+     "bundle": "9f1e37d2bb5793f3e503795fad6192c8489f7fe4c438f46c46e38570e43314e2",
+     "sdk": "d9865b671a09d683d13a863089d8825e0f61a37696ce5d7d448bc8023aa62453"
+    },
+    "flutter": "3.50.1",
+    "harness_sha256": "91ff78eacb3a919af9de0ee77e0274fd3b4494d67fcc7f0e37203a51646ab2ef"
+   },
+   "asset_source": "36cfddbe1e0f932298691f403b9a8e6e70598dc4b56f40c94615ff2bd258472d",
+   "python": "3.15.2",
+   "files": 238,
+   "service_tree_sha256": "67c6c0ae9945744e2ba0bf7255d30a385657bd868ebf5ace2917e7cc4c2ea322"
+  }
+ }
+}

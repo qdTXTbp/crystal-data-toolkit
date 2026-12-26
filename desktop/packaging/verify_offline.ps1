@@ -18,7 +18,7 @@ $sample = 'docs/示例工程/科研工作台-合成示例-v50-8.crystalproject'
 $server = 'CrystalServer/CrystalServer.exe'
 $runner = '晶体数据处理工具.exe'
 # Standalone release pin. build_windows.release_version checks it against pubspec.
-$targetVersion = [version]'5.1.0.0'
+$targetVersion = [version]'5.2.0.0'
 $targetSemVer = $targetVersion.ToString(3)
 $targetRelease = if ($targetSemVer -eq '5.0.0') { '5.0' } else { $targetSemVer }
 $targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })

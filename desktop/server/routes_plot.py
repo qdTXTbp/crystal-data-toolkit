@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """/api/preview | /api/structure"""
 from .core import (preview, structure_png, structure_poly, active_spectrum)
-from .curve_query import options, window
+from .curve_query import check_identity, curve_identity, describe, options, window
 
 
 def _int(q, key, default):
@@ -21,12 +21,17 @@ def _float(q, key, default=None):
 
 def _preview(q):
     path = active_spectrum(q)
-    lo, hi = window(q) or (None, None)
-    return preview(path, _int(q, "w", 1000), _int(q, "h", 640),
-                   q.get("mode", ["spectrum"])[0],
-                   xmin=lo, xmax=hi,
-                   meta=q.get("meta", ["0"])[0] in ("1", "true", "yes"),
-                   extra=options(q))
+    limits, style = window(q), options(q)
+    lo, hi = limits or (None, None)
+    identity = curve_identity(q, path)
+    result = preview(path, _int(q, "w", 1000), _int(q, "h", 640),
+                     q.get("mode", ["spectrum"])[0], xmin=lo, xmax=hi,
+                     meta=q.get("meta", ["0"])[0] in ("1", "true", "yes"),
+                     extra=style)
+    check_identity(path, identity)
+    if isinstance(result, dict):
+        result.update(describe(result.get("xlabel"), limits, style), **identity)
+    return result
 
 
 def structure(q):

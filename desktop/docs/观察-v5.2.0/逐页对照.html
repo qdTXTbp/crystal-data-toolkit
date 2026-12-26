@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' file:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>v5.1.0 与 v5.2.0 工作台逐页对照</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5fa;color:#122744;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+main{max-width:2800px;margin:auto;padding:18px}nav,header,footer{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,footer{justify-content:space-between}h1,h2,p{margin:0}h1{font-size:20px}h2{font-size:16px}
+nav{margin:15px 0 10px}nav label{display:inline-flex;align-items:center;gap:8px}
+button,select{border:1px solid #b4c4da;border-radius:6px;background:white;color:#142e52;padding:7px 14px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:#1559bc}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid #cb6105;outline-offset:3px}
+small,footer{font-size:13px;color:#455a74}a{color:#124caa;text-underline-offset:4px}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:14px 0}
+figure{background:white;padding:10px;border:1px solid #cfdae8;border-radius:8px;margin:0}
+img{display:block;width:100%;height:auto;margin:10px 0}
+#note{background:#e5eefc;border-left:4px solid #1559bc;padding:10px 12px}
+@media(max-width:990px){main{padding:10px}section{grid-template-columns:1fr}button,select{padding:6px 9px}}
+</style>
+<main>
+<header><h1>工作台逐页对照</h1><small>Windows · 本地服务 · Flutter 调试渲染</small></header>
+<nav>
+<label>界面<select id="route"></select></label>
+<button id="prev">上一页</button><button id="next">下一页</button>
+<label>新版<select id="mode"><option>普通模式</option><option>专业模式</option></select></label>
+<output id="pos"></output>
+</nav>
+<p id="note" aria-live="polite"></p>
+<section>
+<figure><h2>v5.1.0</h2><a id="left" href="v510/回放.html" target="_blank" rel="noopener"><img id="before" alt="旧版界面"></a><figcaption id="a"></figcaption></figure>
+<figure><h2 id="version">v5.2.0 开发快照</h2><a id="right" href="v520/回放.html" target="_blank" rel="noopener"><img id="after" alt="新版界面"></a><figcaption id="b"></figcaption></figure>
+</section>
+<footer><span>点图片打开对应回放。两版均使用独立测试库，脚本计时不能代替真人计时。</span><a href="README.md">测量口径和边界</a></footer>
+<noscript>请打开 v510 和 v520 文件夹中的无损 WebP 图。</noscript>
+</main>
+<script>
+'use strict';
+const rows=[
+ [
+  "工作台首页",
+  "两侧均为完成语言设置后的空库。专业模式由普通模式首页切换。",
+  [
+   1,
+   "empty-01-home.webp",
+   "中文工作台首页，已完成语言设置，研究库为空。"
+  ],
+  [
+   1,
+   "StandardRaman-01-home.webp",
+   "普通模式首页，隔离库为空，语言已设为中文。"
+  ],
+  [
+   70,
+   "ExpertRaman-03-expert.webp",
+   "通过首页模式菜单切换为专业模式。"
+  ]
+ ],
+ [
+  "导入 JCAMP",
+  "同一份三块 JCAMP。观察新版选择 b2 后的原件、单位及数据块信息。",
+  [
+   21,
+   "spectra-21-b2.webp",
+   "选择 b2，整份原始 JCAMP 文件保留。"
+  ],
+  [
+   22,
+   "StandardIntake-09-ir.webp",
+   "读取 b2，13 点。原件仍为完整三块文件。"
+  ],
+  [
+   72,
+   "ExpertIntake-11-ir.webp",
+   "红外 JCAMP 选择 b2。"
+  ]
+ ],
+ [
+  "双样品叠加",
+  "旧版用归一化处理单位不明的原件。新版示例为另一份填写了强度单位的样品。未填写时另有拦截测试。",
+  [
+   23,
+   "spectra-33-overlay.webp",
+   "归一化叠加图。强度单位未知，程序没有合并计算原始强度均值。"
+  ],
+  [
+   24,
+   "StandardCompare-14-source.webp",
+   "叠加两份不同样品，分别为 600 和 801 点。"
+  ],
+  [
+   73,
+   "ExpertCompare-16-source.webp",
+   "叠加原始样品与另一份教学光谱。"
+  ]
+ ],
+ [
+  "基线与找峰",
+  "相同的合成拉曼谱、端点连线和两峰。核对结果表与处理谱来源。",
+  [
+   10,
+   "empty-10-table.webp",
+   "确认结果表有两行。"
+  ],
+  [
+   9,
+   "StandardRaman-09-archive.webp",
+   "归档为找峰 v2，上游为此次预处理结果。"
+  ],
+  [
+   71,
+   "ExpertRaman-11-archive.webp",
+   "专业模式下完成预处理与找峰归档。"
+  ]
+ ],
+ [
+  "选区拟合",
+  "同一教学原谱的 437.5–485 cm⁻¹ 区间，96 个点。对照弹窗与工作台内的局部拟合。",
+  [
+   24,
+   "raman-13-interval.webp",
+   "拟合弹窗从原谱截取 437.5–485 cm⁻¹ 的 96 个采样点。"
+  ],
+  [
+   27,
+   "StandardFit-07-preview.webp",
+   "局部拟合预览。峰中心 464.0051 cm⁻¹，残差 96 点。"
+  ],
+  [
+   74,
+   "ExpertFit-09-preview.webp",
+   "96 点局部拟合预览。"
+  ]
+ ],
+ [
+  "四点测角",
+  "旧版为教学晶胞，新版为已知几何的四点参考。只对照选点方式和读数位置。",
+  [
+   29,
+   "crystal-08-dihedral.webp",
+   "依次点选四个原子，显示距离、夹角和二面角。"
+  ],
+  [
+   39,
+   "StandardCrystal1366-16-fourth.webp",
+   "在同一模型点选四个原子，二面角 −45°。"
+  ],
+  [
+   75,
+   "ExpertCrystal1366-18-fourth.webp",
+   "专业模式下选取四点核验二面角。"
+  ]
+ ],
+ [
+  "显微测量",
+  "同一张标尺教学图。左侧为学习中心练习，右侧为主工作台显微编辑器。长度均为 120 μm，四边形投影面积均为 7200 μm²。",
+  [
+   36,
+   "micro-24-review.webp",
+   "在同一标尺下复核 AB 长度 120 μm 与四边形面积 7200 μm²。"
+  ],
+  [
+   87,
+   "StandardMicro1366-25-calculated.webp",
+   "沿 AB 取线段并按 4 个原图像素位置点出 ROI，复核长度 120 μm、投影面积 7200 μm²。"
+  ],
+  [
+   90,
+   "ExpertMicro1366-27-calculated.webp",
+   "专业模式完成同一张合成标尺图的长度和投影面积测量。"
+  ]
+ ],
+ [
+  "多相 XRD",
+  "旧版采用教学偏移谱，新版采用合成铝镍谱。核对应看到的图、表及对照关系。",
+  [
+   33,
+   "crystal-16-table.webp",
+   "切换到结果表，读取六条候选反射。"
+  ],
+  [
+   44,
+   "StandardAlNi1366-05-archived.webp",
+   "归档 13 组反射，核对 GSAS-II 本地参考。"
+  ],
+  [
+   77,
+   "ExpertAlNi1366-07-archived.webp",
+   "铝镍合成谱双相对照归档。"
+  ]
+ ],
+ [
+  "选区 SVG",
+  "两版选择完全相同的 55 个点。旧版直接 SVG 含 600 点，新版直接 SVG 与 CSV 均含 55 点，核验可回到原选区。",
+  [
+   16,
+   "spectra-12-direct-svg.webp",
+   "右栏直接导出 SVG，没有发送选区，文件含全谱 600 点。"
+  ],
+  [
+   36,
+   "StandardExport-21-inspect-scope.webp",
+   "重新打开导出预检，原始请求上下限及实际采样范围均一致。"
+  ],
+  [
+   78,
+   "ExpertExport-23-inspect-scope.webp",
+   "核验路径并定位后，预检仍为 55 点。"
+  ]
+ ],
+ [
+  "出版图表",
+  "旧版是单图出版工作台，新版为两项结果排版。单图与样品报告见新版逐帧回放。",
+  [
+   25,
+   "raman-18-publisher.webp",
+   "出版图表预览包含拟合曲线、分量和残差。"
+  ],
+  [
+   51,
+   "StandardPanels-13-preview-panels.webp",
+   "拟合与找峰两项结果加入多子图。"
+  ],
+  [
+   79,
+   "ExpertPanels-16-choose.webp",
+   "复核双面板图及保存位置。"
+  ]
+ ],
+ [
+  "工作流",
+  "旧版从工具按钮进入，新版通过 Ctrl+K 输入旧名“图形流程”。",
+  [
+   38,
+   "spectra-34-workflow.webp",
+   "进入科研工作流。"
+  ],
+  [
+   59,
+   "StandardDirectory-05-workflow.webp",
+   "进入与刚才所选原件关联的工作流。"
+  ],
+  [
+   83,
+   "ExpertDirectory-07-workflow.webp",
+   "用旧名打开科研工作流，复查流程节点。"
+  ]
+ ],
+ [
+  "工具查找",
+  "旧版命令面板与新版工具目录。新版输入旧名“物相对照”，可看到该命令要求的技术和单位。",
+  [
+   39,
+   "spectra-36-palette.webp",
+   "通过 Ctrl+K 打开命令搜索。"
+  ],
+  [
+   61,
+   "StandardDirectory-09-phases.webp",
+   "用“物相对照”搜索多相 XRD。当前原件为拉曼谱，界面提示需要粉末衍射谱。"
+  ],
+  [
+   84,
+   "ExpertDirectory-11-phases.webp",
+   "搜索旧名“物相对照”，查看所需数据类型和横轴。"
+  ]
+ ],
+ [
+  "683 × 384 窗口",
+  "1366 × 768 折算为 200%。两版均打开 demo.csv。新版可直接点开叠加和视图，下方显示当前选区 55 点与两条提醒。",
+  [
+   41,
+   "display-20-1366-200.webp",
+   "683×384 逻辑窗口。纵轴刻度和图标题重叠，Flutter 未报溢出。"
+  ],
+  [
+   67,
+   "StandardDisplay-20-1366-200.webp",
+   "683×384。下方可见 55 点选区和两条提醒。上方保留来源、叠加和视图入口。"
+  ],
+  [
+   82,
+   "ExpertDisplay-22-1366-200.webp",
+   "专业模式 683×384。范围与提醒在图下方，“全部文档”可找到当前原件和关闭命令。"
+  ]
+ ]
+];
+const el=id=>document.getElementById(id),route=el('route'),mode=el('mode');
+for(const row of rows)route.add(new Option(row[0]));
+function setSide(img,link,caption,sub,[page,file,detail]){
+  el(img).src=sub+'/'+file;
+  el(img).alt=detail;
+  el(link).href=sub+'/回放.html#'+page;
+  el(caption).textContent=detail;
+}
+function show(index){
+  index=Math.max(0,Math.min(index,rows.length-1));
+  const row=rows[index];
+  route.selectedIndex=index;
+  el('note').textContent=row[1];
+  el('pos').textContent=(index+1)+' / '+rows.length;
+  el('prev').disabled=index===0;
+  el('next').disabled=index===rows.length-1;
+  el('version').textContent='v5.2.0 开发快照 · '+mode.value;
+  setSide('before','left','a','v510',row[2]);
+  setSide('after','right','b','v520',row[3+mode.selectedIndex]);
+}
+route.onchange=mode.onchange=()=>show(route.selectedIndex);
+el('prev').onclick=()=>show(route.selectedIndex-1);
+el('next').onclick=()=>show(route.selectedIndex+1);
+show((parseInt(location.hash.slice(1),10)||1)-1);
+</script>
+</html>

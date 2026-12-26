@@ -1182,3 +1182,42 @@ GET `/api/pick?kind=pls_model` 返回单选 JSON 的 paths。POST `/api/desktop/
 ### Windows 独立编辑器
 
 同一桌面程序的 `--research-window-v1` 是内部入口。启动参数不含样品数据和服务凭据。通过父子进程管道传递以 `RESEARCH1 ` 开头的 UTF-8 单行 JSON。主窗口处理请求编号、允许的操作、结果归属与版本核对，代发归档和出版请求。正常退出先确认草稿，再逐个检查 `freeze/frozen`，处理失败时发 `resume`。编辑器返回 `finished` 后只更新仍匹配的上下文。协议未对外开放端口。
+
+## v5.2.0 · 样品工作台
+
+沿用本机服务、调用凭据和项目库。一个请求只以显式选定的项目、原件和版本为输入。切换标签、勾选批量清单、固定对照、显隐图层彼此独立。下表中的路径均相对于 `/api/desktop/`，方法为 POST。
+
+| 路径 | 主要输入 | 结果与限制 |
+| --- | --- | --- |
+| `documents/inspect` | `path`、`mode=text` 或 `table` | 只读检查分隔文本，返回 SHA-256、字节数、编码、物理行和解析样本。工作表模式另含行列数、空值、非有限值、列统计与前五条列数异常。使用专用入口核对 XLSX、仪器谱块、照片和 CIF |
+| `project/import` | 原有 `project,paths,kind`，可选 `reviewed_files`、`table_selections` | 每批 1–500 个文件。前者按完整路径映射预览过的原件摘要，变更时该件失败。后者只用于普通表格，必须覆盖每个分隔文本文件。逐件检查错误，不以部分完成代表整批成功 |
+| `spectroscopy/workspace` | `action,project,asset,request_id` 等 | [完整请求、返回值和例子](光谱工作区接口.md)。按原件、通道、父版本、物理量、区间和方法核验请求与输出。应用在前端更新草稿，归档时以复核摘要重算并校验。原始文件保持不变 |
+| `project/reference` | `action=browse` 或 `match`，`project,query` | 浏览传拉曼 `source,range` 或归档预处理 `result`。匹配只接受已归档的找峰或拟合版本 `result`，`tolerance` 为 0.01–50 cm⁻¹，默认 3。核对双方实际交集，报告剔除项、激光条件、来源和限制。不输出自动鉴定 |
+| `figures/proof` | `kind,project,action`，依步骤补充版本、版式和回执 | 冻结结果、核对范围和输出、由本机用户选址并明确确认。与工作流报告的衔接见下文 |
+
+### 分隔文本的列定义
+
+`table_selections` 以每份文件的路径为键。值含 `sha256`、布尔值 `header`、数组 `columns`，每列只能含 `role` 和 `unit`。列角色为普通、X、Y、右Y、Z、误差、标签、分组或备注，至多一个公共 X，单位最多 48 字符，未知单位留空。最多 150001 行、128 列、300 万格，仍需通过工作表完整性校验。源文本预览行号对应物理行，表头选择和列声明属于导入说明，不改写文件。缺失项不当作零。
+
+### 确认图表与报告
+
+1. 对 `publication`、`panels`、`report` 请求 `action=preview`。单图取 `results` 中唯一版本，多子图由 `options.panels` 逐项指定结果，报告列清要包含的版本。服务端读取项目冻结数据和参数，返回 `revision`、清单及按类型提供的预览。工作流 `workflow` 从 `workflows/groups` 的报告预览取 `delivery_review`，无需向图表接口再次请求预览。
+2. 用同一 `project,kind,revision` 发 `choose`，在本机系统对话框选择保存位置。返回外部路径、一次性 `ticket`、有效秒数。保存路径不能由请求体指定。令牌只在当前服务内存有效，绑定数据目录、库、项目、类型、修订号与目标父目录，最长 600 秒，最多保留 64 个。
+3. 用户核对清单与位置后，随原参数和 `revision,ticket` 发 `save`，或以 `discard` 放弃。内容变化、票据复用或路径失效须重新预览或选择。同步输出返回字节数和 SHA-256，工作流报告返回后台任务，须等待完成后才显示成功。
+4. 登记输出时核验内部文件与外部副本。登记或事务失败会尝试撤回本次写入。外部文件若已被替换、修改或占用，不强行删除，提示操作者复核。导出历史可在有足够来源字段时回到同一样品的光谱选区。历史文件无法核实时显示不可定位原因。
+
+### 快速文件与桌面投放
+
+`GET /api/curve/summary` 只读取，不调用保存对话框。请求参数同对应 `/api/export` 或图表操作，返回来源、选区、各通道点数及 `confirmation`。保存随同一组参数回传该值，内容或参数变化会拒绝。旧调用仍可按原有约定执行。边界需成对、有限、递增，若同时给出 `lo,hi` 与 `xmin,xmax` 必须相同。表图共享横轴时先核对网格，导出时不以显示抽稀代替原始点。
+
+Windows 消息 `WM_DROPFILES` 转入工作台的 `dropFiles` 事件，仅传本机路径和数量。工作台先展示清单再确认目标及数据类型。取消时不归档，不通过 HTTP 接收外部拖放命令。主窗口与独立工具继续沿用内部管道，窗口间不共享用户的另存授权。
+
+### 晶体、工作流与任务历史
+
+- `POST /api/desktop/crystallography/workspace` 按 `project,asset,sha256` 打开结构。测量须带当前 `options,view_id,picks`。所选位点编号从零开始。组合改变时不得在新超胞上套用旧的视图标识。[几何参数、归档与历史说明](晶体工作区-v5.2.0.md)列出各字段、显示坐标距离与二面角约定。
+- `POST /api/desktop/project/batch` 添加 `plan` 和 `submit`。预检后显示确切文件集合、方法、单位、范围和空间，再提交。逐件步骤、重试、取消和摘要见[批量接口](批量与任务中心-v5.2.0.md)。任务中心同时列出批次和工作流，两类标识不可通用。
+- `POST /api/desktop/workflows` 以 `method_catalog` 查可复用方法。用 `draft_method` 预填工作流时指定目标项目、`asset,asset_sha256`，另选 `template` 或 `result` 其中一项。直接引用同一原件结果时还核验 `result_sha256,version`。返回草稿不会写入模板或启动任务。运行前用 `preflight` 核对目标和 `spec`，模板保存和运行仍是显式操作。
+- 同一路径的 `inspect_runs` 按项目和 `runs` 数组装载一至两次不同的运行记录。失败项用 `retry` 重新核对失败节点、任务版本和原件身份。用 `revise` 换模板须保持类型、通道和来源条件一致。只有节点或计算依赖真正改变时，才丢弃受影响的完成状态，既有项目结果仍可查。
+- `POST /api/desktop/project/outputs` 以 `action=list` 查项目输出，以 `action=verify`、`output` 和可选 `result` 复核。内部文件身份与 `external_status` 分开返回。带范围的 CSV 或 SVG 只有在内部文件摘要和来源有效时才允许定位，不能从文件名推测原件或分析版本。
+
+测例包括 `tests/test_crystal_workspace.py`、`tests/test_workflow_recipes.py`、`tests/test_batch_plans.py`、`tests/test_workflow_delivery.py` 与 `flutter_ui/test/selection_history_test.dart`。用于成品核对的 [HTTP 试验](../tests/verify_v52_candidate.py)使用同一组隔离教学文件，并在重启本地服务后再次复核来源。
