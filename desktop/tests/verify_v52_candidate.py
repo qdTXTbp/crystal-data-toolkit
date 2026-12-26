@@ -56,7 +56,7 @@ def endpoints(read, root, originals, frozen):
     data = root / "新建库"
     health = read("health")
     check("separate 5.2 data and server", health["frozen"] == frozen and
-          health["version"] in ("5.2.0", "5.2.0.0") and Path(health["data_root"]) == data)
+          health["version"] in build_windows.release_version() and Path(health["data_root"]) == data)
     check("empty teaching library", not read("desktop/projects")["projects"])
     project = read("desktop/project/create", {"name": "离线验收 · 双峰与选区"})["id"]
 

@@ -69,6 +69,14 @@ class CrystalWorkspace(TestCase):
                 cell = scene["geometry"]
                 self.assertAlmostEqual(cell["summary"]["cell_volume"], ref["volume"])
                 self.assertTrue(cell["polys"])
+                # The interactive model uses explicit images. Each hull vertex
+                # must use the exact Cartesian position of a displayed ligand.
+                for poly in cell["polys"]:
+                    neighbours = {tuple(cell["atoms"][i][axis] for axis in "xyz")
+                                  for i in poly["neighbours"]}
+                    for face in poly["faces"]:
+                        for vertex in face:
+                            self.assertIn(tuple(vertex), neighbours)
                 self.assertIn("shared", cell["summary"]["issues"])
                 self.assertEqual("occupancy_invalid" in cell["summary"]["issues"], code == "9005784")
                 self.assertEqual(list(range(ref["cell"]["sites"])), [a["index"] for a in cell["atoms"]])

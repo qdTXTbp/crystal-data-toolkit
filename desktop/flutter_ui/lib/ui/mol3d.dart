@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart' show Dim;
 
 part 'crystal_overlay.dart';
+part 'crystal_depth.dart';
 
 /// 结构的三维几何（一次从后端取回，之后旋转/缩放全在本地算）。
 ///
@@ -175,41 +176,48 @@ class Projection3 {
         sy = math.sin(camera.yaw),
         cp = math.cos(camera.pitch),
         sp = math.sin(camera.pitch) {
-    var loX = double.infinity, hiX = double.negativeInfinity;
-    var loY = double.infinity, hiY = double.negativeInfinity;
-    void include(double x, double y, double z, double r) {
-      final u = cy * x + sy * z;
-      final v = cp * y - sp * (-sy * x + cy * z);
-      loX = math.min(loX, u - r);
-      hiX = math.max(hiX, u + r);
-      loY = math.min(loY, v - r);
-      hiY = math.max(hiY, v + r);
+    final corners = g.cell?.corners ?? const <List<double>>[];
+    final available = math.max(1.0, math.min(width, height) - 2 * padding);
+    if (corners.isEmpty) {
+      ox = width * (.5 + camera.panX);
+      oy = height * (.5 + camera.panY);
+      var extent = 1e-9;
+      for (final a in g.atoms) {
+        final u = cy * a.x + sy * a.z;
+        final v = cp * a.y - sp * (-sy * a.x + cy * a.z);
+        extent = math.max(extent, math.max(u.abs(), v.abs()) + a.radius);
+      }
+      scale = available * camera.zoom / (2 * extent);
+      return;
     }
 
-    final corners = g.cell?.corners ?? const <List<double>>[];
-    for (final a in g.atoms) {
-      include(a.x, a.y, a.z,
-          a.radius * (corners.isEmpty ? 1 : math.max(1, radiusScale)));
+    // The opposite corners define the same fixed pivot in both the
+    // centroid-relative legacy API and the absolute supercell API.
+    final centre = [
+      for (var k = 0; k < 3; k++) (corners.first[k] + corners.last[k]) / 2
+    ];
+    var radius = 1e-9;
+    void include(double x, double y, double z, double r) {
+      final dx = x - centre[0], dy = y - centre[1], dz = z - centre[2];
+      radius = math.max(radius, math.sqrt(dx*dx + dy*dy + dz*dz) + r);
     }
     for (final p in corners) {
       include(p[0], p[1], p[2], 0);
     }
-    final fitX = math.max(1.0, width - 2 * padding);
-    final fitY = math.max(1.0, height - 2 * padding);
-    if (corners.isEmpty) {
-      // Molecules and older servers keep their origin-based framing.
-      final extent =
-          math.max(1e-9, math.max(math.max(-loX, hiX), math.max(-loY, hiY)));
-      scale = math.min(fitX, fitY) * camera.zoom / (2 * extent);
-      ox = width * (.5 + camera.panX);
-      oy = height * (.5 + camera.panY);
-    } else {
-      scale = math.min(fitX / math.max(1e-9, hiX - loX),
-              fitY / math.max(1e-9, hiY - loY)) *
-          camera.zoom;
-      ox = (width - (hiX + loX) * scale) / 2 + width * camera.panX;
-      oy = (height + (hiY + loY) * scale) / 2 + height * camera.panY;
+    for (final a in g.atoms) {
+      include(a.x, a.y, a.z, a.radius * math.max(1, radiusScale));
     }
+    for (final poly in g.polys) {
+      for (final face in poly.faces) {
+        for (final v in face) {
+          include(v[0], v[1], v[2], 0);
+        }
+      }
+    }
+    scale = available * camera.zoom / (2 * radius);
+    final pivot = rotate(centre);
+    ox = width * (.5 + camera.panX) - pivot[0] * scale;
+    oy = height * (.5 + camera.panY) + pivot[1] * scale;
   }
   final double cy, sy, cp, sp;
   late final double scale, ox, oy;
@@ -234,7 +242,10 @@ class Projection3 {
           math.max(1.6, a.radius * scale * radiusScale),
           -(sp * a.y + cp * z));
     }, growable: false);
-    out.sort((a, b) => a.depth.compareTo(b.depth));
+    out.sort((a, b) {
+      final order = a.depth.compareTo(b.depth);
+      return order == 0 ? a.index.compareTo(b.index) : order;
+    });
     return out;
   }
 }
@@ -253,7 +264,9 @@ List<Projected> projectGeometry(
 
 /// 投影后的一个多面体三角面（供画家算法使用）
 class FaceProj {
-  FaceProj(this.depth, this.pts, this.nz, this.color);
+  FaceProj(this.depth, this.pts, this.nz, this.color, [this.z = const []]);
+  final List<double> z;
+  late final Rect bounds = Rect.fromPoints(pts[0],pts[1]).expandToInclude(Rect.fromPoints(pts[1],pts[2]));
   final double depth;
   final List<Offset> pts;
   final double nz;
@@ -282,12 +295,14 @@ List<FaceProj> projectPolyFaces(
       final nx = uy * vz - uz * vy;
       final ny = uz * vx - ux * vz;
       final nz = ux * vy - uy * vx;
+      if (nz.abs() < 1e-12) continue;
       final nlen = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-9;
       out.add(FaceProj(
         -(r0[2] + r1[2] + r2[2]) / 3.0,
         [frame.screen(r0), frame.screen(r1), frame.screen(r2)],
         nz / nlen,
         poly.color,
+        [-r0[2] * frame.scale, -r1[2] * frame.scale, -r2[2] * frame.scale],
       ));
     }
   }
@@ -436,57 +451,6 @@ class _Struct3Painter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final cell = g.cell;
-    if (cell != null && showCell) _drawCell(canvas, frame, cell, showAxes);
-    if (style == StructStyle.polyhedra && g.polys.isNotEmpty) {
-      final faces =
-          projectPolyFaces(g, cam, size.width, size.height, projection: frame);
-      for (final f in faces) {
-        final c = Color(f.color);
-        final path = Path()
-          ..moveTo(f.pts[0].dx, f.pts[0].dy)
-          ..lineTo(f.pts[1].dx, f.pts[1].dy)
-          ..lineTo(f.pts[2].dx, f.pts[2].dy)
-          ..close();
-        canvas.drawPath(
-            path, Paint()..color = c.withValues(alpha: f.nz > 0 ? 0.55 : 0.20));
-        canvas.drawPath(
-            path,
-            Paint()
-              ..style = PaintingStyle.stroke
-              ..strokeWidth = 0.9
-              ..color = Color.lerp(c, const Color(0xFF000000), 0.45)!
-                  .withValues(alpha: 0.55));
-      }
-    }
-    final bondPaint = Paint()
-      ..color = const Color(0xFF8A97A6)
-      ..strokeWidth = 2.0
-      ..strokeCap = StrokeCap.round;
-    if (style.drawBonds && g.bonds.isNotEmpty) {
-      // Preserve each segment and its original endpoints. One line batch
-      // avoids thousands of display-list operations per drag, while picking
-      // and numerical measurements still use the full-precision geometry.
-      final pos = List<Projected?>.filled(pts.length, null);
-      for (final p in pts) {
-        pos[p.index] = p;
-      }
-      final segments = Float32List(g.bonds.length * 4);
-      int cursor = 0;
-      for (final b in g.bonds) {
-        if (b.i < 0 || b.i >= pos.length || b.j < 0 || b.j >= pos.length)
-          continue;
-        final a = pos[b.i]!, z = pos[b.j]!;
-        segments[cursor++] = a.x;
-        segments[cursor++] = a.y;
-        segments[cursor++] = z.x;
-        segments[cursor++] = z.y;
-      }
-      if (cursor != 0) {
-        canvas.drawRawPoints(PointMode.lines,
-            cursor == segments.length ? segments : Float32List.sublistView(segments,0,cursor),
-            bondPaint);
-      }
-    }
     final fill = Paint();
     final outline = Paint()
       ..color = const Color(0x33000000)
@@ -529,9 +493,25 @@ class _Struct3Painter extends CustomPainter {
               ..strokeWidth = 2.0);
       }
     }
+    final depth = _CrystalDepth(pts, frame.scale, size);
+    if (style.drawBonds && g.bonds.isNotEmpty) {
+      depth.bonds(canvas, g.bonds);
+    }
+    final faces = style == StructStyle.polyhedra
+        ? projectPolyFaces(g, cam, size.width, size.height, projection: frame)
+        : const <FaceProj>[];
+    if (cell != null && showCell && faces.isNotEmpty) {
+      _drawCell(canvas, frame, cell, showAxes, depth, faces, behind: true);
+    }
+    for (final f in faces) {
+      depth.face(canvas, f);
+    }
+    if (cell != null && showCell) {
+      _drawCell(canvas, frame, cell, showAxes, depth, faces);
+    }
     if (cell != null && showAxes) {
-      if (showCell) _drawAxisLabels(canvas, frame, cell);
-      _drawCompass(canvas, size, frame, cell);
+      if (showCell) _drawAxisLabels(canvas, frame, cell, depth);
+      _drawCompass(canvas, size, frame, cell, depth);
     }
     if (order.isNotEmpty) _drawMeasurement(canvas, pts, order);
   }

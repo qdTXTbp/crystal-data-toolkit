@@ -4,9 +4,15 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **最新版本 v5.2.0 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.0) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.0/CrystalDataToolkit-v5.2.0-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.0/CrystalDataToolkit-v5.2.0-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.0/SHA256SUMS.txt)
+> **最新版本 v5.2.1 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.1) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases/tag/v5.2.1) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/CrystalDataToolkit-v5.2.1-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/CrystalDataToolkit-v5.2.1-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/SHA256SUMS.txt)
 >
-> **v5.2.0 使用指南**　[随包说明（核验时记录）](desktop/docs/发行说明-v5.2.0.md) · [新旧界面对照](desktop/docs/观察-v5.2.0/README.md) · [命令目录](desktop/docs/命令目录-v5.2.0.md) · [迁移与回退](desktop/docs/迁移与回退-v5.2.0.md)
+> **v5.2 系列**　[5.2.1 修复说明](desktop/docs/发行说明-v5.2.1.md) · [随包说明（核验时记录）](desktop/docs/发行说明-v5.2.0.md) · [新旧界面对照](desktop/docs/观察-v5.2.0/README.md) · [命令目录](desktop/docs/命令目录-v5.2.0.md) · [迁移与回退](desktop/docs/迁移与回退-v5.2.0.md)
+
+## v5.2.1 · 晶体旋转与遮挡修复
+
+三维视图围绕晶胞或超胞中心旋转。转动时保持比例，原子、晶胞棱、配位面与点选共用同一投影。前方的棱和键不再被后方原子遮断，轴标签会避开原子。为给旋转留出空间，部分模型初始画面会更小，可以用滚轮放大。半透明面互相穿插时可能有局部叠色。
+
+![公开堇青石 COD 1527410 在旋转和平移后显示的晶胞、配位面与原子](desktop/docs/晶体遮挡-v5.2.1.png)
 
 ## v5.2.0 · 样品驱动科研工作台
 
@@ -38,8 +44,8 @@
 
 ### 启动 Windows 工作台
 
-- 使用 5.2.0 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
-- 也可以从发布页选择安装包。发布文件沿用已核验的成品，包内文档保留核验时的版本说明。需要回退时请保留旧库备份及 [v5.1.0 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.1.0)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
+- 使用 5.2.1 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
+- 也可以从发布页选择安装包。5.2.1 沿用 5.2.0 的基础手册和课程。需要回退时请保留旧库备份及 [v5.2.0 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.0)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
 
 ## 在工作台完成一次光谱研究
 

@@ -89,49 +89,89 @@ void _dotLabel(Canvas canvas, Offset at, String text, Color ink, Color paper,
   painter.dispose();
 }
 
-void _drawCell(Canvas canvas, Projection3 frame, CrystalCell cell, bool axes) {
+void _drawCell(Canvas canvas, Projection3 frame, CrystalCell cell, bool axes,
+    _CrystalDepth depth, List<FaceProj> faces,
+    {bool behind = false}) {
   if (cell.corners.isEmpty) return;
-  final points = [for (final p in cell.corners) frame.screen(frame.rotate(p))];
-  final pen = Paint()
-    ..strokeWidth = 1.25
-    ..color = const Color(0xB07D95AF);
+  final corners = cell.corners.map(frame.rotate).toList();
+  final points = corners.map(frame.screen).toList();
+  final pen = Paint();
   for (var i = 0; i < 8; i++) {
-    for (final bit in CrystalCell.axisBits) {
-      if ((i & bit) == 0) canvas.drawLine(points[i], points[i | bit], pen);
+    for (var axis = 0; axis < 3; axis++) {
+      final bit = CrystalCell.axisBits[axis];
+      if ((i & bit) != 0) continue;
+      final j = i | bit;
+      final colored = axes && i == 0;
+      final color =
+          colored ? CrystalCell.colors[axis] : const Color(0xB07D95AF);
+      pen
+        ..color = color
+        ..strokeWidth = colored ? 2.3 : 1.25;
+      depth.cellEdge(faces, behind, points[i], -corners[i][2] * frame.scale,
+          points[j], -corners[j][2] * frame.scale, (a, b) {
+        if (colored && (b - points[j]).distance < .01 && (b - a).distance > 8) {
+          _arrow(canvas, a, b, color, 2.3);
+        } else {
+          canvas.drawLine(a, b, pen);
+        }
+      });
     }
-  }
-  if (!axes) return;
-  for (var i = 0; i < 3; i++) {
-    final origin = points.first, tip = points[CrystalCell.axisBits[i]];
-    final color = CrystalCell.colors[i];
-    _arrow(canvas, origin, tip, color, 2.3);
   }
 }
 
-// Axis labels go over the model, just as the measurement annotations do.
-// Otherwise atoms near a corner can cover the end of an entire axis.
-void _drawAxisLabels(Canvas canvas, Projection3 frame, CrystalCell cell) {
+void _drawAxisLabels(
+    Canvas canvas, Projection3 frame, CrystalCell cell, _CrystalDepth depth) {
   if (cell.corners.isEmpty) return;
   final origin = frame.screen(frame.rotate(cell.corners.first));
+  final used = <Offset>[];
   for (var i = 0; i < 3; i++) {
-    final tip =
-        frame.screen(frame.rotate(cell.corners[CrystalCell.axisBits[i]]));
-    final color = CrystalCell.colors[i];
+    final end = frame.rotate(cell.corners[CrystalCell.axisBits[i]]);
+    final tip = frame.screen(end);
     final axis = tip - origin;
-    if (axis.distance > 26) {
-      _dotLabel(canvas, tip + axis / axis.distance * 11, CrystalCell.labels[i],
-          color, Colors.white);
+    if (axis.distance < 20 || !(Offset.zero & depth.size).contains(tip))
+      continue;
+    final color = CrystalCell.colors[i];
+    final dir = axis / axis.distance;
+    final side = Offset(-dir.dy, dir.dx);
+    // Stay close to the endpoint. If all options are obscured, the
+    // orientation inset still identifies the axis without masking a site.
+    search:
+    for (final distance in [12.0, 24.0, 39.0, 56.0, 76.0]) {
+      for (final angle in [0.0, .65, -.65, 1.35, -1.35, 2.0, -2.0]) {
+        final delta =
+            (dir * math.cos(angle) + side * math.sin(angle)) * distance;
+        final at = tip + delta;
+        if (!depth.clear(at, 11) || used.any((p) => (p - at).distance < 21))
+          continue;
+        if (distance > 12) {
+          final leader = Paint()
+            ..color = color.withValues(alpha: .65)
+            ..strokeWidth = 1;
+          depth.line(tip, -end[2] * frame.scale, at, -end[2] * frame.scale,
+              (a, b) => canvas.drawLine(a, b, leader));
+        }
+        used.add(at);
+        _dotLabel(canvas, at, CrystalCell.labels[i], color, Colors.white);
+        break search;
+      }
     }
   }
 }
 
 /// Unit-length axes remain in view while zoomed in. A dot / cross denotes
 /// the positive axis coming out of / receding into the screen.
-void _drawCompass(
-    Canvas canvas, Size size, Projection3 frame, CrystalCell cell) {
+void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
+    _CrystalDepth depth) {
   if (cell.corners.isEmpty || size.shortestSide < 105) return;
   final r = size.shortestSide < 320 ? 40.0 : 51.0;
-  final origin = Offset(r + 7, size.height - r - 7);
+  final gap = r + 7;
+  final origin = [
+    Offset(gap, size.height - gap),
+    Offset(size.width - gap, size.height - gap),
+    Offset(gap, gap),
+    Offset(size.width - gap, gap),
+  ].where((p) => depth.clear(p, r)).firstOrNull;
+  if (origin == null) return;
   canvas.drawCircle(origin, r, Paint()..color = const Color(0xEFFFFFFF));
   canvas.drawCircle(
       origin,

@@ -16409,7 +16409,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.2.0"
+_MANUAL_VERSION = "5.2.1"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
