@@ -19,11 +19,12 @@ bool validCamera(dynamic camera) {
 
 // Only the selected panel and common projection frame leave this isolate.
 // Never pass through the result, filenames, source IDs or project credentials.
-Map crystalScene(Map data, int index, bool dark) {
+Map crystalScene(Map data, int index, bool dark, {bool english = false}) {
   final p = data['projection'];
   final panel = p['panels'][index];
   return {
     'dark': dark,
+    if (english) 'english': true,
     'projection': {
       'span': p['span'] * (p['camera']?['zoom'] ?? 1),
       'direction': p['direction'],
@@ -62,7 +63,7 @@ class CrystalWindows {
   bool ready(int index) => _windows[index]?.ready ?? false;
   bool get active => _windows.isNotEmpty;
 
-  void toggle(int index, Map data, Map camera, bool dark) {
+  void toggle(int index, Map data, Map camera, bool dark, {bool english = false}) {
     if (contains(index)) {
       _windows.remove(index)!.close();
       changed(false);
@@ -71,16 +72,16 @@ class CrystalWindows {
     final link = _Panel(this, index);
     _windows[index] = link;
     changed(false);
-    link.replace(data, camera, dark);
+    link.replace(data, camera, dark, english);
     unawaited(link.open());
   }
 
-  void reload(Map data, Map camera, bool dark) {
+  void reload(Map data, Map camera, bool dark, {bool english = false}) {
     for (final entry in _windows.entries.toList()) {
       if (entry.key >= data['projection']['panels'].length) {
         _windows.remove(entry.key)!.close();
       } else {
-        entry.value.replace(data, camera, dark);
+        entry.value.replace(data, camera, dark, english);
       }
     }
   }
@@ -159,8 +160,8 @@ class _Panel {
     }
   }
 
-  void replace(Map data, Map pose, bool dark) {
-    scene = crystalScene(data, index, dark);
+  void replace(Map data, Map pose, bool dark, bool english) {
+    scene = crystalScene(data, index, dark, english: english);
     update(pose);
   }
 

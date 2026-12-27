@@ -143,7 +143,7 @@ def method_text(result,kind):
         return (f"按{analysis.AXIS[kind]}选取闭区间 [{p['lo']:.10g}, {p['hi']:.10g}]{compare}。"
                 "各通道按横轴升序使用全部实测点进行有符号梯形积分，不插值、不扣底。显示抽稀不参与计算")
     if op=="joint_fit":
-        tied=[name for key,name in (("link_center","峰位"),("link_width","半高宽")) if p.get(key)]
+        tied=[name for key,name in (("link_center","峰位"),("link_width","半高全宽")) if p.get(key)]
         text=f"对 {len(p['sources'])} 个区段等权联合拟合，"+("跨区共享"+"、".join(tied) if tied else "各区峰参数独立")
         note=result["data"].get("fit_diagnostics",{}).get("background_note")
         return text+("。"+note.rstrip("。") if note else "")
@@ -185,7 +185,7 @@ def method_text(result,kind):
                 "parser":"仪器表提取","reference":cfg.get("source"),"export":cfg.get("format")}
         return f"使用 {p['name']}（{p['id']} v{p['version']}），{detail[kind]}，清单 SHA-256 {p['digest']}"
     if op=="compare":
-        return (f"波长 {p['wavelength']:g} Å，模拟半高宽 {p['fwhm']:g}°，"
+        return (f"波长 {p['wavelength']:g} Å，模拟半高全宽 {p['fwhm']:g}°，"
                 f"峰位匹配容差 {p['tolerance']:g}°，保留对齐前后曲线")
     if op=="multiphase":
         profile=p["instrument"]

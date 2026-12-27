@@ -67,7 +67,7 @@ PRESETS = {
 }
 
 # 字体模板：中英文都能落到明确字体，避免在别人机器上变成方框
-FONT_STACK = "Times New Roman, SimSun, serif"
+FONT_STACK = "Times New Roman, Crystal Serif SC, Source Han Serif SC, Noto Serif SC, SimSun, serif"
 
 
 def nice_ticks(lo, hi, target=6):
@@ -184,7 +184,7 @@ def _decade_ticks(lo, hi):
 
 def plot_svg(series, title="", xlabel="", ylabel="",
              width_mm=171.0, height_mm=120.0, show_legend=True,
-             grid=True, font_family="Times New Roman, SimSun, serif",
+             grid=True, font_family="Times New Roman, Crystal Serif SC, Source Han Serif SC, Noto Serif SC, SimSun, serif",
              font_size=9.0, x_range=None, y_range=None,
              preset=None, palette=None,
              y2_series=None, y2_label="", log_x=False, log_y=False, log_y2=False,

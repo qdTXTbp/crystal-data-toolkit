@@ -58,7 +58,11 @@ class _Sheets extends StudioApi {
       case 'save':
         expect(data['sha256'], key * 64);
         drafts.remove(key);
-        files.add(asset('d', 'table')..['name'] = '派生-1.csv');
+        final derived = asset('d', 'table')..['name'] = '派生-1.csv';
+        derived['metadata']['sheet'] = {
+          'parent': key, 'columns': data['columns'], 'header': data['header']
+        };
+        files.add(derived);
         saved['d'] = [for (final row in data['rows']) List<String>.from(row)];
         return {'id': 'd'};
     }
@@ -93,6 +97,27 @@ void main() {
     expect(empty.minimum, isNull);
     expect(empty.mean, isNull);
     expect(empty.stddev, isNull);
+  });
+
+  testWidgets('Reviewed source can be saved once without changing a cell',
+      (t) async {
+    final api = _Sheets();
+    await start(t, api, size: const Size(1366, 768));
+    final save = find.descendant(
+        of: find.byKey(const Key('sheet-action-保存派生版本')),
+        matching: find.byType(TextButton));
+    expect(t.widget<TextButton>(save).onPressed, isNotNull);
+    expect(find.text('原件只读 · 可另存派生表'), findsOneWidget);
+    await click(t, 'sheet-action-保存派生版本');
+    expect(api.saved['d'], api.example('a'));
+    expect(api.drafts, isEmpty);
+    expect(find.text('派生表只读 · 修改后另存'), findsOneWidget);
+    expect(t.widget<TextButton>(save).onPressed, isNull);
+    await click(t, 'sheet-menu-制图与制表');
+    expect(find.text('设为 X、Y、Z'), findsNothing);
+    expect(find.textContaining('各设一列 X、Y、Z'), findsOneWidget);
+    expect(find.text('派生三线表'), findsOneWidget);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets(

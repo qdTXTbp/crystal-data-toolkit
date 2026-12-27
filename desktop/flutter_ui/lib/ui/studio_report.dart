@@ -323,10 +323,9 @@ class _ReportEditor extends State<StudioReport> {
                     : tr('临时草稿，请在关闭前导出。',
                         'Temporary draft. Export before closing.')),
             warning: dirty && _timer?.isActive != true || local == null),
-        TextButton.icon(
-            onPressed: () => page.currentState?.showPage(),
-            icon: const Icon(Icons.preview),
-            label: Text(tr('返回预览', 'Back to preview')))
+        if (page.currentState?.compact == true)
+          StudioAction(tr('返回预览', 'Back to preview'), Icons.preview,
+              () => page.currentState?.showPage())
       ]);
   Widget _option() => CheckboxListTile(
       contentPadding: EdgeInsets.zero,
@@ -400,11 +399,18 @@ class _ReportEditor extends State<StudioReport> {
                                       fontWeight: FontWeight.w700))),
                           StudioAction(tr('上移', 'Move up'), Icons.arrow_upward,
                               index == 1 ? null : () => shift(-1),
+                              tip: index == 1
+                                  ? tr(
+                                      '此项已在首位。', 'Already first in the report.')
+                                  : null,
                               iconOnly: true),
                           StudioAction(
                               tr('下移', 'Move down'),
                               Icons.arrow_downward,
                               index == chosen.length ? null : () => shift(1),
+                              tip: index == chosen.length
+                                  ? tr('此项已在末位。', 'Already last in the report.')
+                                  : null,
                               iconOnly: true),
                         ]),
                         Text(
@@ -445,6 +451,11 @@ class _ReportEditor extends State<StudioReport> {
   Widget build(BuildContext context) {
     final count = selected.length;
     final ok = count > 0 || choices.isEmpty;
+    final blocked = busy
+        ? tr('正在处理报告，请稍候。', 'Processing the report. Please wait.')
+        : !ok
+            ? tr('请先勾选至少一项归档版本。', 'Select at least one archived version.')
+            : null;
     return PopScope(
         canPop: !busy && !dirty,
         onPopInvokedWithResult: (popped, _) {
@@ -464,17 +475,25 @@ class _ReportEditor extends State<StudioReport> {
             leftIcon: Icons.inventory_2_outlined,
             rightName: tr('设置', 'Options'),
             left: sources(),
-            right: settings(),
+            // Read the pane mode after ProofFrame has laid out the dialog.
+            right: LayoutBuilder(builder: (context, box) => settings()),
             page: draft(),
             actions: [
               StudioAction(tr('核对版本', 'Review'), Icons.fact_check_outlined,
                   busy || !ok ? null : review,
+                  tip: blocked,
                   primary: proof == null && ok,
                   key: const Key('report-preview')),
               const SizedBox(width: 5),
               StudioAction(tr('导出', 'Export'), Icons.save_alt_outlined,
                   busy || !ok || proof == null ? null : export,
-                  primary: proof != null, key: const Key('report-save'))
+                  tip: blocked ??
+                      (proof == null
+                          ? tr('请先点击“核对版本”，确认报告内容。',
+                              'Select Review before exporting the report.')
+                          : null),
+                  primary: proof != null,
+                  key: const Key('report-save'))
             ]));
   }
 }
@@ -493,41 +512,68 @@ class _ReportFigure extends StatefulWidget {
 }
 
 class _ReportFigureState extends State<_ReportFigure> {
-  Future<PrintProof>? request;
+  PrintProof? _preview;
+  String? _error;
+  bool _loading = false;
+
+  Future<void> _load() async {
+    if (_loading || _preview != null) return;
+    final record = widget.record;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final preview = await PrintProof.preview(widget.api, {
+        'project': record['project'],
+        'results': [record['id']],
+        'kind': 'publication',
+        'options': <String, dynamic>{},
+      });
+      if (!mounted) return;
+      // The widget key includes the immutable result ID and content hash.
+      // Check the reply before exposing an image as part of this report.
+      if (preview.rows.single['sha256'] != record['sha256']) {
+        throw FormatException(widget.english
+            ? 'Version changed. Review again.'
+            : '结果版本已经改变，请重新核对。');
+      }
+      setState(() {
+        _preview = preview;
+        _loading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = error is FormatException ? error.message : '$error';
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final r = widget.record;
     return ExpansionTile(
-        tilePadding: EdgeInsets.zero,
-        title: Text(widget.english ? 'Review figure' : '查看引用图件'),
-        onExpansionChanged: (open) {
-          if (open && request == null)
-            setState(() => request = PrintProof.preview(widget.api, {
-                  'project': r['project'],
-                  'results': [r['id']],
-                  'kind': 'publication',
-                  'options': <String, dynamic>{}
-                }));
-        },
-        children: [
-          if (request != null)
-            FutureBuilder<PrintProof>(
-                future: request,
-                builder: (ctx, s) {
-                  if (s.hasError)
-                    return StudioNotice('${s.error}', error: true);
-                  if (s.data == null) return const LinearProgressIndicator();
-                  if (s.requireData.rows.single['sha256'] != r['sha256'])
-                    return StudioNotice(
-                        widget.english
-                            ? 'Version changed. Review again.'
-                            : '结果版本已经改变，请重新核对。',
-                        error: true);
-                  return ColoredBox(
-                      color: Colors.white,
-                      child: Image.memory(s.requireData.image!,
-                          fit: BoxFit.contain));
-                })
-        ]);
+      tilePadding: EdgeInsets.zero,
+      title: Text(widget.english ? 'Review figure' : '查看引用图件'),
+      onExpansionChanged: (open) {
+        if (open) unawaited(_load());
+      },
+      children: [
+        if (_loading)
+          const LinearProgressIndicator()
+        else if (_error != null) ...[
+          StudioNotice(_error!, error: true),
+          StudioAction(widget.english ? 'Retry' : '重新加载图件',
+              Icons.refresh, _load),
+        ] else if (_preview != null)
+          ColoredBox(
+            color: Colors.white,
+            child: Image.memory(_preview!.image!,
+                semanticLabel: widget.english ? 'Report figure' : '报告引用图件',
+                fit: BoxFit.contain),
+          ),
+      ],
+    );
   }
 }

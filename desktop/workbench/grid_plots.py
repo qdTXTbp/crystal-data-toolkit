@@ -98,10 +98,72 @@ def edges(coords):
     return out
 
 
+def _fit_3d_axes(fig, ax, cfg):
+    """Fit projected labels in the printable area before adding the grid faces."""
+    from matplotlib.figure import Figure
+    from matplotlib.transforms import Bbox
+
+    if not isinstance(fig, Figure):
+        return  # A composite page fits its SubFigures in figures.fit_axes.
+    width, height = fig.bbox.size
+    # A publication footnote is allocated extra space below the grid.
+    floor = max(0, height - max(75, cfg["width"] * .84) * fig.dpi / 25.4) if cfg.get("footnote") else 0
+    pad = 4 * fig.dpi / 72
+    ax.set_position([0, floor / height, 1, 1 - floor / height])
+    for _ in range(5):
+        # Axes3D positions the labels during a draw. Its tight bounding box
+        # can omit those labels, notably the rotated Z title at single-column width.
+        fig.draw_without_rendering()
+        renderer = fig.canvas.get_renderer()
+        boxes = [ax.get_tightbbox(renderer)]
+        for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+            for text in (axis.label, axis.get_offset_text()):
+                if text.get_visible() and text.get_text():
+                    boxes.append(text.get_window_extent(renderer))
+        bounds = Bbox.union(boxes)
+        if min(bounds.x0, width - bounds.x1, bounds.y0 - floor, height - bounds.y1) >= pad / 2:
+            return
+        left = pad + ax.bbox.x0 - bounds.x0
+        right = pad + bounds.x1 - ax.bbox.x1
+        bottom = floor + pad + ax.bbox.y0 - bounds.y0
+        top = pad + bounds.y1 - ax.bbox.y1
+        if min(width - left - right, height - bottom - top) < 10 * pad:
+            break
+        ax.set_position([left / width, bottom / height,
+                         1 - (left + right) / width, 1 - (bottom + top) / height])
+    raise ValueError("三维坐标标题或刻度超出版面，请增大版宽、减小字号或缩短列名。")
+
+
+def _spaced_labels(boxes):
+    """Show the two outer coordinates first and keep non-overlapping labels."""
+    chosen = []
+    for i in (0, len(boxes) - 1, *range(1, len(boxes) - 1)):
+        if not any(boxes[i].overlaps(boxes[j]) for j in chosen):
+            chosen.append(i)
+    return set(chosen)
+
+
+def _space_sample_ticks(fig, axes):
+    if not axes or not hasattr(fig, "draw_without_rendering"):
+        return
+    fig.draw_without_rendering()
+    renderer = fig.canvas.get_renderer()
+    pad = renderer.points_to_pixels(1.5)
+    for axis in axes:
+        ticks = axis.get_major_ticks()
+        boxes = [tick.label1.get_window_extent(renderer).padded(pad) for tick in ticks]
+        show = _spaced_labels(boxes)
+        for i, tick in enumerate(ticks):
+            if i not in show:
+                # Keep the original tick and data point, hiding only the label.
+                tick.label1.set_visible(False)
+                tick.label2.set_visible(False)
+
+
 def draw(fig, grid, cfg):
     import matplotlib as mpl
     import numpy as np
-    from matplotlib.ticker import MaxNLocator
+    from matplotlib.ticker import FixedLocator, MaxNLocator
     mode=grid["mode"]
     three=mode in ("surface","waterfall")
     x,y=grid["x"],grid["y"]
@@ -114,6 +176,22 @@ def draw(fig, grid, cfg):
     cmap=mpl.colormaps["gray" if cfg["mono"] else grid["palette"]].with_extremes(bad="#dedede")
     ax=fig.add_subplot(111,projection="3d" if three else None)
     xlabel,ylabel,zlabel=grid["labels"]
+    sampled = []
+
+    def configure_axes():
+        ax.set_xlabel(xlabel)
+        ax.set_ylabel(ylabel)
+        for axis, positions in ((ax.xaxis, x), (ax.yaxis, y)):
+            if len(positions) < 6:
+                axis.set_major_locator(FixedLocator(positions))
+                sampled.append(axis)
+            else:
+                axis.set_major_locator(MaxNLocator(4 if cfg["width"] < 120 or three else 6))
+        if cfg["reverse"]:
+            ax.invert_xaxis()
+        if grid["yReverse"]:
+            ax.invert_yaxis()
+
     if three:
         from mpl_toolkits.mplot3d.art3d import Poly3DCollection
         ax.view_init(elev=grid["elevation"],azim=grid["azimuth"])
@@ -123,6 +201,9 @@ def draw(fig, grid, cfg):
         ax.set_xlim(x[0],x[-1])
         ax.set_ylim(y[0],y[-1])
         ax.tick_params(pad=1,labelsize=max(6,cfg["font"]-1))
+        configure_axes()
+        _fit_3d_axes(fig, ax, cfg)
+        _space_sample_ticks(fig, sampled)
         if mode=="surface":
             # Each face requires all four real samples. Never span missing sites.
             faces,colors=[],[]
@@ -162,11 +243,5 @@ def draw(fig, grid, cfg):
             ax.scatter(np.asarray(x)[col],np.asarray(y)[row],marker="x",color="#222222",
                        s=10,linewidths=.7,clip_on=False,rasterized=len(row)>10000)
             ax.set_title("× 缺测点",loc="left",fontsize=max(6,cfg["font"]-1))
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel(ylabel)
-    for axis in (ax.xaxis,ax.yaxis):
-        axis.set_major_locator(MaxNLocator(4 if cfg["width"]<120 or three else 6))
-    if cfg["reverse"]:
-        ax.invert_xaxis()
-    if grid["yReverse"]:
-        ax.invert_yaxis()
+        configure_axes()
+        _space_sample_ticks(fig, sampled)

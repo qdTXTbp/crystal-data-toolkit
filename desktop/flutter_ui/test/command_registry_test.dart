@@ -393,7 +393,7 @@ Map<String, CommandContext> _readyTargets() {
   assign(_always.join(' '), _empty);
   assign(
       'sample.resume example.raman example.xrd example.gem data sample.new import files sample.importPhoto '
-      'quick.add quick.folder quick.recent structure cif lattice library index peak.library gem.library '
+      'quick.add quick.folder quick.recent quick.ternary structure cif lattice library index peak.library gem.library '
       'protect sample.backup sample.restore sample.diagnostics setup data.root data.folder health updates',
       _empty);
   assign(
@@ -1126,6 +1126,12 @@ void main() {
           'reviewed_peaks': [460]
         })),
         isNotNull);
+    final reviewed = _result('peaks', params: {
+      'workspace': {'version': 1}, 'reviewed_peaks': [460]
+    });
+    for (final action in ['result.repeat','result.edit']) {
+      expect(commandById(action).disabled(reviewed), recipe.disabled(reviewed));
+    }
     expect(export.disabled(locked), isNull);
     expect(export.disabled(envelope), contains('抽稀'));
     expect(commandById('source').disabled(envelope), isNull);
@@ -1133,6 +1139,25 @@ void main() {
         commandById('spectrum.export').disabled(
             const CommandContext(sample: true, asset: _xrd, frozen: true)),
         isNull);
+  });
+
+  test('ternary plots use the table or ask for an input, never a result row', () {
+    final command = commandById('quick.ternary');
+    expect(resolveCommandId('三元图'), command.id);
+    for (final label in ['分数坐标与占位率表','生成位点表','独立位点表']) {
+      expect(resolveCommandId(label), 'sites');
+    }
+    expect(command.disabled(_empty), isNull);
+    for (final name in ['矿物.csv','a.tsv','B.DAT','C.txt','化学测试.xlsx']) {
+      final table = CommandContext(sample:true,asset:{'name':name,'kind':'table'});
+      expect(command.disabled(table), name.endsWith('xlsx') ? contains('CSV') : isNull);
+    }
+    expect(command.disabled(const CommandContext(sample:true,
+      asset:{'name':'a.csv','kind':'table'},result:{'operation':'sheet_plot'})),contains('原表'));
+    const preview=CommandContext(quick:true,asset:{'kind':'table','composition':true});
+    for (final id in ['quick.export.png','quick.export.svg','quick.export.pdf']) {
+      expect(commandById(id).disabled(preview),isNull);
+    }
   });
 
   test('units follow the technique and conflicting metadata is rejected', () {
@@ -1440,7 +1465,7 @@ void main() {
 
   test('catalog stays in sync with all IDs and help anchors', () {
     final content = commandCatalog();
-    final file = File('../docs/命令目录-v5.2.0.md');
+    final file = File('../docs/命令目录-v5.2.2.md');
     if (const bool.fromEnvironment('UPDATE_COMMAND_CATALOG')) {
       file.writeAsStringSync(content);
     }
@@ -1460,12 +1485,12 @@ void main() {
 
     // The hand-audited historical labels must be checked independently of
     // regenerated catalog text. A new ID also needs an actual dispatch row.
-    final audit = File('../docs/命令入口验收-v5.2.0.md')
+    final audit = File('../docs/命令入口验收-v5.2.2.md')
         .readAsStringSync()
         .replaceAll('\r\n', '\n');
     final rows = <String, String>{};
     final entry = RegExp(
-        r'^\| \[([^\]]+)\]\(命令目录-v5\.2\.0\.md#cmd-([\w.]+)\)<br>`([\w.]+)` \| (.+) \| (.+) \|$',
+        r'^\| \[([^\]]+)\]\(命令目录-v5\.2\.2\.md#cmd-([\w.]+)\)<br>`([\w.]+)` \| (.+) \| (.+) \|$',
         multiLine: true);
     for (final match in entry.allMatches(audit)) {
       final id = match[2]!;

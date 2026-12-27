@@ -34,7 +34,7 @@ def bounds_for(item, lo, hi):
         return {}
     bounds=item["bounds"]
     if not isinstance(bounds,dict) or not bounds or bounds.keys()-{"center","height","fwhm"}:
-        raise ValueError("上下界仅支持峰位、峰高和半高宽。")
+        raise ValueError("上下界仅支持峰位、峰高和半高全宽。")
     for key,limits in bounds.items():
         if (not isinstance(limits,list) or len(limits)!=2 or
                 any(type(v) not in (int,float) or not math.isfinite(v) for v in limits)):
@@ -60,7 +60,7 @@ def constraints(options, lo, hi, limit, shape):
     clean=[]
     for item in peaks:
         if not isinstance(item,dict) or type(item.get("fixed",False)) is not bool:
-            raise ValueError("初始峰需要指定峰位、峰高、半高宽与固定状态。")
+            raise ValueError("初始峰需要指定峰位、峰高、半高全宽与固定状态。")
         for key in ("center","height","fwhm"):
             v=item.get(key)
             if type(v) not in (int,float) or not math.isfinite(v):
@@ -71,7 +71,7 @@ def constraints(options, lo, hi, limit, shape):
         if any(pk["center"]==c for pk in clean):
             raise ValueError("初始峰位重复。")
         if width and clean and clean[0]["fwhm"]!=w:
-            raise ValueError("共享峰宽时请填写相同的初始半高宽。")
+            raise ValueError("共享半高全宽时，各峰的半高全宽初值须一致。")
         extra={}
         kind=item.get("shape",shape)
         if kind not in SHAPES:

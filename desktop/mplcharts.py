@@ -40,7 +40,14 @@ def setup_fonts():
     if _FONT_READY:
         return plt.rcParams.get("font.family")
     try:
-        import glob
+        from workbench.sc_fonts import plot_families
+        plt.rcParams["font.family"] = plot_families()
+        plt.rcParams["axes.unicode_minus"] = True
+        _FONT_READY = True
+        return plt.rcParams["font.family"]
+    except (ImportError, OSError):
+        pass
+    try:
         for path in ("C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/msyh.ttf",
                      "C:/Windows/Fonts/simhei.ttf", "C:/Windows/Fonts/simsun.ttc"):
             if os.path.isfile(path):

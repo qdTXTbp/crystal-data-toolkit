@@ -61,7 +61,7 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
   static const _units = {
     '%R': '%R · 反射率百分数',
     '%T': '%T · 透过率百分数',
-    'fraction': 'fraction · 透过率比例（0–1）',
+    'fraction': 'T · 透过率（0–1）',
     'A': 'A · 吸光度',
   };
 
@@ -474,8 +474,13 @@ class _CurveImportDialogState extends State<CurveImportDialog> {
               if (optical && choice != null && !checking) _opticalUnit(ys),
               ExpansionTile(
                 title: const Text('测量条件 · 空白表示未知'),
-                subtitle:
-                    widget.count > 1 ? const Text('这些条件将应用于本批次全部曲线') : null,
+                leading: const Icon(Icons.science_outlined),
+                subtitle: !optical || widget.count > 1 ? Text([
+                    if (!optical) widget.english
+                        ? 'For overlays, enter the intensity unit here if the header omits it.'
+                        : '表头未注明强度单位时，请在此补填后再叠加对照。',
+                    if (widget.count > 1) widget.english ? 'Applies to the whole batch.' : '这些条件将应用于本批次全部曲线',
+                  ].join('\n')) : null,
                 children: [
                   Wrap(spacing: 12, runSpacing: 12, children: [
                     for (final entry in fields.entries

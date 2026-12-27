@@ -77,7 +77,9 @@ void main() {
   }
 
   Future<void> choose(WidgetTester t) async {
-    expect(find.text('半高宽缺失'), findsOneWidget);
+    // The archived reason retains the prior wording.
+    expect(find.text('半高全宽缺失'), findsOneWidget);
+    expect(find.text('半高宽缺失'), findsNothing);
     expect(
         t
             .widget<CheckboxListTile>(find.byKey(const ValueKey('peak-2')))

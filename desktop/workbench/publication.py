@@ -7,8 +7,8 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from .tex_report import standalone, text as latex_escape
 from .app import LABELS, csv_result
 from .store import pack
-from . import artwork, plot_marks, spectrum_output
-from .result_tables import display, matrix, report_tables
+from . import artwork, plot_marks, spectrum_output, sc_fonts
+from .result_tables import coordinate_columns, display, matrix, report_tables
 
 _RENDER = RLock()
 
@@ -66,10 +66,18 @@ def template_style(values):
 
 def latex(head, rows, title, digits, footnote=""):
     slash = chr(92)
+    coord = coordinate_columns(head)
+    spec = "l"+"r"*(len(head)-1) if coord is None else "c"*len(head)
     lines = ["% XeLaTeX + ctex + booktabs + graphicx", slash+"begin{table}[htbp]",
              slash+"centering", slash+"caption{"+latex_escape(title)+"}",
              slash+"resizebox{"+slash+"linewidth}{!}{%",
-             slash+"begin{tabular}{l"+"r"*(len(head)-1)+"}", slash+"toprule"]
+             slash+"begin{tabular}{"+spec+"}", slash+"toprule"]
+    if coord is not None:
+        band = [""]*len(head)
+        band[coord:coord+3] = [slash+"multicolumn{3}{c}{分数坐标}"]
+        lines.extend([" & ".join(band)+" "+slash*2, slash+f"cmidrule(lr){{{coord+1}-{coord+3}}}"])
+        head=list(head)
+        head[coord:coord+3] = list("xyz")
     for index,row in enumerate([head]+rows):
         lines.append(" & ".join(latex_escape(display(v,digits)) for v in row)+" "+slash*2)
         if index == 0:
@@ -83,10 +91,26 @@ def latex(head, rows, title, digits, footnote=""):
 
 def workbook(head, rows, title, digits, caption, stats, paper=None):
     from openpyxl import Workbook
+    from openpyxl.cell.rich_text import CellRichText, TextBlock
+    from openpyxl.cell.text import InlineFont
     from openpyxl.styles import Font, Border, Side, Alignment
     from openpyxl.utils import get_column_letter
     book = Workbook()
     sheet = book.active
+    header_font = Font(name=sc_fonts.OFFICE_SERIF, charset=134, bold=True, color="153555")
+    text_font = Font(name=sc_fonts.OFFICE_SERIF, charset=134)
+
+    def write_text(cell, heading=False):
+        cell.data_type = "s"
+        cell.font = header_font if heading else text_font
+        if sc_fonts.OFFICE_SPECIAL.search(cell.value):
+            # Inline formatting keeps the original Unicode, spaces and literal
+            # formula-like input. Never convert a numeric cell into text.
+            cell.value = CellRichText([
+                TextBlock(InlineFont(rFont=font, b=heading, color="153555" if heading else None), part)
+                if font else part for part, font in sc_fonts.office_runs(cell.value)
+            ])
+
     def write_sheet(sheet, head, rows, *, raw=False):
         sheet.freeze_panes = "B2"
         edge = Side(style="medium",color="223954")
@@ -94,9 +118,10 @@ def workbook(head, rows, title, digits, caption, stats, paper=None):
             for c,value in enumerate(values,1):
                 cell = sheet.cell(r,c,value)
                 if isinstance(value,str):
-                    cell.data_type = "s"
+                    write_text(cell, r == 1)
+                elif r==1:
+                    cell.font=header_font
                 if r==1:
-                    cell.font=Font(name="Microsoft YaHei",bold=True,color="153555")
                     cell.border=Border(top=edge,bottom=Side(style="thin"))
                     sheet.column_dimensions[get_column_letter(c)].width=max(16,len(str(value))*2+4)
                 elif r==len(rows)+1:
@@ -112,7 +137,7 @@ def workbook(head, rows, title, digits, caption, stats, paper=None):
     info.column_dimensions["A"].width = 95
     for n,line in enumerate([title]+caption.splitlines(),1):
         cell=info.cell(n,1,line)
-        cell.data_type="s"
+        write_text(cell)
         cell.alignment=Alignment(wrap_text=True)
         info.row_dimensions[n].height=40
     if paper:
@@ -137,19 +162,16 @@ def workbook(head, rows, title, digits, caption, stats, paper=None):
 
 def print_settings(cfg):
     """Make standalone and composite output independent of ambient plotting styles."""
-    families = ["DejaVu Sans", "Microsoft YaHei"]
-    if cfg.get("family") == "serif":
-        families = ["DejaVu Serif", "SimSun", *families]
     return {
-        "font.family": families, "font.size": cfg["font"], "font.weight": "normal",
+        **sc_fonts.print_fonts(cfg.get("family", "sans") == "serif"),
+        "font.size": cfg["font"], "font.weight": "normal",
         "axes.labelsize": cfg["font"], "xtick.labelsize": cfg["font"], "ytick.labelsize": cfg["font"],
         "axes.linewidth": .7, "axes.unicode_minus": True, "axes.grid": False,
         "axes.edgecolor": "black", "axes.facecolor": "white", "axes.labelcolor": "black",
         "xtick.color": "black", "ytick.color": "black", "text.color": "black",
         "xtick.labelcolor": "inherit", "ytick.labelcolor": "inherit", "legend.labelcolor": "black",
         "figure.facecolor": "white", "savefig.facecolor": "auto", "savefig.bbox": None,
-        "svg.fonttype": "path", "pdf.fonttype": 42, "pdf.use14corefonts": False,
-        "ps.useafm": False, "text.parse_math": False, "text.usetex": False,
+        "svg.fonttype": "path", "ps.fonttype": 3, "ps.useafm": False,
     }
 
 
@@ -171,7 +193,7 @@ def narrow_log_ticks(axis, limits):
         axis.set_minor_locator(ticker.NullLocator())
 
 
-def render(data, head, rows, cfg, preview=False, *, target=None):
+def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None):
     import matplotlib as mpl
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -246,6 +268,7 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
         settings["path.simplify"] = False
     with _RENDER, mpl.rc_context(settings):
         paper=data.get("paper_table")
+        layout=None
         if paper:
             from .paper_tables import page_layout, draw_page
             limit=target.bbox.height*25.4/target.dpi if target is not None else 350
@@ -258,13 +281,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             from matplotlib.font_manager import FontProperties
             renderer = RendererAgg(1, 1, 144)
             font = FontProperties(size=cfg["font"])
-            lines = [""]
-            for char in note:
-                candidate = lines[-1] + char
-                if renderer.get_text_width_height_descent(candidate, font, False)[0] > width*.89*144/25.4:
-                    lines.append(char)
-                else:
-                    lines[-1] = candidate
+            def note_width(value):
+                return renderer.get_text_width_height_descent(value, font, False)[0]
+            lines = sc_fonts.wrap_measured(note, note_width, width*.89*144/25.4)
             note_mm = 4 + len(lines)*cfg["font"]*1.6*25.4/72
             height += note_mm
         if target is None:
@@ -395,13 +414,14 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
                 dash = (0, style["dash"]) if style["dash"] else "-"
                 ink, weight, dash, _ = artwork.stroke(cfg, i, i, color, cfg["line"]*(.7 if component else 1), dash)
                 line, = ax.plot(curve["x"], curve["y"], color=ink, lw=weight, linestyle=dash,
-                                label=("分量" if i==2 else "_") if component else label)
+                                label=("_" if component and len(curves) > 8 else label))
                 if i >= 8:
                     line.set_marker(style["marker"])
                     line.set_markersize(3)
                     line.set_markevery(max(1, len(curve["x"])//12))
             if data.get("rows") and "peak_id" in data["rows"][0]:
-                plot_marks.peak_labels(ax, data["rows"], max(6,cfg["font"]-1))
+                plot_marks.peak_labels(ax, data["rows"], max(6,cfg["font"]-1),
+                                       cfg.get("appearance", {}).get("peakLabels", "number"))
             if cfg["legend"]:
                 handles, labels = ax.get_legend_handles_labels()
                 if right is not None:
@@ -480,21 +500,25 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             if gap:
                 plot_marks.decorate(ax, data, cfg, gap, right=right)
         else:
-            ax=fig.subplots()
-            ax.axis("off")
-            values=[[display(v,cfg["decimals"]) for v in row] for row in rows[:16]]
-            if len(values)==1:
-                values=[[k,v] for k,v in zip(head,values[0])]
-                labels=["参数","数值"]
+            # Reuse the publication table layout. Equal-width matplotlib cells
+            # can overlap even for a seven-column list of fractional coordinates.
+            from .paper_tables import page_layout, draw_page
+            values = [[display(v,cfg["decimals"]) for v in row] for row in rows[:16]]
+            if len(values) == 1:
+                values = [[k, v] for k, v in zip(head, values[0])]
+                labels, total = ["参数", "数值"], len(values)
             else:
-                labels=head
-            table=ax.table(cellText=values,colLabels=labels,cellLoc="center",bbox=[0,.07,1,.9],edges="open")
-            table.auto_set_font_size(False)
-            table.set_fontsize(cfg["font"])
-            for (r,c),cell in table.get_celld().items():
-                cell.visible_edges="TB" if r==0 else ("B" if r==len(values) else "")
-            if len(rows)>16:
-                ax.text(0,0,f"前 16 行 / 共 {len(rows)} 行，完整数据见工作簿",fontsize=7)
+                labels, total = head, len(rows)
+            limit = target.bbox.height * 25.4 / target.dpi if target is not None else 350
+            layout = page_layout({"title":"", "note":""}, labels, values, cfg, limit, total_rows=total)
+            if target is None:
+                height = layout["height"]
+                fig.set_layout_engine("none")
+                fig.set_size_inches(width/25.4, height/25.4, forward=False)
+            else:
+                height = limit
+            draw_page(fig, layout, width, height)
+            note = ""  # Already in the table footer, including on multi-panel pages.
         if data.get("_legacy_envelope") and fig.axes:
             ax = fig.axes[0]
             ax.text(.015, .02, "旧版抽稀曲线 · 请重算", transform=ax.transAxes,
@@ -504,7 +528,10 @@ def render(data, head, rows, cfg, preview=False, *, target=None):
             bottom = note_mm/height
             if not view:
                 fig.get_layout_engine().set(rect=(0, bottom, 1, 1-bottom))
-            fig.text(.045, bottom/2, "\n".join(lines), ha="left", va="center", fontsize=cfg["font"])
+            fig.text(.045, bottom/2, "\n".join(lines), ha="left", va="center", fontsize=cfg["font"], parse_math=False)
+        if table_info is not None and layout is not None:
+            table_info.update(font=layout["size"], columns=len(layout["widths"]),
+                              shown=len(layout["lines"])-1, coordinate_group=layout.get("coord"))
         if target is not None:
             return height
         return encode_figure(fig, cfg, preview)
@@ -552,6 +579,10 @@ def describe(record, title, cfg, outputs):
     data, params = spectrum_output.desktop_view(record)["data"], record["params"]
     trace = params.get("provenance", {})
     source = trace.get("inputs", [])
+    peak_mode = cfg.get("appearance", {}).get("peakLabels", "number")
+    peak_note = {"number":"图中数字对应峰号，密集处省略部分标记，完整峰号见表。",
+                 "position":"图中数字为峰位，单位同横轴。密集处省略部分标记，完整数值见峰表。",
+                 "none":"图中未标注峰，完整数值见峰表。"}[peak_mode]
     caption="\n".join([title,data["summary"],data.get("axis",""),
         *spectrum_output.caption_lines(record),
         *(["指标 "+pack(data["metrics"])] if data.get("metrics") else []),
@@ -560,7 +591,7 @@ def describe(record, title, cfg, outputs):
         f"结果 {record['id']} · 版本 {trace.get('version','未知')} · 引擎 {record['engine']}",
         "参数 "+pack({k:v for k,v in params.items() if k!="provenance"}),
         *(["归一化 "+pack(data["normalization"])] if data.get("normalization") else []),
-        *(["图中数字对应峰号，密集处省略部分标记，完整峰号见表。"]
+        *([peak_note]
           if data.get("rows") and "peak_id" in data["rows"][0] and not data.get("baseline_counts") else []),
         *[f"{v['name']} · SHA-256 {v['sha256']} · {pack(v['conditions'])}" for v in source],
         *(["EPS 不支持部分透明，透明线条按不透明输出。"] if cfg.get("eps") and
@@ -750,7 +781,7 @@ def describe(record, title, cfg, outputs):
     return caption
 
 
-def build(record, project_name, options, preview=False):
+def build(record, project_name, options, preview=False, *, table_info=None):
     if record.get("operation") == "vendor_comparison":
         from .instrument_methods import view as public_record
         record = public_record(record)
@@ -780,10 +811,12 @@ def build(record, project_name, options, preview=False):
     head = head or ["结果"]
     stats=data.get("statistics") or []
     stats_head, stats_rows = matrix({"rows": stats})
+    if table_info is None:
+        table_info = {}
     if stats and not data.get("series"):
-        outputs=render(data,stats_head,stats_rows,cfg,preview)
+        outputs=render(data,stats_head,stats_rows,cfg,preview,table_info=table_info)
     else:
-        outputs=render(data,head,rows,cfg,preview)
+        outputs=render(data,head,rows,cfg,preview,table_info=table_info)
     if preview:
         return outputs["figure.png"]
     caption = describe(record, title, cfg, outputs)
@@ -813,8 +846,8 @@ def build(record, project_name, options, preview=False):
         quant_note = status(data)
         quant_report = report(data)
     outputs["report.html"] = (
-        '<!doctype html><html lang="zh"><meta charset="utf-8"><title>' + escape(title)
-        + '</title><style>body{font-family:sans-serif;margin:2em}table{border-collapse:collapse;'
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>' + escape(title)
+        + '</title><style>body{font-family:' + sc_fonts.PAPER_STACK + ';margin:2em}pre{font-family:inherit}table{border-collapse:collapse;'
           'border-block:2px solid}th,td{padding:.45em;text-align:left}th{border-bottom:1px solid}'
           'pre{white-space:pre-wrap;overflow-wrap:anywhere}img{max-width:100%}</style>'
         + '<h1>' + escape(title) + '</h1><img src="figure.svg" alt="结果图">'
@@ -837,7 +870,7 @@ def build(record, project_name, options, preview=False):
     manifest={"project":record["project"],"result":record["id"],"inputs":source,
               "parent":trace.get("parent"),"version":trace.get("version"),
               "method":record["operation"],"engine":record["engine"],"batch":trace.get("batch"),
-              "style":cfg,"rendering":artwork.rendering(outputs),"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
+              "style":cfg,"rendering":{**artwork.rendering(outputs), **({"table_layout":table_info} if table_info else {})},"sha256":{k:sha256(v).hexdigest() for k,v in outputs.items()}}
     if data.get("workspace"):
         manifest["workspace"] = data["workspace"]
     if data.get("sheet_plot") and data.get("plot_limits"):

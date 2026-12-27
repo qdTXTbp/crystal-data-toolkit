@@ -47,7 +47,10 @@ class _GridPlotDialogState extends State<GridPlotDialog> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     const Text(
-                        '每行对应一个测点。先在数据表中各设一列 X、Y、Z，填写单位并保存派生版本。Z 留空表示缺测，重复坐标需先分组。'),
+                        '每行一个测点。X、Y 各需至少两个不同坐标，坐标对不能重复。Z 为读数，留空表示缺测。'),
+                    const SizedBox(height: 4),
+                    Text('按已保存的列角色和单位绘图，缺测处不补零。',
+                        style: Theme.of(context).textTheme.bodySmall),
                     const SizedBox(height: 12),
                     Wrap(spacing: 6, children: [
                       for (final e in _modes.entries)
@@ -88,8 +91,8 @@ class _GridPlotDialogState extends State<GridPlotDialog> {
                     ],
                     Text(const {
                       'heatmap': '按真实坐标的中点划分色块。',
-                      'contour': '等高线只在四个角均有数据的区域绘制。',
-                      'surface': '相邻的有效测点组成曲面，不跨缺测点连面。',
+                      'contour': '至少需要一个完整的 2×2 网格，四角读数不能全相同。',
+                      'surface': '至少需要一个完整的 2×2 网格。只连接相邻测点，缺测处留空。',
                       'waterfall': '按 Y 位置排列 X–Z 曲线，缺测处断开。'
                     }[mode]!),
                   ])),
@@ -137,6 +140,7 @@ class _GridReadoutState extends State<GridReadout> {
           child: Text('${key.toUpperCase()}  ${values[i]}',
               overflow: TextOverflow.ellipsis)),
       IconButton(
+          tooltip: '上一个 ${key.toUpperCase()} 坐标',
           onPressed: i == 0 ? null : () => setState(() => update(i - 1)),
           icon: const Icon(Icons.chevron_left)),
       Expanded(
@@ -146,6 +150,7 @@ class _GridReadoutState extends State<GridReadout> {
               divisions: values.length - 1,
               onChanged: (v) => setState(() => update(v.round())))),
       IconButton(
+          tooltip: '下一个 ${key.toUpperCase()} 坐标',
           onPressed: i == values.length - 1
               ? null
               : () => setState(() => update(i + 1)),

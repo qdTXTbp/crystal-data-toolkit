@@ -4,35 +4,41 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/rendering.dart' show RenderSliverList;
 import 'command_registry.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 import 'tool_windows.dart';
 
 const areaIcons = <String, IconData>{
   'home': Icons.space_dashboard_outlined,
-  'data': Icons.folder_open_outlined,
+  'data': Icons.folder_open_rounded,
   'tools': Icons.science_outlined,
-  'workflow': Icons.account_tree_outlined,
+  'workflow': Icons.lan_outlined,
   'report': Icons.auto_graph_rounded,
   'references': Icons.local_library_outlined,
   'settings': Icons.settings_outlined,
   'help': Icons.help_outline,
 };
 const groupIcons = <String, IconData>{
+  'workspace': Icons.view_compact_outlined,
+  'samples': Icons.perm_media_outlined,
+  'plot': Icons.gesture,
+  'libraries': Icons.bookmarks_outlined,
+  'preferences': Icons.settings_applications_outlined,
   'spectra': Icons.multiline_chart,
-  'crystal': Icons.view_in_ar_outlined,
+  'crystal': Icons.polymer,
   'xrd': Icons.stacked_line_chart,
-  'gem': Icons.diamond_outlined,
+  'gem': Icons.biotech_outlined,
   'chemometrics': Icons.scatter_plot_outlined,
-  'history': Icons.history,
+  'history': Icons.history_edu,
   'guidance': Icons.auto_stories_outlined,
-  'protection': Icons.health_and_safety_outlined,
+  'protection': Icons.security,
   'documents': Icons.tab_outlined,
-  'instruments': Icons.sensors,
-  'files': Icons.folder_outlined,
-  'examples': Icons.school_outlined,
+  'instruments': Icons.settings_input_antenna_outlined,
+  'files': Icons.folder_copy_rounded,
+  'examples': Icons.model_training,
   'exports': Icons.file_download_outlined,
-  'publication': Icons.image_outlined,
-  'automation': Icons.hub_outlined
+  'publication': Icons.photo_library_outlined,
+  'automation': Icons.schema_outlined
 };
 
 class StudioHub extends ChangeNotifier {
@@ -194,7 +200,10 @@ class StudioHub extends ChangeNotifier {
     final input = current();
     final result = await showDialog<String>(
         context: ctx,
+        routeSettings: RouteSettings(
+            name: area == null ? '/commands' : '/workspace/$area'),
         builder: (_) => CommandDirectory(
+            key: ValueKey('directory-${area ?? "all"}'),
             hub: this,
             initial: area,
             group: group,
@@ -237,6 +246,9 @@ class _DirectoryState extends State<CommandDirectory> {
   final focus = FocusNode();
   final scroll = ScrollController();
   late String? area = widget.initial;
+  // Opening a navigation item is scoped. Only an explicit switch can
+  // turn that page into the global command palette.
+  late bool scoped = commandAreas.containsKey(widget.initial);
   late String? group = widget.group ??
       (area == 'tools' && h.automatic
           ? h.preferredGroup(widget.source.asset)
@@ -275,6 +287,14 @@ class _DirectoryState extends State<CommandDirectory> {
     });
     if (scroll.hasClients) scroll.jumpTo(0);
     if (clear) focus.requestFocus();
+  }
+
+  void toggleScope() {
+    scoped = !scoped;
+    area = scoped ? widget.initial : null;
+    group = null;
+    _reset();
+    focus.requestFocus();
   }
 
   void choose(String? a, String? g) {
@@ -347,6 +367,7 @@ class _DirectoryState extends State<CommandDirectory> {
     final visible = commandRegistry
         .where((cmd) =>
             cmd.id != 'command.search' &&
+            (!scoped || cmd.area == widget.initial) &&
             (q.isNotEmpty
                 ? cmd.matches(q) || exact == cmd.id
                 : switch (area) {
@@ -361,8 +382,14 @@ class _DirectoryState extends State<CommandDirectory> {
     int score(ResearchCommand item) {
       if (q.isNotEmpty && exact == item.id) return -500;
       if (q.isEmpty && area == 'recent') return h.recent.indexOf(item.id);
+      // Keep settings in a predictable order, even after use or pinning.
+      if (scoped && q.isEmpty && area == 'settings') {
+        return item.group == 'preferences' ? 0 : 1;
+      }
       final disabled = item.disabled(widget.source, english: h.en) != null;
-      return (disabled ? 100 : 0) +
+      // Title relevance must outweigh both availability and personalization.
+      return (q.isNotEmpty && item.titleMatches(q) ? -200 : 0) +
+          (disabled ? 100 : 0) +
           (h.pinned.contains(item.id) ? -20 : 0) +
           (h.favorites.contains(item.id) ? -10 : 0) +
           (h.pinnedGroups.contains(item.group) ? -5 : 0) +
@@ -395,6 +422,7 @@ class _DirectoryState extends State<CommandDirectory> {
             cmd.group: cmd.groupLabel(h.en)
         };
         final groupKeys = {
+          if (area == 'settings') 'preferences',
           ...h.groupOrder.where(groups.containsKey),
           ...groups.keys
         };
@@ -469,9 +497,7 @@ class _DirectoryState extends State<CommandDirectory> {
                     selected: group == null),
                 for (final k in groupKeys)
                   StudioAction(
-                      groups[k]!,
-                      groupIcons[k] ?? Icons.folder_outlined,
-                      () => choose(area, k),
+                      groups[k]!, groupIcons[k]!, () => choose(area, k),
                       selected: k == group),
               ]
             ]);
@@ -479,9 +505,44 @@ class _DirectoryState extends State<CommandDirectory> {
             insetPadding: const EdgeInsets.all(12),
             clipBehavior: Clip.antiAlias,
             child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: 990, maxHeight: 745),
+                constraints: BoxConstraints(
+                    maxWidth: scoped ? 790 : 990, maxHeight: 745),
                 child: Column(children: [
+                  if (commandAreas.containsKey(widget.initial))
+                    Container(
+                        key: ValueKey(
+                            'scope-${scoped ? widget.initial : "all"}'),
+                        padding: const EdgeInsets.fromLTRB(17, 9, 8, 9),
+                        color: c.primaryContainer,
+                        child: Row(children: [
+                          Icon(
+                              scoped ? areaIcons[widget.initial] : Icons.search,
+                              color: c.primary,
+                              size: 23),
+                          const SizedBox(width: 10),
+                          Expanded(
+                              child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                      scoped
+                                          ? h.areaLabel(widget.initial!)
+                                          : t('全局搜索', 'All commands'),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                          color: c.onPrimaryContainer,
+                                          fontSize: 17,
+                                          fontWeight: FontWeight.w700)))),
+                          StudioAction(
+                              scoped
+                                  ? t('全局搜索', 'Search all')
+                                  : h.areaLabel(widget.initial!),
+                              scoped ? Icons.search : Icons.arrow_back,
+                              toggleScope,
+                              key: const Key('directory-toggle-scope'),
+                              iconOnly: narrow),
+                          CloseButton(onPressed: () => Navigator.pop(context)),
+                        ])),
                   Padding(
                       padding: const EdgeInsets.fromLTRB(15, 13, 8, 9),
                       child: Row(children: [
@@ -497,26 +558,32 @@ class _DirectoryState extends State<CommandDirectory> {
                                     decoration: InputDecoration(
                                         prefixIcon: const Icon(Icons.search),
                                         isDense: true,
-                                        hintText: t('搜索所有工具、旧名称、快捷键或英文',
-                                            'Search tools, old names or shortcuts'),
+                                        hintText: scoped
+                                            ? t('在「${h.areaLabel(widget.initial!)}」中搜索',
+                                                'Search in ${h.areaLabel(widget.initial!)}')
+                                            : t('搜索所有工具、旧名称、快捷键或英文',
+                                                'Search tools, old names or shortcuts'),
                                         suffixIcon: text.text.isEmpty
                                             ? null
                                             : IconButton(
+                                                tooltip: t('清空搜索', 'Clear search'),
                                                 onPressed: () =>
                                                     _reset(clear: true),
                                                 icon: const Icon(Icons.clear))),
                                     onChanged: (_) => _reset(),
                                     onEditingComplete: () {},
                                     onSubmitted: submit))),
-                        const SizedBox(width: 7),
-                        CloseButton(onPressed: () => Navigator.pop(context))
+                        if (!commandAreas.containsKey(widget.initial)) ...[
+                          const SizedBox(width: 7),
+                          CloseButton(onPressed: () => Navigator.pop(context))
+                        ]
                       ])),
                   const Divider(height: 1),
                   Expanded(
                       child: Row(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                        if (!compact)
+                        if (!scoped && !compact)
                           Container(
                               width: 213,
                               padding: const EdgeInsets.all(9),
@@ -553,7 +620,7 @@ class _DirectoryState extends State<CommandDirectory> {
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 12),
                                 child: Column(children: [
-                                  if (compact)
+                                  if (!scoped && compact)
                                     StudioChoice<String>(
                                         t('筛选分类', 'Category'),
                                         area ?? 'all',
@@ -574,7 +641,7 @@ class _DirectoryState extends State<CommandDirectory> {
                                   Row(children: [
                                     Expanded(
                                         child: Text(
-                                            '${text.text.isNotEmpty ? t('全局搜索', 'All matches') : areas[area ?? 'all']} · ${items.length}',
+                                            '${scoped ? (text.text.isNotEmpty ? t('本栏目匹配', 'Matches') : groups[group] ?? t('全部功能', 'All actions')) : text.text.isNotEmpty ? t('全局搜索', 'All matches') : areas[area ?? 'all']} · ${items.length}',
                                             style: TextStyle(
                                                 color: c.onSurfaceVariant,
                                                 fontSize: 13))),
@@ -602,9 +669,33 @@ class _DirectoryState extends State<CommandDirectory> {
                                   Expanded(
                                       child: items.isEmpty
                                           ? Center(
-                                              child: Text(t(
-                                                  '没有匹配的命令。试试英文、旧名或其他分类。',
-                                                  'No matches. Try another word or category.')))
+                                              child: SingleChildScrollView(
+                                                  child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                              12),
+                                                      child: Column(
+                                                          mainAxisSize:
+                                                              MainAxisSize.min,
+                                                          children: [
+                                                            Text(scoped
+                                                                ? t('本栏目没有匹配的命令。',
+                                                                    'No matches in this section.')
+                                                                : t('没有匹配的命令。试试英文、旧名或其他分类。',
+                                                                    'No matches. Try another word or category.')),
+                                                            if (scoped)
+                                                              TextButton.icon(
+                                                                  key: const Key(
+                                                                      'directory-expand-search'),
+                                                                  onPressed:
+                                                                      toggleScope,
+                                                                  icon: const Icon(
+                                                                      Icons
+                                                                          .search),
+                                                                  label: Text(t(
+                                                                      '在全软件中查找',
+                                                                      'Search everywhere'))),
+                                                          ]))))
                                           : CustomScrollView(
                                               controller: scroll,
                                               slivers: [
@@ -651,20 +742,21 @@ class _DirectoryState extends State<CommandDirectory> {
                                                                       child: Padding(
                                                                           padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
                                                                           child: Row(children: [
-                                                                            if (!narrow) ...[
-                                                                              Icon(why == null ? groupIcons[cmd.group] ?? areaIcons[cmd.area] : Icons.info_outline, size: 20, color: why == null ? c.primary : c.onSurfaceVariant),
-                                                                              const SizedBox(width: 12)
-                                                                            ],
+                                                                            Icon(commandIcon(cmd.id),
+                                                                                size: 21,
+                                                                                color: why == null ? c.primary : c.onSurfaceVariant),
+                                                                            SizedBox(width: narrow ? 7 : 12),
                                                                             Expanded(
                                                                                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                                                               Text(cmd.label(h.en), style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: why == null ? c.onSurface : c.onSurfaceVariant)),
-                                                                              Text(
-                                                                                  [
-                                                                                    cmd.areaLabel(h.en),
-                                                                                    cmd.groupLabel(h.en),
-                                                                                    if (cmd.shortcut != '') cmd.shortcut
-                                                                                  ].toSet().join('  /  '),
-                                                                                  style: TextStyle(color: c.primary, fontSize: 12)),
+                                                                              if (!scoped || cmd.shortcut.isNotEmpty)
+                                                                                Text(
+                                                                                    [
+                                                                                      if (!scoped) cmd.areaLabel(h.en),
+                                                                                      if (!scoped) cmd.groupLabel(h.en),
+                                                                                      if (cmd.shortcut != '') cmd.shortcut
+                                                                                    ].toSet().join('  /  '),
+                                                                                    style: TextStyle(color: c.primary, fontSize: 12)),
                                                                               Text(why == null ? cmd.helpText(h.en) : '${t('需要', 'Requires')} · $why', style: TextStyle(color: c.onSurfaceVariant, fontSize: 12.5), maxLines: why == null ? 2 : 4, overflow: TextOverflow.ellipsis)
                                                                             ])),
                                                                             if (!narrow) ...[
@@ -697,7 +789,12 @@ class _DirectoryState extends State<CommandDirectory> {
             listenable: h,
             builder: (_, __) => AlertDialog(
                     scrollable: true,
-                    title: Text(cmd.label(h.en)),
+                    title: Row(children: [
+                      Icon(commandIcon(cmd.id),
+                          color: Theme.of(context).colorScheme.primary),
+                      const SizedBox(width: 10),
+                      Expanded(child: Text(cmd.label(h.en)))
+                    ]),
                     content: SizedBox(
                         width: 485,
                         child: Column(
@@ -719,12 +816,21 @@ class _DirectoryState extends State<CommandDirectory> {
                                     cmd.aliases.join(' / ')),
                               if (issue != null)
                                 StudioNotice(issue, warning: true),
-                              for (final sub in cmd.steps)
-                                StudioValue(
-                                    h.en ? sub.en : sub.zh,
-                                    [sub.hint, sub.shortcut]
-                                        .where((s) => s.isNotEmpty)
-                                        .join(' · ')),
+                              for (final (index, sub) in cmd.steps.indexed)
+                                Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                              '${index + 1}. ${h.en ? sub.en : sub.zh}',
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.w600)),
+                                          Text([sub.hint, sub.shortcut]
+                                              .where((s) => s.isNotEmpty)
+                                              .join(' · ')),
+                                        ])),
                               Wrap(children: [
                                 StudioAction(
                                     t('固定', 'Pin'),

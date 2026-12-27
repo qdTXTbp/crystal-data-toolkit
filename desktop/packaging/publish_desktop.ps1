@@ -17,6 +17,15 @@ $flutterFiles = @(
   'data\app.so', 'data\icudtl.dat', 'data\flutter_assets\AssetManifest.bin',
   'data\flutter_assets\FontManifest.json', $nativeManifest, 'data\flutter_assets\NOTICES.Z',
   'data\flutter_assets\assets\logo.png', 'data\flutter_assets\fonts\MaterialIcons-Regular.otf',
+  'data\flutter_assets\assets\fonts\CrystalSansSC-Regular.ttf',
+  'data\flutter_assets\assets\fonts\CrystalSansSC-SemiBold.ttf',
+  'data\flutter_assets\assets\fonts\CrystalSansSC-Bold.ttf',
+  'data\flutter_assets\assets\fonts\CrystalSerifSC-Regular.ttf',
+  'data\flutter_assets\assets\fonts\CrystalSerifSC-Bold.ttf',
+  'data\flutter_assets\assets\fonts\CrystalScience.ttf',
+  'data\flutter_assets\assets\fonts\LICENSE-sans.txt',
+  'data\flutter_assets\assets\fonts\LICENSE-serif.txt',
+  'data\flutter_assets\assets\fonts\NOTICE.txt',
   'data\flutter_assets\shaders\ink_sparkle.frag', 'data\flutter_assets\shaders\stretch_effect.frag'
 )
 foreach ($relative in @('crystal_ui.exe') + $flutterFiles) {

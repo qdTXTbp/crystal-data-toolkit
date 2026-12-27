@@ -4,10 +4,12 @@ from base64 import urlsafe_b64encode
 import hashlib
 from importlib import metadata
 from importlib.util import find_spec
+import json
 import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -16,11 +18,15 @@ from zipfile import ZIP_DEFLATED, ZipFile
 PACKAGE = Path(__file__).resolve().parent
 ROOT = PACKAGE.parent
 sys.path.insert(0, str(ROOT))
-from workbench import distribution_docs, practice_files
+from workbench import distribution_docs, practice_files, sc_fonts
 
 UI = ROOT/"flutter_ui"
 UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
-DOCS = ("发行说明-v5.2.1.md", "发行说明-v5.2.0.md", "验证报告-v5.2.0.md", "迁移与回退-v5.2.0.md",
+DOCS = ("发行说明-v5.2.2.md", "命令目录-v5.2.2.md", "命令入口验收-v5.2.2.md",
+        "论文图表对照-v5.2.2.html", "论文制图实操-v5.2.2.md", "论文图表对照-v5.2.2.json",
+        "观察-v5.2.2/位点表-出版预览.png", "观察-v5.2.2/分数坐标-85mm.png",
+        "观察-v5.2.2/堇青石-周期像.png", "观察-v5.2.2/报告-PCA.png",
+        "发行说明-v5.2.1.md", "发行说明-v5.2.0.md", "验证报告-v5.2.0.md", "迁移与回退-v5.2.0.md",
         "命令目录-v5.2.0.md", "命令入口验收-v5.2.0.md", "交换兼容-v5.2.0.md",
         "晶体工作区-v5.2.0.md", "光谱工作区接口.md", "批量与任务中心-v5.2.0.md",
         "专业工作区核验-v5.2.0.md", "专业工作区核验-v5.2.0.json",
@@ -43,6 +49,12 @@ CRT = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll")
 INTERNAL = "CrystalServer/_internal/"
 CERTIFI = "certifi/cacert.pem"
 NATIVE_MANIFEST = "data/flutter_assets/NativeAssetsManifest.json"
+FONT_MANIFEST = "data/flutter_assets/FontManifest.json"
+FONT_SOURCE = UI/"assets/fonts"
+FONT_DIR = "data/flutter_assets/assets/fonts"
+SC_ASSETS = (*sc_fonts.FILES, *sc_fonts.NOTICES)
+ICON_FONT = "CrystalScience.ttf"
+ICON_FAMILY = "Crystal Science"
 EMPTY_NATIVE = b'{"format-version":[1,0,0],"native-assets":{}}'
 SAMPLE_PROJECT = "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"
 SAMPLE_HASH = "d725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341"
@@ -51,7 +63,7 @@ REQUIRED = ("晶体数据处理工具.exe", "CrystalServer/CrystalServer.exe",
             "CrystalServer/_internal/flutter_ui/pubspec.yaml", "data/app.so",
             "WebView2Loader.dll", "webview_windows_plugin.dll", "LICENSE", *CRT,
             "flutter_windows.dll", "data/icudtl.dat", "data/flutter_assets/AssetManifest.bin",
-            "native_assets.json", NATIVE_MANIFEST, "data/flutter_assets/FontManifest.json",
+            "native_assets.json", NATIVE_MANIFEST, FONT_MANIFEST,
             "data/flutter_assets/NOTICES.Z", "data/flutter_assets/fonts/MaterialIcons-Regular.otf",
             "data/flutter_assets/shaders/ink_sparkle.frag", "data/flutter_assets/shaders/stretch_effect.frag",
             "README.md", "使用说明.txt", "User_Guide.txt",
@@ -64,7 +76,62 @@ REQUIRED = ("晶体数据处理工具.exe", "CrystalServer/CrystalServer.exe",
             *(INTERNAL+"assets/cie/"+name+".csv" for name in (
                 "CIE_xyz_1931_2deg","CIE_xyz_1964_10deg","CIE_std_illum_D65",
                 "CIE_std_illum_D50","CIE_std_illum_A_1nm")),
-            *(INTERNAL+name for name in UI_FILES))
+            *(INTERNAL+name for name in UI_FILES),
+            *(f"{FONT_DIR}/{name}" for name in (*SC_ASSETS, ICON_FONT)))
+
+
+def science_icons(path):
+    """Compare rendered glyphs by code point, independent of Flutter subsetting metadata."""
+    # Build/verification only. The packaged application does not need this parser.
+    from fontTools.pens.recordingPen import DecomposingRecordingPen
+    from fontTools.ttLib import TTFont, TTLibError
+
+    try:
+        with TTFont(path) as font:
+            cmap = font.getBestCmap()
+            if font["name"].getBestFamilyName() != ICON_FAMILY or not cmap:
+                raise ValueError
+            glyphs = font.getGlyphSet()
+            icons = {}
+            for code, name in cmap.items():
+                pen = DecomposingRecordingPen(glyphs)
+                glyphs[name].draw(pen)
+                if not pen.value:
+                    raise ValueError
+                icons[code] = (glyphs[name].width, pen.value)
+            return font["head"].unitsPerEm, icons
+    except (TTLibError, KeyError, IndexError, struct.error, ValueError) as exc:
+        raise ValueError(f"图标字体无效 {path.name}") from exc
+
+
+def verify_fonts(folder):
+    """Check the family/weight mappings and the single shared offline font directory."""
+    expected = {
+        "MaterialIcons": [(400, "fonts/MaterialIcons-Regular.otf")],
+        ICON_FAMILY: [(400, "assets/fonts/"+ICON_FONT)],
+        sc_fonts.SANS: [(w, "assets/fonts/"+n) for w, n in zip((400, 600, 700), sc_fonts.FILES[:3], strict=True)],
+        sc_fonts.SERIF: [(w, "assets/fonts/"+n) for w, n in zip((400, 700), sc_fonts.FILES[3:], strict=True)],
+    }
+    try:
+        manifest = json.loads((folder/FONT_MANIFEST).read_text("utf8"))
+        families = {}
+        for item in manifest:
+            family = item["family"]
+            if family in families or any(face.get("style", "normal") != "normal" for face in item["fonts"]):
+                raise ValueError
+            families[family] = sorted((face.get("weight", 400), face["asset"]) for face in item["fonts"])
+        if families != expected:
+            raise ValueError
+    except (ValueError, KeyError, AttributeError, TypeError) as exc:
+        raise ValueError("Flutter 字体清单中的字体、路径或字重不符。") from exc
+
+    bundled = folder/FONT_DIR
+    for name in SC_ASSETS:
+        with (FONT_SOURCE/name).open("rb") as src, (bundled/name).open("rb") as dst:
+            if hashlib.file_digest(src, "sha256").digest() != hashlib.file_digest(dst, "sha256").digest():
+                raise ValueError(f"随包字体或许可与源码不一致 {name}")
+    if science_icons(bundled/ICON_FONT) != science_icons(FONT_SOURCE/ICON_FONT):
+        raise ValueError(f"随包图标字体字符或轮廓与源码不一致 {ICON_FONT}")
 
 
 def crt_source():
@@ -172,6 +239,7 @@ def preflight(flutter, compiler):
                  PACKAGE/"workspace_launcher.py", PACKAGE/"launcher/launcher.cpp",
                  PACKAGE/"launcher/launcher.rc", PACKAGE/"launcher/CMakeLists.txt",
                  UI/"windows/runner/resources/app_icon.ico",
+                 *(FONT_SOURCE/name for name in (*SC_ASSETS, ICON_FONT)),
                  PACKAGE/"publish_desktop.ps1", PACKAGE/"ChineseSimplified.isl", *GUIDES,
                  ROOT/"assets/icon.ico", ROOT/"LICENSE", ROOT/"assets/crystalwalk/index.html",
                  ROOT/"assets/3Dmol-min.js",
@@ -189,9 +257,10 @@ def preflight(flutter, compiler):
     entry = (ROOT/UI_FILES[0]).read_text("utf8")
     if 'src="app-v5-live.js"' not in entry or re.search(r"""src\s*=\s*["'](?:\./)?app\.js""", entry, re.I):
         raise ValueError("网页入口未使用新版界面。")
-    for module in ("PyInstaller","tkinter","_tkinter","_sqlite3","matplotlib","numpy","PIL","openpyxl"):
+    for module in ("PyInstaller","tkinter","_tkinter","_sqlite3","matplotlib","numpy","PIL","openpyxl","fontTools"):
         if not find_spec(module):
             raise ValueError(f"当前 Python 缺少 {module}。")
+    science_icons(FONT_SOURCE/ICON_FONT)
     runtime = crt_source()
     import pefile  # Already included in PyInstaller on Windows.
     for name in CRT:
@@ -290,6 +359,7 @@ def payload_files(folder, expected):
         file=folder/name
         if file.stat().st_size!=len(EMPTY_NATIVE) or file.read_bytes()!=EMPTY_NATIVE:
             raise ValueError(f"Flutter 原生资产清单未经核验 {name}")
+    verify_fonts(folder)
     distribution_docs.validate_handbook(folder/"docs")
     for name in DOCS:
         if (folder/"docs"/name).read_bytes() != distribution_docs.document(name, DOCS):

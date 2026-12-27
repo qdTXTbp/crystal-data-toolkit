@@ -25,7 +25,7 @@ extension _WorkflowEvidence on _FlowState {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Text(t('选一次任务查看、复制或恢复，选两次对照输入、参数与归档版本。',
+                        Text(t('勾选一条任务可查看、复制或恢复，勾选两条可对照输入、参数与归档版本。',
                             'Select one run to inspect, copy or resume, or two to compare inputs, settings and versions.')),
                         if (runs.isEmpty)
                           Text(t('当前样品没有已启动的工作流。',
@@ -75,7 +75,7 @@ extension _WorkflowEvidence on _FlowState {
                         ? null
                         : () => Navigator.pop(ctx, picked.toList()),
                     child: Text(picked.length == 2
-                        ? t('比较两次', 'Compare runs')
+                        ? t('对照两条任务', 'Compare runs')
                         : t('查看记录', 'Inspect run'))),
               ]);
         }));

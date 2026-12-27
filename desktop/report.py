@@ -48,7 +48,7 @@ def _file_rows(items, full_hash=False):
 
 
 _BASE_CSS = (
-    "body{font-family:\"Times New Roman\",SimSun,serif;max-width:900px;"
+    "body{font-family:\"Times New Roman\",Crystal Serif SC,Source Han Serif SC,Noto Serif SC,SimSun,serif;max-width:900px;"
     "margin:36px auto;color:#1b1f24;line-height:1.55}"
     "h1{font-size:24px;margin:0 0 4px}"
     "h2{font-size:16px;margin:26px 0 8px;border-bottom:1px solid #d6dde6;padding-bottom:4px}"

@@ -1,5 +1,25 @@
 # 晶体学与宝石学工具 · Codex ↔ DeepSeek Harness 交接
 
+## 最新接力 · 5.2.2
+
+仅在 `F:\new tool` 核对 Git 根后操作，从 desktop 工作。历史工作目录与已发布标签保留。5.2.1 源码基准为 c6fd4d8，实际 main 工作树包含跨版本未提交文件，禁止 reset、clean 和覆盖真实索引。用隔离索引基于 5.2.1 生成发布树，不纳入 tests/rst_* 里的四份用户图片。查阅[本次说明](发行说明-v5.2.2.md)及[论文制图实操](论文制图实操-v5.2.2.md)，不要重做以下部分。
+
+- 结构的投影、遮挡、邻位与导出，中文 SC 字形、术语、工作台导航与图标、报告及论文输出已修改。位点表头为「分数坐标」跨三列，第二层 x、y、z。发布包必须来自新构建，勿复用 Release 目录的旧程序。
+- 本轮主窗口与子窗口的科研图件要用实际菜单、输入框和鼠标事件走查，再只读检查保存物。脚本为 `tests/observe522_papers.py`、`tests/observe522_crystal_child.py` 和 `tests/verify_paper_figures522.py`。标准与专家模式共 26 个页面场景复测通过。另有 26 条制图和报告流程共 595 步、独立结构子窗口 5 条流程共 79 步通过。详见[核验记录](观察-v5.2.2/制图核验.json)。最终构建与发布状态以候选包核验记录和远程标签为准。
+- 2026-12-27 在 desktop 通过 Cospan 只读交付脱敏标签。前三批为辅助候选，一部分未采用。余批因余额不足未完成。核心复核与集成由 Codex 承担。下表工作区均为 `F:\new tool\desktop`，勿发送真实样品或凭据。
+
+| 标签 | Job ID | 状态 |
+|---|---|---|
+| 522-测角首批 | dsh-261227012428-3d8323 | done |
+| 522-结构1 | dsh-261227012751-d73e4e | done |
+| 522-宝石1 | dsh-261227012752-c52772 | done |
+| 522-光谱1 | dsh-261227013348-d1076f | error / Insufficient Balance |
+| 522-表图1 | dsh-261227013349-23bebc | error / Insufficient Balance |
+| 522-引导1 | dsh-261227013402-00526a | error / Insufficient Balance |
+| 522-引导3 | dsh-261227013403-aa71dd | error / Insufficient Balance |
+| 522-工作流1 | dsh-261227013416-6910e4 | error / Insufficient Balance |
+| 522-常规1 | dsh-261227013417-458718 | error / Insufficient Balance |
+
 ## 两边通用的接手规则
 
 一次只让一个工具写文件。先等另一端停止任务，使用 Windows PowerShell，执行以下只读核对。

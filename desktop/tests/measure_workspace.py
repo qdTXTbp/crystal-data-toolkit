@@ -88,6 +88,16 @@ _atom_site_occupancy
             stream.write(f'{symbol}{i+1} {symbol} 0.{i%10} 0.{i//10%10} 0.{i//100} 1\n')
 
 
+def probe_assets(ui):
+    """Use the release allowlist only for manifests that declare the offline fonts."""
+    assets = ['assets/logo.png']
+    # The historical v5.1.0 comparison uses its original pubspec and logo alone.
+    if 'assets/fonts/' in (ui/'pubspec.yaml').read_text(encoding='utf-8-sig'):
+        package = candidate.build_windows
+        assets.extend('assets/fonts/'+name for name in (*package.SC_ASSETS, package.ICON_FONT))
+    return assets
+
+
 def build(folder, flutter, *, clipboard=False):
     # Use a separate project so a probe can never become the production executable.
     ui = folder/'probe'
@@ -95,7 +105,7 @@ def build(folder, flutter, *, clipboard=False):
     entry = drivers[0] if clipboard else 'workspace_performance.dart'
     files = [*sorted(UI.glob('lib/**/*.dart')), *sorted((UI/'windows/runner').rglob('*')),
              *(UI/'test'/n for n in drivers),
-             *(UI/n for n in ('assets/logo.png','pubspec.yaml','pubspec.lock',
+             *(UI/n for n in (*probe_assets(UI),'pubspec.yaml','pubspec.lock',
                               'windows/CMakeLists.txt','windows/flutter/CMakeLists.txt'))]
     hashes = {}
     for file in files:

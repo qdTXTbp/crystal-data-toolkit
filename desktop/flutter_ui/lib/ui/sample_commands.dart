@@ -40,6 +40,12 @@ extension SampleCommands on ProjectsState {
       return;
     }
     if (action == 'sample.tasks') return _openTasks();
+    if (action == 'quick.ternary' && _source(_assetId)?['kind'] == 'table') {
+      if (sheetActive && _sheetDock.dirty) {
+        throw FormatException(h.tr('请先保存派生版本，再从该表绘图。', 'Save a derived version before plotting this table.'));
+      }
+      return _work(() => _open(_assetId, true));
+    }
     final a = _source(_assetId);
     final record = _result;
     final trace = record?['params']?['provenance'];
@@ -130,8 +136,8 @@ extension SampleCommands on ProjectsState {
         case 'spectrum.reference':
           if (record != null &&
               const {'fit', 'peaks'}.contains(record['operation'])) {
-            if (a?['kind'] == 'raman') return _evidence(record);
-            return _work(() => _peakLibrary(record, a!['kind']));
+            if (a?['kind'] == 'raman') return _savedReferences(d,record);
+            return runStudio('result.peakLibrary');
           }
           return _referenceChoices(d);
       }
@@ -140,7 +146,7 @@ extension SampleCommands on ProjectsState {
     }
     if (action == 'result.repeat' || action == 'result.edit') {
       if (record?['params']?['workspace'] != null && d != null)
-        return _reuse(d);
+        return _reuse(d, adjust: action == 'result.edit');
     }
     if (action == 'sample.resume') return _resumeSample();
     if (action == 'sample.new') return _work(_newSample);
@@ -529,7 +535,7 @@ extension SampleCommands on ProjectsState {
     final channel = file['selectedChannel'] as int;
     await d.overlay(sample['id'], file,
         '${sample['name']} / ${file['name']} #${channel + 1} · ${shortId(file['id'])}',
-        otherChannel: channel);
+        otherChannel: channel, english: _hub.en);
   }
 
   Future<void> _evidence(Map record) async {
@@ -542,6 +548,29 @@ extension SampleCommands on ProjectsState {
             english: widget.english,
             sample: sampleTitle,
             digest: record['params']?['provenance']?['output_sha256']));
+  }
+
+  Future<void> _savedReferences(SpectrumDocument d, Map record) async {
+    final en = widget.english;
+    final choice = await showDialog<String>(
+      context: context, builder: (ctx) {
+        Widget option(String id) {
+          final cmd = commandById(id);
+          final reason = cmd.disabled(commandContext, english: en);
+          return ListTile(leading: Icon(commandIcon(id)),
+            enabled: reason == null,
+            title: Text(cmd.label(en)),
+            subtitle: Text(reason ?? cmd.helpText(en)),
+            onTap: reason == null ? () => Navigator.pop(ctx,id) : null);
+        }
+        return AlertDialog(scrollable:true,
+          title: Text(_t('参考匹配', 'Reference matching')),
+          content: SizedBox(width:440,child:Column(mainAxisSize:MainAxisSize.min,
+            children:[option('result.peakLibrary'), option('result.evidence')])),
+          actions:[TextButton(onPressed:()=>Navigator.pop(ctx), child:Text(_t('取消','Cancel')))]);
+      });
+    if (!mounted || choice == null || d != _scope || _result?['id'] != record['id']) return;
+    await runStudio(choice);
   }
 
   Future<void> _referenceChoices(SpectrumDocument d) async {
@@ -654,7 +683,7 @@ extension SampleCommands on ProjectsState {
     _frame.currentState?.showInfo();
   }
 
-  Future<void> _reuse(SpectrumDocument d) async {
+  Future<void> _reuse(SpectrumDocument d, {bool adjust = false}) async {
     String? sample = d.project, key = d.result;
     if (!d.frozen) {
       final chosen = await chooseCompanion(
@@ -682,8 +711,10 @@ extension SampleCommands on ProjectsState {
       _studioChanged(() => _notice = raw.error ?? '未读取到可复用方法。');
       return;
     }
+    final labels = SpectrumLabels(widget.english);
     final accepted = await studioConfirm(context,
-        title: _t('复用方法至当前原件', 'Reuse method on this source'),
+        title: adjust ? _t('载入并调整参数', 'Load settings for editing') :
+            _t('复用方法至当前原件', 'Reuse method on this source'),
         body: SizedBox(
             width: 460,
             child: Column(
@@ -698,12 +729,14 @@ extension SampleCommands on ProjectsState {
                       _methods[description['operation']] ??
                           description['operation']),
                   StudioValue(_t('范围', 'Range'),
-                      '${description['range']} ${raw.xUnit}'),
-                  StudioValue(_t('信号单位', 'Signal unit'), raw.input.unit),
+                      labels.range(description['range'],raw.xUnit)),
+                  StudioValue(_t('信号单位', 'Signal unit'), signalUnitLabel(raw.input.unit,widget.english)),
                   if (description['preparation'] != null)
-                    StudioValue(
-                        _t('预处理', 'Preparation'), description['preparation']),
-                  StudioValue(_t('参数', 'Parameters'), description['options']),
+                    StudioValue(_t('预处理', 'Preparation'), [
+                        labels.range(description['preparation']['range'],raw.xUnit),
+                        labels.summary(description['preparation']['options']??{}, raw.xUnit)
+                      ].join('\n')),
+                  StudioValue(_t('参数', 'Parameters'), labels.summary(description['options']??{},raw.xUnit)),
                   for (final warning in description['warnings'] ?? [])
                     StudioNotice('$warning', warning: true),
                   Text(_t('将在原件文档更新选区和试算参数，不覆盖任何归档。',
@@ -714,6 +747,7 @@ extension SampleCommands on ProjectsState {
     if (!mounted || !accepted || d != _scope) return;
     _chooseFile(d.key);
     await raw.previewMethod(description);
+    if (adjust && mounted && raw == _scope) _frame.currentState?.showInfo();
   }
 
   Future<void> _locateSelection(Map<String, dynamic> saved) async {

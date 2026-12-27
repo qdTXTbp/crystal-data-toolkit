@@ -7,7 +7,7 @@ import re
 from decimal import Decimal
 
 from tablekit import format_uncertainty
-from .result_tables import headers, matrix, display
+from .result_tables import coordinate_columns, headers, matrix, display
 from .store import input_record, pack
 
 
@@ -18,10 +18,12 @@ def text(value, limit, name, optional=False):
 
 
 _UNIT_END = re.compile(r"(\s*(?:\[(?P<bracket>[^\[\]]+)\]|（(?P<wide>[^（）]+)）|\((?P<plain>[^()]+)\)))$")
-_COMMON_UNIT = re.compile(
-    r"(?:[kcmnμµupfMG]?(?:m|g|V|A|Pa|Hz|s|W|L|l|mol|rad|K|eV)|"
-    r"(?:cm|m)(?:⁻¹|\^-?1|-1)|Å[²³]?|°[CF]?|%|‰|ppm|ppb|a\.?u\.?|无量纲)"
-)
+# Aliases may rename columns, never change the scale of their numerical
+# values. Include concentration, density and inverse-length spellings.
+_UNIT_ATOM = (r"(?:[kcdmnμµupfMG]?(?:m|g|V|A|Pa|Hz|s|W|L|l|mol|rad|K|eV)|Å|"
+              r"°[CF]?|(?:wt\.?|mol|at\.?)?\s*%|‰|ppm|ppb|a\.?u\.?|无量纲)"
+              r"(?:[⁻⁺]?[¹²³⁴⁵⁶⁷⁸⁹⁰]+|\^?[−-]?[123])?")
+_COMMON_UNIT = re.compile(_UNIT_ATOM + r"(?:(?:\s*[/·⋅]\s*|\s+)" + _UNIT_ATOM + r"){0,3}")
 
 
 def unit_suffix(heading, column_unit=""):
@@ -327,67 +329,102 @@ def compose(db, project, asset, options, inputs, *, preview=False):
                      paper_table=info,warnings=warnings)
 
 
-def page_layout(paper, head, rows, cfg, max_height=350):
+def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None):
     """Size table rows and columns in mm. Keep unabridged text in the data exports."""
     from matplotlib.backends.backend_agg import RendererAgg
     from matplotlib.font_manager import FontProperties
     renderer=RendererAgg(1,1,144)
     width=cfg["width"]-6
     size=cfg["font"]
-    values=[head,*rows[:16]]
+    total_rows = len(rows) if total_rows is None else total_rows
+    if not head or not rows:
+        raise ValueError("没有可以排版的数据行。")
+    coord = coordinate_columns(head)
+    labels = list(head)
+    if coord is not None:
+        labels[coord:coord+3] = list("xyz")
+    values=[labels,*rows[:16]]
+    padding=1.4
     while True:
         font=FontProperties(size=size)
         def measure(s):
             return renderer.get_text_width_height_descent(s,font,False)[0]*25.4/144
         widths=[max(measure(str(v)[:96]) for v in column)*1.06+2 for column in zip(*values)]
-        if sum(widths)<=width or size<=6:
+        if coord is not None:
+            block = widths[coord:coord+3]
+            # The spanner must fit even when the data are short integers.
+            minimum = (measure("分数坐标") * 1.06 + 3) / 3
+            widths[coord:coord+3] = [max(minimum, w) for w in block]
+        if sum(widths) > width:
+            # Numeric cells keep their digits. Wrap the headings before
+            # reducing point size or omitting any trailing column.
+            natural = widths
+            min_header = measure("数据列") * 1.06 + 2
+            widths = [min(natural[i], max(min_header, max(measure(str(v)[:96]) for v in column)*1.06+2))
+                      for i, column in enumerate(zip(*values[1:]))]
+            if coord is not None:
+                widths[coord:coord+3] = [max(minimum, w) for w in widths[coord:coord+3]]
+            if sum(widths) <= width:
+                available = width - sum(widths)
+                demand = sum(natural) - sum(widths)
+                if demand:
+                    widths = [w + available * (n - w) / demand for n, w in zip(natural, widths)]
+        if coord is not None and sum(widths)>width and size<=6.5:
+            # Preserve all seven site columns on a 70 mm page with six
+            # decimal places. Trim gutters only after trying wider layouts.
+            compact=[max(measure(str(v)[:96]) for v in column)*1.04+1 for column in zip(*values)]
+            compact[coord:coord+3] = [max(minimum, w) for w in compact[coord:coord+3]]
+            if sum(compact)<=width + 1e-6:
+                widths, padding = compact, 1.
+        if sum(widths)<=width + 1e-6 or size<=6:
             break
         size=max(6,size-.5)
     # Constrain very long labels and allow a wide table to continue in the workbook.
     widths=[min(v,width*.48) for v in widths]
-    while len(widths)>2 and sum(widths)>width:
+    while len(widths)>2 and sum(widths)>width + 1e-6:
         widths.pop()
+    if coord is not None and len(widths) < len(head):
+        # Do not publish two of the three coordinates as though complete.
+        raise ValueError("分数坐标表超过版宽。请改用双栏、减少小数位或精简附加列。")
     extra=(width-sum(widths))/len(widths)
     widths=[w+extra for w in widths]
 
+    from .sc_fonts import wrap_measured
     def wrap(text, limit):
-        lines=[""]
-        for ch in text.replace("\r","").replace("\t"," "):
-            if ch=="\n":
-                lines.append("")
-            elif measure(lines[-1]+ch)*1.03>limit and lines[-1]:
-                lines.append(ch)
-            else:
-                lines[-1]+=ch
-            if len(lines)>8:
-                return lines[:7]+["…"]
-        return lines
+        return wrap_measured(text, measure, limit / 1.03, max_lines=8)
 
     pitch=size*25.4/72*1.45
-    title=wrap(paper["title"],width*.95)
+    title=wrap(paper["title"],width*.95) if paper["title"] else []
     footer=[]
     for text in [paper["note"],cfg.get("footnote","")]:
         if text:
             footer.extend(wrap(text,width))
     lines=[]
     height=7+(len(title)+len(footer))*pitch
-    for row in values:
-        cells=[wrap(str(v),w-1.4) for v,w in zip(row,widths)]
+    for idx, row in enumerate(values):
+        cells=[]
+        for v, w in zip(row, widths):
+            text = str(v)
+            if idx == 0 and text in {"分数坐标 x", "分数坐标 y", "分数坐标 z"} and measure(text)*1.03 > w-1.4:
+                text = "分数坐标\n" + text[-1] if measure("分数坐标")*1.03 <= w-1.4 else "分数\n坐标 " + text[-1]
+            cells.append(wrap(text,w-padding))
         h=max(map(len,cells))*pitch+1.8
+        if idx == 0 and coord is not None:
+            h=max(h, 2*pitch+2.2)
         if height+h+pitch>max_height:
             break
         height+=h
         lines.append((cells,h))
     if len(lines)<2:
         raise ValueError("三线表版面过小，请增大子图或缩短表题与表注。")
-    if len(lines)-1<len(rows) or len(widths)<len(head):
-        notice=f"图示前 {len(lines)-1}/{len(rows)} 行、{len(widths)}/{len(head)} 列，完整数据见工作簿。"
+    if len(lines)-1<total_rows or len(widths)<len(head):
+        notice=f"图示前 {len(lines)-1}/{total_rows} 行、{len(widths)}/{len(head)} 列，完整数据见工作簿。"
         more=wrap(notice,width)
         footer.extend(more)
         height+=pitch*len(more)
     if height>max_height:
         raise ValueError("子图容纳不下续表提示，请增加子图高度。")
-    return dict(size=size,pitch=pitch,lines=lines,height=height,widths=widths,title=title,footer=footer)
+    return dict(size=size,pitch=pitch,lines=lines,height=height,widths=widths,title=title,footer=footer,coord=coord)
 
 
 def draw_page(fig, layout, width, height):
@@ -402,11 +439,21 @@ def draw_page(fig, layout, width, height):
         y+=pitch
     y+=1
     ax.hlines(y,3,width-3,lw=1,color="black")
+    coord = layout.get("coord")
     for i,(cells,h) in enumerate(layout["lines"]):
         x=3
         for j,(cell,w) in enumerate(zip(cells,layout["widths"])):
-            ax.text(x+.7 if not j else x+w-.7,y+h/2,"\n".join(cell),
-                    ha="left" if not j else "right",va="center",fontsize=size)
+            if coord is not None:
+                if i == 0 and j == coord:
+                    span = sum(layout["widths"][coord:coord+3])
+                    ax.text(x+span/2, y+h*.25, "分数坐标", ha="center", va="center", fontsize=size)
+                    ax.hlines(y+h*.5, x+.8, x+span-.8, lw=.4, color="black")
+                axis_label = i == 0 and coord <= j < coord+3
+                ax.text(x+w/2, y+h*(.75 if axis_label else .5), "\n".join(cell),
+                        ha="center", va="center", fontsize=size, parse_math=False)
+            else:
+                ax.text(x+.7 if not j else x+w-.7,y+h/2,"\n".join(cell),parse_math=False,
+                        ha="left" if not j else "right",va="center",fontsize=size)
             x+=w
         y+=h
         if i==0:
@@ -414,5 +461,5 @@ def draw_page(fig, layout, width, height):
     ax.hlines(y,3,width-3,lw=1,color="black")
     y+=1
     for line in layout["footer"]:
-        ax.text(3,y+pitch*.5,line,ha="left",va="center",fontsize=size)
+        ax.text(3,y+pitch*.5,line,ha="left",va="center",fontsize=size,parse_math=False)
         y+=pitch

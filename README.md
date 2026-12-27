@@ -4,9 +4,19 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **最新版本 v5.2.1 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.1) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases/tag/v5.2.1) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/CrystalDataToolkit-v5.2.1-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/CrystalDataToolkit-v5.2.1-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.1/SHA256SUMS.txt)
+> **最新版本 v5.2.2 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.2) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases/tag/v5.2.2) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.2/CrystalDataToolkit-v5.2.2-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.2/CrystalDataToolkit-v5.2.2-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.2/SHA256SUMS.txt)
 >
-> **v5.2 系列**　[5.2.1 修复说明](desktop/docs/发行说明-v5.2.1.md) · [随包说明（核验时记录）](desktop/docs/发行说明-v5.2.0.md) · [新旧界面对照](desktop/docs/观察-v5.2.0/README.md) · [命令目录](desktop/docs/命令目录-v5.2.0.md) · [迁移与回退](desktop/docs/迁移与回退-v5.2.0.md)
+> **v5.2 系列**　[5.2.2 发行说明](desktop/docs/发行说明-v5.2.2.md) · [5.2.1 修复说明](desktop/docs/发行说明-v5.2.1.md) · [随包说明（核验时记录）](desktop/docs/发行说明-v5.2.0.md) · [新旧界面对照](desktop/docs/观察-v5.2.0/README.md) · [命令目录](desktop/docs/命令目录-v5.2.2.md) · [迁移与回退](desktop/docs/迁移与回退-v5.2.0.md)
+
+## v5.2.2 · 看清坐标，核对图件
+
+在晶体工作台点「原子表 → 生成位点表 → 出版排版」，85 mm 单栏也能区分 x、y、z。配位对照以白环标记相邻晶胞的周期像，测量使用实际三维坐标。三元图支持分组，表格可直接打开光谱面扫描，样品报告可展开预览已核对的图件。
+
+[论文制图实操](desktop/docs/论文制图实操-v5.2.2.md) · [下载新版练习与离线索引](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.2/Crystal-v5.2.2-trial.zip) · [177 个图表需求](desktop/docs/论文图表对照-v5.2.2.json) · [26 条界面路线及保存物核验](desktop/docs/观察-v5.2.2/制图核验.json)
+
+![85 mm 单栏位点表的工作台预览](desktop/docs/观察-v5.2.2/位点表-出版预览.png)
+
+对照范围为 53 篇文献的选定图表。示例使用教学数据与 COD 1527410 公开结构，不能代替真实仪器、独立精修、计量或鉴定验证。
 
 ## v5.2.1 · 晶体旋转与遮挡修复
 
@@ -44,8 +54,8 @@
 
 ### 启动 Windows 工作台
 
-- 使用 5.2.1 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
-- 也可以从发布页选择安装包。5.2.1 沿用 5.2.0 的基础手册和课程。需要回退时请保留旧库备份及 [v5.2.0 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.0)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
+- 使用 5.2.2 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
+- 也可以从发布页选择安装包。5.2.2 附 74 页新版中文手册和 34 节实操课程。需要回退时请保留旧库备份及 [v5.2.0 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.0)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
 
 ## 在工作台完成一次光谱研究
 

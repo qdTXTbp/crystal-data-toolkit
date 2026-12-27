@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'batch_dialog.dart' show batchPath;
 import 'batch_review.dart';
+import 'command_icons.dart';
 import 'task_compare.dart';
 import 'spectrum_document.dart';
 import 'spectrum_sessions.dart';
@@ -232,7 +233,7 @@ class _TasksState extends State<StudioTasks> {
     return ListTile(
         dense: true,
         leading: workflow
-            ? Icon(Icons.account_tree_outlined,
+            ? Icon(commandIcon('workflow'),
                 color: failed ? Theme.of(context).colorScheme.error : null)
             : _compare((
                 id: 'batch/${row['id']}',
@@ -387,8 +388,10 @@ class _TasksState extends State<StudioTasks> {
               StudioAction(t('定位来源', 'Locate'), Icons.my_location,
                   () => _openActivity(a)),
             if (!a.running && a.action == 'preview')
-              StudioAction(t('复制方法到草稿', 'Copy into draft'),
-                  Icons.file_copy_outlined, () => _openActivity(a, copy: true))
+              StudioAction(
+                  t('复制方法到草稿', 'Copy into draft'),
+                  commandIcon('spectrum.recipe'),
+                  () => _openActivity(a, copy: true))
           ])
         ]);
   }
@@ -407,6 +410,7 @@ class _TasksState extends State<StudioTasks> {
         for (final e in windows.titles.entries)
           if (_include('session', e.value))
             (_) => ListTile(
+                leading: Icon(commandIcon(e.key.tool)),
                 title: Text(e.value),
                 trailing: const Icon(Icons.open_in_new),
                 onTap: () {
@@ -460,25 +464,31 @@ class _TasksState extends State<StudioTasks> {
   }
 
   Widget _filters() {
-    final names = {
-      'all': t('全部', 'All'),
-      'attention': t('待处理', 'Attention'),
-      'session': t('会话', 'Session'),
-      'batch': t('批次', 'Batches'),
-      'workflow': t('工作流任务', 'Workflow runs'),
-      'archive': t('归档', 'Archives')
+    final filters = {
+      'all': (t('全部', 'All'), Icons.view_list),
+      'attention': (t('待处理', 'Attention'), Icons.pending_actions),
+      'session': (t('会话', 'Session'), Icons.timelapse),
+      'batch': (t('批次', 'Batches'), commandIcon('batch')),
+      'workflow': (t('工作流任务', 'Workflow runs'), commandIcon('workflow')),
+      'archive': (t('归档', 'Archives'), Icons.archive_outlined),
     };
     return Row(children: [
       SizedBox(
-          width: widget.hub.en ? 155 : 114,
+          width: widget.hub.en ? 177 : 136,
           child: DropdownButton<String>(
               isExpanded: true,
               value: group,
               items: [
-                for (final e in names.entries)
+                for (final e in filters.entries)
                   DropdownMenuItem(
                       value: e.key,
-                      child: Text(e.value, overflow: TextOverflow.ellipsis))
+                      child: Row(children: [
+                        Icon(e.value.$2, size: 16),
+                        const SizedBox(width: 6),
+                        Expanded(
+                            child: Text(e.value.$1,
+                                overflow: TextOverflow.ellipsis)),
+                      ]))
               ],
               onChanged: (v) => setState(() => group = v ?? 'all'))),
       const SizedBox(width: 10),
@@ -524,24 +534,25 @@ class _TasksState extends State<StudioTasks> {
                       final rows = _rows();
                       return Column(children: [
                         StudioHeading(t('任务中心', 'Tasks'),
-                            icon: Icons.task_alt, action: const CloseButton()),
+                            icon: commandIcon('sample.tasks'),
+                            action: const CloseButton()),
                         Wrap(children: [
                           StudioAction(
                               t('批量与重试', 'Batch and retry'),
-                              Icons.checklist,
+                              commandIcon('batch'),
                               () => Navigator.pop(context, 'batch')),
                           StudioAction(
                               t('工作流', 'Workflows'),
-                              Icons.account_tree_outlined,
+                              commandIcon('workflow'),
                               () => Navigator.pop(context, 'workflow')),
                           StudioAction(
                               t('导出记录', 'Export history'),
-                              Icons.output,
+                              commandIcon('outputs'),
                               () => Navigator.pop(context, 'outputs')),
                           StudioAction(
                               t('比较 (${selected.length}/2)',
                                   'Compare (${selected.length}/2)'),
-                              Icons.difference_outlined,
+                              Icons.compare_arrows_rounded,
                               selected.length != 2 || comparing
                                   ? null
                                   : _showComparison,

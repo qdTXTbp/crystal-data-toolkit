@@ -8,6 +8,17 @@ _PREAMBLE = r"""% UTF-8. Run XeLaTeX twice. Compile in a separate directory with
 \documentclass[UTF8,a4paper]{ctexart}
 \usepackage[margin=18mm]{geometry}
 \usepackage{graphicx,longtable,booktabs,array}
+\IfFontExistsTF{Crystal Serif SC}{\setCJKmainfont{Crystal Serif SC}}{%
+  \IfFontExistsTF{Source Han Serif SC}{\setCJKmainfont{Source Han Serif SC}}{%
+    \IfFontExistsTF{Noto Serif SC}{\setCJKmainfont{Noto Serif SC}}{}}}
+% U+2B7F7 is absent from Source Han Serif SC. Use a local CJK fallback.
+\ifdefined\setCJKfallbackfamilyfont
+  \xeCJKsetup{FallBack=true}
+  \IfFontExistsTF{Crystal Sans SC}{\setCJKfallbackfamilyfont{\CJKrmdefault}{Crystal Sans SC}}{%
+    \IfFontExistsTF{Source Han Sans SC}{\setCJKfallbackfamilyfont{\CJKrmdefault}{Source Han Sans SC}}{%
+      \IfFontExistsTF{Noto Sans SC}{\setCJKfallbackfamilyfont{\CJKrmdefault}{Noto Sans SC}}{%
+        \IfFontExistsTF{SimSun-ExtB}{\setCJKfallbackfamilyfont{\CJKrmdefault}{SimSun-ExtB}}{}}}}
+\fi
 \setlength{\tabcolsep}{2pt}
 \setlength{\emergencystretch}{2em}
 \setlength{\parindent}{0pt}

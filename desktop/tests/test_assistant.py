@@ -38,7 +38,10 @@ class Assistant(TestCase):
         for case in cases:
             with self.subTest(q=case["q"]):
                 self.assertEqual(routes.assistant(dict(action="search",query=case["q"]))["hits"][0]["key"],case["key"])
-        self.assertIn("半高宽",self.act("search",query="ＦＷＨＭ")["terms"][0]["title"])
+        for term in ("ＦＷＨＭ","半高宽","半高全宽"):
+            self.assertEqual(self.act("search",query=term)["terms"][0]["title"],"半高全宽 / FWHM")
+        for term in ("HWHM","半高半宽"):
+            self.assertEqual(self.act("search",query=term)["terms"][0]["title"],"半高半宽 / HWHM")
         self.assertFalse(self.act("search",query="zzzzzzzz")["hits"])
         self.key.assert_not_called()
 
@@ -51,6 +54,9 @@ class Assistant(TestCase):
         self.assertEqual(g["nodes"][3], {"op":"fit", "from":"peaks", "options":dict(lo=450,hi=480)})
         self.assertEqual(g["output"][2]["options"]["formats"],["html","pdf"])
         self.assertEqual(queries.draft("structure",dict(query="CIF 晶胞参数和模拟衍射 波长 1.5406"))["nodes"][2]["options"]["wavelength"],1.5406)
+        for width_label in ("半高宽", "半高全宽"):
+            spec=queries.draft("structure",dict(query=f"模拟衍射 波长 1.5406 {width_label} 0.13"))
+            self.assertEqual(spec["nodes"][-1]["options"]["fwhm"],0.13)
         self.assertEqual(queries.draft("gem",dict(query="宝石观察"))["nodes"][-1]["op"],"gem")
         for bad in ["不做拟合","拟合区间 20–10","寻峰阈值 102","SG 平滑窗口 6","基线","模拟衍射","鉴定产地","共享峰宽拟合","寻峰阈值 3e3","寻峰阈值 7 阈值 5"]:
             with self.subTest(bad=bad),self.assertRaises(ValueError):
@@ -240,7 +246,7 @@ class Assistant(TestCase):
         opts=dict(sources=[dict(project=self.p,id=r["id"]) for r in records],link_width=True)
         joint=self.db.calculate(self.p,records[0]["asset"],"joint_fit",opts,parent=records[0]["id"])
         note=self.act("note",result=joint["id"])
-        self.assertIn("跨区共享半高宽",note["text"])
+        self.assertIn("跨区共享半高全宽",note["text"])
         self.assertIn("指数背景",note["text"])
         self.assertEqual(len(note["trace"]["source_fits"]),2)
         self.assertTrue(any("第 2 区段" in w for w in note["warnings"]))

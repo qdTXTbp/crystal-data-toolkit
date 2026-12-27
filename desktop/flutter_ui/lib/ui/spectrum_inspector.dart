@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'command_icons.dart';
 import 'spectrum_document.dart';
+import 'scientific_labels.dart';
 import 'studio_controls.dart';
 import 'fit_parameters.dart' show FitDiagnostics;
 
@@ -18,6 +20,9 @@ class SpectrumInspector extends StatelessWidget {
   String t(String zh, String en) => english ? en : zh;
   JsonMap get p => doc.options;
   String get none => t('无', 'None');
+
+  String _field(String key) => SpectrumLabels(english).field(key);
+  Object? _value(String key,Object? value) => SpectrumLabels(english).value(key,value);
 
   Widget _pick(String name, String label, Map<String, String> entries,
           {ValueChanged<String>? onSelect}) =>
@@ -88,20 +93,17 @@ class SpectrumInspector extends StatelessWidget {
             resetControls: true);
       }),
       if (p['baseline'] == 'anchors') ...[
-        _hint('点图添加锚点，可拖动。右键删除中间点。两端必须覆盖选区。',
+        _hint('选「编辑锚点」后单击添加，拖动调整，右键删除中间点。两端须覆盖选区。',
             'Click to add, drag to move, right-click to remove interior points. Cover the entire range.'),
         Wrap(children: [
-          StudioAction(t('编辑锚点', 'Edit anchors'), Icons.polyline_outlined, () {
-            doc.mode = doc.mode == 'anchors' ? 'range' : 'anchors';
-            doc.update();
-          }, selected: doc.mode == 'anchors'),
           StudioAction(
-              t('重设两端', 'Reset ends'),
+              t('重置为两端锚点', 'Reset to endpoints'),
               Icons.restart_alt,
               doc.running
                   ? null
                   : () =>
-                      doc.configure({'anchors': _ends()}, resetControls: true)),
+                      doc.configure({'anchors': _ends()}, resetControls: true),
+              tip: t('清除中间锚点，并用选区两端的实测值重置基线。可撤销。','Remove interior anchors and reset to the measured endpoints. Undo is available.')),
         ]),
         ExpansionTile(
             title: Text(t('锚点坐标', 'Anchor coordinates')),
@@ -156,11 +158,11 @@ class SpectrumInspector extends StatelessWidget {
       ],
       _pick('normalize', t('归一化', 'Normalize'), {
         'none': none,
-        'max': t('最大值', 'Maximum'),
-        'area': t('面积', 'Area'),
-        'l2': 'L₂'
+        'max': t('最大绝对值', 'Maximum absolute value'),
+        'area': t('绝对强度梯形积分', 'Trapezoidal integral of |intensity|'),
+        'l2': t('L₂ 范数', 'L₂ norm')
       }),
-      _hint('先检查背景和尖峰。平滑可能减小峰高，归一化会改变强度单位。默认值仅作起点。',
+      _hint('先检查背景和尖峰。平滑可能降低峰高，归一化改变强度单位。',
           'Check background and spikes first. Smoothing can lower peaks. Normalization changes units. Defaults are starting points.'),
       if (expert ||
           doc.issue('sigma') != null ||
@@ -196,7 +198,7 @@ class SpectrumInspector extends StatelessWidget {
     final seeds = (p['initial_peaks'] as List? ?? []).cast<Map>();
     return [
       if (doc.preparation != null || doc.original!.source['parent'] != null)
-        StudioNotice(t('输入来自已处理谱，请核对扣底与归一化。',
+        StudioNotice(t('输入为处理谱，请核对基线校正与归一化。',
             'Input is processed. Check baseline and normalization.'))
       else if (!fit)
         _pick('baseline', t('基线', 'Baseline'), {
@@ -207,11 +209,11 @@ class SpectrumInspector extends StatelessWidget {
         }),
       if (fit) ...[
         _pick('shape', t('峰型', 'Profile'), {
-          'pseudo_voigt': 'Pseudo-Voigt',
-          'gaussian': 'Gaussian',
-          'lorentzian': 'Lorentzian',
-          'voigt': 'Voigt',
-          'split_gaussian': 'Split Gaussian'
+          'pseudo_voigt': t('伪 Voigt', 'Pseudo-Voigt'),
+          'gaussian': t('高斯峰', 'Gaussian'),
+          'lorentzian': t('洛伦兹峰', 'Lorentzian'),
+          'voigt': t('Voigt 卷积', 'Voigt'),
+          'split_gaussian': t('非对称高斯峰', 'Split Gaussian')
         }),
         _pick('background', t('拟合背景', 'Background'), {
           'none': none,
@@ -219,26 +221,16 @@ class SpectrumInspector extends StatelessWidget {
           'linear': t('线性', 'Linear'),
           'exponential': t('指数 · 实验性', 'Exponential · experimental')
         }),
-        _number('max_peaks', t('最多峰数', 'Peak limit'), 1, 8, integer: true),
+        _number('max_peaks', t('峰数上限', 'Peak limit'), seeds.isEmpty ? 1 : seeds.length, 8, integer: true),
       ],
       _number('threshold', t('相对峰高阈值', 'Height threshold'), 0, 100, unit: '%'),
       _number('distance', t('最小峰距', 'Minimum separation'), 0,
           doc.range.$2 - doc.range.$1,
           unit: doc.xUnit),
       if (fit) ...[
-        _hint('选择 10–5,000 点。拖动初值后重新预览。请核对背景、残差、约束和收敛状态，R² 不能证明物相或峰数。',
+        _hint('选取 10–5,000 点。核对背景、残差、约束与收敛状态。R² 不能确定物相或峰数。',
             'Use 10–5,000 points. Preview after moving a seed. Check residuals, constraints and convergence. R² alone cannot establish phase or peak count.'),
         Wrap(children: [
-          StudioAction(
-              t('图上设初峰', 'Pick seeds'),
-              Icons.add_location_alt_outlined,
-              doc.running
-                  ? null
-                  : () {
-                      doc.mode = doc.mode == 'initial' ? 'range' : 'initial';
-                      doc.update();
-                    },
-              selected: doc.mode == 'initial'),
           if (seeds.isNotEmpty)
             StudioAction(
                 t('自动初选', 'Auto'),
@@ -248,9 +240,11 @@ class SpectrumInspector extends StatelessWidget {
                     : () => doc.configure({'initial_peaks': null},
                         resetControls: true))
         ]),
-        if (doc.mode == 'initial')
-          _hint('在谱线上点击、拖动初峰，右键去除。点选时高度取该实测点的正强度，宽度起点为范围的 1/20，需核对。',
-              'Click or drag a seed, right-click to remove. Check the positive point intensity and initial width (span / 20).'),
+        if (doc.mode != 'initial')
+          _hint('手动设峰请选图谱上的「图上设初峰」。', 'Choose Pick seeds above the plot to set peaks manually.')
+        else
+          _hint('单击添加，拖动后重新预览，右键删除。方形表示固定峰位。峰高取实测强度（最低 10⁻⁷），半高全宽初值为选区宽度的 1/20。',
+              'Click to add, drag to move and right-click to remove. Squares are fixed. Initial height uses measured intensity (minimum 10⁻⁷). Initial FWHM is the span divided by 20.'),
         if (seeds.isNotEmpty) ...[
           for (final (i, row) in seeds.indexed)
             ExpansionTile(
@@ -264,7 +258,7 @@ class SpectrumInspector extends StatelessWidget {
                         {
                           'center': t('峰位', 'Center'),
                           'height': t('峰高', 'Height'),
-                          'fwhm': 'FWHM'
+                          'fwhm': t('半高全宽', 'FWHM')
                         }[key]!,
                         row[key], (v) {
                       final items = [for (final r in seeds) JsonMap.from(r)];
@@ -275,7 +269,7 @@ class SpectrumInspector extends StatelessWidget {
                         issue: doc.issue('seed-$i-$key'),
                         onIssue: (v) => doc.fieldError('seed-$i-$key', v),
                         units: key == 'height' ? doc.input.unit : doc.xUnit,
-                        enabled: !doc.running,
+                        enabled: !doc.running && (key != 'center' || row['fixed'] != true),
                         min: key == 'center' ? doc.range.$1 : 0,
                         max: key == 'center' ? doc.range.$2 : null),
                   _check(t('固定峰位', 'Fix center'), row['fixed'] == true, (v) {
@@ -284,14 +278,14 @@ class SpectrumInspector extends StatelessWidget {
                     doc.configure({'initial_peaks': items});
                   }),
                 ]),
-          _check(t('共享峰宽', 'Share FWHM'), p['share_width'] == true,
+          _check(t('共享半高全宽', 'Share FWHM'), p['share_width'] == true,
               (v) => doc.configure({'share_width': v})),
           if (expert && p['shape'] == 'pseudo_voigt')
             _check(t('共享混合系数', 'Share η'), p['share_eta'] == true,
                 (v) => doc.configure({'share_eta': v})),
         ],
       ] else
-        _hint('至少 11 个实测点。阈值按相对峰高筛选，峰距使用当前横轴单位。建议先检查弱峰再决定阈值。',
+        _hint('至少 11 个实测点。按弱峰调整相对峰高阈值，峰距沿用横轴单位。',
             'Use at least 11 measured points. Check weak peaks before setting relative height and separation.'),
     ];
   }
@@ -318,6 +312,35 @@ class SpectrumInspector extends StatelessWidget {
     final details = layer.raw;
     final help = doc.inspectTool;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (layer.operation != null) ...[
+
+        StudioHeading(
+            frozen
+                ? t('结果', 'Results')
+                : doc.preview == null || doc.preview == doc.applied
+                    ? t('已应用草稿', 'Applied draft')
+                    : t('预览结果', 'Preview'),
+            icon: Icons.fact_check_outlined),
+        SelectableText(details['summary'] ?? '',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
+        if (details['spike_count'] != null)
+          StudioValue(t('尖峰候选', 'Spike candidates'), details['spike_count']),
+        if (details['metrics'] case final Map metrics)
+          for (final item in metrics.entries)
+            StudioValue(_field('${item.key}'),
+                item.value is num ? spectrumNumber(item.value) : item.value),
+        if (details['boundary'] case final List hits)
+          for (final hit in hits)
+            StudioNotice('${t('边界', 'Boundary')} · $hit', warning: true),
+        if (details['fit_diagnostics'] case final Map diagnostic
+            when diagnostic['parameters'] is List)
+          FitDiagnostics(stats: diagnostic),
+        const Divider(),
+      ],
+      for (final warning in {...source.warnings, ...layer.warnings})
+        Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: StudioNotice(warning, warning: true)),
       StudioHeading(
           frozen
               ? t('冻结版本 · v${details['version']}',
@@ -325,7 +348,8 @@ class SpectrumInspector extends StatelessWidget {
               : help == null
                   ? t('原件与选区', 'Source and range')
                   : name,
-          icon: frozen ? Icons.lock_outline : Icons.tune,
+          operation: help != null && !frozen,
+          icon: frozen ? Icons.lock_outline : help == null ? Icons.info_outline : commandIcon(op),
           action: !frozen && help != null
               ? StudioAction(t('查看来源', 'Source'), Icons.info_outline, () {
                   doc.inspectTool = null;
@@ -341,7 +365,7 @@ class SpectrumInspector extends StatelessWidget {
             alignment: Alignment.centerLeft,
             child: StudioAction(
                 t('放弃草稿并返回原件', 'Discard draft and open source'),
-                Icons.restart_alt,
+                commandIcon('spectrum.discard'),
                 canEdit ? () => run('spectrum.discard') : null)),
       if (!frozen && channels.length > 1)
         StudioChoice<int>(t('选择通道', 'Channel'), doc.channel, {
@@ -367,7 +391,7 @@ class SpectrumInspector extends StatelessWidget {
       if (frozen || help == null) ...[
         StudioValue(t('信号', 'Signal'), source.source['channel_name']),
         StudioValue(t('强度单位', 'Y unit'),
-            doc.input.unit.isEmpty ? t('待确认', 'Unconfirmed') : doc.input.unit),
+            doc.input.unit.isEmpty ? t('待确认', 'Unconfirmed') : signalUnitLabel(doc.input.unit, english)),
         StudioValue(
             t('轴向', 'Direction'),
             source.source['direction'] == 'descending'
@@ -378,39 +402,26 @@ class SpectrumInspector extends StatelessWidget {
           StudioValue(t('预处理来源', 'Prepared source'),
               'v${source.source['parent_version']}'),
         if (!frozen) ...[
-          _hint('拖动框选分析范围。单击图点定位原始行。滚轮缩放只改变视野。',
-              'Drag to select a range. Click a point to locate its row. The mouse wheel changes only the view.'),
-          StudioHeading(t('建议操作', 'Suggested'), icon: Icons.lightbulb_outline),
-          for (final (id, zh, en, icon) in [
-            if (!doc.xrd)
-              ('spectrum.baseline', '校正基线', 'Correct baseline', Icons.timeline),
-            ('peaks', '找峰', 'Find peaks', Icons.multiline_chart),
-            if (doc.xrd)
-              ('xrd', '多相衍射对照', 'Compare phases', Icons.stacked_line_chart)
-            else
-              ('fit', '分峰拟合', 'Fit peaks', Icons.analytics_outlined),
-          ])
-            Align(
-                alignment: Alignment.centerLeft,
-                child: StudioAction(
-                    t(zh, en), icon, canEdit ? () => run(id) : null)),
+          _hint('拖动选区，单击定位数据行。滚轮仅缩放视图。',
+              'Drag to select, click to locate a row. Scrolling changes only the view.'),
+          if (!doc.xrd)
+            Align(alignment: Alignment.centerLeft, child:
+              StudioAction(t('校正基线', 'Correct baseline'), commandIcon('spectrum.baseline'),
+                  canEdit ? () => run('spectrum.baseline') : null)),
         ] else ...[
-          _hint('此版本已冻结。调整方法前请先返回来源，重新预览并归档另一版本。',
-              'This version is frozen. Return to its source to review a new version.'),
-          Wrap(children: [
-            StudioAction(t('返回原件', 'Source'), Icons.reply, () => run('source')),
-            StudioAction(t('复用参数', 'Reuse method'), Icons.copy,
-                source.locked ? null : () => run('spectrum.recipe')),
-            StudioAction(t('排版出图', 'Publish'), Icons.image_outlined,
-                () => run('publication')),
-          ]),
+          _hint('归档版本只读。调整参数后请另存。',
+              'Read-only. Reuse settings to archive a new version.'),
+          if (op == 'preprocess')
+            Align(alignment: Alignment.centerLeft, child:
+              StudioAction(t('排版出图', 'Publish'), commandIcon('publication'),
+                  () => run('publication'))),
           ExpansionTile(
               title: Text(t('方法与参数', 'Method and settings')),
               tilePadding: EdgeInsets.zero,
               children: [
                 StudioValue(t('操作', 'Operation'), name),
                 for (final item in doc.options.entries)
-                  StudioValue(item.key, item.value),
+                  StudioValue(_field(item.key), _value(item.key, item.value)),
                 StudioValue('SHA-256', details['output_sha256'], copy: true)
               ]),
         ],
@@ -428,7 +439,7 @@ class SpectrumInspector extends StatelessWidget {
                   if (op == 'preprocess') ..._prep() else ..._find(),
                   if (expert && op != 'fit')
                     _check(
-                        t('轻量自动预览 · ≤ 5000 点', 'Auto preview · ≤ 5000 points'),
+                        t('自动预览 · ≤ 5,000 点', 'Auto preview · ≤ 5000 points'),
                         doc.autoPreview, (v) {
                       doc.autoPreview = v;
                       doc.update();
@@ -437,40 +448,12 @@ class SpectrumInspector extends StatelessWidget {
         Align(
             alignment: Alignment.centerLeft,
             child: StudioAction(
-                t('完整参数 · 原件全谱', 'Full controls · original scan'),
-                Icons.open_in_new,
+                t('专业参数', 'Advanced controls'),
+                commandIcon(advanced),
                 canEdit ? () => run(advanced) : null,
-                tip: t('单独启动原件分析，请在新任务内核对范围，不继承当前草稿。',
-                    'Starts a separate analysis from the source. Check its range.'))),
+                tip: t('独立窗口不带入草稿，请核对输入谱与区间。',
+                    'Check the input and range in the separate editor. Unsaved draft changes stay here.'))),
       ],
-      if (layer.operation != null) ...[
-        const Divider(),
-        StudioHeading(
-            frozen
-                ? t('结果', 'Results')
-                : doc.preview == doc.applied
-                    ? t('已应用草稿', 'Applied draft')
-                    : t('预览结果', 'Preview'),
-            icon: Icons.fact_check_outlined),
-        SelectableText(details['summary'] ?? '',
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-        if (details['spike_count'] != null)
-          StudioValue(t('尖峰候选', 'Spike candidates'), details['spike_count']),
-        if (details['metrics'] case final Map metrics)
-          for (final item in metrics.entries)
-            StudioValue('${item.key}',
-                item.value is num ? spectrumNumber(item.value) : item.value),
-        if (details['boundary'] case final List hits)
-          for (final hit in hits)
-            StudioNotice('${t('边界', 'Boundary')} · $hit', warning: true),
-        if (details['fit_diagnostics'] case final Map diagnostic
-            when diagnostic['parameters'] is List)
-          FitDiagnostics(stats: diagnostic),
-      ],
-      for (final warning in {...source.warnings, ...layer.warnings})
-        Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: StudioNotice(warning, warning: true)),
       ExpansionTile(
           title: Text(t('条件与溯源', 'Conditions and source')),
           tilePadding: EdgeInsets.zero,
@@ -553,6 +536,7 @@ class _RangeState extends State<_SpectrumRange> {
           // controller text to fit would change which rows are selected.
           final half = (box.maxWidth - 60) / 2;
           final measure = TextPainter(
+      locale: Localizations.localeOf(context),
               textScaler: MediaQuery.textScalerOf(context),
               textDirection: Directionality.of(context),
               maxLines: 1);

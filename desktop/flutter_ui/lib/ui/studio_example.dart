@@ -8,6 +8,13 @@ class _LessonStep {
   final int number, count;
   final String title, explanation, button;
   final String? action;
+
+  // Point to the real control while the spectrum toolbar is visible.
+  String? get toolbarAction => switch (action) {
+    'spectrum.preview' || 'spectrum.apply' || 'spectrum.archive' ||
+    'peaks' || 'spectrum.continuePeaks' || 'publication' => action,
+    _ => null,
+  };
 }
 
 extension StudioExamples on ProjectsState {
@@ -90,6 +97,11 @@ extension StudioExamples on ProjectsState {
                   'Inspect the three synthetic runs and compare density under their measurement conditions.'),
           'lesson.answer',
           _t('查看示例结果', 'Review example'));
+    }
+    if (doc?.operation == 'fit') {
+      return next(0, _t('分峰拟合中 · 引导已暂停', 'Peak fitting · guide paused'),
+          _t('可继续拟合。切回预处理或找峰后，引导会自动继续。',
+             'Continue fitting. Return to preprocessing or peak detection to resume the guide.'), null);
     }
     if (doc == null ||
         doc.original == null ||
@@ -213,41 +225,65 @@ extension StudioExamples on ProjectsState {
     await _hub.run(action);
   }
 
+  IconData _lessonIcon(String action) => switch (action) {
+        'lesson.source' => commandIcon('source'),
+        'lesson.answer' => Icons.assignment_turned_in_outlined,
+        'lesson.inspect' => commandIcon('doc.info'),
+        'lesson.publish' => Icons.next_plan_outlined,
+        _ => commandIcon(action),
+      };
+
   Widget _exampleBar(Map guide) {
     final step = _nextLesson(guide);
     final c = Theme.of(context).colorScheme;
+    final target = _guideTarget(guide, step);
+    final below = target != null && target.startsWith('spectrum.') && target != 'spectrum.continuePeaks';
+    final label = switch (target) {
+      'publication' => _t('排版出图', 'Publish'),
+      'spectrum.continuePeaks' => _t('接着找峰', 'Find peaks'),
+      _ => step.button,
+    };
     return Material(
         color: c.primaryContainer.withValues(alpha: .35),
         child: Row(children: [
           const SizedBox(width: 8),
-          Text('${step.number} / ${step.count}',
-              style: TextStyle(color: c.primary, fontWeight: FontWeight.w600)),
+          if (step.number == 0)
+            Icon(Icons.pause_circle_outline, size: 18, color: c.primary)
+          else
+            Text('${step.number} / ${step.count}',
+                style: TextStyle(color: c.primary, fontWeight: FontWeight.w600)),
           const SizedBox(width: 8),
           Expanded(
-              child: InkWell(
-                  onTap: () => _guidePopup(guide),
-                  child: Tooltip(
-                      message: step.explanation,
-                      child: Text(step.title,
-                          maxLines: 1, overflow: TextOverflow.ellipsis)))),
-          if (step.action != null)
+              child: Tooltip(message: step.explanation,
+                    child: Text(step.title, maxLines: 1, overflow: TextOverflow.ellipsis))),
+          if (target != null)
+            Flexible(child: Tooltip(message: step.explanation, child: Row(
+              key: const Key('example-target'),
+              mainAxisSize: MainAxisSize.min, children: [
+                Icon(_lessonIcon(target), size: 17, color: c.primary),
+                const SizedBox(width: 5),
+                Flexible(child: Text(below ? _t('底栏 · $label', 'Bottom bar · $label')
+                      : _t('工具栏 · $label', 'Toolbar · $label'),
+                    style: TextStyle(color: c.primary, fontWeight: FontWeight.w600),
+                    overflow: TextOverflow.ellipsis)),
+                const SizedBox(width: 5),
+              ])))
+          else if (step.action != null)
             Flexible(
-                child: StudioAction(
-                    step.button,
-                    Icons.arrow_forward_rounded,
+                child: StudioAction(step.button, _lessonIcon(step.action!),
                     _busy || _scope?.running == true
                         ? null
                         : () => _lessonAction(guide, step.action),
                     key: const Key('example-next'),
                     tip: step.explanation)),
-          StudioAction(_t('查看步骤', 'View steps'), Icons.help_outline,
-              () => _guidePopup(guide),
-              iconOnly: true),
           StudioAction(_t('退出引导', 'End guide'), Icons.close,
-              () => _lessonAction(guide, 'lesson.stop'),
-              iconOnly: true),
+              () => _lessonAction(guide, 'lesson.stop'), iconOnly: true),
         ]));
   }
+
+  String? _guideTarget(Map guide, _LessonStep step) =>
+      _guiding && !_hub.recipe && guide['kind'] == 'raman' && _scope?.original != null
+        ? step.toolbarAction : null;
 
   Future<void> _guidePopup(Map guide) async {
     final step = _nextLesson(guide);
@@ -271,10 +307,10 @@ extension StudioExamples on ProjectsState {
                         Text(sampleTitle ?? '',
                             style: Theme.of(ctx).textTheme.titleMedium),
                         const SizedBox(height: 10),
-                        LinearProgressIndicator(
+                        if (step.number > 0) LinearProgressIndicator(
                             value: (step.number - 1) / step.count),
                         const SizedBox(height: 10),
-                        Text('${step.number} / ${step.count}   ${step.title}',
+                        Text(step.number == 0 ? step.title : '${step.number} / ${step.count}   ${step.title}',
                             style: const TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w700)),
                         const SizedBox(height: 6),
@@ -285,7 +321,7 @@ extension StudioExamples on ProjectsState {
                               alignment: Alignment.centerLeft,
                               child: StudioAction(
                                   step.button,
-                                  Icons.arrow_forward,
+                                  _lessonIcon(step.action!),
                                   _busy || scope?.running == true
                                       ? null
                                       : () => pick(step.action!),
@@ -302,31 +338,34 @@ extension StudioExamples on ProjectsState {
                           if (step.action != 'lesson.source')
                             StudioAction(
                                 _t('教学原件', 'Example source'),
-                                Icons.insert_drive_file_outlined,
+                                _lessonIcon('lesson.source'),
                                 () => pick('lesson.source')),
                           if (step.action != 'lesson.answer')
                             StudioAction(
                                 _t('查看示例答案', 'Example answer'),
-                                Icons.fact_check_outlined,
+                                _lessonIcon('lesson.answer'),
                                 () => pick('lesson.answer')),
                           StudioAction(
                               _t('深入学习 · 34 课', 'More practice · 34 lessons'),
-                              Icons.school_outlined,
+                              commandIcon('learn'),
                               () => pick('learn')),
-                          StudioAction(_t('新建同类示例', 'Fresh example'), Icons.add,
-                              () => pick('lesson.new')),
+                          StudioAction(_t('新建同类示例', 'Fresh example'),
+                              Icons.add_box_outlined, () => pick('lesson.new')),
                         ]),
                       ])),
               actions: [
-                TextButton(
+                TextButton.icon(
                     onPressed: () =>
                         pick(_guiding ? 'lesson.stop' : 'lesson.start'),
-                    child: Text(_guiding
+                    icon: Icon(
+                        _guiding ? Icons.close : Icons.play_arrow_outlined),
+                    label: Text(_guiding
                         ? _t('退出引导', 'End guide')
                         : _t('显示步骤', 'Show steps'))),
-                TextButton(
+                TextButton.icon(
                     onPressed: () => Navigator.pop(ctx),
-                    child: Text(_t('返回工作台', 'Back')))
+                    icon: const Icon(Icons.arrow_back),
+                    label: Text(_t('返回工作台', 'Back')))
               ]);
         });
     if (!mounted ||

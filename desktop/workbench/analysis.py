@@ -3,7 +3,7 @@
 import csv
 from itertools import islice
 from core import curve_import, jasco
-from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc, jcamp
+from . import instruments, gsas_std, opus, opus_series, jws_metadata, spc, jcamp, crystal_warnings
 import math
 import re
 import struct
@@ -242,7 +242,7 @@ def inspect(asset):
     if kind == "structure" and suffix in STRUCTURE:
         st = read_structure(asset)
         return {"cell": st["cell"], "sites": len(st["sites"]), "space_group": st["sg_name"],
-                "warnings": st["warnings"]}
+                **crystal_warnings.fields(st)}
     if kind == "table" and suffix in TEXT:
         out = table_preview(asset)
         if (asset.get("mapping") or {}).get("table") is not None:
@@ -532,9 +532,9 @@ def spectrum_operation(asset, operation, options, prepared=None, *, db=None):
         if any(pk["height"] <= 0 or not lo <= pk["center"] <= hi or pk["fwhm"] > hi-lo for pk in peaks):
             warnings.append("峰参数超出可解释范围，请调整区间")
         if any(b["center"] - a["center"] < (a["fwhm"] + b["fwhm"]) / 2 for a,b in zip(peaks, peaks[1:])):
-            warnings.append("峰间距小于平均半高宽，存在重叠")
+            warnings.append("峰间距小于平均半高全宽，存在重叠")
         if fit.get("boundary"):
-            labels={"center":"峰位","height":"峰高","fwhm":"半高宽","asymmetry":"不对称系数",
+            labels={"center":"峰位","height":"峰高","fwhm":"半高全宽","asymmetry":"不对称系数",
                     "eta":"混合系数","lorentz_fraction":"洛伦兹宽度占比"}
             for hit in fit["boundary"]:
                 if hit["seed"] is None:
@@ -606,7 +606,7 @@ def crystal_table(asset, operation, structure=None):
             rows.append(dict(site_id=i, label=site["label"], element=site["element"],
                              x=x, y=y, z=z, occupancy=occ if occ is not None else "1 (默认)"))
         summary = f"{len(rows)} 个独立位点 · ? 未知 · . 不适用"
-    return {}, {"rows": rows, "summary": summary, "warnings": st["warnings"]}
+    return {}, {"rows": rows, "summary": summary, **crystal_warnings.fields(st)}
 
 
 def powder_model(st, wavelength, hi):
@@ -634,7 +634,7 @@ def diffraction(asset, options, measured=None):
         refs = [{key: row[key] for key in ("two_theta", "d", "rel", "h", "k", "l")}
                 for row in sim["reflections"]]
         return params, {"axis": axis, "series": [result_series(sx, sy, "模拟 · 相对强度")],
-                        "rows": refs, "warnings": st["warnings"], "summary": f"计算到 {sim['count']} 条反射"}
+                        "rows": refs, **crystal_warnings.fields(st), "summary": f"计算到 {sim['count']} 条反射"}
     points = [(x, y) for x, y in zip(mx, my) if lo <= x <= hi]
     if len(points) < 30 or max(y for _, y in points) <= 0:
         raise ValueError("比对区间至少需要 30 个采样点，且最大强度必须为正数。")
@@ -654,7 +654,7 @@ def diffraction(asset, options, measured=None):
     for row in match["matches"]:
         row["d"] = structurelib.d_spacing(st["cell"], (row["h"], row["k"], row["l"]))
         row["status"] = "命中" if row["obs"] is not None else "未匹配"
-    return params, {"axis": axis, "series": curves, "rows": match["matches"], "warnings": st["warnings"],
+    return params, {"axis": axis, "series": curves, "rows": match["matches"], **crystal_warnings.fields(st),
                     "metrics": metrics, "summary": "峰位比对结果（候选物相参考）"}
 
 
@@ -785,7 +785,7 @@ def diffraction_difference(asset, options, measured, previous):
     residual = {"x": eval_x, "y": difference, "label": "差值 · 实测 − 模拟"}
     residual["axis_label"] = "差值"
     warnings = list(st["warnings"])
-    warnings.append("差值仅用于目视比较，不是精修、相含量或定量结果。")
+    warnings.append("差值仅供目视比较，不是精修结果，不能用于物相定量分析。")
     if background == "linear_endpoints":
         warnings.append("背景按所选区间首末两点分别线性估计；端点落在峰上时会改变差值。")
     params = {
@@ -801,10 +801,10 @@ def diffraction_difference(asset, options, measured, previous):
         "points": len(eval_x), "lo": eval_x[0], "hi": eval_x[-1],
         "alignment_shift": align_shift, "alignment_scale": align_scale,
         "source_result": previous.get("id"),
-        "note": "差值仅用于目视比较，不是精修、相含量或定量结果。",
+        "note": "差值仅供目视比较，不是精修结果，不能用于物相定量分析。",
     }
     summary = (f"XRD 差值图：{grid_text} · {scale_text} · {background_text} · "
-               f"{len(eval_x)} 点。差值仅用于目视比较，不是精修、相含量或定量结果。")
+               f"{len(eval_x)} 点。差值仅供目视比较，不是精修结果，不能用于物相定量分析。")
     normalization = {"method": "区间内实测与模拟各自峰顶归一至 100，随后对齐、插值、按选项扣背景和缩放模拟强度",
                      "measured_max": top}
     return params, {"axis": AXIS["xrd"], "ylabel": "归一化强度", "series": curves,

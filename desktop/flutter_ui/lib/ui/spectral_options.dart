@@ -79,17 +79,19 @@ double readNumber(dynamic value, String name) {
 bool filled(dynamic v) => v != null && v.toString().trim().isNotEmpty;
 Map<String, dynamic> bandPayload(Map s, {bool optional = false}) {
   if (optional && !filled(s['lo']) && !filled(s['hi'])) return {};
+  Map<String, double> range(Map source, String label) {
+    final lo = readNumber(source['lo'], '${label}起点');
+    final hi = readNumber(source['hi'], '${label}终点');
+    if (hi <= lo) throw FormatException('${label}终点须大于起点。');
+    return {'lo': lo, 'hi': hi};
+  }
+
   return {
-    'lo': readNumber(s['lo'], '起点'),
-    'hi': readNumber(s['hi'], '终点'),
+    ...range(s, optional ? '共同区间' : '积分窗'),
     if (!optional) ...{
       'baseline': s['baseline'] ?? 'linear',
       'polarity': s['polarity'] ?? 'positive',
-      if (s['secondary'] case final Map b)
-        'secondary': {
-          'lo': readNumber(b['lo'], '对照窗起点'),
-          'hi': readNumber(b['hi'], '对照窗终点')
-        }
+      if (s['secondary'] case final Map b) 'secondary': range(b, '对照窗')
     }
   };
 }
@@ -108,7 +110,9 @@ class _ScanDialogState extends State<ScanDialog> {
     'layout': 'long',
     'space': 'μm',
     'metric': 'position',
-    'header': true,
+    'header': widget.asset['metadata']?['sheet']?['header'] ??
+        widget.asset['metadata']?['mapping']?['table']?['header'] ??
+        true,
     'palette': 'viridis',
     'mode': 'heatmap',
     ...?widget.previous
@@ -117,9 +121,27 @@ class _ScanDialogState extends State<ScanDialog> {
       ? List<dynamic>.from(s['columns'] ?? [1, 2, 3, 4])
       : <dynamic>[1, 2, 3, 4];
   String? error;
+  List<int> readColumns() {
+    final result = <int>[];
+    for (final col in cols) {
+      final n = int.tryParse(col.toString().trim(), radix: 10);
+      if (n == null || n < 1 || n > 4096) {
+        throw const FormatException('列号须为 1–4096 的整数。');
+      }
+      if (result.contains(n)) {
+        throw FormatException('第 $n 列重复，测点 X、Y、光谱横坐标和强度须使用不同列。');
+      }
+      result.add(n);
+    }
+    return result;
+  }
+
   void save() {
     try {
       if (!filled(s['unit'])) throw const FormatException('请声明强度单位。');
+      if (s['unit'].toString().trim().runes.length > 32) {
+        throw const FormatException('强度单位请使用 32 个字符以内的名称。');
+      }
       final fields = <String, dynamic>{
         ...bandPayload(s),
         for (final k in [
@@ -130,15 +152,14 @@ class _ScanDialogState extends State<ScanDialog> {
           'mode',
           'unit',
           'layout',
-          'header'
         ])
           k: s[k],
-        if (s['layout'] == 'long')
-          'columns': [for (final c in cols) int.parse(c.toString())]
+        'header': s['layout'] == 'wide' || s['header'] == true,
+        if (s['layout'] == 'long') 'columns': readColumns()
       };
       Navigator.pop(context, fields);
-    } catch (e) {
-      setState(() => error = e.toString());
+    } on FormatException catch (e) {
+      setState(() => error = e.message);
     }
   }
 
@@ -151,7 +172,7 @@ class _ScanDialogState extends State<ScanDialog> {
       ],
       onChanged: (v) => setState(() {
             s[key] = v;
-            if (s['layout'] == 'wide') s['header'] = true;
+            error = null;
           }));
   @override
   Widget build(BuildContext context) {
@@ -161,88 +182,117 @@ class _ScanDialogState extends State<ScanDialog> {
         title: const Text('光谱面扫描 · 实验性'),
         content: SizedBox(
             width: 600,
-            child: SingleChildScrollView(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                  Wrap(spacing: 16, children: [
-                    menu('layout',
-                        const {'long': '长表 · 每行一个读数', 'wide': '宽表 · 每行一条谱'}),
-                    menu('technique', const {
-                      'raman': '拉曼',
-                      'ir': '红外',
-                      'uvvis': 'UV–Vis–NIR'
-                    }),
-                    menu('space', const {
-                      'μm': '测点 μm',
-                      'mm': '测点 mm',
-                      'nm': '测点 nm',
-                      'px': '像素 px'
-                    }),
-                  ]),
-                  if (preview.isNotEmpty)
-                    Text(
-                        '首行 · ${(preview.first as List).take(8).join("  |  ")}',
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis),
-                  if (wide)
-                    const Text('前两列为 X、Y。第 3 列起用数值表头指定光谱横坐标，单元格为强度。')
-                  else ...[
-                    CheckboxListTile(
-                        value: s['header'],
-                        title: const Text('首行为表头 · 列号从 1 开始'),
-                        onChanged: (v) => setState(() => s['header'] = v)),
-                    Wrap(spacing: 10, children: [
-                      for (int i = 0; i < 4; i++)
-                        SizedBox(
-                            width: 118,
-                            child: TextFormField(
-                                initialValue: cols[i].toString(),
-                                onChanged: (v) => cols[i] = v,
-                                decoration: InputDecoration(
-                                    labelText: const [
-                                  '测点 X 列',
-                                  '测点 Y 列',
-                                  '光谱横坐标列',
-                                  '强度列'
-                                ][i])))
-                    ])
-                  ],
-                  TextFormField(
-                      initialValue: s['unit'],
-                      decoration: const InputDecoration(
-                          labelText: '强度单位（如 counts、a.u.、%T）'),
-                      onChanged: (v) => s['unit'] = v.trim()),
-                  BandFields(
-                      settings: s,
-                      unit: s['technique'] == 'uvvis' ? 'nm' : 'cm⁻¹',
-                      changed: () => setState(() {})),
-                  Wrap(spacing: 16, children: [
-                    menu('metric', const {
-                      'position': '峰位分布',
-                      'height': '峰强分布',
-                      'area': '积分面积分布',
-                      'width': '半高宽分布'
-                    }),
-                    menu('mode', const {
-                      'heatmap': '热力图',
-                      'contour': '等高线图',
-                      'surface': '三维曲面'
-                    }),
-                    menu('palette', const {
-                      'viridis': '蓝绿黄',
-                      'cividis': '色觉友好',
-                      'magma': '紫橙色',
-                      'gray': '灰度'
-                    })
-                  ]),
-                  const Text('仅测量窗口内的最高峰。面积为全窗有符号梯形积分，未采样位置保持空白。'),
-                  if (error != null)
-                    Text(error!,
-                        style: TextStyle(
-                            color: Theme.of(context).colorScheme.error))
-                ]))),
+            child: Form(
+                onChanged: () {
+                  if (error != null) setState(() => error = null);
+                },
+                child: SingleChildScrollView(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                      Wrap(spacing: 16, children: [
+                        menu('layout', const {
+                          'long': '长表 · 每行一个读数',
+                          'wide': '宽表 · 每行一条谱'
+                        }),
+                        menu('technique', const {
+                          'raman': '拉曼',
+                          'ir': '红外',
+                          'uvvis': 'UV–Vis–NIR'
+                        }),
+                        menu('space', const {
+                          'μm': '测点 μm',
+                          'mm': '测点 mm',
+                          'nm': '测点 nm',
+                          'px': '像素 px'
+                        }),
+                      ]),
+                      if (preview.isNotEmpty)
+                        Text(
+                            '首行 · ${(preview.first as List).take(8).join("  |  ")}',
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis),
+                      if (wide)
+                        const Text('前两列为 X、Y。第 3 列起用数值表头指定光谱横坐标，单元格为强度。')
+                      else ...[
+                        CheckboxListTile(
+                            value: s['header'],
+                            title: const Text('首行为表头 · 列号从 1 开始'),
+                            onChanged: (v) => setState(() => s['header'] = v)),
+                        Wrap(spacing: 10, children: [
+                          for (int i = 0; i < 4; i++)
+                            SizedBox(
+                                width: 118,
+                                child: TextFormField(
+                                    initialValue: cols[i].toString(),
+                                    onChanged: (v) => cols[i] = v,
+                                    decoration: InputDecoration(
+                                        labelText: const [
+                                      '测点 X 列',
+                                      '测点 Y 列',
+                                      '光谱横坐标列',
+                                      '强度列'
+                                    ][i])))
+                        ])
+                      ],
+                      const SizedBox(height: 10),
+                      TextFormField(
+                          initialValue: s['unit'],
+                          decoration: const InputDecoration(
+                              labelText: '强度单位（如 counts、a.u.、%T）'),
+                          onChanged: (v) => s['unit'] = v.trim()),
+                      const SizedBox(height: 10),
+                      BandFields(
+                          settings: s,
+                          unit: s['technique'] == 'uvvis' ? 'nm' : 'cm⁻¹',
+                          changed: () => setState(() {})),
+                      const SizedBox(height: 6),
+                      Wrap(
+                          key: const ValueKey('metric'),
+                          spacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Text('制图指标'),
+                            for (final entry in const {
+                              'position': '峰位分布',
+                              'height': '峰强分布',
+                              'area': '积分面积分布',
+                              'width': '半高全宽分布'
+                            }.entries)
+                              ChoiceChip(
+                                  label: Text(entry.value),
+                                  selected: s['metric'] == entry.key,
+                                  onSelected: (_) =>
+                                      setState(() => s['metric'] = entry.key)),
+                          ]),
+                      Wrap(
+                          spacing: 12,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            const Text('图形'),
+                            menu('mode', const {
+                              'heatmap': '热力图',
+                              'contour': '等高线图',
+                              'surface': '三维曲面'
+                            }),
+                            const Text('配色'),
+                            menu('palette', const {
+                              'viridis': '蓝绿黄',
+                              'cividis': '色觉友好',
+                              'magma': '紫橙色',
+                              'gray': '灰度'
+                            })
+                          ]),
+                      const Text(
+                          '每个测点的积分窗内至少需 3 个实测点。峰位取窗口内最高峰，面积按全窗有符号梯形积分计算。缺测处不补值。'),
+                    ])))),
         actions: [
+          if (error != null)
+            Semantics(
+                liveRegion: true,
+                child: Text(error!,
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error))),
           TextButton(
               onPressed: () => Navigator.pop(context), child: const Text('取消')),
           FilledButton(onPressed: save, child: const Text('生成面扫描图'))

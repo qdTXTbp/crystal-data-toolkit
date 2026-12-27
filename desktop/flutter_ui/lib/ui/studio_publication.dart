@@ -263,6 +263,7 @@ extension _StudioPublication on _PublicationDialogState {
 
   List<Widget> _pageControls() {
     final tr = _tr;
+    final fitted = _proof?.description['table_layout']?['font'];
     return [
       StudioHeading(tr('版面与图注', 'Page & caption'),
           icon: Icons.description_outlined),
@@ -306,6 +307,9 @@ extension _StudioPublication on _PublicationDialogState {
             for (final n in [7, 8, 9, 10]) n: '$n pt'
           },
           (v) => change(() => font = v)),
+      if (fitted is num && fitted < font && _proof?.matches(_spec) == true)
+        StudioNotice(tr('为保留表格内容，实际字号为 ${fitted.toStringAsFixed(1)} pt。加宽版面或减少小数位可放大字号。',
+          'Table set at ${fitted.toStringAsFixed(1)} pt to fit. Increase the width or use fewer decimals.')),
       if (plot?.line == true)
         StudioChoice(
             tr('默认线宽', 'Default stroke'),
@@ -378,6 +382,14 @@ extension _StudioPublication on _PublicationDialogState {
           _text('y', _appearance['y'] ?? '', tr('Y 标题前缀', 'Y label prefix'),
               (v) => _updateView('y', v))
       ],
+      if (_layers.isNotEmpty && data['rows'] is List && (data['rows'] as List).isNotEmpty &&
+          data['rows'][0] is Map && (data['rows'][0] as Map).containsKey('peak_id') &&
+          data['baseline_counts'] == null)
+        StudioChoice<String>(
+          tr('峰标注', 'Peak labels'), _appearance['peakLabels'] ?? 'number',
+          {'number': tr('峰号', 'Peak ID'), 'position': tr('峰位', 'Position'),
+            'none': tr('不标注', 'Off')},
+          (v) => _updateView('peakLabels', v == 'number' ? null : v)),
       if (plot?.reverse == true)
         _check('reverse', tr('反向显示 X 轴', 'Reverse X axis'), reverse,
             (v) => reverse = v),
@@ -565,6 +577,8 @@ extension _StudioPublication on _PublicationDialogState {
   }
 
   Widget _controller() {
+    final frame = _page.currentState;
+    final compact = frame?.compact == true;
     final item =
         _layers.where((s) => _section == 'curve-${s["key"]}').firstOrNull;
     final controls = switch (_section) {
@@ -577,18 +591,22 @@ extension _StudioPublication on _PublicationDialogState {
         controller: _panelScroll,
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 20),
         children: [
-          Wrap(spacing: 4, children: [
-            for (final (key, name) in [
-              ('paper', _tr('版面', 'Page')),
-              if (plot != null) ('axes', _tr('轴与图例', 'Axes')),
-              ('files', _tr('格式', 'Files'))
-            ])
-              TextButton(onPressed: () => _pickSection(key), child: Text(name))
-          ]),
+          if (compact || frame?.medium == true)
+            Wrap(spacing: 4, children: [
+              for (final (key, name) in [
+                ('paper', _tr('版面', 'Page')),
+                if (plot != null) ('axes', _tr('轴与图例', 'Axes')),
+                ('files', _tr('格式', 'Files'))
+              ])
+                TextButton(
+                    onPressed: () => _pickSection(key), child: Text(name))
+            ]),
           ...controls,
-          const SizedBox(height: 7),
-          StudioAction(_tr('查看画布', 'View page'), Icons.preview_outlined,
-              () => _page.currentState?.showPage())
+          if (compact) ...[
+            const SizedBox(height: 7),
+            StudioAction(_tr('查看画布', 'View page'), Icons.preview_outlined,
+                () => _page.currentState?.showPage())
+          ]
         ]);
   }
 
@@ -607,6 +625,25 @@ extension _StudioPublication on _PublicationDialogState {
       'version': trace?['version']
     }, en);
     final short = MediaQuery.sizeOf(context).width < 540;
+    final blocked = switching
+        ? tr('正在切换归档版本，请稍候。', 'Switching versions. Please wait.')
+        : busy
+            ? tr('正在导出，请稍候。', 'Exporting. Please wait.')
+            : null;
+    final widthHint = tr('请在版面中输入 70–220 mm 的整数版宽。',
+        'Enter an integer width between 70 and 220 mm.');
+    final ready = _ready;
+    String? saveHint() {
+      if (ready) return null;
+      if (blocked != null) return blocked;
+      if (_invalidWidth) return widthHint;
+      if (_rendering || _queued) {
+        return tr('正在更新预览，请稍候。', 'Updating the preview. Please wait.');
+      }
+      return tr('请先重试预览，确认版式后再导出。',
+          'Retry the preview and check the layout before exporting.');
+    }
+
     return ProofFrame(
         key: _page,
         english: en,
@@ -615,10 +652,7 @@ extension _StudioPublication on _PublicationDialogState {
             '$width mm  ·  $dpi dpi${proof == null ? "" : "  ·  ${proofScope(proof.rows.single, en)}"}',
         busy: busy || switching,
         working: _queued || _rendering,
-        error: _invalidWidth
-            ? tr('请在版面中输入 70–220 mm 的整数版宽。',
-                'Enter an integer width between 70 and 220 mm.')
-            : error,
+        error: _invalidWidth ? widthHint : error,
         onRetry: _invalidWidth
             ? () => _pickSection('paper')
             : busy || switching
@@ -627,11 +661,12 @@ extension _StudioPublication on _PublicationDialogState {
         leftName: tr('图层', 'Layers'),
         rightName: tr('属性', 'Properties'),
         left: _sourceList(),
-        right: _controller(),
+        // Use ProofFrame's actual pane mode, including the dialog insets.
+        right: LayoutBuilder(builder: (context, box) => _controller()),
         page: Stack(fit: StackFit.expand, children: [
           if (proof?.image != null)
             Opacity(
-                opacity: _ready || busy ? 1 : .4,
+                opacity: ready || busy ? 1 : .4,
                 child: ProofImage(
                     bytes: proof!.image!,
                     width: proof.description['options']['width'],
@@ -661,6 +696,10 @@ extension _StudioPublication on _PublicationDialogState {
               (_undoStyle.isEmpty || busy || switching)
                   ? null
                   : () => _history(false),
+              tip: blocked ??
+                  (_undoStyle.isEmpty
+                      ? tr('没有可撤销的版式修改。', 'No layout changes to undo.')
+                      : null),
               iconOnly: true,
               key: const Key('print-undo')),
           StudioAction(
@@ -669,14 +708,19 @@ extension _StudioPublication on _PublicationDialogState {
               (_redoStyle.isEmpty || busy || switching)
                   ? null
                   : () => _history(true),
+              tip: blocked ??
+                  (_redoStyle.isEmpty
+                      ? tr('没有可重做的版式修改。', 'No layout changes to redo.')
+                      : null),
               iconOnly: true,
               key: const Key('print-redo')),
           const SizedBox(width: 7),
           StudioAction(
               short ? tr('保存', 'Save') : tr('选择位置并导出', 'Choose destination'),
               Icons.save_alt_outlined,
-              _ready ? _saveProof : null,
-              primary: _ready,
+              ready ? _saveProof : null,
+              tip: saveHint(),
+              primary: ready,
               key: const Key('print-save'))
         ]);
   }

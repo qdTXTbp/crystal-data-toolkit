@@ -63,7 +63,7 @@ def targets(root):
     # A content change creates a separate edition, preserving any local annotations.
     editions = {k:sha256(_handout(k)).hexdigest()[:12] for k in ("guide","methods")}
     files={**{k:(study/f"{_TITLES[k]}-v50-{v}.html",) for k,v in editions.items()},
-           "samples":(study/"合成练习-v50-4",),
+           "samples":(study/"合成练习-v50-5",),
            "example":(example_path(root),)}
     for p in engine.all_packages():
         key=p["key"]
@@ -87,7 +87,7 @@ def _repairable(archive, index):
 
 def catalog(root):
     info={"guide":dict(label="离线手册与课程",en="Offline handbook and courses",size="< 1 MB"),
-          "samples":dict(label="合成练习文件",en="Synthetic practice files",size="< 5 MB",
+          "samples":dict(label="合成练习文件与参考结构",en="Practice files and reference structure",size="< 5 MB",
                          examples_count=len(practice_files.FILES))}
     info["methods"] = dict(label="科研算法说明 · 可检索，含手算示例", en="Algorithm guide with worked examples (Chinese)",size="< 1 MB")
     info["example"] = dict(label="示例工程 · 从项目保护与迁移打开", en="Example project · open in Project protection", size="< 5 MB")
@@ -174,7 +174,8 @@ def samples(folder,stage,check):
     practice_files.install(folder, check)
     (folder/"README.txt").write_text(
         "打开「示例工程/练习索引.txt」查看多工作表、GSAS-II、仪器原谱和整批定量的操作提示。\n"
-        "仅用于练习，不能作矿物鉴定依据。Synthetic data only.\n"
+        "示例工程/论文制图含 32 个教学文件和公开堇青石结构 COD 1527410。仅供练习，不能作矿物鉴定依据。\n"
+        "Teaching data and COD 1527410 for practice only.\n"
         "立方索引峰表.csv 为独立几何示例，与教学硅 CIF 无关。按普通表格导入，索引峰表精修，"
         "列号 1 2 3 4 5，立方，λ = 1.5406 Å，联合拟合零点。\n"
         "Indexed table: cubic a = 5 Å, wavelength 1.5406 Å, fit zero shift +0.045°.\n"

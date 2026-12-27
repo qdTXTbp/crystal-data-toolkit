@@ -112,7 +112,7 @@ class WorkflowTest(TestCase):
         self.assertEqual(rows[0]["fwhm"],rows[1]["fwhm"])
         self.assertAlmostEqual(rows[1]["area"]/rows[0]["area"],.25)
         method=effective_method(record)
-        for phrase in ("峰位固定","voigt","split_gaussian","重采样步长 0.5","共享半高宽","面积比 0.25","峰高范围","3 阶多项式"):
+        for phrase in ("峰位固定","voigt","split_gaussian","重采样步长 0.5","共享半高全宽","面积比 0.25","峰高范围","3 阶多项式"):
             self.assertIn(phrase,method)
         self.assertNotIn("最小峰距",method)
 

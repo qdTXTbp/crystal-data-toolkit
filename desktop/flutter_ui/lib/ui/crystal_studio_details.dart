@@ -13,7 +13,8 @@ class CrystalStudioInspector extends StatelessWidget {
 }
 
 class _InspectorBody extends StatelessWidget {
-  const _InspectorBody(this.p);
+  const _InspectorBody(this.p, {this.dialog = false});
+  final bool dialog;
   final CrystalPanel p;
 
   @override
@@ -31,16 +32,64 @@ class _InspectorBody extends StatelessWidget {
     };
     final source = d.owner['result'];
     final showHistory = d.historical != null;
+    final current = d.pausedTool ?? d.tool;
+    final primary =
+        d.guided && d.picks.length < d.maxPicks ? null : _metricKey(d.metrics);
+    final colors = Theme.of(context).colorScheme;
     Widget toggle(String name, String caption, bool value,
             {bool enabled = true}) =>
         FilterChip(
-            label: Text(caption),
-            selected: value,
+          avatar: Icon(switch (name) {
+            'cell' => commandIcon('crystal_view'),
+            'axes' => Icons.control_camera,
+            _ => Icons.link,
+          }, size: 16),
+          showCheckmark: false,
+          label: Text(caption),
+          selected: value,
             visualDensity: VisualDensity.compact,
             onSelected: !enabled || !p.enabled ? null : (_) => d.toggle(name));
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (d.guided || d.picks.isNotEmpty) ...[
+        StudioHeading(
+            current == 'select' && d.picks.length == 1
+                ? t('已选位点', 'Selected site')
+                : p.measurementName(current),
+            icon: switch (current) {
+              'distance' => scienceDistance,
+              'angle' => scienceAngle,
+              'dihedral' => scienceTorsion,
+              'select' => sciencePickAtom,
+              _ => commandIcon('crystal'),
+            }),
+        if (primary != null)
+          SelectableText(_mainMetric(d.metrics),
+              style: _mono.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: colors.primary)),
+        if (dialog && (d.guided || d.pausedTool != null))
+          Text(p.guide,
+              style: _mono.copyWith(
+                  color: d.repeatedPoint != null ? colors.error : null)),
+        if (d.measureError != null) StudioNotice(d.measureError!, error: true),
+        if (dialog && d.picks.isNotEmpty) Wrap(spacing: 3, children: p.pickActions()),
+        for (final item in d.metrics.entries)
+          if (item.key != primary)
+            StudioValue(item.key, _num(item.value, 6), copy: true),
+        const Divider(),
+      ],
       StudioHeading(t('晶体结构', 'Structure'),
-          icon: Icons.view_in_ar, action: Text(p.status, style: _mono)),
+          icon: Icons.view_in_ar,
+          action: Text(p.projection,
+              key: const Key('crystal-camera-status'),
+              style: _mono.copyWith(
+                  color: colors.primary, fontWeight: FontWeight.w600))),
+      if (d.perspective)
+        Text(
+            t('透视仅影响显示。测量用三维坐标，出版图为正交投影。',
+                'Perspective affects the view only. Measurements use 3D coordinates. Published cell plots are orthographic.'),
+            style: _mono),
       StudioValue(t('空间群', 'Space group'), p.group, copy: true),
       StudioValue('a b c (Å)', _coords(cell.take(3)), copy: true),
       StudioValue('α β γ (°)', _coords(cell.skip(3)), copy: true),
@@ -54,11 +103,9 @@ class _InspectorBody extends StatelessWidget {
         StudioValue(t('偏移 · 厚度', 'Offset · thickness'),
             '${_num(d.options['offset'])} · ${_num(d.options['thickness'])} Å'),
       if (d.issues.isNotEmpty)
-        StudioNotice(p.warning(d.issues.first),
-            warning: true,
-            action: StudioAction(t('全部提示', 'All notes'), Icons.more_horiz,
-                () => p.warnings(context),
-                iconOnly: true)),
+        StudioNotice(p.warning(d.issues.first), warning: true,
+            action: !dialog ? null : StudioAction(t('全部提示', 'All notes'), Icons.more_horiz,
+                () => p.warnings(context), iconOnly: true)),
       if (source != null) ...[
         StudioValue(t('源版本', 'Source version'), source, copy: true),
         if (op == 'crystal_view' || op == 'cell' || op == 'sites')
@@ -69,53 +116,27 @@ class _InspectorBody extends StatelessWidget {
               p.details),
       ],
       if (d.objectKind != null) _ObjectDetails(p),
-      if (d.hasMarks || d.guided) ...[
-        StudioHeading(t('三维测量', '3D measurements'),
-            icon: Icons.straighten,
-            action: StudioAction(t('清除当前选点', 'Clear current picks'),
-                Icons.clear, d.picks.isEmpty ? null : p.edit(d.clearPicks),
-                iconOnly: true)),
-        Text(p.guide, style: _mono),
-        if (d.measureError != null) StudioNotice(d.measureError!, error: true),
-        for (final item in d.metrics.entries)
-          StudioValue(item.key, _num(item.value, 6), copy: true),
+      if (d.hasMarks) ...[
         for (final (j, i) in d.picks.indexed) _AtomDetails(p, i, j),
-        if (d.picks.isNotEmpty)
-          Wrap(children: [
-            StudioAction(
-                t('撤销一步', 'Undo pick'), Icons.undo, p.edit(d.undoPick)),
-            StudioAction(t('保留测量', 'Pin path'), Icons.push_pin_outlined,
-                d.canPin ? p.edit(d.pin) : null),
-          ]),
         if (d.paths.length >= 256)
           StudioNotice(
-              t('已保留 256 条测量，请先归档。',
-                  '256 paths retained. Archive before adding more.'),
+              t('已保留 256 条测量。可先归档备份，再移除一条以腾出位置。',
+                  '256 paths pinned. Archive a copy, then remove a path to make room.'),
               warning: true),
         if (d.paths.isNotEmpty) ...[
-          StudioHeading('${t('保留测量', 'Pinned paths')} · ${d.paths.length}',
+          StudioHeading('${t('已保留的测量', 'Pinned paths')} · ${d.paths.length}',
               icon: Icons.bookmarks_outlined),
-          for (final (index, path) in d.paths.indexed)
-            Row(children: [
-              Expanded(
-                  child: TextButton(
-                      onPressed:
-                          !d.calculating ? p.edit(() => d.recall(index)) : null,
-                      key: ValueKey('crystal-recall-$index'),
-                      style:
-                          TextButton.styleFrom(alignment: Alignment.centerLeft),
-                      child: Text(
-                          '${path.map(d.label).join(' → ')}\n${_mainMetric(d.savedMetrics[index])}',
-                          style: _mono))),
-              StudioAction(t('移除此测量', 'Remove path'),
-                  Icons.remove_circle_outline, p.edit(() => d.remove(index)),
-                  iconOnly: true),
-            ]),
+          _PinnedPaths(p),
         ],
       ],
+      if (!d.guided && !d.hasMarks)
+        Text(
+            t('先选工具，再依次点原子。距离选 A、B，夹角顶点为 B，有向二面角绕 B–C 轴。',
+                'Choose a tool and click atoms in order. Use A–B for distance, B as the angle vertex and B–C as the signed dihedral axis.'),
+            style: _mono),
       Text(
-          t('长度按显示的周期像计算。跨边界测量请先扩胞，再选择相邻像。角顶点为 B，二面角绕 B–C，有向角沿用三维测量窗口。',
-              'Lengths use the displayed images. Expand the cell to choose a neighbour across a boundary. The angle is at B. Signed torsion about B–C follows the 3D viewer.'),
+          t('距离按所选周期像的三维坐标计算。跨边界测量请先扩胞，再选相邻像。',
+              'Distances use the selected 3D images. Expand the cell to choose a neighbour across a boundary.'),
           style: _mono),
       if (showHistory) ...[
         StudioHeading(t('原切片测量', 'Original section values'),
@@ -128,8 +149,7 @@ class _InspectorBody extends StatelessWidget {
         for (final e in d.historical!.entries)
           StudioValue(e.key, _num(e.value, 6), copy: true),
       ],
-      StudioHeading(t('显示与视角', 'Display & camera'),
-          icon: Icons.visibility_outlined),
+      StudioHeading(t('显示与视角', 'Display & camera'), icon: scienceAtomicStyle, operation: true),
       StudioChoice<StructStyle>(
           t('显示样式', 'Style'), d.style, styles, d.chooseStyle,
           enabled: p.enabled),
@@ -153,11 +173,11 @@ class _InspectorBody extends StatelessWidget {
                             : '${_num(d.camera.yaw * 180 / math.pi, 1)}° / ${_num(d.camera.pitch * 180 / math.pi, 1)}°'),
                   ]))),
       Wrap(spacing: 3, runSpacing: 3, children: [
-        StudioAction(t('晶面与扩胞', 'Plane & cell'), Icons.grid_view,
+        if (dialog) StudioAction(t('扩胞与晶面', 'Cell & plane'), scienceSupercell,
             p.edit(() => p.setup(context, d.mode))),
-        StudioAction(t('切片', 'Slice'), Icons.layers_outlined,
+        if (dialog) StudioAction(t('切片', 'Slice'), scienceSectionPlane,
             p.edit(() => p.setup(context, 'slice'))),
-        StudioAction(
+        if (d.issues.isEmpty) StudioAction(
             t('结构检查', 'Checks'), Icons.rule, () => p.warnings(context)),
       ]),
       StudioHeading(t('位点与来源', 'Sites & source'), icon: Icons.hub_outlined),
@@ -167,17 +187,19 @@ class _InspectorBody extends StatelessWidget {
       StudioValue(t('位置 · 位点', 'Positions · sites'),
           '${s['positions']} · ${d.atoms.length}'),
       StudioValue(t('共占位置', 'Shared positions'), s['mixed']),
-      StudioValue(t('可见键 · 多面体', 'Bonds · polyhedra'),
+      StudioValue(t('键 / 多面体', 'Bonds / polyhedra'),
           '${d.geometry!.bonds.length} · ${d.geometry!.polys.length}'),
       Text(
-          t('按可见原子、阴离子和半径估算连接。边界与切片以外的近邻未计入，多面体和配位数仅供检查。',
+          t('键按可见原子、阴离子与半径估算。边界和切片外的近邻未计入，请复核配位数和多面体。',
               'Visible bonds use anion and radius rules. Boundary or slab neighbours may be missing. Verify polyhedra and coordination independently.'),
           style: _mono),
       if (cellRaw is List)
         StudioValue(t('原始晶胞参数', 'Cell as supplied'), cellRaw.join('  '),
             copy: true),
       StudioValue('CIF · SHA-256', d.digest, copy: true),
-      StudioHeading(t('文档', 'Document'), icon: Icons.save_outlined),
+      StudioHeading(t('文档', 'Document'),
+          icon: Icons.description_outlined,
+          action: Text(p.status, style: _mono)),
       if (d.draftError != null) StudioNotice(d.draftError!, warning: true),
       if (!d.canPersist)
         Text(
@@ -191,32 +213,54 @@ class _InspectorBody extends StatelessWidget {
             d.dirty && d.canPersist && !d.running && d.measureError == null
                 ? p.edit(d.saveDraft)
                 : null),
-        StudioAction(t('另存结果', 'Archive copy'), Icons.inventory_2_outlined,
+        if (dialog) StudioAction(t('另存结果', 'Archive copy'), Icons.inventory_2_outlined,
             d.canArchive && !p.busy ? p.archive : null,
             primary: true),
       ]),
-      StudioHeading(t('专业工具', 'More tools'), icon: Icons.science_outlined),
+      StudioHeading(t('专业工具', 'More tools'), icon: Icons.science_outlined, operation: true),
       Wrap(spacing: 3, runSpacing: 4, children: [
-        for (final (key, icon, title) in [
-          ('crystal', Icons.open_in_new, t('独立三维窗口', '3D window')),
-          ('cell', Icons.view_in_ar, t('晶胞数据', 'Cell data')),
-          ('sites', Icons.table_chart_outlined, t('独立位点表', 'Source sites')),
-          ('lattice', Icons.grid_4x4, t('晶面与晶向', 'Planes & directions')),
-          (
-            'section',
-            Icons.layers_outlined,
-            t('切片与配位', 'Section & coordination')
-          ),
-          (
-            'crystal_view',
-            Icons.view_comfy_alt_outlined,
-            t('晶胞图', 'Cell plot')
-          ),
-          ('simulate', Icons.graphic_eq, t('模拟衍射', 'Simulate XRD')),
-          ('publication', Icons.print_outlined, t('出版排版', 'Publication')),
+        for (final (key, title) in [
+          ('crystal', t('独立三维窗口', '3D window')),
+          ('cell', t('晶胞数据', 'Cell data')),
+          if (dialog || d.mode != 'atoms') ('sites', t('独立位点表', 'Source sites')),
+          ('lattice', t('晶面与晶向', 'Planes & directions')),
+          ('section', t('切片与配位', 'Section & coordination')),
+          ('crystal_view', t('晶胞图', 'Cell plot')),
+          ('simulate', t('模拟衍射', 'Simulate XRD')),
+          if (dialog && source != null) ('publication', t('出版排版', 'Publication')),
         ])
-          StudioAction(title, icon, p.busy ? null : () => p.command(key)),
+          StudioAction(
+              title, commandIcon(key), p.busy ? null : () => p.command(key)),
       ]),
+    ]);
+  }
+}
+
+class _PinnedPaths extends StatelessWidget {
+  const _PinnedPaths(this.p);
+  final CrystalPanel p;
+  @override
+  Widget build(BuildContext context) {
+    final d = p.d, t = p.t;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (d.paths.isEmpty) Text(t('暂无保留的测量', 'No pinned measurements')),
+          for (final (index, path) in d.paths.indexed)
+            Row(children: [
+              Expanded(
+                  child: TextButton(
+                      onPressed: d.canReplacePicks
+                          ? p.edit(() => d.recall(index))
+                          : null,
+                      key: ValueKey('crystal-recall-$index'),
+                      style:
+                          TextButton.styleFrom(alignment: Alignment.centerLeft),
+                      child: Text(
+                          '${path.map(d.label).join(' → ')}\n${_mainMetric(d.savedMetrics[index])}',
+                          style: _mono))),
+              StudioAction(t('移除此测量', 'Remove path'),
+                  Icons.remove_circle_outline, p.edit(() => d.remove(index)),
+                  iconOnly: true),
+            ]),
     ]);
   }
 }
@@ -229,14 +273,14 @@ class _ObjectDetails extends StatelessWidget {
     final d = p.d, t = p.t, kind = d.objectKind, i = d.objectIndex;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       StudioHeading(t('对象属性', 'Object'),
-          icon: Icons.account_tree_outlined,
+          icon: scienceObjectTree,
           action: StudioAction(t('取消高亮', 'Clear highlight'), Icons.close,
               p.edit(() => d.focus(null)),
               iconOnly: true)),
       if (kind == 'element') ...[
         StudioValue(t('元素', 'Element'), d.element),
         StudioValue(t('可见位点', 'Visible sites'), d.highlighted.length),
-        StudioValue(t('占位之和', 'Occupancy total'),
+        StudioValue(t('占位率之和', 'Occupancy total'),
             _num(d.summary['chemistry'][d.element])),
       ],
       if (kind == 'cell') ...[
@@ -272,14 +316,19 @@ class _AtomDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = p.t, d = p.d, a = d.atom(i);
     final raw = a['source_values'] as List;
+    final pathTool = d.pausedTool ?? d.tool;
+    final role = switch ((pathTool, order)) {
+      ('angle', 1) => t(' · 顶点', ' · vertex'),
+      ('dihedral', 1) || ('dihedral', 2) => t(' · 转轴', ' · axis'),
+      _ => '',
+    };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      StudioHeading(
-          '${order + 1} ${'ABCD'[order]} · ${d.label(i)}${order == 1 && d.picks.length >= 3 ? t(' · 顶点', ' · vertex') : ''}'),
-      StudioValue(t('元素 · 独立位点', 'Element · site'),
-          '${a['element']} · #${a['source_site']}'),
+      StudioHeading('${order + 1} ${'ABCD'[order]} · ${d.label(i)}$role'),
+      StudioValue(
+          t('独立位点', 'Source site'), '#${a['source_site']} · ${a['element']}'),
       StudioValue(t('原分数坐标', 'Source fraction'), raw.take(3).join('   '),
           copy: true),
-      StudioValue(t('占位原值', 'Occupancy'), raw[3] ?? t('未标注', 'Unknown'),
+      StudioValue(t('原始占位率', 'Occupancy'), raw[3] ?? t('未标注', 'Unknown'),
           copy: true),
       StudioValue(
           t('对称操作', 'Symmetry'), '#${a['symmetry_op']}   ${d.symmetry(i)}',
@@ -308,15 +357,15 @@ class _Warnings extends StatelessWidget {
       StudioValue(t('可见位置', 'Visible positions'), s['positions']),
       StudioValue(t('共占', 'Shared'), s['mixed']),
       StudioValue(
-          t('最大占位和', 'Max. occupancy sum'), _num(s['max_occupancy'], 7)),
+          t('占位率之和的最大值', 'Max. occupancy sum'), _num(s['max_occupancy'], 7)),
       StudioValue(t('部分占位', 'Partial'), s['partial']),
-      StudioValue(t('越界占位', 'Out of range'), s['invalid']),
-      StudioValue(t('占位未知', 'Unknown occupancy'), s['missing']),
-      StudioHeading(t('当前范围的位点数与占位和', 'Visible sites and occupancy totals')),
+      StudioValue(t('占位率超出范围', 'Out of range'), s['invalid']),
+      StudioValue(t('占位率未知', 'Unknown occupancy'), s['missing']),
+      StudioHeading(t('当前范围的位点数与占位率之和', 'Visible sites and occupancy totals')),
       for (final e in (s['counts'] as Map).entries)
         StudioValue(e.key, '${e.value}  ·  ${_num(s['chemistry'][e.key], 7)}',
             copy: true),
-      Text(t('共占按显示晶胞分数坐标保留 6 位小数分组。仅累加有效且已知的占位。扩胞边界和切片外的邻位不会自动连键。',
+      Text(t('共占按显示晶胞分数坐标保留 6 位小数分组。仅累加已知且有效的占位率。扩胞边界和切片外的邻位不会自动连键。',
           'Shared sites are grouped by image fractions rounded to six decimals. Only known valid occupancies are summed. Connections exclude neighbours outside the displayed volume.')),
       if ((s['warnings'] as List).isNotEmpty) ...[
         StudioHeading(t('CIF 读取提示', 'CIF reader notes')),
@@ -525,7 +574,7 @@ class _AtomTableState extends State<_AtomTable> {
       ('#', 85.0),
       (t('标签', 'Label'), 110.0),
       (t('元素', 'Element'), 65.0),
-      (t('占位', 'Occ.'), 85.0),
+      (t('占位率', 'Occ.'), 85.0),
       (t('平移', 'Image'), 80.0),
       ('X (Å)', 100.0),
       ('Y (Å)', 100.0),

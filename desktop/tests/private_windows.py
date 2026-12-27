@@ -27,7 +27,7 @@ def isolated(name, dest, env, log):
     return result
 
 
-def _private_child(label, dest, env, args, *, station=None):
+def _private_child(label, dest, env, args, *, station=None, timeout_ms=360000):
     if station is not None and not re.fullmatch(r'CDTClip-[0-9a-f]{32}', station):
         raise ValueError('Invalid test window station')
     # Only called with locally built, trusted test programs in a fresh stage.
@@ -55,7 +55,7 @@ def _private_child(label, dest, env, args, *, station=None):
             raise c.WinError(c.get_last_error())
         close(pi.thread)
         try:
-            if wait(pi.process, 360000) != 0:
+            if wait(pi.process, timeout_ms) != 0:
                 stop = api(kernel, 'TerminateProcess', w.BOOL, w.HANDLE, w.UINT)
                 stop(pi.process, 1)
                 wait(pi.process, 5000)

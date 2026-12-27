@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 
 const gemRefsPath = '/api/desktop/gemology/references';
-const _ranges = {'ri': '折射率', 'biref': '双折射实测值', 'density': '相对密度'};
+const _ranges = {'ri': '折射率', 'biref': '双折射率实测值', 'density': '相对密度'};
 const _details = ['多色性', '长波荧光', '短波荧光', '包裹体类别', '备注'];
 
 String referenceText(Map item) {
@@ -261,7 +261,7 @@ class _EditorState extends State<_Editor> {
       if (value == null || !value.isFinite) {
         issues[field] = '请填写两个有限端点，或将两端同时留空。';
       } else if (value < 0 || (key != 'biref' && value == 0)) {
-        issues[field] = key == 'biref' ? '双折射不能为负。' : '${_ranges[key]}须大于零。';
+        issues[field] = key == 'biref' ? '双折射率不能为负。' : '${_ranges[key]}须大于零。';
       }
     }
     if (!issues.containsKey(lower) && !issues.containsKey(upper) &&

@@ -6,6 +6,7 @@ from zipfile import ZipFile, ZIP_DEFLATED
 from PIL import Image
 
 from .report_nodes import TYPES
+from . import sc_fonts
 from .workflow_groups import LABELS
 
 
@@ -99,34 +100,34 @@ def effective_method(result, *, shared_axes=()):
         if p["background"]=="exponential":
             parts.append(result["data"]["fit_diagnostics"]["background_note"])
         if p.get("share_width"):
-            parts.append("共享半高宽")
+            parts.append("共享半高全宽")
         if p.get("share_eta"):
             parts.append("共享伪 Voigt 混合系数")
         if p.get("initial_peaks"):
             if p.get("reviewed_peaks"):
                 ref=p["reviewed_peaks"]
                 ids="、".join(map(str,ref["ids"]))
-                width="所选半高宽中位数" if ref["width"]=="median" else "各峰半高宽"
+                width="所选半高全宽中位数" if ref["width"]=="median" else "各峰半高全宽"
                 parts.append(f"人工复核峰表 v{ref['version']}，峰号 {ids}，峰高初值取突出度，峰宽取{width}")
             else:
                 parts.append("手动初始峰按峰位升序，面积比相对首峰")
             for i,seed in enumerate(p["initial_peaks"],1):
                 notes=[f"初始峰 {i} · {seed.get('shape',p['shape'])}",
                        f"峰位 {fmt(seed['center'])}", f"峰高 {fmt(seed['height'])}",
-                       f"半高宽 {fmt(seed['fwhm'])}"]
+                       f"半高全宽 {fmt(seed['fwhm'])}"]
                 if seed.get("fixed"):
                     notes.append("峰位固定")
                 if "area_ratio" in seed:
                     notes.append("面积比 "+fmt(seed["area_ratio"]))
                 for k,bounds in seed.get("bounds",{}).items():
-                    label={"center":"峰位","height":"峰高","fwhm":"半高宽"}[k]
+                    label={"center":"峰位","height":"峰高","fwhm":"半高全宽"}[k]
                     notes.append(f"{label}范围 [{fmt(bounds[0])}, {fmt(bounds[1])}]")
                 parts.append(" ".join(notes))
     if op in ("fit","simulate"):
         scope="分析范围" if shared_axes else "范围"
         parts.append(f"{scope} [{fmt(p['lo'])}, {fmt(p['hi'])}]")
     if op=="simulate":
-        parts.extend([f"波长 {fmt(p['wavelength'])} Å",f"半高宽 {fmt(p['fwhm'])}°"])
+        parts.extend([f"波长 {fmt(p['wavelength'])} Å",f"半高全宽 {fmt(p['fwhm'])}°"])
     if op in ("sheet_table","sheet_plot","sheet_grid"):
         parts.append("派生表版本 "+result["asset"])
         if op=="sheet_grid":
@@ -233,18 +234,19 @@ def details(result,index):
     if op=="absorption_bands":
         unit=data["absorption_bands"]["unit"]
         fields=["窗口","来源",f"峰位 ({unit})",f"半高宽 ({unit})",f"积分面积 (A · {unit})","复核"]
-        yield from series("吸收窗口明细",{f:f for f in fields},64)
+        # The stored absorption rows keep their historical column keys.
+        yield from series("吸收窗口明细",{f:f.replace("半高宽", "半高全宽") for f in fields},64)
     if op=="peaks":
-        yield from series("寻峰明细",{"peak_id":"峰号","x":"峰位 "+unit,"fwhm":"半高宽 "+unit,
+        yield from series("寻峰明细",{"peak_id":"峰号","x":"峰位 "+unit,"fwhm":"半高全宽 "+unit,
                         "y":"强度 "+y,"prominence":"突出度 "+y},32)
     if op=="fit":
-        yield from series("拟合参数",{"peak_id":"峰号","center":"峰位 "+unit,"fwhm":"半高宽 "+unit,
+        yield from series("拟合参数",{"peak_id":"峰号","center":"峰位 "+unit,"fwhm":"半高全宽 "+unit,
                           "height":"峰高 "+y,"area":"积分面积 "+y+" × "+unit},8)
         yield from series("拟合标准误差（与对应参数同单位）",{"peak_id":"峰号","center_err":"峰位",
-                          "fwhm_err":"半高宽","height_err":"峰高","area_err":"积分面积"},8)
+                          "fwhm_err":"半高全宽","height_err":"峰高","area_err":"积分面积"},8)
     if op=="sites":
-        yield from series("独立位点与占位", {"site_id":"序号","label":"位点","element":"元素",
-                                           "x":"x","y":"y","z":"z","occupancy":"占位"},32)
+        yield from series("独立位点与占位率", {"site_id":"序号","label":"位点","element":"元素",
+                                           "x":"x","y":"y","z":"z","occupancy":"占位率"},32)
     if op=="simulate":
         yield from series("模拟反射",{"h":"h","k":"k","l":"l","two_theta":"2θ (°)",
                                       "d":"d (Å)","rel":"相对强度"},24)
@@ -361,7 +363,7 @@ def compose(group,cfg,summary,detail_tables=()):
             para("计数按各 CIF 的独立位点行。未给出占位列时标记为 1 (默认)，? 表示未知，. 表示不适用。"
                  "不把默认值当作实测值。坐标系、原点与对称设置需逐份核对，不按同名标签合并。")
         if summary["window"]:
-            table("统计窗口内的峰",["序号","窗内峰数","峰位","半高宽","拟合峰面积" if op=="fit" else "突出度"])
+            table("统计窗口内的峰",["序号","窗内峰数","峰位","半高全宽","拟合峰面积" if op=="fit" else "突出度"])
         for label,head,values in detail_tables:
             number+=1
             blocks.append(("table",f"表 {number}　{label}",head,values))
@@ -435,8 +437,8 @@ def compose(group,cfg,summary,detail_tables=()):
 
 def html(model,images):
     accent="#222" if model["mono"] else "#1657ab"
-    out=['<!doctype html><html lang="zh"><meta charset="utf-8"><title>'+escape(model["title"])+'</title>',
-         '<style>body{font:15px/1.7 "Microsoft YaHei",sans-serif;color:#202c39;max-width:1000px;margin:3% auto;padding:0 3%;overflow-wrap:anywhere}'
+    out=['<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>'+escape(model["title"])+'</title>',
+         '<style>body{font:15px/1.7 '+sc_fonts.PAPER_STACK+';color:#202c39;max-width:1000px;margin:3% auto;padding:0 3%;overflow-wrap:anywhere}'
          'h1,h2,a,caption{color:'+accent+'}nav{border-block:1px solid #ccd5df;padding:.8em 0}nav a{display:inline-block;margin-right:2em}'
          'table{width:100%;border-collapse:collapse;border-block:2px solid #53606e}caption{text-align:left;font-weight:bold}'
          'th,td{padding:.45em;text-align:left;border-bottom:1px solid #cad3dc}th{background:#f0f4f7}'
@@ -479,8 +481,8 @@ def word(model,images):
         styles.append(f'<w:style w:type="paragraph" w:styleId="{k}"><w:name w:val="{label}"/><w:pPr>'
                       +('<w:keepNext/>' if heading else '')+'<w:spacing w:before="70" w:after="90" w:line="280" w:lineRule="auto"/>'
                       +('<w:outlineLvl w:val="0"/>' if k=="Heading1" else '')+'</w:pPr>'
-                      '<w:rPr><w:rFonts w:ascii="Calibri" w:eastAsia="Microsoft YaHei"/>'
-                      +('<w:b/>'+f'<w:color w:val="{color}"/>' if heading else '')+f'<w:sz w:val="{size}"/></w:rPr></w:style>')
+                      f'<w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="{sc_fonts.OFFICE_SERIF}"/>'
+                      +('<w:b/>'+f'<w:color w:val="{color}"/>' if heading else '')+f'<w:sz w:val="{size}"/><w:lang w:eastAsia="zh-CN"/></w:rPr></w:style>')
     styles.append('</w:styles>')
     def p(text,style="Normal",keep=False):
         props=f'<w:pPr><w:pStyle w:val="{style}"/>'+('<w:keepNext/>' if keep else '')+'</w:pPr>'
@@ -551,8 +553,8 @@ def pdf(model,images,progress):
     margin=52
     width=w-2*margin
     limit=h-56
-    with _RENDER, mpl.rc_context({"font.family":["DejaVu Sans","Microsoft YaHei"],
-              "pdf.fonttype":42,"text.parse_math":False,"savefig.bbox":None}),PdfPages(stream,metadata={"Title":model["title"]}) as doc:
+    with _RENDER, mpl.rc_context({**sc_fonts.print_fonts(), "savefig.bbox": None}), \
+            PdfPages(stream, metadata={"Title": model["title"]}) as doc:
         renderer=RendererAgg(1,1,72)
         @lru_cache(maxsize=8192)
         def advance(ch,size,bold):

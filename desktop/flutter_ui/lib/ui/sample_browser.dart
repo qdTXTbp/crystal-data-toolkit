@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 
-String pointOf(Map asset) => (asset['metadata']['conditions']?['point'] ??
-        asset['metadata']['observation']?['测点'] ??
+String pointOf(Map asset) => (asset['metadata']?['conditions']?['point'] ??
+        asset['metadata']?['observation']?['测点'] ??
         '未标注')
     .toString();
-String runOf(Map asset) => (asset['metadata']['conditions']?['run'] ??
-        asset['metadata']['observation']?['测次'] ??
+String runOf(Map asset) => (asset['metadata']?['conditions']?['run'] ??
+        asset['metadata']?['observation']?['测次'] ??
         '未标注')
     .toString();
 
@@ -201,10 +201,11 @@ class _SourceViewState extends State<SourceView> {
 
 class RecordTable extends StatefulWidget {
   const RecordTable(
-      {super.key, required this.rows, this.selectedIndex, this.onSelectRow});
+      {super.key, required this.rows, this.selectedIndex, this.onSelectRow, this.columnLabel});
   final List rows;
   final int? selectedIndex;
   final ValueChanged<int>? onSelectRow;
+  final String Function(String)? columnLabel;
   @override
   State<RecordTable> createState() => _RecordTableState();
 }
@@ -233,7 +234,8 @@ class _RecordTableState extends State<RecordTable> {
           scrollDirection: Axis.horizontal,
           child:
               DataTable(showCheckboxColumn: false, columnSpacing: 18, columns: [
-            for (final k in keys) DataColumn(label: Text(k.toString()))
+            for (final k in keys)
+              DataColumn(label: Text(widget.columnLabel?.call(k.toString()) ?? k.toString()))
           ], rows: [
             for (final (i, row) in rows.skip(offset).take(30).indexed)
               DataRow(

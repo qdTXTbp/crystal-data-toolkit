@@ -21,7 +21,9 @@ spec.loader.exec_module(candidate)
 
 class Packaging(unittest.TestCase):
     def setUp(self):
-        tmp=tempfile.TemporaryDirectory(prefix="构建 空格 ",dir=ROOT/"tests")
+        build=ROOT/"flutter_ui/build"
+        build.mkdir(exist_ok=True)
+        tmp=tempfile.TemporaryDirectory(prefix="构建 空格 ",dir=build)
         self.addCleanup(tmp.cleanup)
         self.out=Path(tmp.name)
         self.app=self.out/"CrystalDataToolkit"
@@ -29,6 +31,30 @@ class Packaging(unittest.TestCase):
             file=self.app/key
             file.parent.mkdir(parents=True,exist_ok=True)
             file.write_text("fixture only",encoding="utf8")
+        # Tiny, distinct digest fixtures keep the full CJK files (136 MB) out of
+        # each temporary tree and of the synthetic installer. Only the icon font
+        # needs actual glyphs, and it is safe to mutate the private copy.
+        self.fonts=self.app/candidate.FONT_DIR
+        source=self.out/"source-fonts"
+        source.mkdir()
+        for name in candidate.SC_ASSETS:
+            (source/name).write_bytes(name.encode())
+            shutil.copyfile(source/name,self.fonts/name)
+        shutil.copyfile(candidate.FONT_SOURCE/candidate.ICON_FONT,source/candidate.ICON_FONT)
+        shutil.copyfile(source/candidate.ICON_FONT,self.fonts/candidate.ICON_FONT)
+        self.enterContext(patch.object(candidate,"FONT_SOURCE",source))
+        self.font_manifest=self.app/candidate.FONT_MANIFEST
+        self.font_manifest.write_text(json.dumps([
+            {"family":"MaterialIcons","fonts":[{"asset":"fonts/MaterialIcons-Regular.otf"}]},
+            {"family":"Crystal Sans SC","fonts":[
+                {"asset":"assets/fonts/CrystalSansSC-Regular.ttf","weight":400},
+                {"asset":"assets/fonts/CrystalSansSC-SemiBold.ttf","weight":600},
+                {"asset":"assets/fonts/CrystalSansSC-Bold.ttf","weight":700}]},
+            {"family":"Crystal Serif SC","fonts":[
+                {"asset":"assets/fonts/CrystalSerifSC-Regular.ttf","weight":400},
+                {"asset":"assets/fonts/CrystalSerifSC-Bold.ttf","weight":700}]},
+            {"family":"Crystal Science","fonts":[{"asset":"assets/fonts/CrystalScience.ttf"}]},
+        ]),encoding="utf8")
         for key in (candidate.NATIVE_MANIFEST,"native_assets.json"):
             (self.app/key).write_bytes(candidate.EMPTY_NATIVE)
         for key in candidate.DOCS:
@@ -43,6 +69,72 @@ class Packaging(unittest.TestCase):
         self.manifest=self.app/candidate.REQUIRED[2]
         shutil.copyfile(ROOT/"flutter_ui/pubspec.yaml", self.manifest)
         self.version = candidate.version(self.manifest)
+
+    def test_shared_fonts_and_notices_match_their_named_sources(self):
+        names={"CrystalSansSC-Regular.ttf","CrystalSansSC-SemiBold.ttf","CrystalSansSC-Bold.ttf",
+               "CrystalSerifSC-Regular.ttf","CrystalSerifSC-Bold.ttf","CrystalScience.ttf",
+               "LICENSE-sans.txt","LICENSE-serif.txt","NOTICE.txt"}
+        self.assertEqual({p.name for p in self.fonts.iterdir()},names)
+        self.assertEqual({key for key in candidate.REQUIRED if key.startswith(candidate.FONT_DIR+"/")},
+                         {"data/flutter_assets/assets/fonts/"+name for name in names})
+        candidate.verify_fonts(self.app)
+        for name in candidate.SC_ASSETS:
+            file=self.fonts/name
+            original=file.read_bytes()
+            file.write_bytes(original[:-1]+b"!")
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError,"字体或许可"):
+                candidate.payload_files(self.app,self.version)
+            file.write_bytes(original)
+        for name in names:
+            file=self.fonts/name
+            original=file.read_bytes()
+            file.unlink()
+            with self.subTest(missing=name), self.assertRaisesRegex(FileNotFoundError,name):
+                candidate.payload_files(self.app,self.version)
+            file.write_bytes(original)
+
+    def test_font_manifest_requires_sc_weights_and_icon_family(self):
+        raw=self.font_manifest.read_text("utf8")
+        for bad in ("{}", "not json", raw.replace("600","700"),
+                    raw.replace("Crystal Science","Other"),
+                    raw.replace('"weight": 600','"weight": 600, "style": "italic"'),
+                    raw.replace("CrystalSerifSC-Regular.ttf","CrystalSansSC-Regular.ttf"),
+                    raw.replace("CrystalScience.ttf","crystalscience.ttf")):
+            self.font_manifest.write_text(bad,encoding="utf8")
+            with self.subTest(manifest=bad), self.assertRaisesRegex(ValueError,"字体清单"):
+                candidate.verify_fonts(self.app)
+
+    def test_icon_subset_requires_every_original_glyph(self):
+        from fontTools.subset import Subsetter
+        from fontTools.ttLib import TTFont
+        source=candidate.FONT_SOURCE/candidate.ICON_FONT
+        staged=self.fonts/candidate.ICON_FONT
+        with TTFont(source) as font:
+            codes=set(font.getBestCmap())
+        self.assertTrue(codes)
+        for remove_one in (False,True):
+            with TTFont(source) as font:
+                subset=Subsetter()
+                subset.populate(unicodes=codes-{min(codes)} if remove_one else codes)
+                subset.subset(font)
+                font.save(staged)
+            if remove_one:
+                with self.assertRaisesRegex(ValueError,"图标字体"):
+                    candidate.verify_fonts(self.app)
+            else:
+                candidate.verify_fonts(self.app)
+        # A stale font can have the right code points and wrong drawings.
+        with TTFont(source) as font:
+            first,second=sorted(codes)[:2]
+            for table in font["cmap"].tables:
+                if table.isUnicode():
+                    table.cmap[first]=table.cmap[second]
+            font.save(staged)
+        with self.assertRaisesRegex(ValueError,"图标字体"):
+            candidate.verify_fonts(self.app)
+        staged.write_bytes(b"invalid")
+        with self.assertRaisesRegex(ValueError,"图标字体"):
+            candidate.verify_fonts(self.app)
 
     def test_offline_dependency_checks_include_extracted_build_files(self):
         from zipfile import ZipFile
@@ -177,6 +269,7 @@ class Packaging(unittest.TestCase):
     def test_unexpected_files_and_private_runtime_artifacts(self):
         for name in ("old.exe","leftover.dll","events.txt","desktop.ini","Release/build.env",
                      "data/old.dll","data/flutter_assets/assets/private.jpg","CrystalServer/debug.exe",
+                     "data/flutter_assets/assets/fonts/extra.ttf","data/flutter_assets/assets/fonts/LICENSE.txt",
                      "docs/private.txt","示例数据/real.csv","assets/crystalwalk/scripts/debug.log",
                      "工具数据/项目/one.txt",*(candidate.INTERNAL+item for item in (
                          "service.LOG.2","debug.dmp","cache/ids.json","Code Cache/items.json",
@@ -233,7 +326,8 @@ class Packaging(unittest.TestCase):
         runtime=[k for k in candidate.REQUIRED if k.startswith("data/") or
                  ("/" not in k and k.endswith(".dll") and k not in candidate.CRT)]
         for key in (*runtime,"crystal_ui.exe","native_assets.json","old.dll","user.db","old.log",
-                    "data/debug.txt","data/flutter_assets/private.json","_cache/secret.key"):
+                    "data/debug.txt","data/flutter_assets/private.json","_cache/secret.key",
+                    "data/flutter_assets/assets/fonts/unreviewed.ttf"):
             target=ui/key
             target.parent.mkdir(parents=True,exist_ok=True)
             target.write_bytes(candidate.EMPTY_NATIVE if key==candidate.NATIVE_MANIFEST else b"stale")
@@ -254,6 +348,13 @@ class Packaging(unittest.TestCase):
                                  "CrystalServer/CrystalServer.exe","assets/crystalwalk/index.html",
                                  "assets/crystalwalk/LICENSE"})
         self.assertEqual((dest/"native_assets.json").read_bytes(),candidate.EMPTY_NATIVE)
+        for name in ("CrystalSerifSC-Bold.ttf","CrystalScience.ttf","NOTICE.txt"):
+            missing=ui/candidate.FONT_DIR/name
+            missing.unlink()
+            rejected=self.out/"missing-font"
+            self.assertNotEqual(publish(rejected).returncode,0)
+            self.assertFalse(rejected.exists())
+            missing.write_bytes(b"stale")
         (ui/candidate.NATIVE_MANIFEST).write_bytes(b"unexpected")
         rejected=self.out/"rejected"
         self.assertNotEqual(publish(rejected).returncode,0)

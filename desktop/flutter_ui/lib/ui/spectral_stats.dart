@@ -45,16 +45,58 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
   bool get polar => config['mode'] == 'polar';
   bool get pca => config['mode'] == 'pca';
   String get unit => widget.kind == 'uvvis' ? 'nm' : 'cm⁻¹';
+  int angleVersion = 0;
+  int get included => items.where((item) => !filled(item['exclude'])).length;
+
+  String name(int i) {
+    final row = items[i], meta = byId[row['id']];
+    return '${i + 1} · ${meta?["sample"]} · ${meta?["name"]} · 通道 ${row["channel"] + 1}';
+  }
+
+  Future<void> fillAngles() async {
+    final skipped = {
+      for (int i = 0; i < items.length; i++)
+        if (filled(items[i]['exclude'])) i
+    };
+    final values = await showDialog<List<double>>(
+        context: context,
+        builder: (_) => _AngleSequenceDialog(List.generate(items.length, name),
+            skipped, items.any((item) => filled(item['angle']))));
+    if (!mounted || values == null) return;
+    setState(() {
+      for (int i = 0; i < items.length; i++) {
+        if (!skipped.contains(i)) items[i]['angle'] = _angleText(values[i]);
+      }
+      angleVersion++;
+      error = null;
+    });
+  }
+
   Future<void> run() async {
     setState(() {
       busy = true;
       error = null;
     });
     try {
+      final window = bandPayload(config, optional: pca);
+      if (polar) {
+        final angles = <double>{};
+        for (final (i, item) in items.indexed) {
+          if (filled(item['exclude'])) continue;
+          final angle = readNumber(item['angle'], '第 ${i + 1} 条记录的偏振角');
+          if (angle < 0 || angle > 360) {
+            throw FormatException('第 ${i + 1} 条记录的偏振角须在 0–360° 之间。');
+          }
+          angles.add(angle % 360);
+        }
+        if (angles.length < 3) {
+          throw const FormatException('至少需要 3 个不同方向，0° 与 360° 是同一方向。');
+        }
+      }
       final payload = {
         'mode': config['mode'],
         'group': widget.group,
-        ...bandPayload(config, optional: pca),
+        ...window,
         if (pca) ...{
           'normalize': config['normalize'],
           if (filled(config['cut'])) 'cut': readNumber(config['cut'], '聚类截断距离')
@@ -88,7 +130,7 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
       if (mounted)
         setState(() {
           busy = false;
-          error = e.toString();
+          error = e is FormatException ? e.message : e.toString();
         });
     }
   }
@@ -100,56 +142,75 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
         .where((p) => p['channel'] == item['channel'])
         .toList();
     final Map conditions = meta?['conditions'] ?? {};
+    final excluded = filled(item['exclude']);
     final labels = <String>[
       if (conditions['point'] != null) '测点 ${conditions["point"]}',
-      if (conditions['temperature_c'] != null) '${conditions["temperature_c"]} °C',
+      if (conditions['temperature_c'] != null)
+        '${conditions["temperature_c"]} °C',
       if (conditions['direction'] != null) '方向 ${conditions["direction"]}',
       if (widget.kind == 'raman') ...[
-        '${conditions["laser_nm"] ?? "?"} nm',
-        '${conditions["power_mw"] ?? "?"} mW',
-        '${conditions["integration_s"] ?? "?"} s'
+        if (conditions['laser_nm'] != null) '${conditions["laser_nm"]} nm',
+        if (conditions['power_mw'] != null) '${conditions["power_mw"]} mW',
+        if (conditions['integration_s'] != null)
+          '${conditions["integration_s"]} s',
       ],
-      if (widget.kind == 'uvvis') '光程 ${conditions["path_mm"] ?? "?"} mm',
-      conditions['intensity_unit'] ?? '单位未记',
-      conditions['instrument'] ?? '仪器未记'
+      if (widget.kind == 'uvvis' && conditions['path_mm'] != null)
+        '光程 ${conditions["path_mm"]} mm',
+      conditions['intensity_unit'] ?? '强度单位未记',
+      if (conditions['instrument'] != null) conditions['instrument'],
     ];
-    return ListTile(
-        key: ValueKey('${item["id"]}:${item["channel"]}'),
-        contentPadding: EdgeInsets.zero,
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${index + 1} · ${meta?["sample"]} · ${meta?["name"]} · 通道 ${item["channel"] + 1}'),
-          if (!pca && !filled(item['exclude']))
-            Text(labels.join(' · '), style: Theme.of(context).textTheme.bodySmall)
-        ]),
-        subtitle: filled(item['exclude'])
-            ? Text('已排除 · ${item["exclude"]}')
-            : Row(children: [
-                Expanded(
-                    child: DropdownButton<String>(
-                        isExpanded: true,
-                        value: versions.any((v) => v['id'] == item['result'])
-                            ? item['result']
-                            : '',
-                        items: [
-                          const DropdownMenuItem(value: '', child: Text('原谱')),
-                          for (final v in versions)
-                            DropdownMenuItem(
-                                value: v['id'],
-                                child: Text(
-                                    '处理谱 v${v["version"]} · ${v["smooth"]} / ${v["baseline"]}',
-                                    overflow: TextOverflow.ellipsis))
-                        ],
-                        onChanged: (v) => setState(
-                            () => item['result'] = v == '' ? null : v))),
-                if (polar)
-                  SizedBox(
-                      width: 132,
-                      child: TextFormField(
-                          initialValue: item['angle']?.toString(),
-                          decoration:
-                              const InputDecoration(labelText: '实测偏振角 °'),
-                          onChanged: (v) => item['angle'] = v))
-              ]));
+    final details =
+        Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(name(index)),
+      if (excluded)
+        Text('已排除 · ${item["exclude"]}')
+      else ...[
+        if (!pca || versions.isEmpty)
+          Text([if (versions.isEmpty) '原谱', if (!pca) ...labels].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall),
+        if (versions.isNotEmpty)
+          DropdownButton<String>(
+              isExpanded: true,
+              value: versions.any((v) => v['id'] == item['result'])
+                  ? item['result']
+                  : '',
+              items: [
+                const DropdownMenuItem(value: '', child: Text('原谱')),
+                for (final v in versions)
+                  DropdownMenuItem(
+                      value: v['id'],
+                      child: Text(
+                          '处理谱 v${v["version"]} · ${v["smooth"]} / ${v["baseline"]}',
+                          overflow: TextOverflow.ellipsis))
+              ],
+              onChanged: (v) =>
+                  setState(() => item['result'] = v == '' ? null : v)),
+      ]
+    ]);
+    return Padding(
+      key: ValueKey('${item["id"]}:${item["channel"]}'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: !polar || excluded
+          ? details
+          : LayoutBuilder(builder: (_, box) {
+              final angle = SizedBox(
+                  width: 152,
+                  child: TextFormField(
+                      key: ValueKey((index, angleVersion)),
+                      initialValue: item['angle']?.toString(),
+                      decoration: const InputDecoration(labelText: '实测偏振角 °'),
+                      onChanged: (v) => item['angle'] = v));
+              return box.maxWidth < 380
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [details, const SizedBox(height: 8), angle])
+                  : Row(children: [
+                      Expanded(child: details),
+                      const SizedBox(width: 12),
+                      angle
+                    ]);
+            }),
+    );
   }
 
   @override
@@ -186,7 +247,8 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
                         dual: !pca,
                         optional: pca),
                     if (pca) ...[
-                      const Text('起止值均留空时使用所有计入光谱的共同范围。各实测坐标合并后线性插值，按列中心化。'),
+                      const Text(
+                          '起止值均留空时使用所有计入光谱的共同范围。每条谱在区间内至少需 3 个实测点。合并实测坐标，线性插值后按列中心化。'),
                       CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           value: config['normalize'],
@@ -198,10 +260,11 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
                           decoration: const InputDecoration(
                               labelText: '聚类截断距离 · 1 − Pearson r（0–2，留空自动）'),
                           onChanged: (v) => config['cut'] = v),
-                      const Text('聚类和相关性仅用于探索样品差异，不能据此判断产地、天然性或处理方式。')
+                      const Text(
+                          '生成得分图、载荷图和 Pearson 相关矩阵。聚类和相关性仅用于探索差异，不能据此判断产地、天然性或处理方式。')
                     ] else ...[
                       const Text(
-                          '首条未排除记录为基准。峰位取窗口内最高测点，半高宽在相邻点间插值。面积按全窗积分，正负部分相抵。'),
+                          '以首条未排除的记录为基准。峰位取窗口内最高测点的横坐标，负峰先取反。半高全宽通过相邻点间插值确定，面积按全窗积分，正负部分相抵。'),
                       CheckboxListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('用原谱信噪比筛查'),
@@ -222,7 +285,8 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
                                 child: TextFormField(
                                   key: ValueKey('noise-${field.key}'),
                                   initialValue: noise[field.key]?.toString(),
-                                  decoration: InputDecoration(labelText: field.value),
+                                  decoration:
+                                      InputDecoration(labelText: field.value),
                                   onChanged: (v) => noise[field.key] = v.trim(),
                                 ))
                         ])
@@ -247,7 +311,21 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
                             ],
                             onChanged: (v) =>
                                 setState(() => config['metric'] = v)),
-                        const Text('至少 3 个不同角度。请确认激光功率、积分时间和光路条件一致。')
+                        Wrap(
+                            spacing: 12,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (included >= 3)
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.format_list_numbered),
+                                  label: const Text('等步长填角度'),
+                                  onPressed: fillAngles,
+                                ),
+                              Text(
+                                  '计入 $included 条 · 至少 3 个不同方向，0° 与 360° 是同一方向。'),
+                            ]),
+                        const Text(
+                            '请核对仪器、激光波长、功率、积分时间和光路。峰高或面积须使用相同且已记录的强度单位。'),
                       ]
                     ],
                     const Divider(),
@@ -264,6 +342,143 @@ class _SpectralStatsDialogState extends State<SpectralStatsDialog> {
             FilledButton(
                 onPressed: busy ? null : run, child: const Text('计算并归档'))
           ]));
+}
+
+String _angleText(double n) =>
+    n == n.truncateToDouble() ? n.toStringAsFixed(0) : n.toString();
+
+class _AngleSequenceDialog extends StatefulWidget {
+  const _AngleSequenceDialog(this.labels, this.excluded, this.overwrite);
+  final List<String> labels;
+  final Set<int> excluded;
+  final bool overwrite;
+
+  @override
+  State<_AngleSequenceDialog> createState() => _AngleSequenceDialogState();
+}
+
+class _AngleSequenceDialogState extends State<_AngleSequenceDialog> {
+  String start = '', step = '';
+  int? direction;
+  bool confirmed = false;
+
+  void edit(VoidCallback change) => setState(() {
+        change();
+        confirmed = false;
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final first = double.tryParse(start.trim());
+    final delta = double.tryParse(step.trim());
+    String? issue;
+    final values = <double>[];
+    if (start.isNotEmpty &&
+        (first == null || !first.isFinite || first < 0 || first > 360)) {
+      issue = '起始角须在 0–360° 之间。';
+    } else if (step.isNotEmpty &&
+        (delta == null || !delta.isFinite || delta <= 0 || delta > 360)) {
+      issue = '步长须大于 0° 且不超过 360°。';
+    } else if (first != null && delta != null && direction != null) {
+      for (int i = 0; i < widget.labels.length; i++) {
+        final angle = first + direction! * delta * i;
+        if (angle < -1e-10 || angle > 360 + 1e-10) {
+          issue = '第 ${i + 1} 条超出 0–360°，请检查起始角、步长和方向。';
+          break;
+        }
+        values.add(double.parse(angle.clamp(0, 360).toStringAsPrecision(14)));
+      }
+      if (issue == null &&
+          {
+                for (int i = 0; i < values.length; i++)
+                  if (!widget.excluded.contains(i)) values[i] % 360
+              }.length <
+              3) {
+        issue = '至少需要 3 个不同方向，0° 与 360° 是同一方向。';
+      }
+    }
+    final valid = issue == null && values.isNotEmpty;
+    return AlertDialog(
+      title: const Text('按等步长填写偏振角'),
+      content: SizedBox(
+        width: 580,
+        child: SingleChildScrollView(
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('按下列文件顺序填写。请对照实验记录，顺序不符时返回逐条填写。'),
+            if (widget.excluded.isNotEmpty) const Text('已排除的记录占一步，不写入角度。'),
+            if (widget.overwrite) const Text('应用后将替换已填写的角度。'),
+            const SizedBox(height: 12),
+            Wrap(
+                spacing: 10,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                      width: 148,
+                      child: TextField(
+                        autofocus: true,
+                        decoration: const InputDecoration(labelText: '起始角 (°)'),
+                        onChanged: (v) => edit(() => start = v),
+                      )),
+                  SizedBox(
+                      width: 148,
+                      child: TextField(
+                        decoration:
+                            const InputDecoration(labelText: '角度步长 (°)'),
+                        onChanged: (v) => edit(() => step = v),
+                      )),
+                  for (final d in const {1: '递增', -1: '递减'}.entries)
+                    ChoiceChip(
+                      label: Text(d.value),
+                      selected: direction == d.key,
+                      onSelected: (_) => edit(() => direction = d.key),
+                    ),
+                ]),
+            if (issue != null)
+              Semantics(
+                  liveRegion: true,
+                  child: Text(issue,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error))),
+            const Divider(),
+            for (int i = 0; i < widget.labels.length; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Expanded(child: Text(widget.labels[i])),
+                  const SizedBox(width: 12),
+                  Text(
+                      widget.excluded.contains(i)
+                          ? '已排除'
+                          : valid
+                              ? '${_angleText(values[i])}°'
+                              : '—',
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ]),
+              ),
+            CheckboxListTile(
+                value: confirmed,
+                contentPadding: EdgeInsets.zero,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('我已核对文件顺序和角度方向'),
+                onChanged: !valid
+                    ? null
+                    : (v) => setState(() => confirmed = v == true)),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(
+            onPressed: valid && confirmed
+                ? () => Navigator.pop(context, values)
+                : null,
+            child: const Text('应用角度')),
+      ],
+    );
+  }
 }
 
 class MatrixView extends StatelessWidget {

@@ -279,8 +279,9 @@ void main(){
         }finally{image.dispose();}
       });
       final labels=<String>[];
-      for(final el in find.byType(Text).evaluate()){
-        final value=(el.widget as Text).data;
+      for(final el in find.byWidgetPredicate((w)=>w is Text || w is SelectableText).evaluate()){
+        final item=el.widget;
+        final value=item is Text ? item.data : (item as SelectableText).data;
         final box=el.renderObject;
         if(value==null||value.isEmpty||box is! RenderBox||!box.attached||!box.hasSize)continue;
         final p=box.localToGlobal(box.size.center(Offset.zero));
@@ -293,6 +294,8 @@ void main(){
       ValueListenableBuilder<bool>(valueListenable:dark,builder:(_,night,__){
         final tok=night?Tok.dark:Tok.light;
         return MaterialApp(debugShowCheckedModeBanner:false,
+          locale:DesktopLocale.chinese, supportedLocales:DesktopLocale.supported,
+          localizationsDelegates:DesktopLocale.delegates,
           theme:buildTheme(tok,night?Brightness.dark:Brightness.light),
           home:app.HomePage(tok:tok,onSetTheme:(v)=>dark.value=v,service:api));
       })));

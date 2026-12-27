@@ -10,6 +10,7 @@
 """
 import io
 import os
+import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -59,6 +60,19 @@ def load_sources():
     return "\n".join(parts)
 
 
+def has_entry(src, label):
+    if label != "导出图像":
+        return label in src
+    # The short section title alone would match unrelated export menus.
+    section = re.search(r"_section\('导出',\s*\[(.*?)\n\s*\]\),", src, re.S)
+    if not section:
+        return False
+    buttons = section[1]
+    loop = re.search(r"for \(final f in const \[([^\]]+)\]\)", buttons)
+    return bool(loop and {"png", "svg", "pdf"} <= set(re.findall(r"'([a-z]+)'", loop[1]))
+                and "_actionBtn(f.toUpperCase(), () => doExport(f))" in buttons)
+
+
 def main():
     src = load_sources()
     if len(src) < 50000:
@@ -69,7 +83,7 @@ def main():
     for domain, labels in REQUIRED.items():
         for lb in labels:
             total += 1
-            if lb in src:
+            if has_entry(src, lb):
                 print("[OK]   " + domain + " · " + lb)
             else:
                 print("[FAIL] " + domain + " · " + lb + "（界面源码里找不到这个入口）")

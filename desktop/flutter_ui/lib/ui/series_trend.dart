@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 
 import '../api.dart';
 
@@ -510,7 +511,7 @@ class _TrendPainter extends CustomPainter {
           ? ((math.log(value.abs()) - math.log(span)) / math.ln10 + 3).ceil().clamp(5, 12).toInt() : 5;
       final text = TextPainter(
           text: TextSpan(text: value.toStringAsPrecision(digits),
-              style: TextStyle(fontSize: 11, color: colors.onSurface)),
+              style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, fontSize: 11, color: colors.onSurface)),
           textDirection: TextDirection.ltr)..layout();
       final left = vertical ? at.dx - text.width - 7 : at.dx - text.width / 2;
       text.paint(canvas, Offset(left.clamp(0.0, math.max(0.0, size.width - text.width)).toDouble(),

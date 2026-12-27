@@ -122,6 +122,7 @@ void main() {
     testWidgets('Reuse fixed calibration, QC anchor = $qcAnchor', (t) async {
       final api = await _start(t, locked: true, qcAnchor: qcAnchor);
       expect(find.byKey(const ValueKey('quant-analyte')), findsNothing);
+      expect(find.byKey(const ValueKey('quant-use-range')), findsNothing);
       await _advance(t);
       await _advance(t);
       expect(find.textContaining('Select at least one QC or unknown'), findsOneWidget);
@@ -204,5 +205,83 @@ void main() {
     await _advance(t);
     expect(find.textContaining('three distinct'), findsOneWidget);
     expect(api.requests, isEmpty);
+  });
+  testWidgets('Copy the measured range only on request and keep manual edits',
+      (t) async {
+    final api = await _start(t);
+    final lower = find.byKey(const ValueKey('quant-lo'));
+    final upper = find.byKey(const ValueKey('quant-hi'));
+    String contents(Finder target) => t.widget<EditableText>(
+        find.descendant(of: target, matching: find.byType(EditableText))).controller.text;
+
+    expect(contents(lower), '500');
+    expect(contents(upper), '520');
+    await t.tap(find.byKey(const ValueKey('quant-use-range')));
+    await t.pumpAndSettle();
+    expect(contents(lower), '400');
+    expect(contents(upper), '700');
+    await t.enterText(upper, '390');
+    await _advance(t);
+    expect(find.textContaining('lower limit must be less'), findsOneWidget);
+    await t.enterText(upper, '640');
+    await _advance(t);
+    await t.tap(find.byKey(const ValueKey('quant-confirm')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Back'));
+    await t.pumpAndSettle();
+    expect(contents(upper), '640');
+    await t.tap(find.byKey(const ValueKey('quant-use-range')));
+    await t.pumpAndSettle();
+    await _advance(t);
+    expect(t.widget<CheckboxListTile>(
+        find.byKey(const ValueKey('quant-confirm'))).value, isFalse);
+    expect(api.requests, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Compact preview keeps residuals with samples and omits nulls',
+      (t) async {
+    const view = QuantitationTable(
+      english: true,
+      unit: 'mg/L',
+      data: {
+        'quantitation': {'response_unit': 'counts', 'inverse_stats': {}},
+        'rows': [
+          {
+            'role': 'standard',
+            'name': 'standard.csv',
+            'status': 'Fit',
+            'reference': 2.0,
+            'response': 8.0,
+            'residual': -0.15,
+          },
+          {
+            'role': 'unknown',
+            'name': 'sample.csv',
+            'status': 'QC missing',
+            'predicted': null,
+            'uncertainty': null,
+          },
+        ],
+      },
+    );
+    await t.pumpWidget(const MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 410,
+          child: SingleChildScrollView(child: view),
+        ),
+      ),
+    ));
+    final compact = find.byKey(const ValueKey('quant-compact-rows'));
+    expect(compact, findsOneWidget);
+    final residual = find.text('Residual (counts)  -0.150000');
+    expect(residual, findsOneWidget);
+    expect(t.getRect(find.text('standard.csv')).top, lessThan(t.getRect(residual).top));
+    expect(t.getRect(residual).bottom, lessThan(t.getRect(find.text('sample.csv')).top));
+    expect(find.text('QC missing'), findsOneWidget);
+    expect(find.textContaining('Estimate (mg/L)'), findsNothing);
+    expect(find.textContaining('null'), findsNothing);
+    expect(t.takeException(), isNull);
   });
 }

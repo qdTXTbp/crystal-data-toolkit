@@ -14,6 +14,10 @@ SCRIPT = ROOT/"packaging"/"verify_offline.ps1"
 SAMPLE = "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"
 RUNNER = "晶体数据处理工具.exe"
 SERVER = "CrystalServer/CrystalServer.exe"
+MATERIAL_ICONS = "data/flutter_assets/fonts/MaterialIcons-Regular.otf"
+FONT_ROOT = "data/flutter_assets/assets/fonts/"
+SC_ASSETS = ("CrystalSansSC-Regular.ttf", "CrystalSansSC-SemiBold.ttf", "CrystalSansSC-Bold.ttf",
+             "CrystalSerifSC-Regular.ttf", "CrystalSerifSC-Bold.ttf", "LICENSE-sans.txt", "LICENSE-serif.txt", "NOTICE.txt")
 PUBSPEC = "CrystalServer/_internal/flutter_ui/pubspec.yaml"
 PUBSPEC_VERSION = next(line.partition(":")[2].strip() for line in
                        (ROOT/"flutter_ui/pubspec.yaml").read_text(encoding="utf-8-sig").splitlines()
@@ -61,7 +65,9 @@ def version_fixture(major=MAJOR, patch=PATCH, minor=MINOR):
 @unittest.skipUnless(os.name=="nt" and PS.is_file(),"Windows PowerShell 5.1")
 class VerifyOffline(unittest.TestCase):
     def setUp(self):
-        tmp = TemporaryDirectory(dir=ROOT/"tests",prefix="offline-")
+        build = ROOT/"flutter_ui/build"
+        build.mkdir(exist_ok=True)
+        tmp = TemporaryDirectory(dir=build,prefix="offline-")
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         self.script = SCRIPT
@@ -77,6 +83,8 @@ class VerifyOffline(unittest.TestCase):
             SERVER,"data/app.so","flutter_windows.dll","WebView2Loader.dll",
             "webview_windows_plugin.dll","msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll",
             "data/icudtl.dat","data/flutter_assets/AssetManifest.bin","data/flutter_assets/assets/logo.png",
+            "data/flutter_assets/FontManifest.json",MATERIAL_ICONS,FONT_ROOT+"CrystalScience.ttf",
+            *(FONT_ROOT+name for name in SC_ASSETS),
             "CrystalServer/_internal/webui/index.html","CrystalServer/_internal/webui/app-v5-live.js",
             "CrystalServer/_internal/assets/icon_64.b64","CrystalServer/_internal/assets/3Dmol-min.js",
             "CrystalServer/_internal/base_library.zip","CrystalServer/_internal/_sqlite3.pyd")}
@@ -202,6 +210,20 @@ class VerifyOffline(unittest.TestCase):
         self.require_installer = True
         self.check("installer-file", static=False)
 
+    def test_shared_font_files_are_required_even_with_a_matching_archive(self):
+        complete = self.files
+        required = ("data/flutter_assets/FontManifest.json", MATERIAL_ICONS, FONT_ROOT+"CrystalSansSC-SemiBold.ttf",
+                    FONT_ROOT+"CrystalSerifSC-Bold.ttf", FONT_ROOT+"CrystalScience.ttf", FONT_ROOT+"NOTICE.txt")
+        for index, key in enumerate(required):
+            with self.subTest(file=key):
+                # MaterialIcons is the sole file in its folder. Rebuild the tree
+                # so the missing asset leaves no extra directory outside the ZIP.
+                self.app = self.root/f"缺少资源 {index}"
+                self.files = complete.copy()
+                self.files.pop(key)
+                self.fixture()
+                self.check("required-files")
+
     def test_packaged_webui_must_be_current(self):
         for name in ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64"):
             key = "CrystalServer/_internal/"+name
@@ -286,6 +308,11 @@ class VerifyOffline(unittest.TestCase):
         }
         Assert-OfflineCheck ($Root -ne $AppDir -and $exe.StartsWith($Root+'\'))
         Assert-OfflineCheck ([IO.File]::Exists([IO.Path]::Combine($Root,$sample)))
+        Assert-OfflineCheck ($scAssets.Count -eq 8)
+        foreach ($asset in $scAssets) {
+            Assert-OfflineCheck ([IO.File]::Exists([IO.Path]::Combine($Root,$asset)))
+        }
+        Assert-OfflineCheck (-not [IO.File]::Exists([IO.Path]::Combine($Root,$fontRoot+'CrystalScience.ttf')))
         Assert-OfflineCheck (-not [IO.File]::Exists([IO.Path]::Combine($Root,$runner)))
         $script:stage = 'isolated-probe'
         throw 'Synthetic failure before starting any executable'

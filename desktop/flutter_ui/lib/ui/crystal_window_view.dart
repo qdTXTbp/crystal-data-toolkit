@@ -27,7 +27,7 @@ class _ViewState extends State<CrystalWindowView> {
   int revision = 0;
   Map? data;
   final remote = ValueNotifier<Map?>(null);
-  bool dark = false;
+  bool dark = false, english = false;
   late final Timer startup;
   Timer? tick;
   Map? local;
@@ -60,10 +60,14 @@ class _ViewState extends State<CrystalWindowView> {
     final first = data == null;
     if (packet['scene'] case final Map scene) {
       dark = scene['dark'] == true;
+      english = scene['english'] == true;
       data = {
         'projection': scene['projection'],
         'rows': [
-          {'样品': '主视图第 ${widget.panel} 图', '文件': '只读联动'}
+          {
+            '样品': english ? 'Panel ${widget.panel}' : '主视图第 ${widget.panel} 图',
+            '文件': english ? 'Read-only · Orthographic' : '只读联动 · 正交投影',
+          }
         ]
       };
     }
@@ -102,12 +106,17 @@ class _ViewState extends State<CrystalWindowView> {
   @override
   Widget build(BuildContext context) => MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '结构对照 · 图 ${widget.panel}',
+      locale: DesktopLocale.resolve(english),
+      supportedLocales: DesktopLocale.supported,
+      localizationsDelegates: DesktopLocale.delegates,
+      title: english
+          ? 'Structure comparison · Panel ${widget.panel} · Orthographic'
+          : '结构对照 · 图 ${widget.panel} · 正交投影',
       theme: buildTheme(dark ? Tok.dark : Tok.light,
           dark ? Brightness.dark : Brightness.light),
       home: Scaffold(
           body: data == null
-              ? const Center(child: Text('正在连接主视图…'))
+              ? Center(child: Text(english ? 'Connecting…' : '正在连接主视图…'))
               : ValueListenableBuilder<Map?>(
                   valueListenable: remote,
                   builder: (_, camera, __) => CrystalSync(

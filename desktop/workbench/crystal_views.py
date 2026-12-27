@@ -4,7 +4,7 @@ import math
 
 import structurelib as sl
 from .analysis import read_structure
-from . import crystal_camera as camera
+from . import crystal_camera as camera, crystal_warnings
 
 DIRECTIONS = ("100", "010", "001", "110", "111")
 COLORS = ("#0072B2", "#D55E00", "#009E73", "#CC79A7", "#E69F00", "#56B4E9", "#444444")
@@ -57,6 +57,7 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
         raise ValueError("请在多份 CIF 对照中确认晶轴、原点、设置和位点对应关系。")
     structures = []
     panels, rows, warnings, sources = [], [], [], []
+    cif_codes = []
     radius = 0
     base = None
     for i, item in enumerate(items):
@@ -96,7 +97,8 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
             unit="Å" if axis in "abc" else "°"
             rows[-1][f"{axis} ({unit})"]=value
             rows[-1][f"Δ{axis} ({unit})"]=value-reference
-        warnings.extend(f"图 {i+1} · {w}" for w in st.get("warnings", []))
+        cif_codes.append(list(st.get("warnings", [])))
+        warnings.extend(f"图 {i+1} · {w}" for w in crystal_warnings.messages(st))
     elements = sorted({a[3] for panel in panels for a in panel["atoms"]})
     if len(elements) > len(MARKERS) and palette != "accessible":
         raise ValueError("超过 12 种元素，标记可能重复，请改用色觉友好配色或拆分对照。")
@@ -137,7 +139,8 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
                        f"X {pose['pitch']:.6g}°、Z {pose['roll']:.6g}°")
     summary = (f"{orientation} · 共同视野 {span:.3f} Å · "
                "标记仅示元素，重叠位点可能遮挡，不代表占位率。")
-    data = dict(projection=view, rows=rows, summary=summary, warnings=warnings)
+    data = dict(projection=view, rows=rows, summary=summary, warnings=warnings,
+                cif_warning_codes=cif_codes)
     if compare_sites:
         from . import site_differences
         params["compare_sites"] = True
@@ -189,8 +192,14 @@ def draw(fig, view, cfg, columns, size, footer):
         markers = {el:MarkerStyle(style[1]) for el,style in styles.items()}
         points.set_paths([markers[e].get_path().transformed(markers[e].get_transform())
                           for *_,e in atoms])
-        rotated = any(view.get("camera", {}).get(k) for k in ("yaw","pitch","roll"))
-        title = f"{i+1}  " + ("rot." if rotated else f"[{view['direction']}]")
+        pose = view.get("camera", {})
+        turns = [f"{axis} {pose[key]:.6g}°" for axis, key in zip("YXZ", ("yaw", "pitch", "roll"))
+                 if pose.get(key)]
+        title = f"{i+1}  " + ("rot." if turns else f"[{view['direction']}]")
+        # Do not label a rotated view with its initial [uvw]. Preserve the
+        # full angles in the table even when a small panel only fits "rot.".
+        if turns and size >= 100 and cfg["font"] <= 10:
+            title += "  " + "  ".join(turns)
         ax.text(.01,.99,title,transform=ax.transAxes,va="top")
         ax.plot([-.46*span, -.46*span+bar], [-.46*span]*2, color="black", lw=1.2)
         ax.text(-.43*span+bar,-.46*span,f"{bar:g} Å",va="center")

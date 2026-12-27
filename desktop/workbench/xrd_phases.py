@@ -8,7 +8,7 @@ import numpy as np
 import structurelib as sl
 import xrdlib
 
-from . import analysis
+from . import analysis, crystal_warnings
 from .store import input_record, name, pack
 
 
@@ -30,7 +30,7 @@ def instrument(raw):
             raise ValueError("辐射源名称必须为文字。")
         params["radiation"] = name(radiation, "辐射源", 60)
     for k,title,lo,hi in (("wavelength","波长 (Å)",.5,3),("zero","零点偏移 (°)",-2,2),
-                          ("fwhm","半高宽 (°)",.02,5),("eta","洛伦兹比例",0,1)):
+                          ("fwhm","半高全宽 (°)",.02,5),("eta","洛伦兹比例",0,1)):
         params[k]=bounded(raw.get(k),title,lo,hi)
     if raw.get("caglioti") is not None:
         uvw=raw["caglioti"]
@@ -188,6 +188,7 @@ def calculate(db,asset,options,inputs):
     corrected=y-background
     observed=maxima(x,corrected,params["threshold"],params["distance"])
     refs=[]
+    cif_codes=[]
     seen=set()
     warnings=["模拟强度逐相归一后按显示权重叠加。权重和命中数不能用于物相定量或鉴定。"]
     if not observed:
@@ -215,7 +216,8 @@ def calculate(db,asset,options,inputs):
             t["id"]=serial
         if serial>20000:
             raise ValueError("刻线超过 20000 条，请提高相内强度阈值。")
-        warnings.extend(f"相 {i} · {s}" for s in st["warnings"])
+        cif_codes.append(list(st["warnings"]))
+        warnings.extend(f"相 {i} · {s}" for s in crystal_warnings.messages(st))
         total+=weight*curve
         refs.append(dict(name=source["name"],cell=list(st["cell"]),ticks=ticks,curve=(weight*curve).tolist()))
     if total.max()<=0:
@@ -230,11 +232,12 @@ def calculate(db,asset,options,inputs):
         warnings.append("存在重叠候选或平顶峰，未指定唯一归属。")
     width,_=width_limits(profile,x[0]-profile["zero"],x[-1]-profile["zero"])
     if np.max(np.diff(x))>width/2:
-        warnings.append("部分实测间距超过最小模拟半高宽的一半，窄峰可能采样不足。")
+        warnings.append("部分实测间距超过最小模拟半高全宽的一半，窄峰可能采样不足。")
     n=sum(o["status"]=="实测未解释" for o in observed)
     unit=meta.get("conditions",{}).get("intensity_unit") or "原始单位"
     params["labels"]=[]
     return params,dict(rows=rows,axis=analysis.AXIS["xrd"],ylabel=unit,warnings=warnings,
+        cif_warning_codes=cif_codes,
         summary=f"{len(refs)} 相 · {len(observed)} 个实测峰 · {n} 个未解释 · 实验性定性对照",
         multiphase=dict(x=x.tolist(),measured=y.tolist(),background=background.tolist(),
           calculated=calculated.tolist(),residual=(y-calculated).tolist(),phases=refs,peaks=observed,labels=[]))
@@ -276,6 +279,23 @@ def annotate(db,previous,options,inputs):
     return params,data
 
 
+def _label_positions(angles, left, right, width, font):
+    """Leave isolated hkl labels above their own reflection, spreading clusters only."""
+    n = len(angles)
+    if not n:
+        return []
+    span = right - left
+    # Reserve a text line and padding along the horizontal axis for each
+    # rotated label. The figure also contains the axes and vertical title.
+    gap = min(span / n, span * 1.35 * font * 25.4 / (72 * max(width - 26, 20)))
+    result = []
+    for i, x in enumerate(angles):
+        low = result[-1] + gap if i else left + gap / 2
+        high = right - (n - i - .5) * gap
+        result.append(min(high, max(low, x)))
+    return result
+
+
 def draw(fig,data,cfg):
     view=data["multiphase"]
     phases=view["phases"]
@@ -294,13 +314,16 @@ def draw(fig,data,cfg):
         marks.vlines([g["x"] for g in p["ticks"]],i-.32,i+.32,color=color,lw=.8*width)
         for g in p["ticks"]:
             if g["id"] in view["labels"]:
-                chosen.append((g["x"],f"{i+1} ("+" ".join(map(str,g["hkl"][0]))+")"))
+                extra = len(g["hkl"]) - 1
+                suffix = f" +{extra}" if extra else ""
+                chosen.append((g["x"],f"{i+1} ("+" ".join(map(str,g["hkl"][0]))+")"+suffix))
     if chosen:
         ymax=max(max(view["measured"]),max(view["calculated"]))
         ymin=min(min(view["measured"]),min(view["background"]))
         span=max(ymax-ymin,1e-9)
-        for j,(t,label) in enumerate(sorted(chosen)):
-            loc=x[0]+(x[-1]-x[0])*(j+.5)/len(chosen)
+        chosen.sort()
+        positions = _label_positions([t for t, _ in chosen], x[0], x[-1], cfg["width"], cfg["font"])
+        for (t,label),loc in zip(chosen,positions):
             main.annotate(label,xy=(t,float(np.interp(t,x,view["calculated"]))),
                 xytext=(loc,ymax+.10*span),va="bottom",ha="center",rotation=90,fontsize=cfg["font"]*.9,
                 arrowprops={"arrowstyle":"-","lw":.5,"color":"gray"})

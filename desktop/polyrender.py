@@ -4,10 +4,11 @@
 目标：做出期刊插图那种效果 —— 半透明配位多面体 + 细边、饱和的元素配色、
 白色背景、晶胞框、坐标轴三角，而不是现在的"球棍调了个透明度"。
 
-只依赖 PIL 和 math（与 structurelib 保持一致，不引 numpy）。
+桌面端按像素深度合成。缺少 NumPy 时保留 Pillow 的近似分层输出。
 """
 import math
 import os
+import tempfile
 
 try:
     from PIL import Image, ImageDraw, ImageFont
@@ -85,13 +86,7 @@ def _dot(a, b):
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def _font(size):
-    for name in ("msyh.ttc", "segoeui.ttf", "arial.ttf", "DejaVuSans.ttf"):
-        try:
-            return ImageFont.truetype(name, size)
-        except Exception:      # noqa: BLE001
-            continue
-    return ImageFont.load_default()
+from workbench.sc_fonts import paper_font as _font, raster_text, raster_width
 
 
 def _sphere(draw, cx, cy, r, rgb, alpha=255, light=True):
@@ -167,7 +162,8 @@ def build_scene(model, hide_centres=True, o_radius=0.26, polys=None,
     for _pi, p in enumerate(polys):
         rgb = color_of(p["element"])
         drew = False
-        for tri in p["faces"]:
+        masks = p.get("edge_masks")
+        for fi, tri in enumerate(p["faces"]):
             a, b, c = tri
             cen = ((a[0] + b[0] + c[0]) / 3.0,
                    (a[1] + b[1] + c[1]) / 3.0,
@@ -177,7 +173,7 @@ def build_scene(model, hide_centres=True, o_radius=0.26, polys=None,
             if centre_cart is None:
                 centre_cart = atoms[p["index"]]["cart"]
             faces.append({"pts": (a, b, c), "normal": n, "depth": cen,
-                          "rgb": rgb, "centre": centre_cart,
+                          "rgb": rgb, "centre": centre_cart, "edges": masks[fi] if masks else 7,
                           "contact": _shared[_pi] if _pi < len(_shared) else 0})
             drew = True
         if drew:
@@ -195,12 +191,12 @@ def build_scene(model, hide_centres=True, o_radius=0.26, polys=None,
         elif not hide_centres:
             balls.append({"pos": tuple(a["cart"]), "rgb": color_of(el),
                           "r": _r, "el": el, "index": i})
-    # 多面体顶点如果落在周期像上（原模型里没有这个原子），补一个 O
-    for p in (polys if include_images else []):
-        for nb in p["neighbours"]:
-            if nb.get("image") and nb.get("element") in S.ANIONS:
-                balls.append({"pos": tuple(nb["pos"]), "rgb": color_of(nb["element"]),
-                              "r": o_radius, "el": nb["element"], "index": -1})
+    # Different coordination centres can share the same translated site.
+    # Preserve its original identity even when rendering a single local cluster.
+    for nb in (S.periodic_neighbours(polys) if include_images else []):
+        balls.append({"pos": tuple(nb["pos"]), "rgb": color_of(nb["element"]), "r": o_radius,
+                      "el": nb["element"], "index": -1, "source_index": nb["index"],
+                      "shift": nb.get("shift"), "periodic": True})
     return faces, balls
 
 
@@ -259,7 +255,8 @@ def cluster_model(model, element="Si", shells=1, pick=0, extra=1.15):
 def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=14.0,
                 bg=(255, 255, 255), show_cell=True, show_axes=True, title="",
                 labels=None, alpha=205, edge_width=1.3, zoom=1.0, cell_rgb=(90, 90, 105),
-                o_radius=0.26, label_prefix="", cluster=None, supersample=1):
+                o_radius=0.26, label_prefix="", cluster=None, supersample=1, fit_orbit=False,
+                periodic=""):
     """渲染一张论文级多面体图。
 
     src 可以是 CIF 路径、或已经 build 好的 model 字典。
@@ -271,6 +268,9 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     # 2 倍就能把多面体棱和小球的锯齿压到看不见，4 倍用于正式投稿图。
     _ss = max(1, int(supersample or 1))
     out_w, out_h = int(width), int(height)
+    if not (0 < out_w <= 12000 and 0 < out_h <= 12000 and 1 <= _ss <= 4
+            and out_h * out_w * _ss ** 2 <= 72_000_000):
+        raise ValueError("图像过大，请减小尺寸或超采样倍数。")
     if _ss > 1:
         width, height = out_w * _ss, out_h * _ss
         edge_width = float(edge_width) * _ss
@@ -284,14 +284,19 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     polys_override = None
     if cluster:
         from collections import defaultdict
-        el = str(cluster.get("element") or "Si")
+        el = str(cluster.get("element") or "")
         shells = max(1, int(cluster.get("shells") or 1))
         pick = int(cluster.get("pick") or 0)
         full_polys = S.polyhedra(model)
         full_atoms = model["atoms"]
-        cands = [i for i, poly in enumerate(full_polys) if poly["element"] == el]
+        if not full_polys:
+            raise ValueError("当前结构没有可绘制的配位多面体。请核对成键或另存当前视图。")
+        if not el:
+            el = next((p["element"] for p in full_polys if p["element"] == "Si"), full_polys[0]["element"])
+        cands = [i for i, poly in enumerate(full_polys) if poly["element"] == el
+                 and ("centre" not in cluster or poly["index"] == cluster["centre"])]
         if not cands:
-            raise RuntimeError("结构里没有 %s 的配位多面体" % el)
+            raise ValueError("找不到所选 %s 配位中心，请核对成键和位点。" % el)
         root = cands[min(pick, len(cands) - 1)]
 
         atom2poly = defaultdict(set)
@@ -323,176 +328,102 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
                 if not nb.get("image"):
                     keep_atoms.add(nb["index"])
         model = _subset_model(model, keep_atoms)
-        # 跨周期边界的配位氧不在这张图的原子表里，它们只以"邻居坐标"存在，
-        # 于是多面体有 4 个顶点、球却只有 3 个。这里把这类顶点补成真实的球。
-        _extras = []
-        _seen = set()
-        for _i in sorted(keep):
-            for _nb in full_polys[_i]["neighbours"]:
-                if not _nb.get("image"):
-                    continue
-                _c = _nb.get("pos") or _nb.get("cart")
-                if not _c:
-                    continue
-                _key = (round(_c[0], 3), round(_c[1], 3), round(_c[2], 3))
-                if _key in _seen:
-                    continue
-                _seen.add(_key)
-                _extras.append({"element": _nb["element"], "cart": tuple(_c)})
-        if _extras:
-            model = dict(model)
-            model["atoms"] = list(model["atoms"]) + _extras
 
     if not model.get("atoms"):
         raise RuntimeError("结构里没有原子")
 
-    # 按半径裁剪只适用于"没有多面体清单"的老路径；
-    # 有 polys_override 时，簇已经按共享顶点连通取好，再裁会切掉半张网络。
-    prune_c = prune_r = None
-    if cluster and polys_override is None:
-        el = str(cluster.get("element") or "Si")
-        cents = [a["cart"] for a in model["atoms"] if a["element"] == el]
-        if cents:
-            prune_c = tuple(cents[0])
-            # 半径按"壳数 × 平均键长 × 1.35"估计
-            lens = [b.get("length") or b.get("d") or 1.6
-                    for b in model.get("bonds", [])]
-            avg = (sum(lens) / len(lens)) if lens else 1.6
-            prune_r = avg * (int(cluster.get("shells") or 1) + 0.35) * 1.35
-    faces, balls = build_scene(model, o_radius=o_radius, polys=polys_override,
-                               include_images=polys_override is None,
-                               prune_centre=prune_c, prune_r=prune_r)
+    faces, balls = build_scene(model, o_radius=o_radius, polys=polys_override)
+    if not faces:
+        raise ValueError("当前结构没有可绘制的配位多面体。请核对成键或另存当前视图。")
     yaw = math.radians(yaw_deg)
     pitch = math.radians(pitch_deg)
 
-    # 全部点先转到视空间，求包围盒 -> 自适应缩放
-    pts_all = []
-    for f in faces:
-        for p in f["pts"]:
-            pts_all.append(_rot(p, yaw, pitch))
-    for b in balls:
-        pts_all.append(_rot(b["pos"], yaw, pitch))
-    if not pts_all:
-        raise RuntimeError("没有可画的东西")
-
-    xs = [p[0] for p in pts_all]
-    ys = [p[1] for p in pts_all]
-    zs = [p[2] for p in pts_all]
-    # 包围盒只算原子中心；球有半径，贴边的球会被画框切掉。
-    # 这里按最大球半径外扩，保证整颗球都在画面里。
-    _ball_r = max([b["r"] for b in balls] or [0.0])
-    _pad = _ball_r * 1.15
-    span_x = (max(xs) - min(xs) or 1.0) + 2 * _pad
-    span_y = (max(ys) - min(ys) or 1.0) + 2 * _pad
-    span_z = (max(zs) - min(zs)) or 1.0
-
-    margin = 0.10
+    # One transform for vertices, atoms and cell. For a rotation, derive a
+    # fixed centre and enclosing cylinder once in model coordinates, so the
+    # image never zooms or recentres as the projected bounds change.
+    points = [v for face in faces for v in face["pts"]] + [b["pos"] for b in balls]
+    if show_cell:
+        points.extend(p for _, p in _cell_corners(model))
+    pad = max((b["r"] for b in balls), default=0.) * 1.15
+    if fit_orbit:
+        mid = tuple((min(v) + max(v))/2 for v in zip(*points))
+        cx, cy, z0 = _rot(mid, yaw, pitch)
+        radius = max(math.hypot(p[0] - mid[0], p[2] - mid[2]) for p in points)
+        elevation = max(abs(p[1] - mid[1]) for p in points)
+        span_x = 2 * (radius + pad)
+        span_y = 2 * (elevation*abs(math.cos(pitch)) + radius*abs(math.sin(pitch)) + pad)
+    else:
+        limits = [(min(axis), max(axis)) for axis in zip(*(_rot(p, yaw, pitch) for p in points))]
+        cx, cy, z0 = ((lo + hi)/2 for lo, hi in limits)
+        span_x, span_y = (hi - lo + 2*pad for lo, hi in limits[:2])
     title_h = 0 if not title else int(height * 0.075)
-    usable_w = width * (1 - 2 * margin)
-    usable_h = (height - title_h) * (1 - 2 * margin)
-    scale = min(usable_w / span_x, usable_h / span_y) * zoom
-
-    cx = (max(xs) + min(xs)) / 2.0
-    cy = (max(ys) + min(ys)) / 2.0
-    z0 = (max(zs) + min(zs)) / 2.0
+    usable_h = (height - title_h)*.88
+    inset = min(width, height)*.18 if show_axes or periodic else 0
+    left = max(width*.06, inset)
+    usable_w = width*.94 - left
+    scale = min(usable_w / max(span_x, 1e-6), usable_h / max(span_y, 1e-6)) * zoom
 
     def proj(p):
-        q = _rot(p, yaw, pitch)
-        return (width / 2.0 + (q[0] - cx) * scale,
-                title_h + (height - title_h) / 2.0 - (q[1] - cy) * scale,
-                q[2] - z0)
+        x, y, z = _rot(p, yaw, pitch)
+        return (left + usable_w / 2 + (x - cx) * scale,
+                title_h + (height - title_h) / 2 - (y - cy) * scale,
+                (z - z0) * scale)
 
     img = Image.new("RGB", (width, height), bg)
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # 双光：主光在左上前方，补光在右后下方，面片不会一律发死
+    polygons, strokes, edges = [], [], set()
     key = _norm((-0.45, 0.60, 0.72))
     fill = _norm((0.55, -0.35, 0.45))
-
-    # ---------- 逐面排序（互穿多面体时比整体排序更准） ----------
-    key = _norm((-0.45, 0.60, 0.72))
-    fill = _norm((0.55, -0.35, 0.45))
-
-    centres = [f["centre"] for f in faces]
-    uniq = []
-    for c in centres:
-        if all(sum((c[i] - u[i]) ** 2 for i in range(3)) > 1e-6 for u in uniq):
-            uniq.append(c)
-
-    def _contact(c):
-        n = 0
-        for o in uniq:
-            if o is c or (o[0] == c[0] and o[1] == c[1] and o[2] == c[2]):
+    for face in faces:
+        n = _rot(face["normal"], yaw, pitch)
+        pts = [proj(q) for q in face["pts"]]
+        shade = max(.60, 1 - .030 * face["contact"])
+        lum = (.60 + .34*max(0., _dot(n, key)) + .16*max(0., _dot(n, fill))) * shade
+        base = _shade(face["rgb"], lum)
+        polygons.append((pts, base, int(alpha*.30) if n[2] <= 0 else alpha))
+        for i in range(3):
+            if not face["edges"] & (1 << i):
                 continue
-            if sum((c[i] - o[i]) ** 2 for i in range(3)) < 4.5 * 4.5:
-                n += 1
-        return n
-
-    face_items = []
-    for f in faces:
-        n = _rot(f["normal"], yaw, pitch)
-        pts = [proj(q) for q in f["pts"]]
-        far = min(q[2] for q in pts)
-        face_items.append({
-            "pts": pts, "far": far, "n": n,
-            "back": _dot(n, (0.0, 0.0, 1.0)) <= 0.0,
-            "rgb": f["rgb"], "contact": f.get("contact", 0),
-        })
-
-    ball_items = []
-    for b in balls:
-        q = proj(b["pos"])
-        ball_items.append({"depth": q[2], "x": q[0], "y": q[1],
-                           "r": max(1.2, b["r"] * scale), "rgb": b["rgb"]})
-
+            ends = tuple(sorted((pts[i], pts[(i+1) % 3])))
+            if ends in edges:
+                continue
+            edges.add(ends)
+            strokes.append((ends, _shade(face["rgb"], .50), 235, edge_width))
     if show_cell:
-        _draw_cell(draw, model, proj, cell_rgb)
-
-    # 面与原子放进同一条深度序列（画家算法）：背面的氧会被前面的面盖住，
-    # 前面的氧又压在面上 —— 这才是正确的遮挡关系。
-    face_items.sort(key=lambda it: it["far"])
-
-    drawn_edges = set()
-    for it in face_items:
-        shade = max(0.60, 1.0 - 0.030 * it["contact"])
-        lum = (0.60
-               + 0.34 * max(0.0, _dot(it["n"], key))
-               + 0.16 * max(0.0, _dot(it["n"], fill))) * shade
-        base = _shade(it["rgb"], lum)
-        a_use = int(alpha * 0.30) if it["back"] else alpha
-        draw.polygon([(q[0], q[1]) for q in it["pts"]],
-                     fill=tuple(base) + (a_use,))
-        edge_rgb = tuple(_shade(it["rgb"], 0.50)) + (235,)
-        pts = it["pts"]
-        for a, b in ((0, 1), (1, 2), (2, 0)):
-            p1, p2 = pts[a], pts[b]
-            k1 = (round(p1[0]), round(p1[1]))
-            k2 = (round(p2[0]), round(p2[1]))
-            ek = (k1, k2) if k1 <= k2 else (k2, k1)
-            if ek in drawn_edges:
-                continue
-            drawn_edges.add(ek)
-            draw.line([(p1[0], p1[1]), (p2[0], p2[1])], fill=edge_rgb,
-                      width=max(1, int(edge_width)))
-
-    # 顶点原子最后画：不透明，不会被半透明面糊成灰盘
-    ball_items.sort(key=lambda it: it["depth"])
-    for it in ball_items:
-        _sphere(draw, it["x"], it["y"], it["r"], it["rgb"])
+        corners = [(v, proj(p)) for v, p in _cell_corners(model)]
+        for a, pa in corners:
+            for b, pb in corners:
+                if a < b and sum(abs(i-j) for i, j in zip(a, b)) == 1:
+                    strokes.append(((pa, pb), cell_rgb, 160, max(1., _ss*.95)))
+    show_key = periodic in ("zh", "en") and any(b.get("periodic") for b in balls)
+    spheres = [(proj(b["pos"]), max(1.2*_ss, b["r"] * scale), b["rgb"],
+                bool(show_key and b.get("periodic"))) for b in balls]
+    try:
+        from workbench.poly_raster import render
+    except ModuleNotFoundError as error:
+        if error.name != "numpy":
+            raise
+        _painter(draw, spheres, polygons, strokes)
+    else:
+        render(img, spheres, polygons, strokes)
+        draw = ImageDraw.Draw(img, "RGBA")
 
     if show_axes:
         _draw_axes(draw, model, yaw, pitch, width, height, title_h)
+    if show_key:
+        _image_key(draw, width, height, periodic, show_axes)
 
     if title:
         f = _font(max(16, int(height * 0.032)))
-        tw = draw.textlength(title, font=f)
-        draw.text(((width - tw) / 2, height * 0.018), title, font=f, fill=(20, 20, 24))
+        tw = raster_width(draw, title, font=f)
+        raster_text(draw, ((width - tw) / 2, height * 0.018), title, font=f, fill=(20, 20, 24))
 
     if labels:
         f = _font(max(15, int(height * 0.030)))
         for item in labels:
             x, y, text = item[0], item[1], item[2]
-            draw.text((x * width, y * height), text, font=f, fill=(15, 15, 18))
+            raster_text(draw, (x * width, y * height), text, font=f, fill=(15, 15, 18))
 
     if _ss > 1:
         img = img.resize((out_w, out_h), Image.LANCZOS)
@@ -502,58 +433,108 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     return out_path
 
 
-def _draw_cell(draw, model, proj, rgb):
+def _painter(draw, balls, polygons, strokes):
+    """Pillow-only compatibility path for classic standalone scripts."""
+    pieces = [(p[2], "atom", (p, r, col, ring)) for p, r, col, ring in balls]
+    for pts, col, a in polygons:
+        pieces.append((sum(p[2] for p in pts)/3, "face", (pts, col, a)))
+    for pts, col, a, w in strokes:
+        pieces.append((sum(p[2] for p in pts)/2, "line", (pts, col, a, w)))
+    for _, kind, params in sorted(pieces, key=lambda item: item[0]):
+        if kind == "atom":
+            pos, radius, rgb, ring = params
+            _sphere(draw, *pos[:2], radius, rgb)
+            if ring:
+                _image_ring(draw, *pos[:2], radius)
+            continue
+        pts, col, a = params[:3]
+        xy = [p[:2] for p in pts]
+        if kind == "line":
+            draw.line(xy, fill=tuple(col)+(a,), width=max(1, round(params[-1])))
+        else:
+            draw.polygon(xy, fill=tuple(col)+(a,))
+
+
+def _image_ring(draw, x, y, r):
+    k = .78*r
+    draw.ellipse((x-k, y-k, x+k, y+k), outline="white", width=max(1, round(r*.15)))
+
+
+def _image_key(draw, width, height, language, axes):
+    """Shape coding survives grayscale printing and never changes an element colour."""
+    size = min(width, height)
+    x, y = .089*size, height - (.21 if axes else .06)*size
+    face = _font(max(9, round(size*(.020 if language == "en" else .024))))
+    title = "Periodic" if language == "en" else "周期像"
+    radius = .54*face.size
+    start = x - (raster_width(draw, title, font=face) + radius*2.8)/2
+    centre = max(start + radius, 1.4*radius)
+    ink = (36, 66, 107)
+    draw.ellipse((centre-radius, y-radius, centre+radius, y+radius), fill=ink)
+    _image_ring(draw, centre, y, radius)
+    raster_text(draw, (centre + 1.7*radius, y), title, font=face, fill=ink, anchor="lm")
+
+
+def _cell_corners(model):
     m = model.get("cell_matrix")
     if not m:
         return
-    corners = []
-    for i in (0, 1):
-        for j in (0, 1):
-            for k in (0, 1):
-                p = (m[0][0] * i + m[1][0] * j + m[2][0] * k,
-                     m[0][1] * i + m[1][1] * j + m[2][1] * k,
-                     m[0][2] * i + m[1][2] * j + m[2][2] * k)
-                corners.append(((i, j, k), proj(p)))
-    edges = []
-    for (a, pa) in corners:
-        for (b, pb) in corners:
-            if a == b:
-                continue
-            diff = sum(abs(a[t] - b[t]) for t in range(3))
-            if diff == 1 and a < b:
-                edges.append((pa, pb))
-    for pa, pb in edges:
-        draw.line([(pa[0], pa[1]), (pb[0], pb[1])], fill=tuple(rgb) + (150,), width=1)
+    from itertools import product
+    for v in product((0, 1), repeat=3):
+        yield v, tuple(sum(m[j][i]*v[j] for j in range(3)) for i in range(3))
 
 
 def _draw_axes(draw, model, yaw, pitch, width, height, title_h):
-    m = model.get("cell_matrix")
-    if not m:
+    """The axis directions use the very same projection as the model."""
+    matrix = model.get("cell_matrix")
+    if not matrix:
         return
-    origin = (0, 0, 0)
-    f = _font(max(13, int(height * 0.024)))
-    ox, oy = width * 0.085, height * 0.90
-
-    def proj(p):
-        q = _rot(p, yaw, pitch)
-        return (ox + q[0] * 34, oy - q[1] * 34)
-
-    names = "abc"
-    for idx in range(3):
-        v = (m[idx][0], m[idx][1], m[idx][2])
-        L = math.sqrt(sum(c * c for c in v)) or 1.0
-        v = tuple(c / L * 1.0 for c in v)
-        p1 = proj(v)
-        col = [(214, 39, 40), (44, 160, 44), (31, 119, 180)][idx]
-        draw.line([(proj(origin)[0], proj(origin)[1]), (p1[0], p1[1])],
-                  fill=col + (235,), width=2)
-        # 箭头
-        ang = math.atan2(p1[1] - proj(origin)[1], p1[0] - proj(origin)[0])
-        for s in (-0.42, 0.42):
-            draw.line([(p1[0], p1[1]),
-                       (p1[0] - 9 * math.cos(ang + s), p1[1] - 9 * math.sin(ang + s))],
-                      fill=col + (235,), width=2)
-        draw.text((p1[0] + 6, p1[1] - 12), names[idx], font=f, fill=col)
+    size = min(width, height)
+    ox, oy = .089*size, height - .091*size
+    length, stroke = size*.046, max(1, round(size*.0026))
+    font = _font(max(9, round(size*.025)))
+    labels = []
+    colours = ((198, 41, 68), (0, 126, 100), (27, 88, 207))
+    directions = [_rot(_norm(v), yaw, pitch) for v in matrix]
+    end_on = any(math.hypot(x, y) < .095 for x, y, _ in directions)
+    for idx, (x, y, z) in enumerate(directions):
+        y = -y
+        norm = math.hypot(x, y)
+        colour = colours[idx]
+        if norm < .095:
+            # Dot = towards the viewer; cross = away.
+            r = .17*length
+            draw.ellipse((ox-r, oy-r, ox+r, oy+r), outline=colour, width=stroke)
+            if z > 0:
+                r *= .37
+                draw.ellipse((ox-r, oy-r, ox+r, oy+r), fill=colour)
+            else:
+                r *= .63
+                for sign in (1, -1):
+                    draw.line([(ox-r, oy-sign*r), (ox+r, oy+sign*r)], fill=colour, width=stroke)
+            ux, uy = -.76, .65
+            end = .4*length
+        else:
+            ux, uy = x/norm, y/norm
+            end = length * norm
+            origin = (ox+ux*.14*length, oy+uy*.14*length) if end_on and norm > .2 else (ox, oy)
+            tip = ox+ux*end, oy+uy*end
+            arrow = min(.23*length, .50*end)
+            base = tip[0]-arrow*ux, tip[1]-arrow*uy
+            draw.line([origin, base], fill=colour, width=stroke)
+            draw.polygon([tip, (base[0]+arrow*.45*uy, base[1]-arrow*.45*ux),
+                          (base[0]-arrow*.45*uy, base[1]+arrow*.45*ux)], fill=colour)
+        # Keep labels apart even when two projected directions nearly coincide.
+        for shift in (0, 1, -1, 2, -2):
+            reach = max(end, .52*length) + .64*font.size
+            lx = ox + reach*ux - shift*font.size*uy
+            ly = oy + reach*uy + shift*font.size*ux
+            if (min(lx, ly, height-ly, size*.178-lx) > .6*font.size and
+                    all(math.hypot(lx-px, ly-py) > font.size for px, py, *_ in labels)):
+                break
+        labels.append((lx, ly, "abc"[idx], colour))
+    for x, y, name, colour in labels:
+        raster_text(draw, (x, y), name, font=font, fill=colour, anchor="mm")
 
 
 def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
@@ -584,8 +565,8 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
     # 顶标题
     if title:
         f = _font(max(20, int(height * 0.030)))
-        tw = draw.textlength(title, font=f)
-        draw.text(((width - tw) / 2, height * 0.012), title, font=f,
+        tw = raster_width(draw, title, font=f)
+        raster_text(draw, ((width - tw) / 2, height * 0.012), title, font=f,
                   fill=(20, 20, 24))
 
     # 列标题
@@ -593,8 +574,8 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
         f = _font(max(18, int(height * 0.026)))
         for c, ct in enumerate(col_titles[:cols]):
             cx = c * (pw + gap) + pw / 2
-            tw = draw.textlength(ct, font=f)
-            draw.text((cx - tw / 2, title_h + height * 0.008), ct, font=f,
+            tw = raster_width(draw, ct, font=f)
+            raster_text(draw, (cx - tw / 2, title_h + height * 0.008), ct, font=f,
                       fill=(15, 15, 20))
 
     for i, panel in enumerate(panels):
@@ -602,31 +583,31 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
         x0 = c * (pw + gap)
         y0 = title_h + colh + r * (ph + gap)
         inner_h = max(60, ph - caption_h)
-        tmp = os.path.join(os.path.dirname(os.path.abspath(out_path)),
-                           "_panel_%d.png" % i)
-        opts = dict(panel.get("opts") or {})
-        src = panel.get("model") or panel.get("src")
-        render_poly(src, tmp, width=pw, height=inner_h,
-                    title="", labels=None,
-                    show_cell=opts.pop("show_cell", True),
-                    show_axes=opts.pop("show_axes", True),
-                    cluster=opts.pop("cluster", None),
-                    yaw_deg=opts.pop("yaw_deg", 24.0),
-                    pitch_deg=opts.pop("pitch_deg", 16.0),
-                    bg=bg, supersample=supersample, **opts)
-        canvas.paste(Image.open(tmp).convert("RGB"), (x0, y0))
-        os.remove(tmp)
+        with tempfile.TemporaryDirectory(prefix="crystal-panel-") as staging:
+            tmp = os.path.join(staging, "panel.png")
+            opts = dict(panel.get("opts") or {})
+            src = panel["model"] if "model" in panel else panel.get("src")
+            render_poly(src, tmp, width=pw, height=inner_h,
+                        title="", labels=None,
+                        show_cell=opts.pop("show_cell", True),
+                        show_axes=opts.pop("show_axes", True),
+                        cluster=opts.pop("cluster", None),
+                        yaw_deg=opts.pop("yaw_deg", 24.0),
+                        pitch_deg=opts.pop("pitch_deg", 16.0),
+                        bg=bg, supersample=supersample, **opts)
+            with Image.open(tmp) as frame:
+                canvas.paste(frame.convert("RGB"), (x0, y0))
 
         # 角标 + 说明
         fl = _font(max(19, int(height * 0.028)))
         lab = panel.get("label") or ""
         if lab:
-            draw.text((x0 + 16, y0 + 8), lab, font=fl, fill=(20, 20, 24))
+            raster_text(draw, (x0 + 16, y0 + 8), lab, font=fl, fill=(20, 20, 24))
         cap = panel.get("caption") or ""
         if cap:
             fc = _font(max(17, int(height * 0.024)))
-            tw = draw.textlength(cap, font=fc)
-            draw.text((x0 + pw / 2 - tw / 2, y0 + inner_h + 6), cap, font=fc,
+            tw = raster_width(draw, cap, font=fc)
+            raster_text(draw, (x0 + pw / 2 - tw / 2, y0 + inner_h + 6), cap, font=fc,
                       fill=(35, 35, 40))
 
     canvas.save(out_path)
@@ -635,7 +616,7 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
 
 def render_anim(src, out_path, frames=36, width=900, height=760, yaw0=0.0,
                 pitch_deg=16.0, duration_ms=90, cluster=None, supersample=1,
-                loop=True):
+                loop=True, periodic=""):
     """绕竖直轴旋转的 GIF（对照 chemistry.ink / 花火的动图导出）。
 
     逐帧调用 render_poly，最后用 Pillow 合成调色板 GIF。
@@ -644,7 +625,8 @@ def render_anim(src, out_path, frames=36, width=900, height=760, yaw0=0.0,
     if Image is None:
         raise RuntimeError("Pillow 不可用")
     frames = max(6, min(120, int(frames)))
-    import tempfile
+    if not isinstance(src, dict):
+        src = S.build_model(S.parse_structure(src))
     tmpdir = tempfile.mkdtemp(prefix="_anim_")
     paths = []
     try:
@@ -653,15 +635,23 @@ def render_anim(src, out_path, frames=36, width=900, height=760, yaw0=0.0,
             fp = os.path.join(tmpdir, "f%03d.png" % i)
             render_poly(src, fp, width=width, height=height,
                         yaw_deg=yaw, pitch_deg=pitch_deg, cluster=cluster,
-                        supersample=supersample)
+                        supersample=supersample, fit_orbit=True, periodic=periodic)
             paths.append(fp)
-        imgs = [Image.open(f).convert("RGB") for f in paths]
-        # 统一调色板，避免逐帧换色造成闪烁
-        pal = imgs[0].convert("P", palette=Image.ADAPTIVE, colors=192)
-        rest = [im.convert("P", palette=Image.ADAPTIVE, colors=192) for im in imgs[1:]]
+        # Sample ALL orientations for a stable palette, including surfaces
+        # hidden in frame zero. Retain only indexed images in memory.
+        atlas = Image.new("RGB", (96*frames, 96), "white")
+        for i, path in enumerate(paths):
+            with Image.open(path) as im:
+                atlas.paste(im.resize((96, 96)), (i*96, 0))
+        palette = atlas.convert("P", palette=Image.ADAPTIVE, colors=256)
+        imgs = []
+        for path in paths:
+            with Image.open(path) as im:
+                imgs.append(im.quantize(palette=palette, dither=Image.Dither.NONE))
+        pal, rest = imgs[0], imgs[1:]
         pal.save(out_path, save_all=True, append_images=rest,
-                 duration=max(20, int(duration_ms)), loop=0 if loop else 1,
-                 optimize=True)
+                 duration=max(20, int(duration_ms)), optimize=False,
+                 **({"loop": 0} if loop else {}))
     finally:
         import shutil
         shutil.rmtree(tmpdir, ignore_errors=True)

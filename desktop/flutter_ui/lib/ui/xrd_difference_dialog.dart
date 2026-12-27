@@ -135,7 +135,7 @@ class _XrdDifferenceDialogState extends State<XrdDifferenceDialog> {
                       const SizedBox(height: 12),
                       const Text('顺序：统一到所选网格 → 按所选策略扣背景 → 应用强度比例 → 实测减模拟。'),
                       const SizedBox(height: 6),
-                      const Text('差值只用于目视比较，不是精修、相含量或定量结果。'),
+                      const Text('差值仅供目视比较，不是精修结果，不能用于物相定量分析。'),
                     ])))),
         actions: [
           TextButton(

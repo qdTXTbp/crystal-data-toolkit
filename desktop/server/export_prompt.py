@@ -66,7 +66,11 @@ def _get(path, arg):
     if path == "/api/report":
         return _named(arg, "分析报告", "html")
     if path == "/api/chart/export" and fmt in ("png", "svg", "pdf"):
-        return _file(_value(arg, "title") or "图_" + _value(arg, "type", "chart"), fmt)
+        kind = _value(arg, "type", "chart")
+        captions = {"chart": "图表", "line": "折线图", "stem": "峰棒图", "scatter": "散点图",
+                    "bar": "峰强柱状图", "box": "箱线图", "waterfall": "瀑布图", "mirror": "镜像图",
+                    "polar": "极坐标图", "diffraction": "衍射图", "heatmap": "强度热图", "ternary": "三元成分图"}
+        return _file(_value(arg, "title") or captions.get(kind, "图表"), fmt)
     if path == "/api/tool" and save and _value(arg, "name") in ("cluster", "identify_batch"):
         return _file("聚类分析_分组" if _value(arg, "name") == "cluster" else "批量鉴定", "csv")
     if path == "/api/molecule" and save:
@@ -122,7 +126,10 @@ def plan_for(method, path, arg):
     if route == "figures/proof" and action == "choose":
         tag = {"publication": "出版图表", "report": "样品报告", "panels": "多子图", "workflow": "工作流报告"}.get(_value(arg, "kind"))
         if tag:
-            return _named(arg, tag, "html" if arg["kind"] == "report" else "zip")
+            from .figure_delivery import suggested_label
+            suffix = "html" if arg["kind"] == "report" else "zip"
+            suggested = suggested_label(arg)
+            return _file(suggested or tag, suffix)
     if route in _SERIES:
         return _named(arg, _SERIES[route], "zip")
     if route == "project/issues":

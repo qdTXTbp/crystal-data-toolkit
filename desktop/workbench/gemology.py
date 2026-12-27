@@ -82,7 +82,7 @@ def observation(content):
     record = obj["fields"]
     warnings = []
     if (record["折射率下限"] or record["折射率上限"]) and not record["折射率测量条件"]:
-        warnings.append("折射率测量条件未记录，不推算双折射。")
+        warnings.append("未记录折射率的测量条件，不推算双折射率。")
     if record["相对密度"] and not record["密度测法"]:
         warnings.append("相对密度测量方法未记录。")
     data = {"summary":"宝石观察记录 · "+(record["测点"] or "测点未知"), "warnings":warnings,

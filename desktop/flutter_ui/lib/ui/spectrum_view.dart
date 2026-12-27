@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'command_registry.dart';
+import 'command_icons.dart';
 import 'spectrum_canvas.dart';
 import 'spectrum_document.dart';
 import 'spectrum_sheet.dart';
@@ -34,11 +35,13 @@ class SpectrumView extends StatefulWidget {
       required this.run,
       required this.onInspector,
       required this.onCommands,
+      this.recommended,
       required this.expert,
       required this.contextFor,
       required this.tableHeight,
       required this.resizeTable});
   final SpectrumDocument doc;
+  final String? recommended;
   final bool english, expert;
   final ValueChanged<String> run;
   final VoidCallback onInspector, onCommands;
@@ -90,23 +93,26 @@ class _SpectrumViewState extends State<SpectrumView> {
     return PopupMenuItem(
         value: cmd.id,
         enabled: disabled == null,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: Row(children: [
+          Icon(commandIcon(cmd.id), size: 19),
+          const SizedBox(width: 10),
+          Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(cmd.label(widget.english)),
           if (disabled != null)
             Text(disabled, style: const TextStyle(fontSize: 12))
-        ]));
+        ]))]));
   }
 
-  Widget _action(String id, String zh, String en, IconData icon,
+  Widget _action(String id, String zh, String en,
       {bool selected = false, bool primary = false, bool compact = false}) {
     final command = commandById(id);
     final disabled =
         command.disabled(widget.contextFor(), english: widget.english);
     return StudioAction(
-        t(zh, en), icon, disabled != null ? null : () => widget.run(id),
+        t(zh, en), commandIcon(command.id), disabled != null ? null : () => widget.run(id),
         key: ValueKey('run-$id'),
         selected: selected,
-        primary: primary,
+        primary: widget.recommended == null ? primary : widget.recommended == id,
         iconOnly: compact,
         tip: disabled ?? command.helpText(widget.english));
   }
@@ -114,22 +120,24 @@ class _SpectrumViewState extends State<SpectrumView> {
   Widget _tools(double width, List<PlotLine> lines,
       {required bool short, required bool compactView}) {
     final tight = width < 545 || short;
+    final showDirectory = StudioDock.of(context)?.navigationVisible != true;
     final textWidth = studioBarSpace(context, [
       if (!d.frozen) ...[
         if (!d.xrd) t('预处理', 'Process'),
         t('找峰', 'Peaks'),
         t('分峰拟合', 'Fit'),
-        if (d.xrd) t('物相对照', 'Phases')
+        if (d.xrd) t('物相对照', 'Phases'),
+        if (d.kind == 'uvvis') t('透射色度','Colorimetry')
       ] else ...[
         t('原件', 'Source'),
         if (d.operation == 'preprocess') ...[
           t('接着找峰', 'Find peaks'),
           t('接着拟合', 'Fit peaks')
         ] else
-          t('排版', 'Publish')
+          t('排版出图', 'Publish')
       ],
       t('叠加', 'Overlay'),
-      t('工具箱', 'Tools'),
+      if (showDirectory) t('专业工具', 'Tools'),
       if (compactView) t('视图', 'View'),
       t(d.frozen ? '导出版本' : '选区导出', 'Export'),
     ]);
@@ -139,47 +147,46 @@ class _SpectrumViewState extends State<SpectrumView> {
     final compactOverlay = tiny || (!short && width < textWidth - 80);
     final compactTools =
         tiny || (short && width < (widget.english ? 390 : 355));
-    Widget tool(String id, String zh, String en, IconData icon, String op) =>
-        _action(id, zh, en, icon,
+    Widget tool(String id, String zh, String en, String op) =>
+        _action(id, zh, en,
             selected: d.inspectTool == op, compact: compactTools);
     return Row(children: [
       Expanded(
           child: Wrap(spacing: 3, runSpacing: 2, children: [
         if (!d.frozen) ...[
           if (!d.xrd)
-            tool('preprocess', '预处理', 'Process', Icons.tune, 'preprocess'),
-          tool('peaks', '找峰', 'Peaks', Icons.multiline_chart, 'peaks'),
-          tool('fit', '分峰拟合', 'Fit', Icons.analytics_outlined, 'fit'),
+            tool('preprocess', '预处理', 'Process', 'preprocess'),
+          tool('peaks', '找峰', 'Peaks', 'peaks'),
+          tool('fit', '分峰拟合', 'Fit', 'fit'),
           if (d.xrd)
-            tool('xrd', '物相对照', 'Phases', Icons.stacked_line_chart, 'xrd'),
-          if (!tight && width > 660 && !d.xrd)
-            _action('spectrum.reference', '参考匹配', 'Match',
-                Icons.manage_search_outlined),
+            tool('xrd', '物相对照', 'Phases', 'xrd'),
+          if (d.kind == 'uvvis')
+            _action('color', '透射色度', 'Colorimetry', compact: compactTools)
+          else if (!tight && width > 660 && !d.xrd)
+            _action('spectrum.reference', '参考匹配', 'Match'),
         ] else ...[
-          _action('source', '原件', 'Source', Icons.reply, compact: tiny),
+          _action('source', '原件', 'Source', compact: tiny),
           if (d.operation == 'preprocess') ...[
             _action('spectrum.continuePeaks', '接着找峰', 'Find peaks',
-                Icons.multiline_chart,
                 compact: tiny),
             _action('spectrum.continueFit', '接着拟合', 'Fit peaks',
-                Icons.analytics_outlined,
                 compact: tiny),
           ] else
-            _action('publication', '排版', 'Publish', Icons.image_outlined,
+            _action('publication', '排版出图', 'Publish',
                 compact: tiny),
-          if (!short && width > 550 && d.operation != 'preprocess')
-            _action('result.json', '结果包', 'Result JSON', Icons.data_object),
+          if (const {'fit','peaks'}.contains(d.operation) && !d.xrd)
+            _action('spectrum.reference', '参考匹配', 'Match', compact: tiny)
+          else if (!short && width > 550 && d.operation != 'preprocess')
+            _action('result.json', '导出结果 JSON', 'Export JSON'),
         ],
         _action('spectrum.compare', '叠加', 'Overlay',
-            compactOverlay ? Icons.add_chart : Icons.layers_outlined,
             compact: compactOverlay),
         if (compactView) _viewPopup(lines, label: !smallExtras),
-        StudioAction(
-            t('工具箱', 'Tools'), Icons.grid_view_rounded, widget.onCommands,
+        if (showDirectory) StudioAction(
+            t('专业工具', 'Tools'), Icons.science_outlined, widget.onCommands,
             iconOnly: smallExtras)
       ])),
       _action('spectrum.export', d.frozen ? '导出版本' : '选区导出', 'Export',
-          Icons.ios_share,
           compact: exportIcon),
     ]);
   }
@@ -191,9 +198,9 @@ class _SpectrumViewState extends State<SpectrumView> {
         if (!d.frozen &&
             d.operation == 'preprocess' &&
             d.options['baseline'] == 'anchors')
-          ('anchors', Icons.polyline_outlined, t('锚点', 'Anchors')),
+          ('anchors', Icons.polyline_outlined, t('编辑锚点', 'Edit anchors')),
         if (!d.frozen && d.operation == 'fit')
-          ('initial', Icons.add_location_alt_outlined, t('初峰', 'Seeds'))
+          ('initial', scienceSeedPeak, t('图上设初峰', 'Pick seeds'))
       ];
 
   Widget _viewPopup(List<PlotLine> lines, {bool? label}) {
@@ -226,9 +233,9 @@ class _SpectrumViewState extends State<SpectrumView> {
               enabled: false,
               child: Text(
                   '${spectrumNumber(d.range.$1)} – ${spectrumNumber(d.range.$2)} ${d.xUnit} · ${d.selectedCount} ${t('点', 'pts')}')),
-          for (final (id, _, name) in _modes)
+          for (final (id, icon, name) in _modes)
             CheckedPopupMenuItem(
-                value: 'mode:$id', checked: d.mode == id, child: Text(name)),
+                value: 'mode:$id', checked: d.mode == id, child: Row(children: [Icon(icon, size: 18), const SizedBox(width: 8), Flexible(child: Text(name))])),
           PopupMenuItem(value: 'reset', child: Text(t('复位视野', 'Reset view'))),
           const PopupMenuDivider(),
         ],
@@ -268,7 +275,8 @@ class _SpectrumViewState extends State<SpectrumView> {
           d.mode = id;
           d.update();
         },
-            iconOnly: compact || id == 'anchors' || id == 'initial',
+            key: ValueKey('trace-mode-$id'),
+            iconOnly: compact || (width < 710 && (id == 'anchors' || id == 'initial')),
             selected: d.mode == id),
       StudioAction(t('复位视野', 'Reset view'), Icons.fit_screen_outlined, () {
         d.zoom = null;
@@ -382,16 +390,18 @@ class _SpectrumViewState extends State<SpectrumView> {
 
   Widget _footer(double width, bool tall, bool reduced, List<String> alerts) {
     final sheet = d.showsSheet(tall);
-    final button =
-        sheet && !tall ? t('返回图谱', 'Back to plot') : t('数据表', 'Sheet');
     final hasPeaks = d.displayed!.rows.isNotEmpty;
+    final detached = StudioDock.of(context) == null;
+    final button = sheet
+        ? t('返回图谱', 'Back to plot')
+        : t('数据表', 'Sheet');
     final fixed = studioBarSpace(
         context,
         d.frozen
             ? [t('复用参数', 'Reuse'), t('样品报告', 'Report')]
             : [t('预览', 'Preview'), t('应用', 'Apply'), t('归档', 'Archive')]);
     final accessories = studioBarSpace(context,
-        [button, if (hasPeaks) t('峰表', 'Peaks'), t('参数', 'Inspector')]);
+        [button, if (!sheet && hasPeaks) t('峰表', 'Peaks'), if (detached) t('参数', 'Inspector')]);
     final reserve = reduced && alerts.isNotEmpty ? 48.0 : 0.0;
     // Reserve the measured range width before reducing labels. This also
     // covers non-default fonts and Windows text-size preferences.
@@ -400,22 +410,22 @@ class _SpectrumViewState extends State<SpectrumView> {
         : 42.0;
     final tight = width < fixed + accessories + scopeWidth + reserve;
     final tiny = width <
-        fixed + (hasPeaks ? 106 : 74) + reserve + (reduced ? scopeWidth : 0);
+        fixed + ((!sheet && hasPeaks) ? 74 : 42) + (detached ? 32 : 0) + reserve + (reduced ? scopeWidth : 0);
     return Row(children: [
       StudioAction(
           button,
-          sheet && !tall ? Icons.show_chart : Icons.table_rows_outlined,
-          () => d.requestSheet(!sheet),
+          sheet ? Icons.keyboard_arrow_down : commandIcon('table'),
+          () => d.requestSheet(!sheet, tab: sheet ? null : 'input'),
           key: const Key('trace-sheet'),
-          iconOnly: tight,
-          selected: sheet),
-      if (hasPeaks)
-        StudioAction(t('峰表', 'Peaks'), Icons.table_chart_outlined, () {
-          d.requestSheet(true, tab: 'peaks');
-        }, iconOnly: tight),
+          tip: sheet ? t('收起数据表，返回图谱', 'Collapse sheet and return to plot') : null,
+          iconOnly: tight || (sheet && tall)),
+      if (!sheet && hasPeaks)
+        StudioAction(t('峰表', 'Peaks'), commandIcon('quick.peakTable'),
+          () => d.requestSheet(true, tab: 'peaks'),
+          key: const Key('trace-peaks'), iconOnly: tight),
       if (reduced)
         Expanded(child: _scopeStatus())
-      else if (!tight)
+      else if (!tight && StudioDock.of(context)?.statusVisible != true)
         Expanded(
             child: Text(spectrumState(d, widget.english),
                 textAlign: TextAlign.end,
@@ -433,19 +443,19 @@ class _SpectrumViewState extends State<SpectrumView> {
           StudioAction(t('取消', 'Cancel'), Icons.close, d.cancel),
       ] else if (d.frozen) ...[
         if (!d.original!.locked)
-          _action('spectrum.recipe', '复用参数', 'Reuse', Icons.replay,
+          _action('spectrum.recipe', '复用参数', 'Reuse',
               compact: tiny),
-        _action('report', '样品报告', 'Report', Icons.article_outlined,
+        _action('report', '样品报告', 'Report',
             compact: tiny),
       ] else ...[
-        _action('spectrum.preview', '预览', 'Preview', Icons.visibility_outlined,
+        _action('spectrum.preview', '预览', 'Preview',
             primary: !d.canApply && !d.canArchive, compact: tiny),
-        _action('spectrum.apply', '应用', 'Apply', Icons.done,
+        _action('spectrum.apply', '应用', 'Apply',
             primary: d.canApply, compact: tiny),
-        _action('spectrum.archive', '归档', 'Archive', Icons.inventory_2_outlined,
+        _action('spectrum.archive', '归档', 'Archive',
             primary: d.canArchive, compact: tiny),
       ],
-      StudioAction(t('参数', 'Inspector'), Icons.tune, widget.onInspector,
+      if (detached) StudioAction(t('参数', 'Inspector'), Icons.tune, widget.onInspector,
           iconOnly: tight)
     ]);
   }
@@ -459,11 +469,17 @@ class _SpectrumViewState extends State<SpectrumView> {
               constraints: const BoxConstraints(maxWidth: 420),
               child: SingleChildScrollView(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                if (d.running)
-                  const CircularProgressIndicator()
+                // Sessions defer the initial read until after the first
+                // build. A pending first frame is not a failed restore.
+                if (d.running ||
+                    (d.error == null &&
+                        (d.task == null || d.task?.state == 'done')))
+                  CircularProgressIndicator(
+                    semanticsLabel: t('正在读取光谱', 'Loading spectrum'),
+                  )
                 else ...[
                   StudioNotice(
-                      d.error ?? t('未能读取此版本。', 'Could not read this version.'),
+                      d.error ?? d.notice ?? t('未能读取此版本。', 'Could not read this version.'),
                       error: true),
                   Wrap(children: [
                     StudioAction(

@@ -190,7 +190,7 @@ class _JointFitDialogState extends State<JointFitDialog> {
                                 onChanged: busy
                                     ? null
                                     : (v) => setState(() => width = v!)),
-                            const Text('共享对应半高宽')
+                            const Text('对应峰共享半高全宽')
                           ]),
                       if (selected.length < 2)
                         const Text(

@@ -7,7 +7,7 @@ import json
 import math
 import re
 
-from . import outputs
+from . import outputs, sc_fonts
 from .spectrum_workspace_source import window
 
 COLORS = {"input": "#526987", "fit": "#1758D1", "baseline": "#AA681E", "difference": "#7546B2",
@@ -76,7 +76,7 @@ def _svg(job, meta, curves, peaks):
     write(f'<title id="title">{escape(_plain(title))}</title><desc id="desc">{escape(caption)}</desc>\n')
     write('<metadata id="crystal-provenance">' +
           escape(json.dumps(meta, ensure_ascii=True, allow_nan=False), quote=False) + '</metadata>\n')
-    write('<rect width="100%" height="100%" fill="#FFF"/><g font-family="Microsoft YaHei UI, Arial, sans-serif" '
+    write('<rect width="100%" height="100%" fill="#FFF"/><g font-family="' + sc_fonts.PAPER_STACK + '" xml:lang="zh-CN" '
           'font-size="16" fill="#243B58">\n')
 
     def text(x, y, value, attrs=""):

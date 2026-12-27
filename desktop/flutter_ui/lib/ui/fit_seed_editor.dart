@@ -280,7 +280,7 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
                   Text(warning!, style: TextStyle(color: colors.error)),
                 if (rows.isEmpty) const Text('不选峰时将使用自动寻峰。'),
                 Text(
-                    '峰位吸附到采样点。新增峰高取${widget.noBackground ? "当前位置的强度" : "当前位置强度减去区间最低强度"}，初始半高宽取采样跨度的 1/10 或沿用共享值。拖动只改峰位，请在参数表复核。',
+                    '峰位吸附到采样点。新增峰高取${widget.noBackground ? "当前位置的强度" : "当前位置强度减去区间最低强度"}，初始半高全宽取采样跨度的 1/10 或沿用共享值。拖动只改峰位，请在参数表复核。',
                     style: Theme.of(context).textTheme.bodySmall),
               ]))),
       actions: [

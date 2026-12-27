@@ -92,6 +92,12 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         u = urlparse(self.path)
+        if u.path.startswith("/fonts/"):
+            from workbench.sc_fonts import ui_font_asset
+            font = ui_font_asset(u.path)
+            if font:
+                return self._send(200, "font/ttf", font.read_bytes())
+            return self._json({"error": "字体资源不存在。"}, 404)
         fn = ROUTES.get(("GET", u.path))
         if fn is not None:
             if not self._allow_api():

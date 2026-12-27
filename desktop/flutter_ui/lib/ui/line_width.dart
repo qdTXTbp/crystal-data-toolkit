@@ -261,7 +261,7 @@ class _WidthDialogState extends State<WidthDialog> {
       bounded('margin', '最小可分辨峰宽差（°）', 0, 90);
       if (!{'linear', 'quadratic'}.contains(model))
         issues['model'] = '请选择 W–H 模型';
-      if (!confirmed) issues['confirmed'] = '请核对并确认测量条件、孤立单相峰和半高宽定义';
+      if (!confirmed) issues['confirmed'] = '请确认测量条件一致、所选峰为单相孤立峰，且峰宽采用半高全宽（FWHM）';
     }
     return issues;
   }
@@ -465,7 +465,7 @@ class _WidthDialogState extends State<WidthDialog> {
                           Text(widget.asset['name'],
                               style: Theme.of(context).textTheme.titleMedium),
                           Text(sample
-                              ? '采用 2θ 峰位和 FWHM。仅适用于单相孤立衍射峰，不能把峰宽直接解释为粒径。'
+                              ? '采用 2θ 峰位和半高全宽（FWHM）。仅适用于单相孤立衍射峰，不能把峰宽直接解释为粒径。'
                               : '用至少 4 个不同角度的标准样峰拟合 FWHM² = U tan²θ + V tanθ + W。标准样自身展宽应可忽略或已修正。'),
                           _requirements(missing),
                           if (sample) ...[
@@ -529,7 +529,7 @@ class _WidthDialogState extends State<WidthDialog> {
                                 {'deg': '度 (°)', 'rad': '弧度 (rad)'},
                                 (v) => unit = v),
                             const Text(
-                                '峰位列始终使用 2θ 度。只填半高全宽，不能填 σ、半高半宽或积分宽度。若有两列宽度，须使用相同单位。')
+                                '峰位列用度（°）表示 2θ。峰宽列只填半高全宽（FWHM），不能填 σ、半高半宽（HWHM）或积分宽度。若有两列峰宽，须使用相同单位。')
                           ] else ...[
                             Text('使用同一原件和通道的非重叠拟合区间。请先复核收敛状态、峰形和参数约束。',
                                 key: _anchor('fits')),
@@ -550,8 +550,8 @@ class _WidthDialogState extends State<WidthDialog> {
                                           }))
                           ],
                           select('shape', '峰形近似', shape, {
-                            'gaussian': '高斯 · 平方差开根',
-                            'lorentzian': '洛伦兹 · 线性扣除'
+                            'gaussian': '高斯 · 平方差的平方根',
+                            'lorentzian': '洛伦兹 · 峰宽相减'
                           }, (v) {
                             shape = v;
                             model = v == 'lorentzian' ? 'linear' : 'quadratic';
@@ -587,7 +587,7 @@ class _WidthDialogState extends State<WidthDialog> {
                             CheckboxListTile(
                                 key: _anchor('confirmed'),
                                 focusNode: _node('confirmed'),
-                                title: const Text('已核对同一测量条件、孤立单相峰和半高宽定义'),
+                                title: const Text('已确认测量条件一致，所选峰为单相孤立峰，峰宽采用半高全宽（FWHM）'),
                                 value: confirmed,
                                 onChanged: (v) =>
                                     change(() => confirmed = v!, review: false))

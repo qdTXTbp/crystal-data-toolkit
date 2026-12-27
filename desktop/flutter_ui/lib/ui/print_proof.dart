@@ -394,7 +394,8 @@ class ProofFrameState extends State<ProofFrame> {
                             button(widget.leftName, 1, widget.leftIcon),
                             button(widget.rightName, 2, Icons.tune)
                           ],
-                          StudioAction(
+                          if (ToolDraftScope.read(context) == null)
+                            StudioAction(
                               tr('关闭', 'Close'),
                               Icons.close,
                               widget.busy

@@ -78,7 +78,7 @@ void _dotLabel(Canvas canvas, Offset at, String text, Color ink, Color paper,
       text: TextSpan(
           text: text,
           style: TextStyle(
-              fontFamily: Dim.font,
+              fontFamily: Dim.font, fontFamilyFallback: Dim.fallback,
               fontSize: radius * 1.45,
               fontWeight: FontWeight.w800,
               color: ink,
@@ -107,8 +107,8 @@ void _drawCell(Canvas canvas, Projection3 frame, CrystalCell cell, bool axes,
       pen
         ..color = color
         ..strokeWidth = colored ? 2.3 : 1.25;
-      depth.cellEdge(faces, behind, points[i], -corners[i][2] * frame.scale,
-          points[j], -corners[j][2] * frame.scale, (a, b) {
+      depth.cellEdge(faces, behind, points[i], frame.pixelDepth(corners[i]),
+          points[j], frame.pixelDepth(corners[j]), (a, b) {
         if (colored && (b - points[j]).distance < .01 && (b - a).distance > 8) {
           _arrow(canvas, a, b, color, 2.3);
         } else {
@@ -147,10 +147,11 @@ void _drawAxisLabels(
           final leader = Paint()
             ..color = color.withValues(alpha: .65)
             ..strokeWidth = 1;
-          depth.line(tip, -end[2] * frame.scale, at, -end[2] * frame.scale,
+          depth.line(tip, frame.pixelDepth(end), at, frame.pixelDepth(end),
               (a, b) => canvas.drawLine(a, b, leader));
         }
         used.add(at);
+        depth.annotations.add((at, 10));
         _dotLabel(canvas, at, CrystalCell.labels[i], color, Colors.white);
         break search;
       }
@@ -170,8 +171,13 @@ void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
     Offset(size.width - gap, size.height - gap),
     Offset(gap, gap),
     Offset(size.width - gap, gap),
+    Offset(gap, size.height / 2),
+    Offset(size.width - gap, size.height / 2),
+    Offset(size.width / 2, gap),
+    Offset(size.width / 2, size.height - gap),
   ].where((p) => depth.clear(p, r)).firstOrNull;
   if (origin == null) return;
+  depth.annotations.add((origin, r));
   canvas.drawCircle(origin, r, Paint()..color = const Color(0xEFFFFFFF));
   canvas.drawCircle(
       origin,
@@ -194,7 +200,7 @@ void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
         ..strokeWidth = 1.8
         ..style = PaintingStyle.stroke;
       canvas.drawCircle(origin, 6, p);
-      if (v[2] < 0) {
+      if (v[2] > 0) {
         canvas.drawCircle(origin, 2.5, p..style = PaintingStyle.fill);
       } else {
         for (final d in [const Offset(3, 3), const Offset(3, -3)]) {
@@ -216,7 +222,8 @@ void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
   }
 }
 
-void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order) {
+void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order,
+    _CrystalDepth depth) {
   final picked = {
     for (final p in pts)
       if (order.contains(p.index)) p.index: p
@@ -240,7 +247,6 @@ void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order) {
           ..color = blue
           ..strokeWidth = 2.2);
   }
-  final used = <Offset>[];
   for (var n = 0; n < order.length; n++) {
     final p = picked[order[n]];
     if (p == null) continue;
@@ -252,11 +258,19 @@ void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order) {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 2.7
           ..color = const Color(0xFFEC8900));
-    var at = centre + Offset.fromDirection(-.78, p.r + 10);
-    for (var k = 1; k < 8 && used.any((v) => (v - at).distance < 21); k++) {
-      at = centre + Offset.fromDirection(-.78 - k * .82, p.r + 10);
+    // Never paint a pick number over a neighbouring site, an axis or the
+    // compass. The ordered readout remains available in a crowded view.
+    if (!(Offset.zero & depth.size).inflate(p.r).contains(centre)) continue;
+    Offset? at;
+    for (var k = 0; k < 16; k++) {
+      final candidate = centre + Offset.fromDirection(-.78 - k * math.pi / 8, p.r + 15);
+      if (depth.clear(candidate, 11)) {
+        at = candidate;
+        break;
+      }
     }
-    used.add(at);
+    if (at == null) continue;
+    depth.annotations.add((at, 11));
     canvas.drawCircle(at, 11, Paint()..color = Colors.white);
     _dotLabel(canvas, at, '${n + 1}', Colors.white, blue, radius: 9.5);
   }

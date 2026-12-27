@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 
@@ -23,12 +24,12 @@ const _names = {
   'peak_id': '峰号',
   'seed_id': '初始峰序号',
   'shape':'峰型',
-  'left_hwhm':'左半宽',
-  'right_hwhm':'右半宽',
+  'left_hwhm':'左侧半高半宽',
+  'right_hwhm':'右侧半高半宽',
   'asymmetry':'不对称系数',
   'lorentz_fraction':'洛伦兹宽度占比',
   'sigma':'高斯 σ',
-  'gamma':'洛伦兹半宽',
+  'gamma':'洛伦兹半高半宽',
   'x': '峰位',
   'center': '峰位',
   'raw_y': '原始强度',
@@ -36,13 +37,13 @@ const _names = {
   'normalized_y': '归一化强度',
   'y': '处理强度',
   'height': '峰高',
-  'fwhm': '半高宽',
+  'fwhm': '半高全宽',
   'area': '积分面积',
   'eta': 'η',
   'prominence': '突出度',
   'center_err': '峰位 σ',
   'height_err': '峰高 σ',
-  'fwhm_err': '半高宽 σ',
+  'fwhm_err': '半高全宽 σ',
   'area_err': '面积 σ'
 };
 
@@ -210,7 +211,7 @@ class _PeakReviewState extends State<PeakReview> {
                   ]),
                 )),
             if (residual != null)
-              const Text('σ 为线性化标准误差。需复核时不报告误差，— 表示不可用。',
+              const Text('峰位、峰高、半高全宽和面积后的 σ 表示线性化标准误，高斯 σ 表示高斯分量的标准差。需复核时不报告标准误，— 表示不可用。',
                   style: TextStyle(fontSize: 12)),
           ],
         ]));
@@ -291,7 +292,7 @@ class _SpectrumPainter extends CustomPainter {
     void label(String text, double x, double y, {double anchor = 0}) {
       final tp = TextPainter(
           text:
-              TextSpan(text: text, style: TextStyle(color: ink, fontSize: 10)),
+              TextSpan(text: text, style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, color: ink, fontSize: 10)),
           textDirection: TextDirection.ltr)
         ..layout();
       tp.paint(

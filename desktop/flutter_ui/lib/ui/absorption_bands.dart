@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'sample_browser.dart';
+import 'scientific_labels.dart';
 import 'peak_review.dart' show FitSourcePlot;
 
 const bandPath = '/api/desktop/gemology/bands';
@@ -372,6 +373,7 @@ class _BandState extends State<AbsorptionBandDialog> {
                             if (linked) _highlight(data),
                             RecordTable(
                                 key: ObjectKey(data),
+                                columnLabel: peakWidthLabel,
                                 rows: data['rows'],
                                 selectedIndex: linked ? selected : null,
                                 onSelectRow: linked ? _selectRow : null)

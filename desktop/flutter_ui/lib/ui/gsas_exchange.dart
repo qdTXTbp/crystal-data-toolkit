@@ -297,7 +297,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
             key: ValueKey('gsas-unit-$refinement-$refinementBlock'),
             initialValue: massUnit,
             isExpanded: true,
-            decoration: const InputDecoration(labelText: '原报告的质量分数单位'),
+            decoration: const InputDecoration(labelText: '原报告的质量分数的表示方式'),
             items: [
               if (quantitative != false) ...const <DropdownMenuItem<String>>[
                 DropdownMenuItem(value: 'fraction', child: Text('分数 · 0–1')),
@@ -538,7 +538,7 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                   ? '已核对同一原件、同轮精修、2θ (°) 和仪器配置中的辐射类型、波长 (Å)'
                                   : '已核对仪器配置中的辐射类型、波长 (Å)、2θ (°) 和原始强度权重，未使用扣底或归一化数据'),
                               subtitle: withRefinement
-                                  ? const Text('已按原报告确认精修 CIF 的样品、数据块、物相和质量分数单位与本轮一致。')
+                                  ? const Text('已按原报告确认精修 CIF 的样品、数据块、物相和质量分数的表示方式与本轮一致。')
                                   : null,
                               onChanged: rangeError != null || waveIssue != null || tableIssue != null || !refinementReady
                                   ? null

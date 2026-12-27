@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'studio_controls.dart';
+import 'studio_sources.dart' show sourceIcon;
 
 const _previewPath = '/api/desktop/documents/inspect';
 const textInputs = {'.csv', '.txt', '.dat', '.asc', '.xy', '.tsv', '.dpt'};
@@ -202,6 +203,7 @@ class _DropReviewState extends State<DropReview> {
                         for (final k in options)
                           ChoiceChip(
                               key: ValueKey('drop-$k'),
+                              avatar: Icon(sourceIcon(k), size: 18),
                               selected: kind == k,
                               label: Text(kindLabel(k, widget.english)),
                               onSelected:
@@ -209,8 +211,8 @@ class _DropReviewState extends State<DropReview> {
                       ]),
                       const SizedBox(height: 8),
                       Text(text
-                          ? t('文本导入只使用明确选择的物理量，不会换算或填补空值。拉曼位移和红外波数均可能标为 cm⁻¹。',
-                              'Choose the measured quantity. No unit conversion or gap filling is applied. Raman shift and IR wavenumber can both use cm⁻¹.')
+                          ? t('此处仅核对测量技术与单位，不自动换算单位或填补空值。拉曼位移和红外波数均可能标为 cm⁻¹。',
+                              'Check the technique and units. This step does not convert units or fill missing values. Raman shift and IR wavenumber can both use cm⁻¹.')
                           : t('扩展名仅用于选择读取方式。实际格式、谱块与单位仍需由读取器核对。',
                               'File names route the inspection. The parser still checks format, blocks and units.')),
                     ]
@@ -271,6 +273,19 @@ const tableRoles = {
   '备注': 'Notes'
 };
 
+// These presets only assign roles. Never infer a header or a unit from data.
+const threeColumnLayouts = {
+  '设为 X、Y、Z': ['X', 'Y', 'Z'],
+  '设为 X、Y、误差': ['X', 'Y', '误差']
+};
+
+bool canAssignThreeColumns(List<Map> columns) =>
+    columns.length == 3 && columns.every((c) => c['role'] == '普通');
+
+String layoutCaption(String key, bool english) => english
+    ? (key == '设为 X、Y、Z' ? 'Set X, Y, Z' : 'Set X, Y, error')
+    : key;
+
 class TableLayoutReview extends StatefulWidget {
   const TableLayoutReview(this.data,
       {super.key, required this.english, this.index = 1, this.count = 1});
@@ -292,6 +307,7 @@ class _TableLayoutReviewState extends State<TableLayoutReview> {
   Widget build(BuildContext context) {
     final data = widget.data;
     final irregular = data['irregular'] as List;
+    final first = (data['labels'] as List? ?? const []).take(3).join('  │  ');
     final problems = [
       if (irregular.isNotEmpty)
         '${t('列数与首行不符，请检查原行', 'Width differs from first record at lines')} ${irregular.map((r) => "${r['line']} (${r['columns']})").join(', ')}',
@@ -325,8 +341,39 @@ class _TableLayoutReviewState extends State<TableLayoutReview> {
                   contentPadding: EdgeInsets.zero,
                   controlAffinity: ListTileControlAffinity.leading,
                   title: Text(t('首条记录是表头', 'Use first record as header')),
+                  subtitle: first.isEmpty
+                      ? null
+                      : Text(columns.length > 3 ? '$first …' : first,
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
                   value: header,
                   onChanged: (v) => setState(() => header = v == true)),
+              if (columns.length == 3 && irregular.isEmpty) ...[
+                if (canAssignThreeColumns(columns))
+                  Wrap(spacing: 8, children: [
+                    for (final entry in threeColumnLayouts.entries)
+                      OutlinedButton.icon(
+                          key: ValueKey('import-layout-${entry.value.last}'),
+                          onPressed: () => setState(() {
+                                for (final (i, role) in entry.value.indexed) {
+                                  columns[i]['role'] = role;
+                                }
+                              }),
+                          icon: Icon(entry.value.last == 'Z'
+                              ? Icons.grid_on_outlined
+                              : Icons.table_rows_outlined, size: 17),
+                          label: Text(layoutCaption(entry.key, widget.english)))
+                  ])
+                else
+                  Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                          t('列角色已设置，可在下方逐列修改。导入后可直接保存派生版本。',
+                              'Review roles below. You can save a derived version after import.'),
+                          style: TextStyle(color: Theme.of(context).colorScheme.primary))),
+                Text(t('网格图用 X、Y 坐标和 Z 读数。三线表可将 Y 与右邻误差合并。快捷设置保留原单位。',
+                    'Use X, Y, Z for grid plots or pair Y with its error for tables. Presets retain units.'),
+                    style: Theme.of(context).textTheme.bodySmall),
+              ],
               Text(
                   t('不自动补零、删行或猜测单位。原文保留，分隔符后的未加引号前导空格按解析规则忽略。数值统计包含表头所在行。',
                       'No gap filling, row removal or unit inference. The original is retained. Unquoted leading spaces after a delimiter are ignored. Counts include the first record.'),

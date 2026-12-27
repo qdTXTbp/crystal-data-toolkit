@@ -141,6 +141,7 @@ def csv_rows(data):
 
 def draw(fig, data, cfg):
     """The line stops at the outer standards. No inverse predictions appear as evidence."""
+    from math import isfinite
     from matplotlib.ticker import MaxNLocator
 
     q, m = data["quantitation"], data["metrics"]
@@ -161,6 +162,9 @@ def draw(fig, data, cfg):
     source = q.get("source")
     mode = f"沿用 v{source['version']}" if source else "本次标定"
     title = f"{analyte}\n实验性 · {mode} · {_QC[q['qc_status']]} · R² {m['r2']:.5g}"
+    # Use the saved coefficients, including for locked or rebuilt calibrations.
+    sign = "−" if m["intercept"] < 0 else "+"
+    title += f"\ny = {m['slope']:.6g} x {sign} {abs(m['intercept']):.6g}"
     ref = q.get("reconstruction")
     ok = q["qc_status"] == "pass"
     if ref:
@@ -181,16 +185,28 @@ def draw(fig, data, cfg):
         main.plot([r["reference"] for r in checks], [r["response"] for r in checks],
                   "D", color=accent, markerfacecolor="none", ms=marker + 1, label="本批质控" if source else "质控")
     residual.axhline(0, lw=.7, ls="--", color=".4")
-    residual.plot(x, [r["residual"] for r in standards], "o", ms=marker, color=blue)
+    errors = [r["residual"] for r in standards]
+    residual.plot(x, errors, "o", ms=marker, color=blue,
+                  markeredgecolor="white", markeredgewidth=.4)
+    main.margins(y=.08)
+    # Keep both extremes clear of the frame in the shorter residual panel.
+    extent = 1.25 * max((abs(value) for value in errors), default=0)
+    if extent > 0 and isfinite(extent):
+        residual.set_ylim(-extent, extent)
     main.set_ylabel(f"响应 ({q['response_unit']})", fontsize=font)
     residual.set_ylabel(f"残差 ({q['response_unit']})", fontsize=font)
     residual.set_xlabel(f"参考浓度 ({q['unit']})", fontsize=font)
     for ax in (main, residual):
-        ax.yaxis.set_major_locator(MaxNLocator(4 if ax is main else 3))
+        ax.yaxis.set_major_locator(MaxNLocator(4))
         ax.tick_params(direction="in", labelsize=font)
         ax.xaxis.get_offset_text().set_fontsize(font)
         ax.yaxis.get_offset_text().set_fontsize(font)
-    residual.xaxis.set_major_locator(MaxNLocator(4 if cfg["width"] < 105 else 6))
+    # Use a denser reference scale only while tick labels fit a narrow column.
+    locator = MaxNLocator(6)
+    longest = max(len(f"{v:.6g}") for v in locator.tick_values(*main.get_xlim()))
+    if cfg["width"] < 105 and (longest + 2) * font > cfg["width"] * .55:
+        locator = MaxNLocator(4)
+    residual.xaxis.set_major_locator(locator)
     if cfg["legend"]:
         main.legend(loc="lower center", bbox_to_anchor=(.5, 1), frameon=False,
                     fontsize=font, ncol=2 if ref and cfg["width"] < 115 else 4 if ref else 3,

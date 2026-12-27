@@ -7,10 +7,12 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'command_icons.dart';
 
 import '../api.dart';
 import 'gem_dialog.dart' show gemLabel, GemLinks;
-import 'microscopy.dart' show microOp, microPath, microWarning;
+import 'microscopy.dart'
+    show MicroAnnotations, microOp, microPath, microWarning;
 import 'studio_controls.dart';
 import 'tool_session.dart';
 

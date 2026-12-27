@@ -42,7 +42,8 @@ def prepare(root, stage):
         raise RuntimeError("Use python3.15.exe -B -X utf8 tests/observe52.py --workspace")
     target = stage / "python"
     target.mkdir()
-    files = [root / "flutter_ui/pubspec.yaml", *root.glob("*.py")]
+    files = [root / "flutter_ui/pubspec.yaml", *root.glob("*.py"),
+             *(root / "flutter_ui/assets/fonts").glob("*.ttf")]
     for module in ["core", "workbench", "server"]:
         files.extend((root / module).rglob("*.py"))
     stamp = hashlib.sha256()

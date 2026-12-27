@@ -258,6 +258,18 @@ void main() {
       await d.open();
       await d.overlay('p', api.files[1], 'B');
       expect(d.reference != null, row['allow'], reason: d.error);
+      if (row['allow'] == false) {
+        final a = row['a'], b = row['b'];
+        final reason = a[0] != b[0] ? '测量技术不同'
+          : a[2] == '' ? (b[2] == '' ? '两条谱的强度单位未确认' : '当前谱的强度单位未确认')
+          : a[2] != b[2] ? '强度单位不一致' : '没有重叠区间';
+        expect(d.error, contains(reason));
+        expect(d.error, isNot(contains('FormatException')));
+        await d.overlay('p', api.files[1], 'B', english: true);
+        expect(d.error, isNot(contains('FormatException')));
+        expect(d.error, isNot(contains(reason)));
+        expect(d.reference, isNull);
+      }
       expect(d.key, 'a');
       expect(d.selection, isNull);
       expect(d.hasDraft, isFalse);

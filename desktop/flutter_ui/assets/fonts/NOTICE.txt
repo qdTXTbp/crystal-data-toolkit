@@ -1,0 +1,20 @@
+Crystal SC font files · 晶体数据处理工具
+These static instances are modified versions of the Simplified Chinese
+TrueType variable fonts from Adobe. The modified fonts are distributed
+under SIL Open Font License 1.1. Neither name implies endorsement.
+See LICENSE-sans.txt and LICENSE-serif.txt for copyright and license terms.
+
+Crystal Sans SC (400, 600, 700)
+Based on Source Han Sans SC 2.005, Copyright 2014-2025 Adobe.
+https://github.com/adobe-fonts/source-han-sans/tree/a4f7cf94edfb9d7ffbdfc4841de276358bd7e0f2/Variable/TTF
+Crystal Serif SC (400, 700)
+Based on Source Han Serif SC 2.003, Copyright 2017-2022 Adobe.
+https://github.com/adobe-fonts/source-han-serif/tree/7889f11bf31170b5d092a083b357c8c8130f89e0/Variable/TTF
+
+Changes by Crystal Data Toolkit contributors in 2026
+Pin the weight axis, remove variable metadata and rename the derived fonts.
+The original Unicode character maps and license notices are retained.
+Rebuild offline with desktop/packaging/prepare_sc_fonts.py.
+
+本软件使用思源黑体和思源宋体简体中文版生成的静态字重。
+字重固定，字体内部名称已更改。使用时无需安装系统字体。

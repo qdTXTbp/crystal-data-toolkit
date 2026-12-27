@@ -1,11 +1,12 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'scientific_labels.dart';
 import 'microscopy.dart' show microPath;
 
 const _gemLabels = {
   '测量信息': 'Acquisition',
-  '折射率与密度': 'Refractive index and density',
+  '折射率与密度': 'Refractive index and relative density',
   '肉眼与显微观察': 'Visual and microscopic observations',
   '观察者': 'Observer',
   '测点': 'Point',
@@ -17,7 +18,7 @@ const _gemLabels = {
   '折射率测量条件': 'Refractometer settings',
   '双折射实测值': 'Measured birefringence',
   '相对密度': 'Relative density',
-  '密度测法': 'Density method',
+  '密度测法': 'Relative density method',
   '多色性': 'Pleochroism',
   '长波荧光': 'Long-wave fluorescence',
   '短波荧光': 'Short-wave fluorescence',
@@ -27,7 +28,7 @@ const _gemLabels = {
   '包裹体描述': 'Inclusion description',
   '备注': 'Notes',
 };
-String gemLabel(String zh, bool english) => english ? _gemLabels[zh] ?? zh : zh;
+String gemLabel(String zh, bool english) => english ? _gemLabels[zh] ?? zh : gemFieldName(zh);
 
 /// Optional references are archived with the observation. Do not copy files
 /// into measurement data or infer a spatial correspondence to the image.
@@ -235,7 +236,7 @@ class _GemDialogState extends State<GemDialog> {
           !value.isFinite ||
           value < 0 ||
           !zeroAllowed && value == 0) {
-        return t('$key 请输入${zeroAllowed ? "非负数" : "正数"}，未知时留空。',
+        return t('${gemFieldName(key)}请输入${zeroAllowed ? "非负数" : "正数"}，未知时留空。',
             '${gemLabel(key, true)} must be ${zeroAllowed ? "nonnegative" : "positive"}. Leave blank if unknown.');
       }
     }
@@ -268,7 +269,7 @@ class _GemDialogState extends State<GemDialog> {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    Text(t('未知项留空。双折射仅记录实测值，折射率上下限不会自动相减。',
+                    Text(t('未知项留空。双折射率仅记录实测值，折射率上下限不会自动相减。',
                         'Leave unknowns blank. Enter measured birefringence separately.')),
                     for (final group in const {
                       '测量信息': ['观察者', '测点', '测次', '测量方向', '处理状态'],

@@ -63,13 +63,19 @@ extension _HomeCommands on _HomePageState {
     final selected = files.where((item) => item.path == path).firstOrNull;
     return CommandContext(
         quick: true,
-        busy: batching || _batchStarting || _structBusy || fitting,
+        busy: batching ||
+            _batchStarting ||
+            _structBusy ||
+            _structureChanging ||
+            fitting,
         checked: pickedPaths.length,
         selection: sel != null,
         sample: library?.id != null,
         quickVisible: _visibleCurves.length,
-        quickMeasured: active != null && isCurvePath(active!),
+        quickMeasured: !_compositionView && active != null && isCurvePath(active!),
         quickFirst: pickedPaths.firstOrNull,
+        replacementLimits:
+            _loCtrl.text.trim().isNotEmpty && _hiCtrl.text.trim().isNotEmpty,
         fitLimits:
             _fitLo.text.trim().isNotEmpty && _fitHi.text.trim().isNotEmpty,
         asset: path == null
@@ -77,7 +83,12 @@ extension _HomeCommands on _HomePageState {
             : {
                 'id': path,
                 'name': selected?.name ?? path.split(RegExp(r'[\\/]')).last,
-                'kind': tab == 1 ? 'structure' : selected?.kind,
+                'kind': tab == 1 ? 'structure' : _compositionView ? 'table' : selected?.kind,
+                if (_compositionView) 'composition': true,
+                if (tab == 1) ...{
+                  'modelReady': _geom3 != null,
+                  'polyhedra': _geom3?.polys.isNotEmpty == true,
+                },
               });
   }
 
@@ -114,6 +125,17 @@ extension _HomeCommands on _HomePageState {
       case 'files':
         _switchTab(0);
         return;
+      case 'quick.ternary':
+        if (_research && _commandContext().asset?['kind'] == 'table') {
+          return _library.currentState!.runStudio(action);
+        }
+        if (!_research && tab != 1 && active != null &&
+            RegExp(r'\.(csv|tsv|txt|dat)$', caseSensitive: false).hasMatch(active!)) {
+          if (_compositionView) return _openWorkbench();
+          _showComposition();
+          return;
+        }
+        return addFiles(composition: true);
       case 'quick.add':
         await addFiles();
         return;
@@ -296,12 +318,14 @@ extension _HomeCommands on _HomePageState {
                             fontWeight: FontWeight.w600,
                             color: tok.dim,
                             fontSize: 13))),
-              StudioAction(_studio.tr('撤销', 'Undo'), Icons.undo,
-                  input.undo ? () => _historyAction(false) : null,
-                  iconOnly: true),
-              StudioAction(_studio.tr('重做', 'Redo'), Icons.redo,
-                  input.redo ? () => _historyAction(true) : null,
-                  iconOnly: true),
+              if (input.undo || input.redo) ...[
+                StudioAction(_studio.tr('撤销', 'Undo'), Icons.undo,
+                    input.undo ? () => _historyAction(false) : null,
+                    iconOnly: true),
+                StudioAction(_studio.tr('重做', 'Redo'), Icons.redo,
+                    input.redo ? () => _historyAction(true) : null,
+                    iconOnly: true),
+              ],
             ],
             if (width >= 560) StudioMode(hub: _studio, compact: width < 950),
             if (windows.isNotEmpty)
@@ -310,7 +334,19 @@ extension _HomeCommands on _HomePageState {
                   onSelected: _editors!.focus,
                   itemBuilder: (_) => [
                         for (final e in windows.entries)
-                          PopupMenuItem(value: e.key, child: Text(e.value))
+                          PopupMenuItem(
+                              value: e.key,
+                              child: Row(children: [
+                                Icon(
+                                    commandIcons[e.key.tool] ??
+                                        Icons.open_in_new,
+                                    size: 18),
+                                const SizedBox(width: 10),
+                                Flexible(
+                                    child: Text(e.value,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis)),
+                              ]))
                       ],
                   icon: Badge.count(
                       count: windows.length,
@@ -323,51 +359,37 @@ extension _HomeCommands on _HomePageState {
 
   List<DesktopAction> _quickActions(bool compact) {
     final ctx = _commandContext();
-    DesktopAction command(String name, IconData icon) {
+    DesktopAction command(String name) {
       final cmd = commandById(name);
-      return DesktopAction(cmd.label(_english), icon, () => _studio.run(cmd.id),
+      return DesktopAction(
+          cmd.label(_english), commandIcon(cmd.id), () => _studio.run(cmd.id),
           id: cmd.id,
           hint: cmd.helpText(_english),
           blocked: cmd.disabled(ctx, english: _english));
     }
 
     final tools = switch (tab) {
-      1 => [
-          ('crystal', Icons.view_in_ar_outlined),
-          ('quick.xrd', Icons.stacked_line_chart),
-          ('quick.figure', Icons.image_outlined),
-          ('quick.export.cif', Icons.download_outlined)
-        ],
-      2 => [
-          ('quick.workbench', Icons.bar_chart),
-          ('quick.export.svg', Icons.ios_share),
-          ('quick.export.pdf', Icons.picture_as_pdf_outlined)
-        ],
-      3 => [
-          ('rruff', Icons.travel_explore),
-          ('rod', Icons.screen_search_desktop_outlined)
-        ],
-      4 => [
-          ('quick.fit', Icons.multiline_chart),
-          ('quick.batch', Icons.play_circle_outline),
-          ('quick.report', Icons.description_outlined)
-        ],
+      1 => ['crystal', 'quick.xrd', 'quick.figure', 'quick.export.cif'],
+      2 when _compositionView => ['quick.workbench', 'quick.export.png', 'quick.export.svg', 'quick.export.pdf'],
+      2 => ['quick.workbench', 'quick.export.svg', 'quick.export.pdf'],
+      3 => ['rruff', 'rod'],
+      4 => ['quick.fit', 'quick.batch', 'quick.report'],
       _ => [
-          if (files.isEmpty)
-            ('quick.folder', Icons.create_new_folder_outlined)
-          else
-            ('quick.archive', Icons.inventory_2_outlined),
-          ('quick.sheet', Icons.table_chart_outlined),
-          ('quick.workbench', Icons.bar_chart),
-          if (active != null) ('quick.peakTable', Icons.table_rows_outlined)
+          if (files.isEmpty) 'quick.folder' else 'quick.archive',
+          'quick.sheet',
+          'quick.workbench',
+          if (active != null) 'quick.peakTable'
         ]
     };
     return [
-      if (compact) command('home', Icons.space_dashboard_outlined),
-      DesktopAction(_studio.tr('工具箱', 'Toolbox'), Icons.grid_view_rounded,
-          () => _studio.directory(area: tab == 3 ? 'references' : 'tools'),
-          id: 'tools'),
-      DesktopAction(_studio.tr('文件', 'Files'), Icons.folder_outlined, () {
+      if (compact) command('home'),
+      if (compact)
+        DesktopAction(
+            _studio.areaLabel(tab == 3 ? 'references' : 'tools'),
+            areaIcons[tab == 3 ? 'references' : 'tools']!,
+            () => _studio.directory(area: tab == 3 ? 'references' : 'tools'),
+            id: 'tools'),
+      DesktopAction(_studio.tr('文件', 'Files'), commandIcon('files'), () {
         if (compact) {
           _scaffold.currentState?.openDrawer();
         } else {
@@ -381,7 +403,7 @@ extension _HomeCommands on _HomePageState {
           _shellChange(() => _showInspector = !_showInspector);
         }
       }, id: 'inspector'),
-      for (final (name, icon) in tools) command(name, icon)
+      for (final name in tools) command(name)
     ];
   }
 

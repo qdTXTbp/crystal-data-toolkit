@@ -79,7 +79,9 @@ class WidthReference(TestCase):
                     self.assertAlmostEqual(row["Scherrer D (nm)"],truth[6+offset],delta=1)
 
     def test_conflicting_units_and_widths(self):
-        for axis in ("2θ (rad)", "Theta (°)", "θ", "d (Å)", "Q [1/nm]", "intensity", "FWHM"):
+        for name in ("半高宽", "半高全宽"):
+            lw.check_headings(["2θ (°)", f"{name} (2θ, °)"], "deg")
+        for axis in ("2θ (rad)", "Theta (°)", "θ", "d (Å)", "Q [1/nm]", "intensity", "FWHM", "半高宽", "半高全宽"):
             with self.subTest(axis=axis), self.assertRaisesRegex(ValueError,"峰位列"):
                 lw.check_headings([axis,"FWHM"],"deg")
         for width in ("σ (°)", "HWHM", "Integral breadth", "FWHM²", "sigma",

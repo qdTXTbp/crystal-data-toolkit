@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'crystal_window.dart';
 import 'lattice.dart' show crystalIndices;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 
@@ -82,6 +83,7 @@ class _CrystalSyncState extends State<CrystalSync> {
   }, (camera) {
     if (mounted) pose = CrystalPose.read(camera);
   });
+  bool get english => Localizations.localeOf(context).languageCode == 'en';
   bool get dark => Theme.of(context).brightness == Brightness.dark;
 
   @override
@@ -134,7 +136,7 @@ class _CrystalSyncState extends State<CrystalSync> {
                 ? null
                 : () {
                     error = '';
-                    windows.toggle(i, data, pose.json, dark);
+                    windows.toggle(i, data, pose.json, dark, english: english);
                   },
             icon: Icon(!opened
                 ? Icons.open_in_new
@@ -210,7 +212,7 @@ class _CrystalSyncState extends State<CrystalSync> {
         data = result['data'];
         palette = request['palette'];
         pose = CrystalPose.read(view['camera']);
-        if (windows.active) windows.reload(data, pose.json, dark);
+        if (windows.active) windows.reload(data, pose.json, dark, english: english);
       });
     } catch (e) {
       if (mounted) setState(() => error = e.toString());
@@ -621,7 +623,7 @@ class _ScaleBar {
       _title = TextPainter(
           text: TextSpan(
               text: '${double.parse(_bar.toStringAsPrecision(5))} Å',
-              style: TextStyle(
+              style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback,
                   fontSize: 12, color: ink, backgroundColor: background)),
           textDirection: TextDirection.ltr)
         ..layout();

@@ -10,7 +10,26 @@ from zipfile import ZipFile
 import numpy as np
 
 from workbench import comparison,publication,spectral_bands
+from workbench.result_tables import headers, matrix, report_tables
 from workbench.store import Projects
+
+
+class ScoreLabelLayout(TestCase):
+    def test_offsets_separate_neighboring_records_and_stay_inside_axes(self):
+        from workbench.spectral_statistics import _score_offsets
+
+        points = [(4, 5), (11, 5), (40, 32), (40, 32), (59, 45)]
+        sizes = [(8, 7), (4, 7), (8, 7), (4, 7), (8, 7)]
+        offsets = list(_score_offsets(points, sizes, (0, 0, 64, 50)))
+        self.assertEqual(len(offsets), len(points))
+        occupied = [(x, y, 3, 3) for x, y in points]
+        for (x, y), (w, h), (dx, dy) in zip(points, sizes, offsets):
+            u, v = x + dx, y + dy
+            self.assertTrue(w / 2 <= u <= 64 - w / 2)
+            self.assertTrue(h / 2 <= v <= 50 - h / 2)
+            for px, py, a, b in occupied:
+                self.assertTrue(abs(u-px) >= w/2+a or abs(v-py) >= h/2+b)
+            occupied.append((u, v, w / 2, h / 2))
 
 
 class Stats(TestCase):
@@ -113,6 +132,18 @@ class Stats(TestCase):
         const=self.add(6,x,np.ones(len(x)))
         with self.assertRaisesRegex(ValueError,"恒定"):
             self.compute("pca",items=[self.items[0],const])
+
+    def test_width_display_keeps_archive_and_csv_keys(self):
+        scan = {"scan":{"space":"mm","spectral_unit":"nm"}, "rows":[{"半高宽":2}]}
+        self.assertEqual(matrix(scan), (["半高全宽 (nm)"], [[2]]))
+        self.assertEqual(scan["rows"], [{"半高宽":2}])
+        self.assertEqual(publication.csv_result(scan).decode("utf-8-sig").splitlines()[0], "半高宽")
+        self.assertEqual(headers({"absorption_bands":{"unit":"nm"}}, ["半高宽 (nm)"]), ["半高全宽 (nm)"])
+        self.assertEqual(headers({}, ["fwhm", "left_hwhm", "right_hwhm", "gamma"]),
+                         ["半高全宽", "左侧半高半宽", "右侧半高半宽", "洛伦兹半高半宽"])
+        gem = {"gem_report":{"traces":{}}, "band_shifts":[{"半高宽 B − A":1}]}
+        self.assertIn("<th>半高全宽 B − A</th>", report_tables(gem, 3))
+        self.assertIn("半高宽 B − A", gem["band_shifts"][0])
 
     def test_scan(self):
         raw=Path(__file__).with_name("synthetic_raman_scan.csv").read_bytes()

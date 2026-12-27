@@ -16,7 +16,7 @@ $engine = 'CrystalServer\CrystalServer.exe'
 $sample = 'docs\示例工程\科研工作台-合成示例-v50-8.crystalproject'
 $sampleHash = 'd725490bb2ed30abe0139c6dbd523b8d10f9150c3641308f479d945242282341'
 # Standalone release pin. build_windows.release_version checks it against pubspec.
-$targetVersion = [version]'5.2.1.0'
+$targetVersion = [version]'5.2.2.0'
 $targetSemVer = $targetVersion.ToString(3)
 $targetRelease = if ($targetSemVer -eq '5.0.0') { '5.0' } else { $targetSemVer }
 $targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
@@ -177,10 +177,20 @@ function Read-Portable([string]$Path, [string]$Expected) {
     foreach ($key in @($runner,$engine,'data\app.so','data\icudtl.dat','flutter_windows.dll',
         'webview_windows_plugin.dll','WebView2Loader.dll','msvcp140.dll','vcruntime140.dll',
         'vcruntime140_1.dll','data\flutter_assets\assets\logo.png','data\flutter_assets\AssetManifest.bin',
+        'data\flutter_assets\FontManifest.json','data\flutter_assets\fonts\MaterialIcons-Regular.otf',
+        'data\flutter_assets\assets\fonts\CrystalScience.ttf',
+        'data\flutter_assets\assets\fonts\CrystalSansSC-Regular.ttf',
+        'data\flutter_assets\assets\fonts\CrystalSansSC-SemiBold.ttf',
+        'data\flutter_assets\assets\fonts\CrystalSansSC-Bold.ttf',
+        'data\flutter_assets\assets\fonts\CrystalSerifSC-Regular.ttf',
+        'data\flutter_assets\assets\fonts\CrystalSerifSC-Bold.ttf',
+        'data\flutter_assets\assets\fonts\LICENSE-sans.txt','data\flutter_assets\assets\fonts\LICENSE-serif.txt',
+        'data\flutter_assets\assets\fonts\NOTICE.txt',
         'CrystalServer\_internal\flutter_ui\pubspec.yaml','CrystalServer\_internal\base_library.zip',
         'CrystalServer\_internal\_sqlite3.pyd','CrystalServer\_internal\webui\index.html',
         'CrystalServer\_internal\webui\app-v5-live.js','CrystalServer\_internal\wasmtime\win32-x86_64\_wasmtime.dll')) {
-        Assert-InstallCheck ($files.ContainsKey($key) -and $files[$key] -ne $emptyDigest)
+        # Hash table lookup is case insensitive. Flutter asset identifiers are not.
+        Assert-InstallCheck ($files.Keys -ccontains $key -and $files[$key] -ne $emptyDigest)
     }
     $summary.package_files = $files.Count
     $summary.checks.Add('portable-dependencies-and-entrypoints')

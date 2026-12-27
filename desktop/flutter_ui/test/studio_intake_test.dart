@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:crystal_ui/ui/projects.dart';
 import 'package:crystal_ui/ui/studio_intake.dart';
+import 'package:crystal_ui/ui/studio_sources.dart' show sourceIcon;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -63,6 +64,52 @@ class _Intake extends StudioApi {
 }
 
 void main() {
+  for (final role in ['Z', '误差']) {
+    testWidgets('Three-column preset keeps explicit units and header · $role',
+        (t) async {
+      await t.binding.setSurfaceSize(const Size(1024, 760));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      Map? result;
+      await t.pumpWidget(MaterialApp(
+          home: Scaffold(
+              body: Builder(
+                  builder: (ctx) => TextButton(
+                      onPressed: () async {
+                        result = await showDialog<Map>(
+                            context: ctx,
+                            builder: (_) => TableLayoutReview({
+                                  'name': 'points.csv',
+                                  'sha256': _digest,
+                                  'irregular': [],
+                                  'columns': List.filled(
+                                      3, {'numeric': 2, 'blank': 0}),
+                                  'labels': ['x', 'y', 'value'],
+                                  'count': 3,
+                                  'width': 3,
+                                  'encoding': 'UTF-8',
+                                  'blanks': 0,
+                                  'nonfinite': 0
+                                }, english: false));
+                      },
+                      child: const Text('Open'))))));
+      await t.tap(find.text('Open'));
+      await t.pumpAndSettle();
+      expect(find.textContaining('x  │  y  │  value'), findsOneWidget);
+      await click(t, 'import-header');
+      await t.enterText(find.byKey(const ValueKey('import-unit-0')), 'μm');
+      await click(t, 'import-layout-$role');
+      expect(find.byKey(const ValueKey('import-layout-误差')), findsNothing);
+      expect(find.byKey(const ValueKey('import-layout-Z')), findsNothing);
+      await click(t, 'import-table-accept');
+      expect(result!['header'], isTrue);
+      expect(result!['columns'], [
+        {'role': 'X', 'unit': 'μm'},
+        {'role': 'Y', 'unit': ''},
+        {'role': role, 'unit': ''}
+      ]);
+    });
+  }
+
   test('Suffix limits the available readers without choosing physical units',
       () {
     expect(compatibleInputs('β.000001'), containsAll(['raman', 'ir', 'uvvis']));
@@ -110,6 +157,42 @@ void main() {
     expect(replied, isTrue);
     expect(path.readAsStringSync(), '波数,强度\n370,');
   });
+  testWidgets('Compact English import keeps the format notes reachable',
+      (t) async {
+    final api = _Intake()..language = 'en';
+    await start(t, api, size: const Size(683, 384), dark: true);
+    final work = t.state<ProjectsState>(find.byType(ProjectsDialog));
+    final task = work.importToSample();
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 400));
+    final dialog = find.byType(SimpleDialog);
+    Finder text(String label) =>
+        find.descendant(of: dialog, matching: find.text(label));
+    Future<void> tapLabel(String label) async {
+      final target = text(label);
+      await t.ensureVisible(target);
+      await t.pump();
+      await t.tap(target);
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 400));
+    }
+
+    expect(text('Raman · cm⁻¹'), findsOneWidget);
+    expect(text('Powder XRD · 2θ (°)'), findsOneWidget);
+    expect(text('粉末 XRD · 2θ (°)'), findsNothing);
+    expect(text('格式与限制'), findsNothing);
+    await tapLabel('Formats and limits');
+    expect(
+        find.descendant(
+            of: dialog, matching: find.textContaining('Binary vendor RAW')),
+        findsOneWidget);
+    await tapLabel('Cancel');
+    await task;
+    expect(dialog, findsNothing);
+    expect(api.submissions, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+
   for (final lang in ['zh', 'en']) {
     testWidgets(
         'Table roles, hash, raw and parsed values are reviewed before import · $lang',
@@ -126,6 +209,10 @@ void main() {
               .widget<FilledButton>(find.byKey(const Key('confirm-drop')))
               .onPressed,
           isNull);
+      for (final kind in compatibleInputs(path)) {
+        final chip = t.widget<ChoiceChip>(find.byKey(ValueKey('drop-$kind')));
+        expect((chip.avatar as Icon).icon, sourceIcon(kind));
+      }
       await click(t, 'drop-table');
       await click(t, 'confirm-drop');
       expect(api.inspected, ['text', 'table']);

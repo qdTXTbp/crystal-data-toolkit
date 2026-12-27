@@ -1,0 +1,14 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","快速打开文件"],"files":["ternary.csv"],"expect":"5 个点"},
+  {"action":["tap","核对组分"]},
+  {"action":["tap","返回图表"]},
+  {"action":["tap","导出 SVG"],"expect":"整张成分表"},
+  {"action":["tap","选择保存位置"],"cancelSave":true},
+  {"action":["tap","导出 SVG"]},
+  {"action":["tap","选择保存位置"]},
+  {"action":["tap","导出 PNG"]},
+  {"action":["tap","选择保存位置"]},
+  {"action":["tap","导出 PDF"]},
+  {"action":["tap","选择保存位置"]}
+]

@@ -37,7 +37,7 @@ class _WorkflowPeaksState extends State<WorkflowPeaks> {
                   if (v == null ||
                       !v.isFinite ||
                       entry.key != 'center' && v <= 0) {
-                    refresh(() => error = '峰位需为有限数，峰高和半高宽须为正。');
+                    refresh(() => error = '峰位需为有限数，峰高和半高全宽须为正。');
                     return false;
                   }
                   row[entry.key] = v;
@@ -85,7 +85,7 @@ class _WorkflowPeaksState extends State<WorkflowPeaks> {
                         for (final e in const {
                           'center': '峰位',
                           'height': '峰高',
-                          'fwhm': '半高宽'
+                          'fwhm': '半高全宽'
                         }.entries)
                           TextFormField(
                               key: ValueKey('seed-${e.key}'),
@@ -140,7 +140,7 @@ class _WorkflowPeaksState extends State<WorkflowPeaks> {
               onTap: () => edit(i),
               title: Text('${s["center"]} ${s["fixed"] == true ? "· 固定" : ""}'),
               subtitle:
-                  Text('峰高 ${s["height"]} · 半高宽 ${s["fwhm"]}\n${describe(s)}'),
+                  Text('峰高 ${s["height"]} · 半高全宽 ${s["fwhm"]}\n${describe(s)}'),
               trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
                   tooltip: '移除初始峰',

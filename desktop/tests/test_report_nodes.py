@@ -219,7 +219,7 @@ class Reports(TestCase):
             self.assertIn("图 1",html)
             self.assertIn("表 1",html)
             self.assertIn("寻峰明细",html)
-            self.assertIn("半高宽 cm⁻¹",html)
+            self.assertIn("半高全宽 cm⁻¹",html)
             self.assertIn("阈值 7%",html)
             self.assertIn("最小峰距 12",html)
             self.assertIn(run["state"]["done"]["peaks"]["id"],html)

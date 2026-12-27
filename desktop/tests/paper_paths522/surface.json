@@ -1,0 +1,18 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","网格扫描示例"]},
+  {"action":["tap","新建样品"],"pumps":23,"expect":"普通表格"},
+  {"action":["tap","普通表格"],"files":["grid.csv"],"pumps":15,"expect":"首条记录是表头"},
+  {"action":["tap","首条记录是表头"]},
+  {"action":["tap","设为 X、Y、Z"],"expect":"列角色已设置"},
+  {"action":["tap","按此定义导入"],"pumps":18,"expect":"制图与制表"},
+  {"action":["tap","保存派生版本"],"pumps":24,"expect":"已保存派生版本"},
+  {"action":["tap","制图与制表"]},
+  {"action":["tap","网格制图"],"expect":"三维曲面"},
+  {"action":["tap","三维曲面"]},
+  {"action":["tap","生成网格图"],"pumps":53,"expect":"三维曲面 · 17 × 13 · 有效测点 221"},
+  {"action":["tap","出版排版"],"pumps":44,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":34,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":56,"expect":"图表包已保存到"}
+]

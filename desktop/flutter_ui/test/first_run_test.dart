@@ -312,7 +312,7 @@ void main() {
   testWidgets('workflow track can be chosen without installing components',
       (t) async {
     final api = await open(t);
-    for (final label in ['下一步', '工作流 · 连接扣底与寻峰', '下一步', '下一步', '完成并开始学习']) {
+    for (final label in ['下一步', '工作流 · 连接基线校正与寻峰', '下一步', '下一步', '完成并开始学习']) {
       await click(t, label);
     }
     expect(api.installed, isNull);

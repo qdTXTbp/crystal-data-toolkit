@@ -183,8 +183,8 @@ class _VendorComparisonDialogState extends State<VendorComparisonDialog> {
           }
         ])]),
       const SizedBox(height: 8),
-      Text(tr('样品标识可用原件名、原件 ID 或原谱 SHA-256。前四列必填。未匹配记录保留在报告中。',
-          'Match by filename, file ID or spectrum SHA-256. The first four fields are required. Unmatched rows stay in the report.')),
+      Text(tr('样品标识可用原件名、原件 ID 或原谱 SHA-256。请分别为样品标识、厂商浓度值、浓度单位和待测物选择对应列。未匹配记录保留在报告中。',
+          'Match by filename, file ID or spectrum SHA-256. Map Sample ID, Vendor concentration, Concentration unit and Analyte to separate columns. Unmatched rows stay in the report.')),
       if (protected.isNotEmpty)
         Text(tr('自动识别的原谱摘要和厂商状态列会锁定，以保留原始质控信息。',
             'Detected digest and status columns are locked to preserve the reported quality controls.')),
@@ -218,8 +218,8 @@ class _VendorComparisonDialogState extends State<VendorComparisonDialog> {
         _field(_relative, tr('相对容差 (%)', 'Relative tolerance (%)')),
       ]),
       const SizedBox(height: 12),
-      Text(tr('当差值绝对值不超过两种容差中的较大者时判为范围内。相对容差按厂商值绝对值计算。零容差要求完全相等。',
-          'A match must fall within the larger of the absolute tolerance and the percentage of the absolute vendor value. Zero tolerances require equality.')),
+      Text(tr('容差限取绝对容差与「厂商值的绝对值 × 相对容差百分比」中的较大值。差值的绝对值不超过容差限即在范围内。两项容差均为 0 时，本地值与厂商值须完全相等。',
+          'A match must fall within the larger of the absolute tolerance and the percentage of the absolute vendor value. If both tolerances are zero, the values must match exactly.')),
     ]);
   }
 

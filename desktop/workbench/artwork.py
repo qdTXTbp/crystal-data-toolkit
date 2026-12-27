@@ -47,7 +47,7 @@ def plain(value, maximum, label):
 
 
 def validate(data, options):
-    if not isinstance(options, dict) or options.keys() - {"series", "x", "y", "legend", "palette"}:
+    if not isinstance(options, dict) or options.keys() - {"series", "x", "y", "legend", "palette", "peakLabels"}:
         raise ValueError("不支持的图层属性，请重新选择归档结果。")
     out = {}
     schema = {item["key"]: item for item in layers(data)}
@@ -65,6 +65,13 @@ def validate(data, options):
             raise ValueError("图例或色板不适用于当前图型。")
         if value != choices[0]:
             out[key] = value
+    if "peakLabels" in options:
+        mode = options["peakLabels"]
+        if (mode not in ("number", "position", "none") or not data.get("rows")
+                or "peak_id" not in data["rows"][0] or data.get("baseline_counts")):
+            raise ValueError("只有带峰表的谱图才能切换峰标注。")
+        if mode != "number":
+            out["peakLabels"] = mode
     edits = options.get("series", {})
     if not isinstance(edits, dict) or edits.keys() - schema.keys():
         raise ValueError("图层不属于当前结果，请重新选择。")

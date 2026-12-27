@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'fit_limits.dart';
+import 'scientific_labels.dart';
 
 class PeakSeeds extends StatelessWidget {
   const PeakSeeds(
@@ -14,7 +15,7 @@ class PeakSeeds extends StatelessWidget {
   final String axis, signal;
 
   String _boundText(String key, List bounds) {
-    final label = const {'center': '峰位', 'height': '峰高', 'fwhm': '半高宽'}[key]!;
+    final label = const {'center': '峰位', 'height': '峰高', 'fwhm': '半高全宽'}[key]!;
     final unit = key == 'height' ? signal : axis;
     return '$label ${bounds.first}–${bounds.last} $unit'.trimRight();
   }
@@ -41,7 +42,7 @@ class PeakSeeds extends StatelessWidget {
                 for (final field in const {
                   'center': '峰位',
                   'height': '峰高',
-                  'fwhm': '半高宽'
+                  'fwhm': '半高全宽'
                 }.entries)
                   SizedBox(
                       width: 100,
@@ -123,7 +124,7 @@ class FitDiagnostics extends StatelessWidget {
                 ], rows: [
                   for (final row in rows)
                     DataRow(cells: [
-                      DataCell(Text(row['name'])),
+                      DataCell(Text(peakWidthLabel(row['name']))),
                       for (final key in ['value', 'se', 'low', 'high'])
                         DataCell(SelectableText(fmt(row[key])))
                     ])
@@ -138,11 +139,11 @@ class FitDiagnostics extends StatelessWidget {
                         children: [
                           TableRow(children: [
                             const SizedBox(),
-                            for (final row in rows) Text(row['name'])
+                            for (final row in rows) Text(peakWidthLabel(row['name']))
                           ]),
                           for (int i = 0; i < rows.length; i++)
                             TableRow(children: [
-                              Text(rows[i]['name']),
+                              Text(peakWidthLabel(rows[i]['name'])),
                               for (final v in stats[item.key][i])
                                 SelectableText(fmt(v))
                             ])

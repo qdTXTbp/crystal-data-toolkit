@@ -91,7 +91,7 @@ def _settings(raw, count):
     camera = dict(yaw=.6, pitch=.35, zoom=1., pan_x=0., pan_y=0.)
     state = dict(camera=camera, mode="space", style="ballStick", cell=True, axes=True, bonds=True,
                  tool="select", picks=[], paths=[])
-    if not isinstance(raw, dict) or set(raw) - set(state):
+    if not isinstance(raw, dict) or set(raw) - set(state) - {"paused_tool"}:
         raise ValueError("晶体视图包含无效选项。")
     state.update(raw)
     if (state["mode"] not in ("space", "projection", "slice", "atoms")
@@ -100,12 +100,26 @@ def _settings(raw, count):
             or any(type(state[k]) is not bool for k in ("axes", "cell", "bonds"))):
         raise ValueError("晶体视图、工具或显示样式无效。")
     pose = state["camera"]
-    if (not isinstance(pose, dict) or set(pose) != set(camera) or
-            any(type(v) not in (float, int) or not math.isfinite(v) for v in pose.values())
+    # Absence means orthographic. Keep historical states byte-for-byte
+    # equivalent for archive hashes and draft round trips.
+    if (not isinstance(pose, dict) or set(pose) - {"perspective", "roll"} != set(camera)
+            or type(pose.get("perspective", False)) is not bool
+            or type(pose.get("roll", 0.)) not in (int, float)
+            or not -math.pi <= pose.get("roll", 0.) <= math.pi
+            or any(type(pose[k]) not in (float, int) or not math.isfinite(pose[k]) for k in camera)
             or abs(pose["pitch"]) > math.pi / 2 + 1e-9 or abs(pose["yaw"]) > 2 * math.pi + 1e-9
             or not .25 <= pose["zoom"] <= 6 or max(abs(pose[k]) for k in ("pan_x", "pan_y")) > 1):
         raise ValueError("晶体视角、平移或缩放超出范围。")
     _selection(state["picks"], count)
+    # Preserve legacy states verbatim. A point count alone cannot distinguish
+    # a completed distance from the start of an angle or dihedral.
+    if "paused_tool" in state:
+        paused = state["paused_tool"]
+        limits = {"distance": 2, "angle": 3, "dihedral": 4}
+        if (raw.get("tool") not in ("select", "rotate", "pan")
+                or not isinstance(paused, str)
+                or not 1 <= len(state["picks"]) <= limits.get(paused, 0)):
+            raise ValueError("暂停的测量工具与当前工具或选点数不符。")
     if not isinstance(state["paths"], list) or len(state["paths"]) > 256:
         raise ValueError("请分次保存，每个晶体视图最多保留 256 条独立测量。")
     for path in state["paths"]:
@@ -178,7 +192,7 @@ def _links(atoms, matrix):
         buckets[cell].append(j)
     hulls = sl.polyhedra(dict(atoms=atoms, bonds=contacts, cell_matrix=matrix))
     polys = [dict(centre=p["index"], element=p["element"], cn=p["cn"], color=_color(p["element"]),
-                  neighbours=[n["index"] for n in p["neighbours"]], faces=p["faces"]) for p in hulls]
+                  edge_masks=p["edge_masks"], neighbours=[n["index"] for n in p["neighbours"]], faces=p["faces"]) for p in hulls]
     return contacts, polys, False
 
 

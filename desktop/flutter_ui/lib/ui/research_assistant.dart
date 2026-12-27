@@ -19,7 +19,7 @@ const _names = {
   'fit': '峰型拟合',
   'simulate': '模拟衍射',
   'cell': '晶胞参数',
-  'sites': '分数坐标及占位',
+  'sites': '分数坐标与占位率',
   'gem': '宝石观察',
   'report': '报告',
   'layout': '排版',

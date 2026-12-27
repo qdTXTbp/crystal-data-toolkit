@@ -20,21 +20,11 @@ from .plotopts import _plot_opts
 from .signal import (_process_signal, _axis_ticks, analyze_peaks, peak_clusters,
                      _nearest_index, _peak_at, _merge_tol)
 
-def _png_font(size):
-    fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-    for name in ("msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc", "arial.ttf"):
-        try:
-            return ImageFont.truetype(os.path.join(fonts_dir, name), size)
-        except Exception:
-            continue
-    try:
-        return ImageFont.load_default()
-    except Exception:
-        return None
+from workbench.sc_fonts import paper_font as _png_font, raster_text, raster_width
 
 def _png_text(draw, font, xy, text, anchor, fill=(70, 70, 70)):
     try:
-        draw.text(xy, text, font=font, fill=fill, anchor=anchor)
+        raster_text(draw, xy, text, font=font, fill=fill, anchor=anchor)
     except Exception:
         draw.text(xy, text, font=font, fill=fill)
 
@@ -46,7 +36,7 @@ def _png_measure(draw, font):
     """
     def measure(text):
         try:
-            return float(draw.textlength(text, font=font))
+            return float(raster_width(draw, text, font=font))
         except Exception:
             return 9.0 * len(text)
     return measure

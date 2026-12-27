@@ -136,8 +136,8 @@ Future<Map> trial(_Client api, Map item) async {
       'raman',
       (w) =>
           w is SimpleDialogOption &&
-          w.child is Text &&
-          (w.child as Text).data!.startsWith('拉曼'));
+          w.key == const ValueKey('import-kind-raman') &&
+          w.onPressed != null);
   (option.widget as SimpleDialogOption).onPressed!();
   final accept = await until(
       'confirm',

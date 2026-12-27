@@ -252,8 +252,10 @@ def sheet_curve(ax, curve, cfg, i, label, gap=None, *, inset=False):
             ax.errorbar(x,y,yerr=e,fmt="none",ecolor=ink,elinewidth=.7,capsize=cap,alpha=alpha)
 
 
-def peak_labels(ax, rows, size):
-    """Place peak IDs in at most three bands of the final panel, in data order."""
+def peak_labels(ax, rows, size, mode="number"):
+    """Annotate the actual centers or IDs in at most three bands of the final panel."""
+    if mode == "none":
+        return
     from matplotlib.artist import Artist
     from matplotlib.text import Text
     from matplotlib.transforms import IdentityTransform
@@ -266,6 +268,12 @@ def peak_labels(ax, rows, size):
     if not peaks:
         return
     peaks.sort()
+    if mode == "position":
+        # Compact labels are display only. Distinct centers must not be
+        # collapsed into the same number by the printable precision.
+        xs = {x for x, _ in peaks}
+        digits = next((d for d in range(6, 13) if len({f"{x:.{d}g}" for x in xs}) == len(xs)), 16)
+        peaks = [(x, f"{x:.{digits}g}".replace("-", "−")) for x, _ in peaks]
     low, high = ax.get_ylim()
     # Keep the spectral values and the zero line intact. Only add headroom.
     ax.set_ylim(low, high + .22*(high-low))
@@ -281,10 +289,15 @@ def peak_labels(ax, rows, size):
             text.set_clip_box(frame)
             pitch = text.get_window_extent(renderer).height + pad
             data_top = max(ax.transData.transform((0,y))[1] for y in ax.dataLim.intervaly)
-            count = min(3, int((frame.y1-data_top-pad)/pitch))
+            # Allow for inward-facing top ticks. Their horizontal positions
+            # vary with the final layout, particularly in multi-panel figures.
+            inset = renderer.points_to_pixels(5)
+            count = min(3, int((frame.y1-data_top-inset)/pitch))
             if count < 1:
                 return
             ends = [-math.inf]*count
+            key = ax.get_legend()
+            legend = key.get_window_extent(renderer).padded(pad) if key is not None else None
             transform = ax.get_xaxis_transform()
             direction = -1 if ax.xaxis_inverted() else 1
             for x,label in peaks:
@@ -298,7 +311,9 @@ def peak_labels(ax, rows, size):
                     continue
                 for i,end in enumerate(ends):
                     if u-half >= end:
-                        text.set_position((center,frame.y1-pad-i*pitch))
+                        text.set_position((center,frame.y1-inset-i*pitch))
+                        if legend is not None and legend.overlaps(text.get_window_extent(renderer)):
+                            continue
                         text.draw(renderer)
                         ends[i] = u+half+pad
                         break

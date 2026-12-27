@@ -1,5 +1,6 @@
 """Shared-scale spectral comparisons. Keep display choices with the saved result."""
 import math
+from pathlib import PureWindowsPath
 
 COLORS = ("#0072B2", "#D55E00", "#008568", "#A84983", "#855600", "#504890", "#333333", "#427681")
 DASHES = ([], [6, 3], [1, 2], [6, 2, 1, 2], [3, 2], [8, 2, 2, 2, 2, 2], [10, 3], [3, 2, 1, 2])
@@ -86,7 +87,7 @@ def stack_note(data):
     scale = "各条原谱先除以自身最大绝对强度" if spec["normalized"] else "按原始强度绘图"
     rows = []
     for entry in data["display_offsets"]:
-        value = f"{entry['offset']:+}".removesuffix(".0")
+        value = f"{entry['offset']:+.12g}"
         rows.append(f"面板 {entry['panel']} 曲线 {entry['number']} ΔY={value}")
     return (f"等距堆叠 · {scale}，再按以下顺序逐条纵向偏移（{spec['unit']}）。"
             "每个面板从零开始，跳过已排除的记录。原件、峰顶强度与分组统计未经平移。\n"
@@ -97,6 +98,22 @@ def compact(text, limit):
     if len(text) <= limit:
         return text
     return text[:limit-5] + "…" + text[-4:]
+
+
+def _stack_sources(data):
+    """Distinguish repeated measurements of one sample without exposing paths."""
+    if len({curve["sample"] for curve in data["series"]}) != 1:
+        return {}
+    names = {}
+    for row in data.get("rows", []):
+        source = row.get("来源")
+        number = row.get("曲线号")
+        if number is not None and isinstance(source, str):
+            stem = " ".join(PureWindowsPath(source).stem.split())
+            if stem:
+                names[number] = compact(stem, 10 if stem.isascii() else 6)
+    return names if len(set(names.values())) > 1 else {}
+
 
 
 def columns(cfg):
@@ -113,6 +130,7 @@ def draw(fig, data, cfg):
     view = data["spectral_view"]
     panels = view["panels"]
     offsets = {entry["number"]: entry["offset"] for entry in data.get("display_offsets", [])}
+    sources = _stack_sources(data) if offsets else {}
     axes = fig.subplots(len(panels), 1, sharex=True, sharey=True, squeeze=False)[:, 0]
     for ax, indices in zip(axes, panels):
         for index in indices:
@@ -128,7 +146,8 @@ def draw(fig, data, cfg):
             if offsets:
                 delta = offsets[curve["number"]]
                 ys = [v + delta for v in ys]
-                label = f'{curve["number"]} · {compact(curve["sample"], 6)} ΔY{delta:+.5g}'
+                name = sources.get(curve["number"]) or compact(curve["sample"], 6)
+                label = f'{curve["number"]} · {name} ΔY{delta:+.5g}'
             line, = ax.plot(curve["x"], ys, color=color, lw=cfg["line"],
                             marker=style["marker"], markersize=4, markeredgewidth=.85,
                             markerfacecolor="white", markevery=(index*step//8 % step, step),

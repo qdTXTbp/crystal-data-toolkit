@@ -69,11 +69,24 @@ void main() {
     }
 
     await tap(find.text('open'));
+    final previewButton = find.widgetWithText(TextButton, '预览排版');
+    final exportButton = find.widgetWithText(FilledButton, '导出多子图');
+    expect(tester.widget<TextButton>(previewButton).onPressed, isNull);
+    expect(tester.widget<FilledButton>(exportButton).onPressed, isNull);
+    for (final hint in ['前移 · 此子图已在首位。', '后移 · 此子图已在末位。']) {
+      final arrow =
+          find.byWidgetPredicate((w) => w is IconButton && w.tooltip == hint);
+      expect(tester.widget<IconButton>(arrow).onPressed, isNull);
+    }
     await tap(find.byKey(const ValueKey('result-second')));
+    expect(tester.widget<TextButton>(previewButton).onPressed, isNotNull);
+    expect(tester.widget<FilledButton>(exportButton).onPressed, isNull);
+    expect(api.calls, isEmpty);
     await tap(find.byTooltip('前移'));
     await tester.ensureVisible(find.text('共享 X'));
     await tap(find.text('共享 X'));
     await tap(find.text('预览排版'));
+    expect(tester.widget<FilledButton>(exportButton).onPressed, isNotNull);
     expect(api.calls.first['project'], 'p');
     expect(api.calls.first['linked'], {'x': null});
     expect(find.text('波长 · nm'), findsOneWidget);

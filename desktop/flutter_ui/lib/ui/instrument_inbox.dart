@@ -364,8 +364,8 @@ class _InstrumentInboxState extends State<InstrumentInbox> with WidgetsBindingOb
             final typed = conditions['instrument']?.toString().trim() ?? '';
             if (profile != null && typed.isNotEmpty && typed != instrument) {
               throw FormatException(tr(
-                  '手写仪器与所选档案不一致。请在列检查中留空仪器，或先切换为手填再导入。',
-                  'Instrument conflicts with the selected profile. Leave the column review instrument empty or use manual entry.'));
+                  '手动填写的仪器型号与所选档案不一致。请在列检查中将「仪器型号」留空，再使用所选档案导入。',
+                  'The entered instrument does not match the selected profile. Leave the instrument field blank in column review to import with this profile.'));
             }
             request['conditions'] = conditions;
           }

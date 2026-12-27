@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
+import 'scientific_labels.dart';
 
 const _route = '/api/desktop/spectroscopy/library';
 const _techniques = {
@@ -98,7 +99,7 @@ class _PeakLibraryState extends State<PeakLibrary> {
     final cond = (input['conditions'] as Map? ?? {})
         .entries
         .where((e) => e.value != null)
-        .map((e) => '${e.key}=${e.value}')
+        .map((e) => '${conditionNames[e.key]??e.key}=${e.key=='intensity_unit'?signalUnitLabel(e.value.toString(),false):e.value}')
         .join('，');
     edit(seed: {
       'title': input['name'],
@@ -153,7 +154,7 @@ class _PeakLibraryState extends State<PeakLibrary> {
     try {
       final width = double.tryParse(tolerance);
       if (width == null || !width.isFinite || width <= 0 || width > 50)
-        throw const FormatException('请输入 0 到 50 之间的正容差。');
+        throw const FormatException('容差须大于 0 且不超过 50。');
       final saved = await widget.api.postJson('/api/desktop/project/analyze', {
         'project': r['project'],
         'asset': r['asset'],

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'mol3d.dart' show StructGeometry;
 import 'tool_session.dart';
 
 typedef WindowResult = void Function(dynamic value);
@@ -124,6 +125,47 @@ class ToolWindows extends ChangeNotifier {
     }
   }
 
+  // The child can nominate a centre, never a file, destination or URL.
+  // Bind the source and edited view to the same snapshot it is displaying.
+  Future<String> _coordination(_Peer p, Map message) async {
+    final selection = message['value'];
+    final raw = p.payload['geometry'];
+    if (p.key.tool != 'crystal' || message['path'] != '' ||
+        selection is! Map || selection.length != 1 ||
+        selection['centre'] is! int || raw is! Map<String, dynamic>) {
+      throw const FormatException('配位对照请求与当前窗口不符。');
+    }
+    final int centre = selection['centre'];
+    final source = raw['source_path'];
+    final model = StructGeometry.fromJson(raw);
+    final view = model.viewId;
+    if (source is! String || source.isEmpty || view == null || view.isEmpty) {
+      throw const FormatException('无法核对结构来源，请重新打开 CIF。');
+    }
+    if (centre < 0 || centre >= model.atoms.length ||
+        !model.polys.any((p) => p.centre == centre && p.faces.isNotEmpty &&
+            p.element == model.atoms[centre].element)) {
+      throw const FormatException('配位中心无效，请重新选择。');
+    }
+    final element = model.atoms[centre].element;
+    final language = p.payload['english'] == true ? 'en' : 'zh';
+    final request = Uri(path: '/api/structure/panels', queryParameters: {
+      'expected_cif': source, 'view': view,
+      'centre': '$centre', 'element': element,
+      'w': '1600', 'h': '800', 'cols': '2', 'context': 'cell',
+      'language': language,
+      if (model.periodic.isNotEmpty && p.payload['markImageExport'] != false)
+        'periodic': language,
+    });
+    final result = await p.api.getJson(request.toString());
+    if (result is! Map || result['centre'] != centre ||
+        result['element'] != element || result['panels'] != 2 ||
+        result['path'] is! String || (result['path'] as String).isEmpty) {
+      throw const FormatException('无法核对配位中心或文件，请检查所选保存位置。');
+    }
+    return result['path'] as String;
+  }
+
   Future<void> _handle(_Peer p, Map m) async {
     p.requests++;
     notifyListeners();
@@ -132,6 +174,8 @@ class ToolWindows extends ChangeNotifier {
       if (m['method'] == 'draft') {
         p.draft.update(m['value']);
         response['value'] = p.draft.revision;
+      } else if (m['method'] == 'coordination') {
+        response['value'] = await _coordination(p, m);
       } else {
         final String path = m['path'];
         final uri = Uri.parse(path);

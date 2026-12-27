@@ -122,7 +122,7 @@ void main() {
                     find.widgetWithText(OutlinedButton, '预览结果'))
                 .onPressed,
             isNull);
-        await tap(find.textContaining('已核对同一'));
+        await tap(find.textContaining('已确认测量条件一致'));
       }
       await tap(find.text('预览结果'));
       expect(api.calls.single['path'], widthPath);
@@ -138,7 +138,7 @@ void main() {
         await t.pumpAndSettle();
         expect(save().onPressed, isNull);
         expect(find.text('synthetic'), findsNothing);
-        await tap(find.textContaining('已核对同一'));
+        await tap(find.textContaining('已确认测量条件一致'));
         await tap(find.text('预览结果'));
       }
       await tap(find.text('归档结果'));

@@ -93,25 +93,47 @@ def _text(x, y, s, size, anchor="middle", fill="#111", weight="normal"):
 # ---------------------------------------------------------------- 三元图
 def ternary_svg(points, labels=("A", "B", "C"), title="",
                 width_mm=90.0, height_mm=84.0, font_size=8.0,
-                corners=None, grid_step=0.1, apex_colors=None):
-    """三元相图（a+b+c=1）。
+                corners=None, grid_step=0.1, apex_colors=None, groups=None):
+    """三元成分图（a+b+c=1）。
 
     points: [(a, b, c, 标签或 None), ...] 或 [(a,b,c), ...]；
     顶点按 左下=A、右下=B、上=C 布置（与岩石学里的 ACF/An–Ab–Or 图一致）。
     返回 SVG 文本。三点之和与 1 相差超过 1e-6 直接报错——成分数据最容易在这里出错。
     """
+    if groups is not None:
+        if len(groups) != len(points) or any(not isinstance(g, str) or not g.strip() for g in groups):
+            raise ValueError("每个成分点必须对应一个分组。")
+        names = list(dict.fromkeys(groups))
+        if len(names) > len(OKABE_ITO):
+            raise ValueError("三元图最多区分 8 组，请筛选组别后再绘制。")
+    else:
+        names = []
     W, H = width_mm * 3.6, height_mm * 3.6
     # 左右各留够顶点标签的宽度，否则右侧的 Ab 会被画到画布外
     pad_l, pad_r = 40.0, 34.0
     pad_t = 42.0 if title else 28.0
-    pad_b = 34.0
+    def char_width(s):
+        return sum(.65 if ord(c)<128 else 1.0 for c in s)
+    if len(labels) != 3 or any(not isinstance(k,str) or not k.strip() or not k.isprintable() or
+                               char_width(k) > 15 for k in labels):
+        raise ValueError("请提供三个简短的组分名称（每项不超过 15 个汉字）。")
+    if any(not name.isprintable() or char_width(name)>18 for name in names):
+        raise ValueError("请缩短分组名称，单组最多 18 个汉字。")
+    columns = max(1, min(len(names), 4, int((W-12) // (15+font_size*max(map(char_width,names),default=0)))))
+    key_height = math.ceil(len(names)/columns)*(font_size*1.65)
+    pad_b = 32.0 + key_height
     side = min(W - pad_l - pad_r, (H - pad_t - pad_b) / (math.sqrt(3) / 2.0))
+    if side < 100:
+        raise ValueError("三元图空间不足，请减少组别或缩短分组名称。")
+    pad_l = (W-side)/2
     h = side * math.sqrt(3) / 2.0
     ax, ay = pad_l, pad_t + h              # A：左下
     bx, by = pad_l + side, pad_t + h       # B：右下
     cx, cy = pad_l + side / 2.0, pad_t     # C：上
 
     def to_xy(a, b, c):
+        if any(not math.isfinite(v) or v < 0 for v in (a,b,c)):
+            raise ValueError("三元组必须为非负有限数值。")
         s = a + b + c
         if abs(s - 1.0) > 1e-6:
             raise ValueError("三元组之和必须为 1（收到 %.6f）" % s)
@@ -135,14 +157,43 @@ def ternary_svg(points, labels=("A", "B", "C"), title="",
     # 外框
     out.append('<polygon points="%.2f,%.2f %.2f,%.2f %.2f,%.2f" fill="none" '
                'stroke="#333" stroke-width="0.9"/>' % (ax, ay, bx, by, cx, cy))
-    # 顶点标签
-    out.append(_text(ax - 10, ay + 14, labels[0], font_size * 1.1, "end"))
-    out.append(_text(bx + 10, by + 14, labels[1], font_size * 1.1, "start"))
-    out.append(_text(cx, cy - 8, labels[2], font_size * 1.1))
+    # Each side is labelled in the direction of its increasing component.
+    # Labels sit outside the triangle, with the same convention in PDF and SVG.
+    for k in range(1, 5):
+        t = k / 5
+        for pos, dx, dy, anchor in (
+            (to_xy(t, 0, 1-t), -5, 2, "end"),
+            (to_xy(1-t, t, 0), 0, 10, "middle"),
+            (to_xy(0, 1-t, t), 5, 2, "start"),
+        ):
+            out.append(_text(pos[0]+dx, pos[1]+dy, f"{k*20}%", font_size*.84, anchor, fill="#454e5c"))
+    for x, y, label in ((ax, ay+22, labels[0]), (bx, by+22, labels[1]), (cx, cy-9, labels[2])):
+        fs = min(font_size*1.12, .84*side/char_width(label))
+        safe_x = max(6+fs*char_width(label)/2, min(x,W-6-fs*char_width(label)/2))
+        out.append(_text(safe_x, y, label, fs, weight="600"))
     if title:
-        out.append(_text(W / 2.0, 14.0, title, font_size * 1.15, weight="600"))
-    # 点
+        out.append(_text(W / 2, 14, title, min(font_size*1.15, (W-12)/max(1,char_width(title))),weight="600"))
     colors = apex_colors or OKABE_ITO
+
+    def symbol(x, y, j):
+        colour = colors[j % len(colors)]
+        stroke = "#26344d" if colour in ("#F0E442", "#56B4E9", "#E69F00") else "#fff"
+        attrs = 'fill="%s" stroke="%s" stroke-width="0.64"' % (colour, stroke)
+        if not j:
+            return '<circle cx="%.2f" cy="%.2f" r="3.2" %s/>' % (x, y, attrs)
+        sides, angle = [(3,-90), (4,-45), (4,0), (3,90), (5,-90), (3,0), (3,180)][j-1]
+        polygon = []
+        for corner in range(sides):
+            rad = math.radians(angle+360*corner/sides)
+            polygon.append("%.2f,%.2f" % (x+4*math.cos(rad), y+4*math.sin(rad)))
+        return '<polygon points="%s" %s/>' % (" ".join(polygon), attrs)
+
+    for j, name in enumerate(names):
+        row, col = divmod(j, columns)
+        x = 13 + col * (W-12)/columns
+        y = ay+30 + (row+.5)*font_size*1.65
+        out.append(symbol(x,y,j))
+        out.append(_text(x+7, y+font_size*.34, name, font_size, "start"))
     for idx, item in enumerate(points):
         if len(item) >= 3:
             a, b, c = item[0], item[1], item[2]
@@ -150,9 +201,12 @@ def ternary_svg(points, labels=("A", "B", "C"), title="",
         else:
             raise ValueError("每个点至少要有 3 个分量")
         x, y = to_xy(float(a), float(b), float(c))
-        col = colors[idx % len(colors)]
-        out.append('<circle cx="%.2f" cy="%.2f" r="3.2" fill="%s" stroke="#fff" '
-                   'stroke-width="0.6"/>' % (x, y, col))
+        # Colour must carry meaning: never imply a group based on row order.
+        if groups is None and apex_colors:
+            out.append('<circle cx="%.2f" cy="%.2f" r="3.2" fill="%s" stroke="#fff" '
+                       'stroke-width="0.6"/>' % (x, y, colors[idx % len(colors)]))
+        else:
+            out.append(symbol(x, y, names.index(groups[idx]) if names else 0))
         if lab:
             out.append(_text(x + 5, y - 4, lab, font_size * 0.9, "start"))
     out.append("</svg>")

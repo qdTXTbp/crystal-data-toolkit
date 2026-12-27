@@ -437,7 +437,7 @@ class _PlsDialogState extends State<PlsDialog> {
     final model = source ?? widget.parent!['data'][plsOp];
     final signal = _signals[_signal]!;
     final transform = {
-      'none': tr('无', 'None'), 'snv': 'SNV', 'linear': tr('两端连线扣底', 'Endpoint baseline')
+      'none': tr('无', 'None'), 'snv': 'SNV', 'linear': tr('扣除端点连线', 'Endpoint baseline')
     }[_transform];
     final unit = _fields['unit'];
     final standards = _fixed.values.where((v) => v['role'] == 'standard').length;
@@ -497,8 +497,8 @@ class _PlsDialogState extends State<PlsDialog> {
         _field('hi', tr('上限 ($_axis)', 'Upper limit ($_axis)')),
         _field('points', tr('网格点数 5–4096', 'Grid points 5–4096')),
         _select('transform', tr('谱预处理', 'Pretreatment'), _transform, {
-          'none': tr('不处理', 'None'), 'snv': tr('标准正态变量 SNV', 'SNV'),
-          'linear': tr('两端连线扣底', 'Endpoint baseline')}, (v) => _transform = v),
+          'none': tr('不处理', 'None'), 'snv': tr('标准正态变量变换（SNV）', 'SNV'),
+          'linear': tr('扣除端点连线', 'Endpoint baseline')}, (v) => _transform = v),
         _field('components', tr('潜变量数 1–12', 'Components 1–12')),
         _field('folds', tr('分组交叉验证折数 2–10', 'Grouped folds 2–10')),
         _field('tolerance_pct', tr('质控容差 ± %', 'QC recovery ± %')),

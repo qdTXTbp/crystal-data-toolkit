@@ -110,12 +110,15 @@ def steps(width, height):
         step("supercell", "geometry", "晶面、超胞与切片"),
         step("repeat", ["input", "a", "2"]),
         step("expanded", "apply", "2 × 1 × 1"),
+        step("perspective", "perspective"),
         step("pan", "tool-pan"),
         step("moved", ["move", 33, -21]),
         step("angle", "tool-angle"),
         step("a", ["site", 0]),
         step("b", ["site", 1]),
         step("abc", ["site", 2]),
+        step("orthogonal", "perspective"),
+        step("restored", "perspective"),
         step("pinned", "pin"),
         step("torsion", "tool-dihedral"),
         step("first", ["site", 0]),
@@ -145,6 +148,7 @@ def prepare(stage, override=None, expert=False):
     names = ["AssetManifest.bin", "FontManifest.json", "NativeAssetsManifest.json", "NOTICES.Z",
              "assets/logo.png", "fonts/MaterialIcons-Regular.otf", "shaders/ink_sparkle.frag",
              "shaders/stretch_effect.frag"]
+    names += [p.relative_to(assets).as_posix() for p in sorted((assets / "assets/fonts").glob("*"))]
     for name in names:
         source = assets/name
         if source.resolve(strict=True) != source:
@@ -211,6 +215,13 @@ def verify(folder):
     check(len(snapshots) == len(cases) and all(r["ready"] for r in snapshots.values()), "Missing model")
     check(snapshots["expanded"]["sites"] == 8, "Supercell")
     check(snapshots["moved"]["camera"]["pan_x"] > 0, "Pan")
+    check(snapshots["expanded"]["camera"]["perspective"] is False, "Default orthographic")
+    check(snapshots["perspective"]["camera"]["perspective"] is True, "Perspective enabled")
+    for key, perspective in (("abc", True), ("orthogonal", False), ("restored", True)):
+        snap = snapshots[key]
+        check(snap["camera"] == {**snapshots["moved"]["camera"], "perspective": perspective}, key+" pose")
+        check(snap["metrics"] == snapshots["abc"]["metrics"] and snap["picks"] == [0, 1, 2],
+              key+" consistent angle, picks and distances")
     check(isclose(snapshots["abc"]["metrics"]["A–B–C (°)"], 90), "Angle")
     check(snapshots["undo"]["picks"] == [0, 1, 2] and snapshots["undo"]["paths"] == [[0, 1, 2]], "Undo")
     for key, mode in (("table", "atoms"), ("projection", "projection"), ("archived", "space")):

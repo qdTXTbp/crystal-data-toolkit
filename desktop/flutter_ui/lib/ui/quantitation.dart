@@ -59,9 +59,16 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
   late int _channel;
   String _filter = '';
   final _input = ModelInputFocus();
+  final _bounds = {
+    'lo': TextEditingController(),
+    'hi': TextEditingController(),
+  };
 
   @override
   void dispose() {
+    for (final field in _bounds.values) {
+      field.dispose();
+    }
     _input.dispose();
     super.dispose();
   }
@@ -136,6 +143,9 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         if(draft['roles'][id]!=null)_role[id]=draft['roles'][id];
         if(draft['levels'][id]!=null)_concentration[id]=draft['levels'][id];
       }
+    }
+    for (final entry in _bounds.entries) {
+      entry.value.text = _fields[entry.key]!;
     }
   }
 
@@ -377,7 +387,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       child: TextFormField(
           key: ValueKey('quant-$id'),
           focusNode: _input.field(id),
-          initialValue: _fields[id],
+          controller: _bounds[id],
+          initialValue: _bounds.containsKey(id) ? null : _fields[id],
           decoration: InputDecoration(labelText: label, hintText: hint),
           onChanged: (v) => _edit(() => _fields[id] = v)));
 
@@ -415,8 +426,9 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     final signal = i < signals.length
         ? signals[i]['signal']
         : meta['conditions']?['intensity_unit'];
-    return [channels[i], if (signal != null && signal != '') signal]
-        .join(' · ');
+    final name = channels[i].toString().trim();
+    final detail = signal?.toString().trim() ?? '';
+    return detail.isEmpty || name == detail ? name : '$name · $detail';
   }
 
   String _assignmentGuide(Map recipe) {
@@ -525,8 +537,25 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
       ]),
       const SizedBox(height: 14),
       if (range is List && range.length == 2)
-        Text(tr('当前谱范围', 'Current spectrum') +
-            '  ${range[0]} – ${range[1]} $_axis'),
+        Wrap(
+          spacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(tr('当前谱范围', 'Current spectrum') +
+                '  ${range[0]} – ${range[1]} $_axis'),
+            if (range case [num lo, num hi]
+                when lo.isFinite && hi.isFinite && lo < hi)
+              TextButton.icon(
+                key: const ValueKey('quant-use-range'),
+                icon: const Icon(Icons.horizontal_distribute, size: 18),
+                label: Text(tr('填入当前谱范围', 'Use current spectrum range')),
+                onPressed: () => _edit(() {
+                  _bounds['lo']!.text = _fields['lo'] = lo.toString();
+                  _bounds['hi']!.text = _fields['hi'] = hi.toString();
+                }),
+              ),
+          ],
+        ),
       if (_signal == 'percent' || _signal == 'fraction')
         Text(tr('透过率先转换为吸光度，再提取特征。',
             'Transmittance is converted to absorbance before extraction.')),
@@ -544,10 +573,11 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
     final range = a['metadata']?['range'];
     final conditions = a['metadata']?['conditions'] ?? const {};
     final info = [
-      _channelName(a, _channel),
+      '${tr("通道", "Channel")} ${_channel + 1} · ${_channelName(a, _channel)}',
       if (range is List && range.length == 2)
         '${range[0]} – ${range[1]} $_axis',
-      if (conditions['path_mm'] != null) '${conditions['path_mm']} mm',
+      if (conditions['path_mm'] != null)
+        '${tr("光程", "Path")} ${conditions["path_mm"]} mm',
       if (conditions['instrument'] != null) conditions['instrument'],
       if (conditions['integration_s'] != null)
         "${conditions['integration_s']} s",
@@ -641,8 +671,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
                                 'Blanks and standards are fixed. Add QC or unknowns. Prior unknowns may only stay unknown.'))
                           else if (widget.recipe case final Map recipe)
                             Text(_assignmentGuide(recipe))
-                          else Text(tr('至少 3 个标准浓度。空白取平均响应后扣除，质控浓度须在标定范围内。',
-                              'Use at least 3 standard levels. The mean blank is subtracted. QC must fall within the calibration range.')),
+                          else Text(tr('至少 3 个不同的标准浓度。空白取平均响应后扣除，质控浓度须在标定范围内。',
+                              'Use at least 3 distinct standard levels. The mean blank is subtracted. QC must fall within the calibration range.')),
                           Text(tr('缺少合格质控样或超出范围时，未知样不报告定量值。',
                               'Unknowns require passing QC and must be in range.')),
                           const Divider()
@@ -718,8 +748,8 @@ class _QuantitationDialogState extends State<QuantitationDialog> {
         child: Dialog(
             insetPadding: const EdgeInsets.all(14),
             child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(maxWidth: 820, maxHeight: 690),
+                constraints: BoxConstraints(
+                    maxWidth: _step == 2 ? 1160 : 820, maxHeight: 690),
                 child: Padding(
                     padding: const EdgeInsets.all(20),
                     child: Column(
@@ -880,7 +910,9 @@ class QuantitationTable extends StatelessWidget {
       'predicted': tr('反算 ($unit)', 'Estimate ($unit)'),
       'reference': tr('标称 ($unit)', 'Reference ($unit)'),
       'recovery_pct': tr('回收率 (%)', 'Recovery (%)'),
-      'uncertainty': tr('不确定度 ($unit)', 'Uncertainty ($unit)'),
+      'uncertainty': method['inverse_stats'] is Map
+          ? tr('反算标准误 ($unit)', 'Estimate SE ($unit)')
+          : tr('不确定度 ($unit)', 'Uncertainty ($unit)'),
       'response': tr('响应 ($responseUnit)', 'Response ($responseUnit)'),
       'residual': tr('残差 ($responseUnit)', 'Residual ($responseUnit)'),
     };
@@ -922,15 +954,45 @@ class QuantitationTable extends StatelessWidget {
                 '   ·   ' +
             tr('空白均值', 'Mean blank') +
             '  ${method["blank_count"] == 0 ? "—" : display("", method["blank_mean"])} $responseUnit'),
-      SelectableText([
+      Wrap(spacing: 16, children: [
         for (final item in metricLabels.entries)
           if (metrics.containsKey(item.key))
-            '${item.value} ${display(item.key, metrics[item.key])}'
-      ].join('  ·  ')),
-      RecordTable(rows: [
-        for (final row in data['rows'] ?? const [])
-          {for (final e in columns.entries) e.value: display(e.key, row[e.key])}
+            SelectableText('${item.value} ${display(item.key, metrics[item.key])}'),
       ]),
+      LayoutBuilder(builder: (context, box) {
+        final rows = [
+          for (final row in data['rows'] ?? const [])
+            {for (final key in columns.keys) key: display(key, row[key])},
+        ];
+        final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+        // Keep each sample beside its residual when the full table cannot fit.
+        if (rows.isNotEmpty && box.maxWidth < (english ? 1120 : 1000) * scale) {
+          return Column(
+            key: const ValueKey('quant-compact-rows'),
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              for (final row in rows) ...[
+                const Divider(),
+                Wrap(spacing: 12, children: [
+                  for (final value in [row['name'], row['role'], row['status']])
+                    if (value != null)
+                      SelectableText(value.toString(),
+                          style: Theme.of(context).textTheme.titleSmall),
+                ]),
+                Wrap(spacing: 16, children: [
+                  for (final field in columns.entries.skip(3))
+                    if (row[field.key] != null)
+                      SelectableText('${field.value}  ${row[field.key]}'),
+                ]),
+              ],
+            ],
+          );
+        }
+        return RecordTable(rows: [
+          for (final row in rows)
+            {for (final field in columns.entries) field.value: row[field.key]},
+        ]);
+      }),
       if (method['model_sha256'] case final String hash)
         SelectableText(tr('模型 SHA-256', 'Model SHA-256') + '  $hash',
             style: Theme.of(context).textTheme.bodySmall),

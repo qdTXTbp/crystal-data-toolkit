@@ -51,27 +51,34 @@ extension StudioMicro on ProjectsState {
 
   Widget _microInspector(Map<String, dynamic> asset, Widget info) {
     final d = _microDocument(asset);
-    return MicroStudioInspector(
-        key: ObjectKey(d),
-        doc: d,
-        english: widget.english,
-        run: _hub.run,
-        openRelated: (file) {
-          if (!_microCurrent(d)) return;
-          final source = _source(file['id']);
-          if (source == null ||
-              source['sha256'] != file['sha256'] ||
-              source['kind'] != file['kind']) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-                content: Text(_t('关联原件缺失或版本不符，请检查该样品的原件记录。',
-                    'The linked source is missing or changed. Check this sample.'))));
-            return;
-          }
-          _chooseFile(source['id']);
-        },
-        info: info,
-        archive: () => _archiveMicro(d),
-        discard: () => _discardMicro(d));
+    // The shared inspector is reparented with a GlobalKey when it moves
+    // between the drawer and dock. Recheck after the frame has laid out,
+    // even when the two panels happen to have the same width.
+    return LayoutBuilder(builder: (ctx, _) {
+      MediaQuery.sizeOf(ctx);
+      return MicroStudioInspector(
+          showEditorActions: _frame.currentState?.rightVisible != true,
+          key: ObjectKey(d),
+          doc: d,
+          english: widget.english,
+          run: _hub.run,
+          openRelated: (file) {
+            if (!_microCurrent(d)) return;
+            final source = _source(file['id']);
+            if (source == null ||
+                source['sha256'] != file['sha256'] ||
+                source['kind'] != file['kind']) {
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                  content: Text(_t('关联原件缺失或版本不符，请检查该样品的原件记录。',
+                      'The linked source is missing or changed. Check this sample.'))));
+              return;
+            }
+            _chooseFile(source['id']);
+          },
+          info: info,
+          archive: () => _archiveMicro(d),
+          discard: () => _discardMicro(d));
+    });
   }
 
   Future<void> _microCompare(MicroDocument d) async {

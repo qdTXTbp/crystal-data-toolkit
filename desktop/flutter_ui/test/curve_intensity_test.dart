@@ -76,7 +76,7 @@ void main() {
               .text,
           isEmpty);
       expect(find.textContaining(reflectionWarning), findsOneWidget);
-      await _tap(t, find.textContaining('$unit · '));
+      await _tap(t, find.textContaining(unit == 'fraction' ? 'T · 透过率（0–1）' : '$unit · '));
       await _tap(t, find.text('确认单位并导入'));
       expect(result()!['conditions'], {'intensity_unit': unit});
     });
@@ -105,6 +105,7 @@ void main() {
   testWidgets('非光学透射测量保留原始手填入口', (t) async {
     final result = await _open(t, kind: 'raman');
     expect(find.textContaining('%R · '), findsNothing);
+    expect(find.textContaining('表头未注明强度单位'), findsOneWidget);
     await _tap(t, find.text('测量条件 · 空白表示未知'));
     await t.enterText(_unit, 'counts');
     await _tap(t, find.text('确认单位并导入'));

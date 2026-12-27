@@ -124,11 +124,13 @@ Map<String, dynamic> measureSnapshot(StructGeometry model, String query) {
   ];
   if (indices.length < 2 ||
       indices.toSet().length != indices.length ||
-      indices.any((i) => i < 0 || i >= model.atoms.length))
+      indices.any((i) => i < 0 || i >= model.pointCount ||
+          (model.isImage(i) && (params['images'] != '1' || model.viewId == null ||
+              params['view'] != model.viewId))))
     throw const FormatException('请重选原子');
   final points = [
     for (final i in indices)
-      [model.atoms[i].x, model.atoms[i].y, model.atoms[i].z]
+      [model.pointAt(i).x, model.pointAt(i).y, model.pointAt(i).z]
   ];
   List<double> sub(List<double> a, List<double> b) =>
       [for (var i = 0; i < 3; i++) a[i] - b[i]];

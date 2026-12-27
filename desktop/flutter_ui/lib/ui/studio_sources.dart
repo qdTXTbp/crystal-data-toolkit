@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'batch_review.dart' show batchOperation;
 import 'command_registry.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 import 'studio_hub.dart';
 import 'sample_browser.dart' show pointOf, runOf;
@@ -39,13 +40,31 @@ class StudioSources extends StatefulWidget {
   State<StudioSources> createState() => _SourcesState();
 }
 
-IconData sourceIcon(String? kind) => switch (kind) {
-      'xrd' => Icons.stacked_line_chart,
-      'structure' || 'gsas_cif' => Icons.view_in_ar_outlined,
-      'table' => Icons.grid_on_outlined,
-      'gem' => Icons.photo_outlined,
-      _ => Icons.show_chart_rounded
-    };
+// The picker, drop preview, sample tree and inspector share one symbol
+// per source type. A document type is distinct from an analysis command.
+const sourceIcons = <String, IconData>{
+  'uvvis': scienceVisibleTrace,
+  'raman': scienceRamanTrace,
+  'ir': scienceInfraredTrace,
+  'xrd': scienceDiffractogram,
+  'structure': scienceCrystalFile,
+  'gsas_cif': scienceRefinementFile,
+  'table': Icons.grid_on_outlined,
+  'gem': Icons.diamond_outlined,
+  'photo': Icons.photo_outlined,
+};
+IconData sourceIcon(String? kind) => sourceIcons[kind] ?? Icons.insert_drive_file_outlined;
+
+/// Missing point/run fields add no distinction to compact entries. Preserve
+/// them in full source details and in the search index for older projects.
+List<String> sourceConditions(Map asset, bool en) {
+  final p = pointOf(asset).trim(), r = runOf(asset).trim();
+  return [
+    if (p.isNotEmpty && p != '未标注') '${en ? 'Point' : '测点'} $p',
+    if (r.isNotEmpty && r != '未标注') '${en ? 'Run' : '测次'} $r',
+  ];
+}
+
 String shortId(Object? value) {
   final s = value?.toString() ?? '';
   return s.length > 8 ? s.substring(0, 8) : s;
@@ -291,13 +310,12 @@ class _SourcesState extends State<StudioSources> {
         if (favorites && !h.stars.contains(mark) && !h.stars.contains(project))
           continue;
         final rows = byFile[key] ?? [];
-        String markLabel(String text) =>
-            text == '未标注' ? t('未标注', 'Unspecified') : text;
-        final info =
-            '${markLabel(pointOf(asset))} / ${markLabel(runOf(asset))} · ${shortId(key)}';
+        final info = [...sourceConditions(asset, h.en), shortId(key)].join(' · ');
+        final legacy = '${pointOf(asset)} / ${runOf(asset)}';
         final fileMatch = match(asset['name']) ||
             match(key) ||
             match(info) ||
+            match(legacy) || match(legacy.replaceAll('未标注','Unspecified')) ||
             match(asset['kind']) ||
             match(sample['name']);
         final found = rows
@@ -364,7 +382,7 @@ class _SourcesState extends State<StudioSources> {
                           }),
                     contentPadding: const EdgeInsets.symmetric(
                         vertical: 7, horizontal: 6)))),
-        tiny(t('新建样品', 'New sample'), Icons.add_box_outlined,
+        if (widget.active != null) tiny(t('新建样品', 'New sample'), commandIcon('sample.new'),
             () => h.run('sample.new')),
       ]),
       if (widget.checked.isNotEmpty)
@@ -401,10 +419,10 @@ class StudioWelcome extends StatelessWidget {
       {super.key,
       required this.hub,
       required this.hasSample,
-      required this.resume});
+      required this.canResume});
   final StudioHub hub;
   final bool hasSample;
-  final VoidCallback resume;
+  final bool canResume;
   @override
   Widget build(BuildContext context) {
     final h = hub;
@@ -444,8 +462,8 @@ class StudioWelcome extends StatelessWidget {
                                           fontSize: 21,
                                           fontWeight: FontWeight.w700)),
                                   Text(
-                                      t('原件只读。预览后应用到草稿，归档时保存新版本。',
-                                          'Sources stay read-only. Preview, apply to a draft, then archive a new version.'),
+                                      t('点“导入数据”添加到样品。原件只读，归档生成新版本。',
+                                          'Use Import to add files to a sample. Sources stay read-only. Archive saves a new version.'),
                                       style: TextStyle(
                                           fontSize: 13,
                                           color: c.onSurfaceVariant)),
@@ -460,28 +478,23 @@ class StudioWelcome extends StatelessWidget {
                               for (final (key, icon, title, hint, action) in [
                                 (
                                   'open',
-                                  Icons.note_add_outlined,
-                                  hasSample
-                                      ? t('导入本样品', 'Import to sample')
-                                      : t('打开数据', 'Open data'),
-                                  t('光谱、表格、CIF 或衍射数据',
-                                      'Spectra, sheets, CIF or diffraction'),
-                                  () =>
-                                      h.run(hasSample ? 'import' : 'quick.add')
+                                  commandIcon('quick.add'),
+                                  t('快速打开文件', 'Quick open'),
+                                  t('临时查看，不加入样品',
+                                      'Inspect files outside the sample library'),
+                                  () => h.run('quick.add')
                                 ),
                                 (
                                   'create',
-                                  Icons.create_new_folder_outlined,
-                                  t('新建或打开样品', 'New or open sample'),
+                                  commandIcon('sample.new'),
+                                  t('新建样品', 'New sample'),
                                   t('关联不同测点、实验和分析结果',
                                       'Connect points, experiments and results'),
-                                  () => h.run(hasSample
-                                      ? 'sample.resume'
-                                      : 'sample.new')
+                                  () => h.run('sample.new')
                                 ),
                                 (
                                   'demo',
-                                  Icons.multiline_chart,
+                                  commandIcon('example.raman'),
                                   t('打开拉曼示例', 'Open Raman example'),
                                   t('30 秒看图 · 5 分钟完成峰表',
                                       '30 s to view · 5 min to a peak table'),
@@ -489,11 +502,11 @@ class StudioWelcome extends StatelessWidget {
                                 ),
                                 (
                                   'resume',
-                                  Icons.restore,
-                                  t('恢复上次工作', 'Resume your work'),
-                                  t('文档、草稿和独立备份',
-                                      'Documents, drafts and backups'),
-                                  resume
+                                  commandIcon(canResume ? 'sample.resume' : 'sample.restore'),
+                                  canResume ? t('打开已有样品', 'Open a sample') : t('从备份恢复', 'Restore a backup'),
+                                  canResume ? t('从列表中选择样品，继续上次工作',
+                                      'Choose a sample to continue where you left off') : t('选择备份文件，恢复到独立目录', 'Choose a backup to restore in a separate folder'),
+                                  () => h.run(canResume ? 'sample.resume' : 'sample.restore')
                                 ),
                               ])
                                 SizedBox(
@@ -548,12 +561,8 @@ class StudioWelcome extends StatelessWidget {
                           }),
                           const SizedBox(height: 14),
                           Wrap(spacing: 8, children: [
-                            for (final (key, icon) in [
-                              ('example.xrd', Icons.view_in_ar_outlined),
-                              ('example.gem', Icons.diamond_outlined),
-                              ('learn', Icons.school_outlined)
-                            ])
-                              StudioAction(commandById(key).label(h.en), icon,
+                            for (final key in ['example.xrd','example.gem','learn'])
+                              StudioAction(commandById(key).label(h.en), commandIcon(key),
                                   () => h.run(key))
                           ])
                         ])))));

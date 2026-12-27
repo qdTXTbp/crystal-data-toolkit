@@ -1,4 +1,15 @@
-"""Offline synthetic files shared by the release package and optional learning materials."""
+"""Offline teaching files shared by the release and optional learning materials."""
+
+# Synthetic figures use the same source files as the interactive walks.
+# The one public reference includes its original COD 1527410 notice.
+PAPER_INPUTS = (
+    "silicon.cif", "堇青石.cif", "phase-4.cif", "phase-5.cif", "synthetic-xrd.csv",
+    "ternary.csv", "micro.png", "grid.csv", "point-1.csv", "point-2.csv", "scan.csv",
+    "synthetic-raman.csv", "synthetic-transmittance.csv",
+    *(f"angle-{angle}.csv" for angle in range(0, 360, 30)),
+    "00-空白.csv", "01-标准1.csv", "02-标准2.csv", "03-标准3.csv", "04-标准4.5.csv",
+    "05-标准6.csv", "06-质控4.csv", "07-未知.csv",
+)
 
 FILES = (
     "宝石双表-合成练习.xlsx",
@@ -14,9 +25,12 @@ FILES = (
     "仪器状态/04-离线.json", "仪器状态/05-未知.json", "仪器状态/06-型号不符.json",
     "外标复用/qc_A.csv", "外标复用/qc_B.csv", "外标复用/qc_edge.csv", "外标复用/u_A.csv",
     "外标复用/u_B.csv", "外标复用/u_high.csv", "整批定量/QC2.csv", "整批定量/QC5.csv",
-    "整批定量/U35.csv", "整批定量/QC2_fail.csv", "整批定量/U425.csv")
+    "整批定量/U35.csv", "整批定量/QC2_fail.csv", "整批定量/U425.csv",
+    *("论文制图/"+name for name in PAPER_INPUTS))
 
 TASKS = (
+    ("paper", "按《论文制图实操》从硅晶体位点表起步。堇青石为公开结构 COD 1527410，其余为教学文件。",
+     "Follow the publication walkthrough, starting with silicon sites. Cordierite is COD 1527410. Other files are teaching examples."),
     ("xlsx", "按普通表格导入两张工作表，按同一编号核对折射率与相对密度。",
      "Import both sheets as tables and match refractive indices with relative density by sample ID."),
     ("gsas", "将三份文件放入同一样品，在「GSAS-II 交换」核对两相质量分数的单位。",
@@ -48,9 +62,9 @@ def install(folder, check):
     source = source_root()
     target = folder / "示例工程"
     target.mkdir()
-    lines = ["合成练习 · Synthetic examples", "仅供学习。请在副本中练习。Use a copy for practice.", ""]
+    lines = ["教学练习 · Practice examples", "仅供学习。请在副本中练习。Use a copy for practice.", ""]
     for index, (key, cn, en) in enumerate(TASKS, 1):
-        prefix = {"xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
+        prefix = {"paper":"论文制图/", "xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
                   "opus":"OPUS-", "jcamp":"JCAMP-", "jasco":"JASCO-"}[key]
         lines.extend([f"{index}. {cn}", en, *["    "+n for n in FILES if n.startswith(prefix)], ""])
     lines.append("文件摘要 · SHA-256")

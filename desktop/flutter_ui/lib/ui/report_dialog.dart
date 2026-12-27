@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'scientific_labels.dart';
 import 'figure_panels.dart';
 import 'print_proof.dart';
 import 'report_frame.dart';
@@ -22,7 +23,7 @@ const reportOps = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
-  'sites': '分数坐标及占位',
+  'sites': '分数坐标与占位率',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',
@@ -106,7 +107,7 @@ class ReportDialog extends StatefulWidget {
 class _ReportState extends State<ReportDialog> {
   bool get en => widget.english;
   String t(String cn, String english) => en ? english : cn;
-  String gemLabel(String key) => en ? _gemEn[key] ?? key : key;
+  String gemLabel(String key) => en ? _gemEn[key] ?? key : gemFieldName(key);
   String get axis {
     final items = widget.source['items'];
     if (!widget.single &&
@@ -670,7 +671,7 @@ class _ReportState extends State<ReportDialog> {
                               'Closed interval [$lo, $hi] in source X-axis units.')),
                         if (op == 'gem')
                           Text(
-                              t('统计指标　$field', 'Measure · ${gemLabel(field)}')),
+                              t('统计指标　${gemFieldName(field)}', 'Measure · ${gemLabel(field)}')),
                         Text(t('沿用已保存的输出节点。如需更改，请返回工作流保存新版本。',
                             'Using saved output nodes. To change settings, return to the workflow and save a new version.'))
                       ] else
@@ -739,7 +740,7 @@ class _ReportState extends State<ReportDialog> {
                                         ? t('质控', 'QC')
                                         : t('未知样', 'Unknown'),
                                     if (q['operation'] == 'pls')
-                                      t('实物组', 'Physical group'): r['group'],
+                                      t('材料组', 'Material group'): r['group'],
                                     t('参考 (${q["unit"]})',
                                             'Reference (${q["unit"]})'):
                                         r['reference'],

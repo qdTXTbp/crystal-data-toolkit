@@ -8,7 +8,7 @@ import math
 
 import jws2csv as J
 
-from .core import cif_path
+from .core import structure_locked
 
 try:
     import structurelib
@@ -21,18 +21,29 @@ def _model():
     return current_model()
 
 
+@structure_locked
 def measure(q):
     idx = []
     for key in ("i", "j", "k", "l"):
         raw = q.get(key, [None])[0]
         if raw not in (None, ""):
-            idx.append(int(float(raw)))
+            value = float(raw)
+            if not value.is_integer():
+                raise ValueError("请重新选择原子。")
+            idx.append(int(value))
     if len(idx) < 2:
         raise ValueError("至少要两个原子")
     from .structure_display import check_view
     model = _model()
     check_view(model, q)
     atoms = model.get("atoms") or []
+    # Additional indices are accepted only for the exact displayed model.
+    # Never take coordinates, translations or an unrestricted offset from a client.
+    if (any(i >= len(atoms) for i in idx) and q.get("images") == ["1"] and
+            q.get("view") and "cell_matrix" in model):
+        images = structurelib.periodic_neighbours(structurelib.polyhedra(model))
+        atoms = atoms + [dict(element=nb["element"], cart=nb["pos"],
+                              image_of=nb["index"], shift=nb["shift"]) for nb in images]
     pts = []
     labels = []
     for i in idx:
@@ -41,7 +52,8 @@ def measure(q):
         a = atoms[i]
         cart = a.get("cart") or [0, 0, 0]
         pts.append([float(v) for v in cart])
-        labels.append("%s#%d" % (a.get("element", "?"), i))
+        labels.append("%s#%d" % (a.get("element", "?"), a.get("image_of", i)) +
+                      (f" {a['shift']}" if "image_of" in a else ""))
     out = {"atoms": labels}
 
     def dist(p, q2):

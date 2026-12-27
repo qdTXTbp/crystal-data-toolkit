@@ -40,7 +40,7 @@ class _GeometryDialogState extends State<_GeometryDialog> {
       for (final item in values.take(6)) int.tryParse(item.text.trim())
     ];
     if (ints.any((v) => v == null)) {
-      fail(t('晶面与复制数必须为整数。', 'Use integers for indices and repeats.'));
+      fail(t('晶面指数和各轴的复制次数必须为整数。', 'Use integers for indices and repeats.'));
       return;
     }
     final hkl = ints.take(3).cast<int>().toList(),

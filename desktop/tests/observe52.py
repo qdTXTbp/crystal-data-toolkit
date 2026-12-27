@@ -47,9 +47,15 @@ def save(path, data):
         stream.write("\n")
 
 
+def studio_candidate(name):
+    """Keep the historical v5.2.0 comparison and the reviewed v5.2.2 release."""
+    return re.fullmatch(r"candidate-v5\.2\.(?:0|2)-[\w-]+", name) is not None
+
+
 def extract(stage, candidate, sums):
     if (candidate.parent != ROOT.parent / "_desktop_build" or candidate.resolve() != candidate
-            or not re.fullmatch(r"candidate-v5\.[12]\.0-[\w-]+", candidate.name)):
+            or not (re.fullmatch(r"candidate-v5\.1\.0-[\w-]+", candidate.name)
+                    or studio_candidate(candidate.name))):
         raise ValueError("Expected an absolute local v5.1/5.2 build candidate")
     manifest = candidate / "SHA256SUMS.txt"
     if not re.fullmatch("[0-9a-f]{64}", sums) or digest(manifest) != sums:
@@ -96,7 +102,10 @@ def prepare_ui(stage, baseline):
     # flutter_tester uses Windows fonts here. The normal 'flutter test' command
     # forces Ahem, rendering unthemed chart axis labels as solid blocks.
     from observe52_scene import DRIVER
-    (ui / "driver.dart").write_text(DRIVER, encoding="utf8")
+    code = DRIVER
+    if baseline:
+        code = "\n".join(line for line in code.splitlines() if 'DesktopLocale.' not in line)
+    (ui / "driver.dart").write_text(code, encoding="utf8")
     files = sorted((ui / "lib").rglob("*.dart"))
     summary = hashlib.sha256("".join(
         f"{p.relative_to(ui).as_posix()} {digest(p)}\n" for p in files).encode()).hexdigest()
@@ -108,6 +117,9 @@ def prepare_ui(stage, baseline):
         sdk = Path(urlsplit(config["flutterRoot"]).path.lstrip("/"))
         assets = ui / "test_assets"
         shutil.copytree(stage / DIST / "data/flutter_assets", assets)
+        bundled = assets / "assets/fonts"
+        if not bundled.exists():
+            shutil.copytree(ROOT / "flutter_ui/assets/fonts", bundled)
         font = sdk / "bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
         target = assets / "fonts/MaterialIcons-Regular.otf"
         icons = dict(bundle=digest(target), sdk=digest(font))
@@ -205,7 +217,7 @@ def child(label, name):
                 origin["server"] != digest(stage / DIST / "CrystalServer/CrystalServer.exe") or
                 origin["app_so"] != digest(stage / DIST / "data/app.so")):
             raise RuntimeError("Staged application changed")
-        studio = origin["candidate"].startswith("candidate-v5.2.0-")
+        studio = studio_candidate(origin["candidate"])
         if name != "native" and not studio:
             raise RuntimeError("WM_DROPFILES is tested only on v5.2")
         output = run_native(label, app, folder / "store", env, studio=studio, drop=name != "native")
@@ -222,12 +234,13 @@ def main():
     parser.add_argument("--pages",action="store_true",help="All Standard and Expert page checks (use with --workspace)")
     parser.add_argument("--strict", action="store_true", help="Fail for recorded alerts as well")
     parser.add_argument("--case", action="append", help="Repeat to select cases. --workspace defaults to the two Raman sizes")
-    parser.add_argument("--candidate", type=Path, default=BASE, help="A v5.2.0 candidate for native, single and multi-file drop checks")
+    parser.add_argument("--candidate", type=Path, default=BASE,
+                        help="A v5.2.0 or v5.2.2 candidate for native, single and multi-file drop checks")
     parser.add_argument("--sums-sha256", help="Trusted SHA-256 of the alternate SHA256SUMS.txt")
     args = parser.parse_args()
     baseline = args.candidate == BASE
-    if not baseline and ("-v5.2.0-" not in args.candidate.name or not args.sums_sha256):
-        parser.error("A v5.2.0 comparison needs a candidate path and trusted manifest digest")
+    if not baseline and (not studio_candidate(args.candidate.name) or not args.sums_sha256):
+        parser.error("A v5.2.0 or v5.2.2 comparison needs a candidate path and trusted manifest digest")
     if args.workspace:
         if not baseline:
             parser.error("Use --workspace or --candidate separately")
@@ -250,14 +263,27 @@ def main():
         parser.error("Available cases: " + ", ".join(known))
     stage = Path(tempfile.mkdtemp(prefix="observe52-", dir=BUILD))
     print(stage, flush=True)
-    receipt = extract(stage, args.candidate, SUMS if baseline else args.sums_sha256.lower())
+    if args.workspace:
+        # Only current fixtures and assets belong in a source UI review.
+        # Do not expand an old release or depend on its app icon/font subset.
+        dist = stage / DIST
+        assets = BUILD / "unit_test_assets"
+        shutil.copytree(assets, dist / "data/flutter_assets")
+        for rel in ("示例数据/demo.csv", "docs/示例工程/JCAMP-三谱块.jdx",
+                    "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"):
+            (dist / rel).parent.mkdir(exist_ok=True, parents=True)
+            shutil.copyfile(ROOT / rel, dist / rel)
+        receipt = {"asset_source": "flutter_ui/build/unit_test_assets",
+                   "fonts": digest(assets / "FontManifest.json")}
+    else:
+        receipt = extract(stage, args.candidate, SUMS if baseline else args.sums_sha256.lower())
     receipt.update(utc=datetime.now(timezone.utc).isoformat(), os=sys.getwindowsversion().build)
     if not set(cases).issubset(NATIVE_CASES):
         receipt["ui"] = prepare_ui(stage, baseline and not args.workspace)
     if args.workspace:
         from observe52_current import prepare
         receipt = dict(utc=receipt["utc"], os=receipt["os"], ui=receipt["ui"],
-                       asset_source=receipt["portable_zip"], **prepare(ROOT, stage))
+                       asset_source=receipt["asset_source"], fonts=receipt["fonts"], **prepare(ROOT, stage))
     save(stage / "origin.json", receipt)
     failed, alerts = [], []
     from observe52_verify import inspect, studio

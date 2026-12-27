@@ -172,6 +172,72 @@ class CrystalWorkspace(TestCase):
         with self.assertRaisesRegex(ValueError, "重合"):
             self.run_route("measure", **grid(s), **overlap, picks=[0, 5])
 
+    def test_perspective_is_a_view_setting_only_and_legacy_poses_round_trip(self):
+        scene = self.run_route()
+        old = dict(scene["state"], picks=[0, 1, 2, 3])
+        old["camera"] = {k: v for k, v in old["camera"].items() if k != "perspective"}
+        saved = self.run_route(**grid(scene), state=old)
+        self.assertEqual(saved["state"], old)
+        for value in (False, True):
+            state = dict(old, camera=dict(old["camera"], perspective=value, roll=1.5707963267948966))
+            result = self.run_route(**grid(scene), state=state)
+            self.assertEqual(result["state"], state)
+            self.assertEqual(result["metrics"], saved["metrics"])
+            self.assertEqual(result["geometry"], saved["geometry"])
+        for extra in ({"perspective": 1}, {"perspective": "true"}, {"perspective": None},
+                      {"orthographic": True}, {"pitch": True, "perspective": True},
+                      {"roll": False}, {"roll": 3.15}, {"roll": "0"}, {"roll": None}):
+            with self.subTest(extra=extra), self.assertRaises(ValueError):
+                self.run_route(**grid(scene), state=dict(old, camera={**old["camera"], **extra}))
+
+    def test_paused_measurement_keeps_its_tool_without_changing_geometry_or_metrics(self):
+        scene = self.run_route()
+        legacy = dict(scene["state"], tool="pan", picks=[0, 1])
+        original = self.run_route(**grid(scene), state=legacy)
+        self.assertEqual(original["state"], legacy)
+        self.assertNotIn("paused_tool", original["state"])
+        for navigation in ("select", "pan", "rotate"):
+            for paused in ("distance", "angle", "dihedral"):
+                state = dict(legacy, tool=navigation, paused_tool=paused)
+                restored = self.run_route(**grid(scene), state=state)
+                self.assertEqual(restored["state"], state)
+                self.assertEqual(restored["geometry"], original["geometry"])
+                self.assertEqual(restored["metrics"], original["metrics"])
+
+        state = dict(legacy, paused_tool="dihedral", picks=[0, 1, 2], paths=[[1, 2]])
+        first = self.run_route("archive", **grid(scene), state=state, request_id="pause-1")
+        reopened = self.run_route(**history(first))
+        self.assertEqual(reopened["state"], state)
+        self.assertAlmostEqual(reopened["metrics"]["A–B–C (°)"], 90)
+        self.assertNotIn(crystal.TORSION, reopened["metrics"])
+        resumed = dict(state, tool="dihedral", picks=[0, 1, 2, 3])
+        del resumed["paused_tool"]
+        second = self.run_route("archive", **history(first), **grid(reopened),
+                                state=resumed, request_id="pause-2")
+        after = self.run_route(**history(second))
+        self.assertEqual(after["state"], resumed)
+        self.assertEqual(after["saved_metrics"], reopened["saved_metrics"])
+        self.assertAlmostEqual(after["metrics"][crystal.TORSION], -45)
+
+    def test_paused_tool_checks_navigation_and_point_count_before_saving(self):
+        scene = self.run_route()
+        for name, maximum in (("distance", 2), ("angle", 3), ("dihedral", 4)):
+            for count in range(1, maximum + 1):
+                state = dict(scene["state"], tool="select", paused_tool=name, picks=list(range(count)))
+                self.assertEqual(crystal._settings(state, 5), state)
+        partial = dict(scene["state"], tool="pan", paused_tool="angle", picks=[0, 1])
+        for changes in ({"paused_tool": None}, {"paused_tool": 1}, {"paused_tool": []},
+                        {"paused_tool": ""}, {"paused_tool": "select"}, {"paused_tool": "torsion"},
+                        {"tool": "distance"}, {"tool": "angle"}, {"tool": "dihedral"},
+                        {"picks": []}, {"picks": [0, 1, 2, 3]},
+                        {"picks": [0, 1, 2], "paused_tool": "distance"}):
+            with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, "暂停的测量工具"):
+                self.run_route(**grid(scene), state={**partial, **changes})
+        with self.assertRaisesRegex(ValueError, "暂停的测量工具"):
+            self.run_route("archive", **grid(scene), state=dict(partial, tool="angle"),
+                           request_id="invalid-pause")
+        self.assertEqual(self.db.overview(self.project)["results"], [])
+
     def test_draft_coordinate_proof_archive_publication_and_new_version(self):
         scene = self.run_route(options=dict(hkl=[1, 0, -1], reps=[2, 1, 1]))
         pose = dict(yaw=1.2, pitch=-.4, zoom=2.5, pan_x=-.75, pan_y=.35)

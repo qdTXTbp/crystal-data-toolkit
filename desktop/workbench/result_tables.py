@@ -5,10 +5,10 @@ import re
 
 HEADERS = {
     "segment":"区段","sample":"样品","file":"原件","seed_id":"初始峰序号","shape":"峰型","lorentz_fraction":"洛伦兹宽度占比",
-    "asymmetry":"不对称系数","sigma":"高斯 σ","gamma":"洛伦兹半宽","left_hwhm":"左半宽","right_hwhm":"右半宽",
+    "asymmetry":"不对称系数","sigma":"高斯 σ","gamma":"洛伦兹半高半宽","left_hwhm":"左侧半高半宽","right_hwhm":"右侧半高半宽",
     "raw_y_error":"原始强度不确定度", "peak_id":"峰号", "center":"峰位", "center_err":"峰位 σ", "height":"峰高",
-    "height_err":"峰高 σ", "area":"积分面积", "area_err":"面积 σ", "fwhm":"半高宽",
-    "fwhm_err":"半高宽 σ", "eta":"η", "prominence":"突出度", "raw_y":"原始强度",
+    "height_err":"峰高 σ", "area":"积分面积", "area_err":"面积 σ", "fwhm":"半高全宽",
+    "fwhm_err":"半高全宽 σ", "eta":"η", "prominence":"突出度", "raw_y":"原始强度",
     "two_theta":"2θ (°)", "d":"d (Å)", "rel":"相对强度", "sim":"模拟 2θ (°)",
     "pred":"校正 2θ (°)", "obs":"实测 2θ (°)", "delta":"Δ2θ (°)", "status":"匹配",
     "site_id":"位点号", "label":"标签", "element":"元素", "occupancy":"占位率",
@@ -55,6 +55,9 @@ def headers(data, keys):
                      predicted=f"拟合或预测浓度 ({unit})", residual=f"预测减参考 ({unit})",
                      cv_predicted=f"折外预测浓度 ({unit})", fold="交叉验证折号",
                      recovery_pct="回收率 (%)", distance="归一化距离", status="定量状态")
+    if data.get("absorption_bands"):
+        unit = data["absorption_bands"].get("unit")
+        names[f"半高宽 ({unit})"] = f"半高全宽 ({unit})"
     if data.get("spectral_stats") or data.get("scan"):
         scan=data.get("scan",{})
         if scan:
@@ -62,7 +65,7 @@ def headers(data, keys):
         spec=scan.get("spectral_unit") or ("nm" if "nm" in data.get("axis","") else "cm⁻¹")
         intensity=scan.get("unit") or data.get("spectral_stats",{}).get("unit","")
         for key in ("峰位","半高宽","峰位漂移","峰宽变化","对照窗峰位"):
-            names[key]=key+" ("+spec+")"
+            names[key]=("半高全宽" if key == "半高宽" else key)+" ("+spec+")"
         for key in ("积分面积","窗口面积","对照窗面积"):
             names[key]=key+" ("+intensity+" · "+spec+")"
         for key in ("峰高","对照窗峰高"):
@@ -115,6 +118,8 @@ def matrix(data):
         measurements.update(("x", "y"))
 
     def value(key, raw):
+        if key == "指标" and raw == "半高宽" and "有效 n" in keys and "分组" in keys:
+            return "半高全宽"
         if key == "role" and data.get("pls"):
             return {"standard": "标准样", "test": "独立测试样", "qc": "质控样", "unknown": "未知样"}.get(raw, raw)
         if key == "role" and data.get("quantitation"):
@@ -132,10 +137,27 @@ def matrix(data):
     return headers(data, keys), [[value(k, row.get(k)) for k in keys] for row in records]
 
 
+def coordinate_columns(head):
+    """Return a complete, ordered fractional x / y / z block, or None.
+
+    Match only the publication labels. A generic X/Y scan, a Cartesian
+    measurement and a partial or reordered coordinate selection stay flat.
+    """
+    names = ["分数坐标 " + axis for axis in "xyz"]
+    return next((i for i in range(len(head)-2) if list(head[i:i+3]) == names), None)
+
+
 def html_table(head, rows, digits):
     if not head:
         return ""
-    headings = "".join(f"<th>{escape(h)}</th>" for h in head)
+    start = coordinate_columns(head)
+    if start is None:
+        headings = "".join(f"<th>{escape(h)}</th>" for h in head)
+    else:
+        outer = [f'<th scope="col" rowspan="2">{escape(h)}</th>' for h in head]
+        outer[start:start+3] = ['<th scope="colgroup" colspan="3">分数坐标</th>']
+        inner = ''.join(f'<th scope="col" aria-label="分数坐标 {axis}">{axis}</th>' for axis in "xyz")
+        headings = ''.join(outer) + "</tr><tr>" + inner
     body = "".join("<tr>" + "".join(f"<td>{escape(display(v, digits))}</td>" for v in row)
                    + "</tr>" for row in rows)
     return f"<table><thead><tr>{headings}</tr></thead><tbody>{body}</tbody></table>"
@@ -150,7 +172,10 @@ def report_tables(data, digits):
         from .gem_report import SECTIONS
         for key, title in SECTIONS.items():
             if data.get(key):
-                main += "<h3>"+title+"</h3>"+html_table(*matrix({"rows": data[key]}), digits)
+                head, rows = matrix({"rows": data[key]})
+                if key in ("bands", "band_shifts"):
+                    head = [label.replace("半高宽", "半高全宽") for label in head]
+                main += "<h3>"+title+"</h3>"+html_table(head, rows, digits)
     if data.get("cell_refinement"):
         table=html_table(*matrix({"rows":data["cell_refinement"]["parameters"]}),digits)
         main="<h3>晶胞参数与标准不确定度</h3>"+table+"<h3>逐条反射</h3>"+main

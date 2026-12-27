@@ -182,7 +182,7 @@ extension SampleWorkspace on ProjectsState {
         if (metadata?['axis'] != null)
           '${_t('横轴', 'Axis')}  ${metadata['axis']}',
         if (metadata?['conditions']?['intensity_unit'] != null)
-          '${_t('原信号单位', 'Input signal unit')}  ${metadata['conditions']['intensity_unit']}',
+          '${_t('原信号单位', 'Input signal unit')}  ${signalUnitLabel(metadata['conditions']['intensity_unit'].toString(), widget.english)}',
       ],
       if (doc != null && doc.invalid.isNotEmpty)
         _t('还有未确认的输入。以上为上次确认的数值。',
@@ -212,6 +212,8 @@ extension SampleWorkspace on ProjectsState {
         builder: (ctx, _) {
           _signal(doc);
           final version = _result?['params']?['provenance']?['version'];
+          final savedSheet = active?['kind'] == 'table' &&
+              active?['metadata']?['sheet'] is Map;
           final crumb = [
             if (project != null) ...[
               _t('样品库', 'Library'),
@@ -223,6 +225,8 @@ extension SampleWorkspace on ProjectsState {
                 '${resultOperationLabel(_result!['operation'], _methods, widget.english)} v${version ?? '—'}'
               else if (doc?.fromParent == true)
                 '${_t('预处理', 'Processed')} v${doc!.original!.source['parent_version']} › ${_t('派生编辑', 'New analysis')}'
+              else if (savedSheet)
+                _t('派生版本', 'Derived version')
               else
                 derivedLabel ?? _t('原件', 'Source'),
               if (_kinds.containsKey(active['kind']))
@@ -273,8 +277,7 @@ extension SampleWorkspace on ProjectsState {
               ? StudioWelcome(
                   hub: h,
                   hasSample: project != null,
-                  resume: () =>
-                      h.run(_projects.isEmpty ? 'protect' : 'sample.resume'))
+                  canResume: _projects.isNotEmpty)
               : worksheet
                   ? _worksheet(active)
                   : doc != null
@@ -308,8 +311,12 @@ extension SampleWorkspace on ProjectsState {
                                       run: h.run,
                                       metadata: info);
           final message = h.warning ?? _notice;
-          final toolbar = worksheet && _sheetDock.dirty
-              ? _t('工作表草稿 · 未归档', 'Worksheet draft')
+          final toolbar = worksheet
+              ? _sheetDock.asset == sourceId && _sheetDock.dirty
+                  ? _t('工作表草稿 · 未归档', 'Worksheet draft')
+                  : savedSheet
+                      ? _t('派生表只读 · 修改后另存', 'Read-only version · save edits as new')
+                      : _t('原件只读 · 可另存派生表', 'Read-only source · save a derived table')
               : doc == null
                   ? null
                   : doc.frozen
@@ -318,7 +325,7 @@ extension SampleWorkspace on ProjectsState {
           final status = Material(
               color: Theme.of(context).colorScheme.surface,
               child: Row(children: [
-                StudioAction(_t('任务', 'Tasks'), Icons.task_alt, _openTasks),
+                StudioAction(_t('任务', 'Tasks'), commandIcon('sample.tasks'), _openTasks),
                 const SizedBox(width: 5),
                 Expanded(
                     child: Tooltip(
@@ -356,7 +363,7 @@ extension SampleWorkspace on ProjectsState {
                   StudioAction(
                       _t('取消', 'Cancel'), Icons.cancel_outlined, doc!.cancel),
                 if (project != null)
-                  StudioAction(_t('导出历史', 'Exports'), Icons.output_outlined,
+                  StudioAction(_t('导出历史', 'Exports'), commandIcon('outputs'),
                       () => h.run('outputs')),
                 StudioAction(_t('引导', 'Guide'), Icons.route_outlined,
                     () => h.change(() => h.guide = !h.guide),
@@ -436,6 +443,7 @@ extension SampleWorkspace on ProjectsState {
         dock: _sheetDock,
         english: widget.english,
         inspect: () => _frame.currentState?.showInfo(),
+        onCommand: _hub.run,
         initialView: layout.sheetViews[key],
         pinnedSource: layout.find(layout.pinned)?.asset,
         references: [
@@ -488,7 +496,10 @@ extension SampleWorkspace on ProjectsState {
         _resultView(_result!)
       ]));
     }
+    final guide = _project?['tutorial'];
     return SpectrumView(
+        recommended: guide is Map && _guiding && !_hub.recipe
+            ? _guideTarget(guide, _nextLesson(guide)) : null,
         key: ValueKey((doc.project, doc.key, doc.result)),
         doc: doc,
         english: widget.english,
@@ -618,7 +629,7 @@ extension SampleWorkspace on ProjectsState {
         child: Wrap(spacing: 6, children: [
       for (final (i, key) in commands.indexed)
         StudioAction('${i + 1} · ${commandById(key).label(h.en)}',
-            Icons.chevron_right, () => h.run(key),
+            commandIcon(key), () => h.run(key),
             tip: commandById(key).disabled(commandContext, english: h.en) ??
                 commandById(key).helpText(h.en))
     ]));
@@ -643,7 +654,6 @@ extension SampleWorkspace on ProjectsState {
   }
 
   Widget _assetInspector(Map<String, dynamic> active, Widget info) {
-    final h = _hub;
     final kind = active['kind'];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       StudioHeading(_t('当前对象', 'Selection'), icon: sourceIcon(kind)),
@@ -654,8 +664,8 @@ extension SampleWorkspace on ProjectsState {
           widget.english && kind is String
               ? kindLabel(kind, true)
               : _kinds[kind] ?? kind),
-      StudioValue(_t('测点 · 测次', 'Point · run'),
-          '${_mark(pointOf(active))} / ${_mark(runOf(active))}'),
+      if (sourceConditions(active, widget.english) case final conditions when conditions.isNotEmpty)
+        StudioValue(_t('采集信息', 'Acquisition'), conditions.join(' · ')),
       if (_result != null) ...[
         StudioValue(
             _t('结果', 'Result'),
@@ -663,7 +673,6 @@ extension SampleWorkspace on ProjectsState {
                 _result!['operation'], _methods, widget.english)),
         StudioValue(
             _t('版本', 'Version'), _result!['params']?['provenance']?['version']),
-        StudioAction(_t('返回原件', 'Source'), Icons.reply, () => h.run('source')),
       ],
       const Divider(),
       info,
@@ -711,12 +720,12 @@ extension SampleWorkspace on ProjectsState {
             if (commandById(key).disabled(commandContext) == null || h.expert)
               StudioAction(
                   commandById(key).label(h.en),
-                  groupIcons[commandById(key).group] ?? Icons.arrow_forward,
+                  commandIcon(key),
                   _busy ? null : () => h.run(key),
                   tip: commandById(key)
                           .disabled(commandContext, english: h.en) ??
                       commandById(key).helpText(h.en)),
-          StudioAction(_t('工具箱', 'Tools'), Icons.grid_view_outlined,
+          StudioAction(_t('专业工具', 'Tools'), areaIcons['tools']!,
               () => h.directory(area: 'tools')),
         ]);
     final current = layout.find(layout.active);
@@ -795,7 +804,10 @@ extension SampleWorkspace on ProjectsState {
             else ...[
               if (rec['data']?['site_differences'] case final List rows)
                 SiteDifferences(rows: rows, english: h.en),
-              RecordTable(rows: rec['data']?['rows'] ?? [])
+              if (rec['operation'] == colorOp)
+                ColorCoordinates(rows: rec['data']?['rows'] ?? [])
+              else
+                RecordTable(rows: rec['data']?['rows'] ?? [])
             ]
           ] else
             _resultView(rec),

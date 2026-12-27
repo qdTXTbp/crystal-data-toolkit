@@ -224,7 +224,7 @@ class _FigurePanelsState extends State<FigurePanels> {
         widget.assets.where((a) => a['id'] == r['asset']).firstOrNull;
     final method = widget.methods[r['operation']] ?? r['operation'];
     final v = r['params']?['provenance']?['version'] ?? '?';
-    return '${source?['name'] ?? '项目'} · $method v$v · ${r['created'] ?? ''}';
+    return '${source?['name'] ?? '项目'} · $method v$v';
   }
 
   @override
@@ -662,10 +662,23 @@ class _FigurePanelsState extends State<FigurePanels> {
     ]);
   }
 
+  String tr(String zh, String en) => widget.english ? en : zh;
+
+  String _moveHint(int delta) {
+    if (delta < 0) {
+      return selected == 0
+          ? tr('前移 · 此子图已在首位。', 'Move earlier · Already first.')
+          : tr('前移', 'Move earlier');
+    }
+    return selected == ids.length - 1
+        ? tr('后移 · 此子图已在末位。', 'Move later · Already last.')
+        : tr('后移', 'Move later');
+  }
+
   Widget results() =>
       Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (workflow) const Text('按任务顺序选择原件与分析步骤。单份报告仅可选第 1 项。'),
-        Text('已选 ${ids.length} / 8',
+        Text(tr('已选 ${ids.length} / 8', 'Selected ${ids.length} / 8'),
             style: Theme.of(context).textTheme.titleMedium),
         Wrap(children: [
           for (final (i, id) in ids.indexed)
@@ -677,7 +690,7 @@ class _FigurePanelsState extends State<FigurePanels> {
                     onSelected: (_) => setState(() => selected = i))),
           for (final delta in [-1, 1])
             IconButton(
-                tooltip: delta < 0 ? '前移' : '后移',
+                tooltip: _moveHint(delta),
                 onPressed:
                     selected + delta < 0 || selected + delta >= ids.length
                         ? null
@@ -720,23 +733,69 @@ class _FigurePanelsState extends State<FigurePanels> {
                 }))
       ]);
 
-  Widget proofPage(){
-    String tr(String zh,String en)=>widget.english?en:zh;
-    return ProofFrame(key:page,english:widget.english,title:tr('多子图排版','Multi-panel layout'),
-      summary:'${width.toStringAsFixed(1)} × ${height.toStringAsFixed(1)} mm   ·   $dpi dpi   ·   ${preview==null?
-        tr("拖动子图编辑版面，计算范围不变","Drag panels to arrange the page, without changing data"):tr("预览已锁定","Reviewed layout")}',
-      busy:busy,error:message.isEmpty?null:message,leftName:tr('子图','Panels'),rightName:tr('版面','Layout'),
-      left:Padding(padding:const EdgeInsets.all(8),child:results()),
-      right:Padding(padding:const EdgeInsets.symmetric(horizontal:9),child:settings()),
-      page:preview==null?canvas():ProofImage(bytes:preview!,width:width,english:widget.english),
-      actions:[
-        StudioAction(preview==null?tr('预览排版','Preview'):tr('返回布局','Layout'),Icons.grid_view_outlined,
-          ids.length<2||busy?null:(){if(preview==null){submit(false);}else{edit((){});page.currentState?.showPage();}},
-          key:const Key('plate-preview')),
-        const SizedBox(width:7),
-        StudioAction(tr('导出多子图','Export'),Icons.save_alt_outlined,busy||preview==null?null:()=>submit(true),
-          primary:preview!=null,key:const Key('plate-export'))
-      ]);
+  Widget proofPage() {
+    final selectHint = records.length < 2
+        ? tr('预览需要至少 2 项归档结果。请先归档另一项可排版的结果。',
+            'Preview requires at least 2 results. Archive another compatible result first.')
+        : tr('至少选择 2 项归档结果才能预览。',
+            'Select at least 2 archived results to preview.');
+    final guidance = ids.length < 2
+        ? selectHint
+        : preview == null
+            ? tr('拖动子图编辑版面，计算范围不变。导出前请先预览。',
+                'Drag panels to arrange the layout. Calculation ranges stay unchanged. Preview before exporting.')
+            : tr('已预览。修改版式后请重新预览。',
+                'Preview ready. Preview again after changing the layout.');
+    final blocked = busy
+        ? tr('正在处理版面，请稍候。', 'Processing the layout. Please wait.')
+        : ids.length < 2
+            ? selectHint
+            : null;
+    return ProofFrame(
+        key: page,
+        english: widget.english,
+        title: tr('多子图排版', 'Multi-panel layout'),
+        summary:
+            '$guidance   ·   ${width.toStringAsFixed(1)} × ${height.toStringAsFixed(1)} mm   ·   $dpi dpi',
+        busy: busy,
+        error: message.isEmpty ? null : message,
+        leftName: tr('子图', 'Panels'),
+        rightName: tr('版面', 'Layout'),
+        left: Padding(padding: const EdgeInsets.all(8), child: results()),
+        right: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 9),
+            child: settings()),
+        page: preview == null
+            ? canvas()
+            : ProofImage(
+                bytes: preview!, width: width, english: widget.english),
+        actions: [
+          StudioAction(
+              preview == null ? tr('预览排版', 'Preview') : tr('返回布局', 'Layout'),
+              Icons.grid_view_outlined,
+              ids.length < 2 || busy
+                  ? null
+                  : () {
+                      if (preview == null) {
+                        submit(false);
+                      } else {
+                        edit(() {});
+                        page.currentState?.showPage();
+                      }
+                    },
+              tip: blocked,
+              key: const Key('plate-preview')),
+          const SizedBox(width: 7),
+          StudioAction(tr('导出多子图', 'Export'), Icons.save_alt_outlined,
+              busy || preview == null ? null : () => submit(true),
+              tip: blocked ??
+                  (preview == null
+                      ? tr('请先点击“预览排版”，核对所有子图。',
+                          'Select Preview and check the panels before exporting.')
+                      : null),
+              primary: preview != null,
+              key: const Key('plate-export'))
+        ]);
   }
 
   @override

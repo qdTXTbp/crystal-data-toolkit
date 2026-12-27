@@ -4,7 +4,7 @@ import math
 
 from . import analysis,grid_plots,spectral_bands
 
-METRICS={"position":"峰位","height":"峰高","area":"积分面积","width":"半高宽"}
+METRICS={"position":"峰位","height":"峰高","area":"积分面积","width":"半高全宽"}
 
 
 def read(asset,params):

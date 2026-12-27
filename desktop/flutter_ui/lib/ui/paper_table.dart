@@ -255,7 +255,7 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
             !ids.contains(id))
         .toList();
     return ListView(children: [
-      Text('已选 ${ids.length} / 32 · 首项为当前来源',
+      Text('已选 ${ids.length} / 32 · 首项为当前来源，点击名称可改显示名',
           style: Theme.of(context).textTheme.titleSmall),
       Align(
           alignment: Alignment.centerLeft,
@@ -358,7 +358,7 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
   }
 
   Widget settings() => ListView(children: [
-        const Text('点击列名可改名，原单位保持不变。箭头调整列顺序。'),
+        const Text('点击列名可改名，单位保持不变。按箭头调整列顺序。'),
         Wrap(spacing: 6, children: [
           for (final e in {
             'separate': '分列',
@@ -382,7 +382,11 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
         if (mode == 'sheet')
           const Text('仅合并已设置不确定度的列，按各列格式取位。合并的样品须使用相同规则。')
         else if (mode != 'separate')
-          const Text('合并对应误差列，缺失误差只显示估计值。'),
+          Text(!selected.any((key) => pairedField(columns[key]))
+              ? '未选中可配对的数值列。普通表请将 Y 右侧一列设为误差，再保存派生版本。'
+              : mode == 'bracket'
+                  ? '括号内数字对应末位的不确定度。缺少误差时只显示估计值。'
+                  : '合并对应误差列。缺少误差时只显示估计值。'),
         for (final k in [
           ...selected,
           ...columns.keys.where((k) => !selected.contains(k))
@@ -479,7 +483,10 @@ class _PaperTableDialogState extends State<PaperTableDialog> {
                       style: TextStyle(
                           color: Theme.of(context).colorScheme.error)),
                 Row(children: [
-                  Expanded(child: Text('保存为独立结果，再通过「出版图表」导出。')),
+                  Expanded(
+                      child: Text(preview == null
+                          ? '请先更新预览，核对列名、样品和取位。'
+                          : '保存后在结果页点「出版排版」导出。')),
                   TextButton(
                       onPressed: busy ? null : () => Navigator.pop(context),
                       child: const Text('取消')),

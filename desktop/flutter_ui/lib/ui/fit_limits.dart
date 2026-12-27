@@ -18,7 +18,7 @@ class PeakLimits extends StatefulWidget {
 }
 
 class _PeakLimitsState extends State<PeakLimits> {
-  static const fields = {'center': '峰位', 'height': '峰高', 'fwhm': '半高宽'};
+  static const fields = {'center': '峰位', 'height': '峰高', 'fwhm': '半高全宽'};
   late String shape = widget.row['shape'] ?? 'default';
   late final ratio =
       TextEditingController(text: widget.row['area_ratio']?.toString() ?? '');
@@ -70,7 +70,7 @@ class _PeakLimitsState extends State<PeakLimits> {
           initial > b ||
           (e.key != 'center' && a <= 0)) {
         invalidField = e.key;
-        issue = '${fields[e.key]}上下界需成对填写，包含初值且下限小于上限。峰高与半高宽须为正。';
+        issue = '${fields[e.key]}上下界需成对填写，包含初值且下限小于上限。峰高与半高全宽须为正。';
         return null;
       }
       bounds[e.key] = [a, b];
@@ -120,7 +120,7 @@ class _PeakLimitsState extends State<PeakLimits> {
                             DropdownMenuItem(value: e.key, child: Text(e.value))
                         ],
                         onChanged: (v) => setState(() => shape = v!)),
-                    const Text('不约束的上下界请同时留空。共享半高宽时取各峰允许区间的交集。'),
+                    const Text('不约束的上下界请同时留空。共享半高全宽时取各峰允许区间的交集。'),
                     for (final e in fields.entries) ...[
                       Row(children: [
                         for (int i = 0; i < 2; i++)

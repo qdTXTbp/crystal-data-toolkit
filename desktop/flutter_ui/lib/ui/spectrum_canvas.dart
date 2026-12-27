@@ -1,7 +1,9 @@
 import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import 'spectrum_document.dart';
+import 'scientific_labels.dart';
 
 /// Lines are grouped by physical unit. Differences, residuals and transformed
 /// ordinates get separate panels, always sharing the measured abscissa.
@@ -95,7 +97,7 @@ class _Scale {
 }
 
 class _Lane {
-  _Lane(this.box, this.lines, this.axis) {
+  _Lane(this.box, this.lines, this.axis, {int peaks = 0}) {
     double? a, b;
     for (final line in lines) {
       final trace = line.data;
@@ -115,7 +117,12 @@ class _Lane {
     }
     final extra = (hi - lo) * .09;
     lo -= extra;
-    hi += extra;
+    // A percentage alone left only 7 px above the tallest peak when the
+    // residual lane and data grid were open. Reserve screen space for text.
+    final room = math.min(peaks > 2 ? 39.0 : 24.0, box.height * .36);
+    hi += peaks == 0 || box.height <= room
+        ? extra
+        : math.max(extra, (hi - lo) * room / (box.height - room));
   }
   final paths = <String, Path>{};
   final Rect box;
@@ -128,7 +135,7 @@ class _Lane {
 }
 
 class _Grid {
-  _Grid(Size size, AxisRange span, List<PlotLine> lines, bool reverse) {
+  _Grid(Size size, AxisRange span, List<PlotLine> lines, bool reverse, int peaks) {
     final groups = <int, List<PlotLine>>{};
     for (final line in lines) {
       (groups[line.lane] ??= []).add(line);
@@ -154,7 +161,7 @@ class _Grid {
           ? major
           : (available - major) / (order.length - 1);
       lanes.add(_Lane(Rect.fromLTWH(left, y, axis.viewport.width, height),
-          groups[group]!, axis));
+          groups[group]!, axis, peaks: group == order.first ? peaks : 0));
       y += height + 22;
     }
   }
@@ -214,6 +221,24 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
       return;
     }
     final changed = [...points];
+    if (handle != null && handle! >= changed.length) return;
+    if (doc.mode == 'initial') {
+      if (handle != null && changed[handle!]['fixed'] == true) {
+        doc.notice = widget.english
+            ? 'Uncheck Fix center before moving or removing this peak.'
+            : '该峰的峰位已固定。如需移动或删除，请先取消「固定峰位」。';
+        doc.update();
+        return;
+      }
+      final limit = ((doc.options['max_peaks'] as num?)?.toInt() ?? 4).clamp(1, 8);
+      if (!remove && handle == null && changed.length >= limit) {
+        doc.notice = widget.english
+            ? 'Peak limit reached ($limit). Remove a seed or change the limit.'
+            : '已达到峰数上限（$limit）。请先删除初始峰或调整峰数上限。';
+        doc.update();
+        return;
+      }
+    }
     if (remove) {
       if (handle == null ||
           doc.mode == 'anchors' &&
@@ -235,7 +260,6 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
       }
       changed.sort((a, b) => (a[0] as num).compareTo(b[0]));
     } else {
-      if (handle == null && changed.length >= 8) return;
       if (changed
           .asMap()
           .entries
@@ -244,9 +268,11 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
       final peak = <String, dynamic>{
         'fwhm': width,
         'fixed': false,
+        'height': math.max(.0000001, doc.input.y[index].toDouble()),
+        // Moving a seed edits its centre only. Preserve explicitly adjusted
+        // height, FWHM and any other constraints on this seed.
         if (handle != null) ...Map<String, dynamic>.from(changed[handle!]),
         'center': exact,
-        'height': math.max(.0000001, doc.input.y[index].toDouble()),
       };
       if (handle == null) {
         changed.add(peak);
@@ -291,12 +317,15 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
         final colors = Theme.of(context).colorScheme;
         final reverse = doc.kind == 'ir' &&
             doc.original!.source['direction'] == 'descending';
+        final rows = doc.displayed!.rows;
+        final peaks = rows.isNotEmpty &&
+            (rows.first['center'] is num || rows.first['x'] is num) ? rows.length : 0;
         final stamp =
-            (box.biggest, doc.zoom ?? doc.full, widget.lines, reverse);
+            (box.biggest, doc.zoom ?? doc.full, widget.lines, reverse, peaks);
         if (identity != stamp) {
           identity = stamp;
           cached =
-              _Grid(box.biggest, doc.zoom ?? doc.full, widget.lines, reverse);
+              _Grid(box.biggest, doc.zoom ?? doc.full, widget.lines, reverse, peaks);
         }
         final grid = cached!;
         final axis = grid.axis;
@@ -492,11 +521,11 @@ class _PlotPainter extends CustomPainter {
       final p = TextPainter(
           text: TextSpan(
               text: value,
-              style: TextStyle(
+              style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback,
                   color: ink ?? c.onSurfaceVariant,
                   fontSize: font,
                   fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-                  fontFamily: 'Microsoft YaHei UI',
+
                   fontFeatures: const [FontFeature.tabularFigures()])),
           textDirection: TextDirection.ltr,
           maxLines: 1,
@@ -539,7 +568,7 @@ class _PlotPainter extends CustomPainter {
       final base = lane.lines.first;
       final unit = base.data.unit.isEmpty
           ? (english ? 'unit unconfirmed' : '单位待确认')
-          : base.data.unit;
+          : signalUnitLabel(base.data.unit, english);
       text('${base.label}  /  $unit', r.left, r.top - 10,
           ink: c.onSurface, width: r.width, font: 12, bold: true);
       canvas.save();
@@ -572,7 +601,7 @@ class _PlotPainter extends CustomPainter {
             brush);
       }
       if (lane == grid.lanes.first) {
-        double last = -100;
+        final occupied = <Rect>[];
         for (final row in doc.displayed!.rows) {
           final position = row['center'] ?? row['x'];
           if (position is! num ||
@@ -583,20 +612,46 @@ class _PlotPainter extends CustomPainter {
           final trace = lane.lines.first.data;
           final y = lane.map(trace.y[trace.nearest(position.toDouble())]);
           canvas.drawCircle(Offset(px, y), 3.4, Paint()..color = c.primary);
-          if ((px - last).abs() < 66) continue;
-          text(spectrumNumber(position, 6), px, y - 12,
-              align: .5, ink: c.primary, bold: true, width: 67);
-          last = px;
+          if (r.height < 34 || r.width < 76 || occupied.length >= 96) continue;
+          final value = spectrumNumber(position, 6);
+          final width = math.min(80.0, 6.0 + value.length * 7.5);
+          if (width + 2 > r.width) continue;
+          final x = px.clamp(r.left + width / 2 + 1, r.right - width / 2 - 1).toDouble();
+          final top = math.max(r.top + 9, y - 13);
+          for (var level = 0; level < 3; ++level) {
+            final cy = top - 18 * level;
+            if (cy < r.top + 8 || cy > r.bottom - 8) break;
+            final rect = Rect.fromCenter(center: Offset(x,cy), width: width, height: 17);
+            if (occupied.any(rect.overlaps)) continue;
+            if ((px - x).abs() > 4 || level > 0) {
+              canvas.drawLine(Offset(px, y - 3), Offset(x, cy + 7),
+                  Paint()..color = c.primary..strokeWidth = .8);
+            }
+            canvas.drawRRect(RRect.fromRectAndRadius(rect, const Radius.circular(2)),
+                Paint()..color = c.surface.withValues(alpha: .94));
+            text(value, x, cy, align: .5, ink: c.primary, bold: true, width: width);
+            occupied.add(rect);
+            break;
+          }
         }
         Offset? lastDot;
         for (final (idx, dot) in dots.indexed) {
-          final here = handle == idx && drag != null ? drag! : dot;
+          final fixed = doc.mode == 'initial' &&
+              (doc.options['initial_peaks'] as List)[idx]['fixed'] == true;
+          final here = !fixed && handle == idx && drag != null ? drag! : dot;
           if (lastDot != null && doc.mode == 'anchors')
             canvas.drawLine(lastDot, here, selected);
           if (doc.mode == 'initial')
             canvas.drawLine(Offset(here.dx, r.bottom), here, selected);
-          canvas.drawCircle(here, 6, Paint()..color = c.onSurface);
-          canvas.drawCircle(here, 4, Paint()..color = c.surface);
+          if (fixed) {
+            canvas.drawRect(Rect.fromCenter(center: here, width: 12, height: 12),
+                Paint()..color = c.onSurface);
+            canvas.drawRect(Rect.fromCenter(center: here, width: 8, height: 8),
+                Paint()..color = c.primaryContainer);
+          } else {
+            canvas.drawCircle(here, 6, Paint()..color = c.onSurface);
+            canvas.drawCircle(here, 4, Paint()..color = c.surface);
+          }
           lastDot = here;
         }
       }
@@ -627,7 +682,7 @@ class _PlotPainter extends CustomPainter {
       if (x >= t.x.first && x <= t.x.last) {
         final i = t.nearest(x);
         final caption =
-            '${spectrumNumber(t.x[i])} ${doc.xUnit}   ·   ${spectrumNumber(t.y[i])} ${t.unit}';
+            '${spectrumNumber(t.x[i])} ${doc.xUnit}   ·   ${spectrumNumber(t.y[i])} ${signalUnitLabel(t.unit,english)}';
         final w = math.min(rect.width, math.max(135.0, caption.length * 7.4));
         final left = (hover!.dx + 12 + w > rect.right
                 ? hover!.dx - 12 - w

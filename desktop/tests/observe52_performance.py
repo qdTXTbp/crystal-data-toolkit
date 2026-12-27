@@ -12,7 +12,7 @@ import tempfile
 import uuid
 import zipfile
 
-from observe52 import BASE, BUILD, DIST, ROOT, SUMS, TAG, digest, environment, extract, private, save
+from observe52 import BASE, BUILD, DIST, ROOT, SUMS, TAG, digest, environment, extract, private, save, studio_candidate
 from private_windows import _private_child
 import measure_workspace as launch
 import observe52_small as scaling
@@ -45,7 +45,7 @@ def stage_release(stage, base, *, feedback=False):
     else:
         for name in ("lib", "windows/runner"):
             shutil.copytree(current / name, ui / name)
-        for name in ("assets/logo.png", "pubspec.yaml", "pubspec.lock",
+        for name in (*launch.probe_assets(current), "pubspec.yaml", "pubspec.lock",
                      "windows/CMakeLists.txt", "windows/flutter/CMakeLists.txt",
                      *["test/" + item for item in launch.DRIVER]):
             (ui / name).parent.mkdir(exist_ok=True, parents=True)
@@ -132,8 +132,8 @@ def main():
                         help="v5.2 only, extra isolated warm-click measurement after both trials")
     args = parser.parse_args()
     base = args.candidate == BASE
-    if args.feedback and not args.source and (base or "-v5.2.0-" not in args.candidate.name):
-        parser.error("Use --feedback with --source or a verified v5.2.0 candidate")
+    if args.feedback and not args.source and not studio_candidate(args.candidate.name):
+        parser.error("Use --feedback with --source or a verified v5.2.0 or v5.2.2 candidate")
     if args.source and not base:
         parser.error("Test a source service or a candidate, separately")
     if not base and not args.sums_sha256:

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../theme.dart' show DesktopLocale;
 import 'updates.dart';
 
 const setupPath = '/api/desktop/setup';
@@ -36,6 +37,23 @@ class FirstRunDialog extends StatefulWidget {
 }
 
 class _FirstRunDialogState extends State<FirstRunDialog> {
+  // Keep the scrolling choices together before the fixed footer. A forward
+  // Tab can wrap from the bottom to an item above the visible area (and
+  // Shift+Tab can do the reverse), so reveal whichever edge is clipped.
+  final _tabOrder = WidgetOrderTraversalPolicy(
+      requestFocusCallback: (node, {alignment, alignmentPolicy, curve, duration}) {
+    node.requestFocus();
+    final context = node.context!;
+    final viewport = Scrollable.maybeOf(context, axis: Axis.vertical)
+        ?.context.findRenderObject();
+    if (viewport is! RenderBox) return;
+    final frame = viewport.localToGlobal(Offset.zero) & viewport.size;
+    final item = node.rect;
+    if (item.top < frame.top || item.bottom > frame.bottom) {
+      Scrollable.ensureVisible(context, alignment: item.top < frame.top ? 0 : 1);
+    }
+  });
+
   late bool en = widget.language == 'en';
   int page = 0;
   String track = '';
@@ -241,11 +259,11 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       ]);
 
   String name(String key) => switch (key) {
-        '入门' => tr('入门 · 在谱线上找到两座峰', 'Start with two Raman peaks'),
+        '入门' => tr('入门 · 在谱线上找到两个峰', 'Start with two Raman peaks'),
         '光谱' => tr('光谱 · 基线与拟合', 'Spectroscopy and fitting'),
         '晶体与衍射' => tr('晶体 · 从 CIF 读出晶胞', 'Crystal structure and XRD'),
         '宝石与报告' => tr('宝石 · 写第一条观察记录', 'Gem observations'),
-        '工作流' => tr('工作流 · 连接扣底与寻峰', 'Workflow · Baseline and peak finding'),
+        '工作流' => tr('工作流 · 连接基线校正与寻峰', 'Workflow · Baseline and peak finding'),
         _ => tr('直接进入工作台', 'Open the workspace')
       };
   Widget training() =>
@@ -255,7 +273,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         Text(tr('完成设置后打开所选课程。进入实操时才创建合成教学样品，不会改动科研文件。',
             'Courses open after setup. Practice uses local synthetic samples. Course content is in Chinese.')),
         choice('', Icons.space_dashboard_outlined, name(''),
-            tr('用顶部五个任务入口切换操作，Ctrl+K 搜索工具或课程', 'Use the five task tabs. Ctrl+K finds tools and courses')),
+            tr('左侧切换栏目，Ctrl+K 搜索全部工具和课程', 'Use the sidebar. Ctrl+K searches all tools and courses.')),
         for (final e in {
           '入门': Icons.flag_outlined,
           '光谱': Icons.show_chart,
@@ -392,40 +410,46 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
             onChanged: (v) => setState(() => auto = v))
       ]);
 
-  Widget confirm() =>
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(tr('确认设置', 'Review setup'),
-            style: Theme.of(context).textTheme.titleLarge),
+  Widget confirm() {
+    final components = chosen;
+    final theme = Theme.of(context);
+    Widget detail(IconData icon, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 18, color: theme.colorScheme.onSurfaceVariant),
+          const SizedBox(width: 6),
+          Flexible(child: Text(label, style: theme.textTheme.bodyMedium))
+        ]);
+
+    // Keep the installation decision above the fold on short desktops.
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(tr('确认设置', 'Review setup'), style: theme.textTheme.titleLarge),
+      if (components.isEmpty) Text(tr('不安装额外组件。', 'No optional components.')),
+      if (components.any((p) => online(p)))
+        Text(tr('确认后将联网下载勾选的 RRUFF 数据包并建立本机索引。',
+            'Confirm to download the selected RRUFF archives and index them locally.')),
+      for (final p in components)
         ListTile(
-            leading: const Icon(Icons.language),
-            title: Text(en ? 'English' : '简体中文')),
-        ListTile(
-            leading: const Icon(Icons.school_outlined),
-            title: Text(name(track))),
-        ListTile(
-            leading: const Icon(Icons.update),
-            title: Text(auto
-                ? tr('已开启自动检查', 'Automatic checks on')
-                : tr('仅手动检查更新', 'Manual update checks'))),
-        if (chosen.isEmpty) Text(tr('不安装额外组件。', 'No optional components.')),
-        for (final p in chosen)
-          ListTile(
-              title: Text(title(p)),
-              leading: Icon(online(p)
-                  ? Icons.cloud_download_outlined
-                  : Icons.folder_outlined),
-              subtitle: Text(local[p['key']] ??
-                  (online(p)
-                      ? 'www.rruff.net · ${p["size"]}'
-                      : offlineNotice(p)))),
-        if (chosen.isNotEmpty)
-          SelectableText(chosen.every((p) => p['network'] != true)
-              ? info['study_path'] ?? info['path'] ?? ''
-              : info['path'] ?? ''),
-        if (chosen.any((p) => online(p)))
-          Text(tr('确认后将联网下载勾选的 RRUFF 数据包并建立本机索引。',
-              'Confirm to download the selected RRUFF archives and index them locally.'))
-      ]);
+            title: Text(title(p)),
+            leading: Icon(online(p)
+                ? Icons.cloud_download_outlined
+                : Icons.folder_outlined),
+            subtitle: Text(local[p['key']] ??
+                (online(p) ? 'www.rruff.net · ${p["size"]}' : offlineNotice(p)))),
+      if (components.isNotEmpty)
+        SelectableText(components.every((p) => p['network'] != true)
+            ? info['study_path'] ?? info['path'] ?? ''
+            : info['path'] ?? ''),
+      const Divider(height: 16),
+      Wrap(spacing: 18, runSpacing: 8, children: [
+        detail(Icons.language, en ? 'English' : '简体中文'),
+        detail(Icons.school_outlined, name(track)),
+        detail(Icons.update, auto
+            ? tr('已开启自动检查', 'Automatic checks on')
+            : tr('仅手动检查更新', 'Manual update checks'))
+      ])
+    ]);
+  }
 
   Widget progress() {
     final total = task['total'] ?? 0;
@@ -517,9 +541,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
       Icons.fact_check_outlined,
       repairing ? Icons.playlist_add_check_outlined : Icons.download_outlined
     ][page];
-    return PopScope(
-        canPop: !blocked,
-        child: AlertDialog(
+    final dialog = AlertDialog(
             title:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Row(children: [
@@ -659,6 +681,13 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                           ? tr('完成设置', 'Finish setup')
                           : tr('完成并开始学习', 'Finish and start learning')))
               ]
-            ]));
+            ]);
+    return Localizations.override(
+        context: context,
+        locale: DesktopLocale.resolve(en),
+        delegates: DesktopLocale.delegates,
+        child: PopScope(
+            canPop: !blocked,
+            child: FocusTraversalGroup(policy: _tabOrder, child: dialog)));
   }
 }

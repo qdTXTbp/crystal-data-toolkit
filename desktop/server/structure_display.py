@@ -16,19 +16,25 @@ def color(symbol):
 
 
 def view_id(model):
-    """Bind a pick to the ordered 3D sites that were actually drawn."""
+    """Bind picks and exports to the actual ordered sites and periodic contacts."""
     digest = hashlib.sha256()
     digest.update(repr((model.get("source"), model["cell"])).encode("utf-8"))
     for atom in model["atoms"]:
         digest.update(repr((atom.get("element"), atom.get("label"), atom.get("occ"),
                             atom["cart"])).encode("utf-8"))
+    for bond in model.get("bonds", ()):
+        digest.update(repr((bond["i"], bond["j"], bond.get("shift"), bond.get("image"))).encode("utf-8"))
     return digest.hexdigest()
 
 
-def check_view(model, query):
+def check_view(model, query, *, action="测量"):
+    if "expected_cif" in query:
+        from .core import cif_path
+        if query["expected_cif"] != [cif_path()]:
+            raise ValueError("当前晶体结构已切换，请重新选择 CIF。")
     # Older clients and the PNG fallback do not send a view identifier.
     if "view" in query and query["view"] != [view_id(model)]:
-        raise ValueError("当前晶体已更改，请重新载入结构后再测量。")
+        raise ValueError(f"当前晶体已更改，请重新载入结构后再{action}。")
 
 
 def atom_details(model, index):
@@ -62,10 +68,20 @@ def view_geometry(model, source):
                       "color": color(symbol), "moment": atom.get("moment")})
 
     bonds = [{"i": b["i"], "j": b["j"], "d": b["d"]} for b in model["bonds"] if not b.get("image")]
+    hulls = sl.polyhedra(model)
+    images = []
+    for item in sl.periodic_neighbours(hulls):
+        source_index = item["index"]
+        site = atoms[source_index]
+        shift = item["shift"]
+        x, y, z = relative(item["pos"])
+        images.append(dict(index=len(base) + len(images), source_index=source_index,
+                           shift=list(shift), x=x, y=y, z=z,
+                           frac=[v + d for v, d in zip(site["frac"], shift)]))
     polys = [{"element": p["element"], "centre": p["index"],
               "color": color(p["element"]), "cn": p.get("cn", 0),
-              "faces": [[relative(v) for v in face] for face in p["faces"]]}
-             for p in sl.polyhedra(model)]
+              "edge_masks": p["edge_masks"], "faces": [[relative(v) for v in face] for face in p["faces"]]}
+             for p in hulls]
     axes = model.get("cell_matrix")
     corners = [relative(sl.to_cart(model["cell"], frac))
                for frac in product((0, 1), repeat=3)]
@@ -87,7 +103,7 @@ def view_geometry(model, source):
                                                    "occupancy", "alternatives")}
                           for a in mixed[:12]],
                    warnings=model.get("warnings", []))
-    return {"atoms": atoms, "bonds": bonds, "polys": polys, "name": source,
+    return {"atoms": atoms, "bonds": bonds, "polys": polys, "periodic_sites": images, "name": source,
             "view_id": view_id(model),
             "cell": model["cell"], "cell_corners": corners, "cell_axes": axes,
             "legend": legend, "summary": summary}

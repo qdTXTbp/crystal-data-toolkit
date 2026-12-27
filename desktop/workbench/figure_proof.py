@@ -30,6 +30,56 @@ def _input(row):
     return {k: row[k] for k in ("id", "name", "kind", "sha256", "conditions") if k in row}
 
 
+def _figure_axes(data):
+    """Axes on the actual figure, which may differ from the measured spectrum.
+
+    Keep data.axis as a separate source declaration for provenance and for
+    workflows that need the original integration window.
+    """
+    def labelled(name, unit):
+        return f"{name} ({unit})" if unit else name
+    if q := data.get("quantitation"):
+        return labelled("参考浓度", q.get("unit")), labelled("响应与残差", q.get("response_unit"))
+    if q := data.get("pls"):
+        return labelled("参考浓度", q.get("unit")), labelled("预测浓度与残差", q.get("unit"))
+    if q := data.get("vendor_comparison"):
+        return labelled("厂商读数", q.get("unit")), labelled("本地预测与差值", q.get("unit"))
+    if q := data.get("series_trend"):
+        return q.get("coordinate_label"), q.get("metric_label")
+    if data.get("colorimetry"):
+        return "CIE x, y", "波长 (nm) · T (%)"
+    if data.get("cell_refinement"):
+        return "实测 2θ (°)", "实测 − 计算 (°)"
+    if data.get("section"):
+        return "X (Å)", "Y (Å)"
+    if q := data.get("line_width"):
+        if q.get("mode") == "standard":
+            return "2θ (°)", "FWHM 与残差 (°)"
+        if q.get("mode") == "sample":
+            wh_x, wh_y = ("(4 sin θ)²", "(β cos θ)²") if q.get("power") == 2 else ("4 sin θ", "β cos θ")
+            return f"2θ (°) / {wh_x}", f"Scherrer D (nm) / {wh_y}"
+    if q := data.get("spectral_stats"):
+        if q.get("mode") == "polar":
+            from .spectral_statistics import METRICS
+            metric = q.get("metric") or ""
+            unit = q.get("unit") or ""
+            if metric == "area" and unit and data.get("axis"):
+                unit += "·nm" if "nm" in data["axis"] else "·cm⁻¹"
+            label = METRICS.get(metric, "光谱响应")
+            if not metric.endswith("ratio") and unit:
+                label += f" ({unit})"
+            return "偏振角 (°)", label
+        if q.get("mode") == "pca":
+            axis = data.get("axis") or "光谱横轴"
+            return f"PC1 / {axis} / 记录号", ("PC2 / " if len(q.get("explained") or []) > 1 else "") + "载荷 / 记录号"
+        if q.get("mode") == "bands":
+            unit = ("nm" if "nm" in data["axis"] else "cm⁻¹") if data.get("axis") else None
+            return "记录号", labelled("峰位漂移与半高全宽", unit)
+    workspace = data.get("workspace") or {}
+    return (workspace.get("source", {}).get("x_unit") or data.get("axis"),
+            workspace.get("output_unit") or data.get("ylabel"))
+
+
 def _summary(record):
     data = spectrum_output.desktop_view(record)["data"]
     trace = record["params"].get("provenance", {})
@@ -44,6 +94,7 @@ def _summary(record):
     source = workspace.get("source", {})
     selection = workspace.get("range")
     points = workspace.get("points")
+    plot_x, plot_y = _figure_axes(data)
     limits = data.get("plot_limits") if data.get("sheet_plot") else None
     limits = limits or {}
     # The actual plot axes may cover multiple different grids. Never imply
@@ -56,7 +107,7 @@ def _summary(record):
         summary=data.get("summary", ""), warnings=list(dict.fromkeys(map(str, warnings))),
         inputs=[_input(s) for s in trace.get("inputs", [])], sha256=actual,
         range=selection, points=points, channel=source.get("channel"),
-        x=source.get("x_unit") or data.get("axis"), y=workspace.get("output_unit") or data.get("ylabel"),
+        x=plot_x, y=plot_y,
         limits=limits, rows=len(data.get("rows", [])), axis=data.get("axis"),
         reverse=data.get("axes", {}).get("xReverse") is True,
     )
@@ -207,7 +258,11 @@ class Proof:
             data = figures.package(self.style, self.records, self.overview["id"],
                                    [self.overview["name"]] * len(self.records), preview, ranges)
         else:
-            data = publication.build(self.records[0], self.overview["name"], self.style, preview)
+            table_info = {}
+            data = publication.build(self.records[0], self.overview["name"], self.style, preview,
+                                     table_info=table_info)
+            if preview and table_info:
+                self.summary["table_layout"] = table_info
         if not preview:
             return data
         return dict(self.summary, image=base64.b64encode(data).decode("ascii"), ranges=ranges)

@@ -131,6 +131,7 @@ class _Api extends Api {
   final calls = <Json>[], records = <Json>[];
   final files = [_asset(), _asset('b')];
   bool wrong = false, fail = false;
+  Json? readState;
   Completer<void>? delay;
   @override
   Future<dynamic> getJson(String path) async {
@@ -175,7 +176,8 @@ class _Api extends Api {
       throw ApiError('Stale view');
     switch (b['action']) {
       case 'read':
-        final state = b['state'] ??
+        final state = readState ??
+            b['state'] ??
             previous?['data']['section']['studio']['state'] ??
             _state;
         return {
@@ -387,6 +389,115 @@ void main() {
     expect(a.picks, [0, 1, 2]);
     expect(saved?['params']['studio']['picks'], [0, 1, 2]);
     expect(b.dirty, isFalse);
+  });
+
+  test('Paused measurement survives a draft, an archive and resuming the same tool',
+      () async {
+    final api = _Api();
+    addTearDown(api.close);
+    final root = Directory('build').createTempSync('crystal-paused-');
+    final first = CrystalStudioSessions(api, () => root);
+    final a = first.obtain('p', _asset(), null);
+    final draft = ToolDraftFile(root, a.key).file;
+    addTearDown(() {
+      for (final f in [draft, File('${draft.path}.lock')]) {
+        if (f.existsSync()) f.deleteSync();
+      }
+      root.deleteSync();
+    });
+    await _drain();
+    a.chooseTool('dihedral');
+    a.pick(0);
+    a.pick(1);
+    await _drain();
+    expect(a.state.containsKey('paused_tool'), isFalse);
+    a.chooseTool('pan');
+    a.drag(20, 0, 200, 200);
+    expect(a.state['paused_tool'], 'dihedral');
+    first.dispose();
+
+    final second = CrystalStudioSessions(api, () => root);
+    addTearDown(second.dispose);
+    final b = second.obtain('p', _asset(), null);
+    await _drain();
+    expect(b.hasDraft, isTrue);
+    await b.recover();
+    expect(b.tool, 'pan');
+    expect(b.camera.panX, closeTo(.1, 1e-9));
+    expect(b.pausedTool, 'dihedral');
+    expect(b.startsNewPath('dihedral'), isFalse);
+    expect(b.startsNewPath('angle'), isTrue);
+    b.chooseTool('dihedral');
+    expect(b.picks, [0, 1]);
+    expect(b.paths, isEmpty);
+    b.pick(2);
+    await _drain();
+    b.chooseTool('rotate');
+    final record = await b.archive();
+    expect(record, isNotNull, reason: b.error);
+    expect(record!['params']['studio']['paused_tool'], 'dihedral');
+
+    final history = CrystalStudioSessions(api, () => null);
+    addTearDown(history.dispose);
+    final c = history.obtain('p', _asset(), record);
+    await _drain();
+    expect(c.tool, 'rotate');
+    expect(c.pausedTool, 'dihedral');
+    expect(c.picks, [0, 1, 2]);
+    c.chooseTool('dihedral');
+    c.pick(3);
+    await _drain();
+    expect(c.metrics['A–B–C–D (°)'], -45);
+    expect(c.paths, isEmpty);
+    expect(c.state.containsKey('paused_tool'), isFalse);
+    c.chooseTool('select');
+    expect(c.pausedTool, 'dihedral');
+    c.clearPicks();
+    expect(c.pausedTool, isNull);
+    expect(c.state.containsKey('paused_tool'), isFalse);
+  });
+
+  test('Legacy navigation has no inferred measurement and invalid pauses fail closed',
+      () async {
+    final api = _Api();
+    addTearDown(api.close);
+    final legacy = <String, dynamic>{..._state, 'tool': 'pan', 'picks': [0, 1]};
+    Future<CrystalDocument> restore(Json state) async {
+      api.readState = state;
+      final sessions = CrystalStudioSessions(api, () => null);
+      addTearDown(sessions.dispose);
+      final d = sessions.obtain('p', _asset(), null);
+      await _drain();
+      return d;
+    }
+
+    final old = await restore(legacy);
+    expect(old.ready, isTrue);
+    expect(old.picks, [0, 1]);
+    expect(old.pausedTool, isNull);
+    expect(old.state.containsKey('paused_tool'), isFalse);
+    final resumed = await restore({...legacy, 'paused_tool': 'angle'});
+    resumed.chooseTool('angle');
+    resumed.pick(2);
+    await _drain();
+    expect(resumed.metrics['A–B–C (°)'], 90);
+    expect(resumed.paths, isEmpty);
+
+    for (final changes in <Json>[
+      {'paused_tool': null},
+      {'paused_tool': true},
+      {'paused_tool': 'rotate'},
+      {'paused_tool': 'angle', 'tool': 'distance'},
+      {'paused_tool': 'angle', 'picks': []},
+      {'paused_tool': 'distance', 'picks': [0, 1, 2]},
+      {'paused_tool': 'angle', 'picks': [0, 1, 2, 3]},
+    ]) {
+      final d = await restore({...legacy, ...changes});
+      expect(d.ready, isFalse, reason: '$changes');
+      expect(d.error, contains('暂停的测量工具与选点不符'));
+      expect(d.picks, isEmpty);
+      expect(d.metrics, isEmpty);
+    }
   });
 
   test(

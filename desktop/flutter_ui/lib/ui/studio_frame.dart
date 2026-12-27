@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'command_registry.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 import 'studio_hub.dart';
 import 'documents.dart';
@@ -44,11 +45,26 @@ class StudioFrame extends StatefulWidget {
 class StudioFrameState extends State<StudioFrame> {
   String? overlay;
   bool mini = false, narrow = false;
+  final _panel = GlobalKey();
+  final _scroll = ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _top() {
+    if (_scroll.hasClients && _scroll.positions.length == 1) {
+      _scroll.jumpTo(0);
+    }
+  }
   late bool rightVisible;
   StudioHub get hub => widget.hub;
   DocumentLayout get layout => widget.layout;
   String t(String zh, String en) => hub.tr(zh, en);
   void showInfo({bool toggle = false}) {
+    if (!toggle) _top();
     if (narrow) {
       setState(() => overlay = toggle && overlay == 'info' ? null : 'info');
     } else if (toggle || layout.hideInfo) {
@@ -70,8 +86,12 @@ class StudioFrameState extends State<StudioFrame> {
   @override
   void didUpdateWidget(StudioFrame old) {
     super.didUpdateWidget(old);
-    if (widget.caption != old.caption || widget.layout != old.layout)
+    if (widget.caption != old.caption || widget.layout != old.layout) {
       overlay = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _top();
+      });
+    }
   }
 
   Widget _nav(bool small, {bool quick = false}) {
@@ -85,34 +105,79 @@ class StudioFrameState extends State<StudioFrame> {
         quick: quick);
   }
 
+  // Build the jump list only on request, in the order the sections are
+  // actually displayed. Skip hidden/collapsed children and empty headings.
+  List<PopupMenuEntry<BuildContext>> _locations(BuildContext ctx) {
+    final menu = <PopupMenuEntry<BuildContext>>[];
+    void collect(Element item) {
+      final widget = item.widget;
+      if (widget is Offstage && widget.offstage) return;
+      if (widget is StudioHeading) {
+        final box = item.findRenderObject();
+        if (box is RenderBox && box.hasSize && !box.size.isEmpty) {
+          menu.add(PopupMenuItem<BuildContext>(
+              value: item, child: Row(children: [
+                Icon(widget.icon ?? (widget.operation ? Icons.tune : Icons.subject),
+                    size: 18, color: Theme.of(ctx).colorScheme.primary),
+                const SizedBox(width: 9), Expanded(child: Text(widget.label)),
+              ])));
+        }
+        return;
+      }
+      item.visitChildren(collect);
+    }
+    final body = _panel.currentContext;
+    if (body != null) {
+      menu.add(PopupMenuItem<BuildContext>(
+        value: body, child: Row(children: [
+          const Icon(Icons.vertical_align_top, size: 18), const SizedBox(width: 9),
+          Expanded(child: Text(t('回到顶部', 'Back to top')))
+        ])));
+      body.visitChildElements(collect);
+    }
+    return menu;
+  }
+
   Widget _properties({bool popup = false}) {
     final c = Theme.of(context).colorScheme;
     return Material(
         color: c.surface,
         child: Column(children: [
           Container(
-              height: 39,
+              constraints: const BoxConstraints(minHeight: 40),
               padding: const EdgeInsets.symmetric(horizontal: 9),
               decoration: BoxDecoration(
-                  border: Border(bottom: BorderSide(color: c.outlineVariant))),
+                  color: c.surfaceContainer, border: Border(bottom: BorderSide(color: c.outlineVariant))),
               child: Row(children: [
-                Icon(Icons.tune, color: c.primary, size: 17),
+                Icon(Icons.info_outline, color: c.primary, size: 18),
                 const SizedBox(width: 7),
-                Expanded(
-                    child: Text(t('检查器', 'Inspector'),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 14))),
-                StudioAction(
-                    t('收起', 'Collapse'),
-                    popup ? Icons.close : Icons.last_page,
-                    popup ? dismiss : () => showInfo(toggle: true),
-                    iconOnly: true)
+                Expanded(child: Text(t('检查器', 'Inspector'),
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+                PopupMenuButton<BuildContext>(
+                    key: const Key('inspector-jump'),
+                    tooltip: t('定位分区', 'Jump to section'),
+                    icon: Icon(Icons.format_list_bulleted, size: 19, color: c.primary),
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints(maxWidth: 270),
+                    onSelected: (where) {
+                      if (!mounted || !where.mounted) return;
+                      if (where == _panel.currentContext) {
+                        _top();
+                      } else {
+                        Scrollable.ensureVisible(where, duration: const Duration(milliseconds: 180));
+                      }
+                    },
+                    itemBuilder: _locations),
+                StudioAction(t('收起', 'Collapse'),
+                    popup ? Icons.close : layout.treeRight ? Icons.first_page : Icons.last_page,
+                    popup ? dismiss : () => showInfo(toggle: true), iconOnly: true)
               ])),
           Expanded(
               child: SingleChildScrollView(
+                  controller: _scroll,
                   key: ValueKey(widget.caption),
                   padding: const EdgeInsets.fromLTRB(14, 5, 14, 24),
-                  child: widget.inspector)),
+                  child: KeyedSubtree(key: _panel, child: widget.inspector!))),
         ]));
   }
 
@@ -218,6 +283,9 @@ class StudioFrameState extends State<StudioFrame> {
                 : left;
         narrow = w - treeWidth - right < 518;
         rightVisible = !narrow && !layout.hideInfo && widget.inspector != null;
+        // Resizing a drawer into a dock must not mount one editor twice.
+        if (overlay == 'info' && (!narrow || widget.inspector == null) ||
+            overlay == 'tree' && !mini) overlay = null;
         Widget grip(bool tree) => MouseRegion(
             cursor: SystemMouseCursors.resizeColumn,
             child: GestureDetector(
@@ -271,14 +339,16 @@ class StudioFrameState extends State<StudioFrame> {
                                     layout.closed.isNotEmpty)),
                         if (widget.childBar != null && box.maxHeight > 525)
                           widget.childBar!,
-                        Expanded(child: widget.editor),
+                        Expanded(child: StudioDock(inspectorVisible: rightVisible, navigationVisible: !collapseBar,
+                            statusVisible: w >= 795 && widget.status.isNotEmpty,
+                      child: widget.editor)),
                       ])),
                   if (layout.treeRight) ...l.reversed else ...r,
                 ])),
             const Divider(height: 1),
             if (box.maxHeight > 315) widget.footer,
           ]),
-          if (overlay != null) ...[
+          if (overlay != null && (overlay == 'tree' || (!rightVisible && widget.inspector != null))) ...[
             Positioned.fill(
                 child: ModalBarrier(
                     color: Colors.black26,
@@ -338,9 +408,10 @@ class StudioNavigation extends StatelessWidget {
     final active = key == selected;
     final text = label ?? hub.areaLabel(key);
     final ink = active ? c.primary : c.onSurface;
-    return Tooltip(
+    return StudioHint(
         message: text,
-        waitDuration: const Duration(milliseconds: 475),
+        excludeFromSemantics: true,
+        iconOnly: small,
         child: Material(
             color: active ? c.primaryContainer : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
@@ -372,7 +443,7 @@ class StudioNavigation extends StatelessWidget {
                                             fontWeight: active
                                                 ? FontWeight.w700
                                                 : FontWeight.w500))),
-                                if (!active)
+                                if (!active && onTap == null && key != 'home')
                                   Icon(Icons.chevron_right,
                                       color: c.outline, size: 16),
                               ]
@@ -407,7 +478,7 @@ class StudioNavigation extends StatelessWidget {
                     .map((id) {
                   final cmd = commandById(id);
                   return _item(context, 'pin-$id',
-                      icon: Icons.push_pin_outlined,
+                      icon: commandIcon(cmd.id),
                       label: cmd.label(hub.en), onTap: () {
                     close();
                     hub.run(id);
@@ -416,11 +487,13 @@ class StudioNavigation extends StatelessWidget {
             ];
             final bottom = [
               _item(context, 'help'),
-              _item(context, 'tasks',
-                  icon: Icons.task_alt, label: t('任务中心', 'Tasks'), onTap: () {
-                close();
-                hub.run('sample.tasks');
-              }),
+              if (quick)
+                _item(context, 'tasks',
+                    icon: commandIcon('sample.tasks'),
+                    label: t('任务中心', 'Tasks'), onTap: () {
+                  close();
+                  hub.run('sample.tasks');
+                }),
               _item(context, 'settings')
             ];
             if (small)
@@ -444,18 +517,7 @@ class StudioNavigation extends StatelessWidget {
                 const Divider(height: 11),
               Expanded(child: tree),
               const Divider(height: 9),
-              Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                for (final key in ['help', 'tasks', 'settings'])
-                  StudioAction(
-                      key == 'tasks' ? t('任务', 'Tasks') : hub.areaLabel(key),
-                      areaIcons[key] ?? Icons.task_alt, () {
-                    close();
-                    if (key == 'tasks')
-                      hub.run('sample.tasks');
-                    else
-                      hub.directory(area: key);
-                  }, iconOnly: box.maxWidth < 217 || hub.en)
-              ])
+              ...bottom,
             ]);
           })));
 }

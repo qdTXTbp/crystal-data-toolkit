@@ -1,0 +1,2774 @@
+[
+  {
+    "title": "Geographic Origin Determination of Ruby",
+    "year": 2019,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2019-ruby-geographic-origin-determination",
+    "number": "Table 1",
+    "family": "产地微量元素范围表",
+    "need": "分产地列出大理岩型红宝石 Mg、Ti、V、Fe、Ga 的含量范围，单位为原子百万分数 ppma。",
+    "level": "compose",
+    "route": "在“编辑数据表”中按产地筛选，按列检查最小值、最大值，汇成派生表后生成“派生三线表”。",
+    "limit": "须保留检出限标记，ppma 与质量百万分数 ppmw 不能混用。软件不代做 LA-ICP-MS 定量。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Geographic Origin Determination of Ruby",
+    "year": 2019,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2019-ruby-geographic-origin-determination",
+    "number": "Fig. 54",
+    "family": "产地选择性散点图",
+    "need": "对照缅甸、越南、阿富汗和塔吉克斯坦参考群与红圈标出的未知石，逐级收窄微量元素筛选窗口。",
+    "level": "gap",
+    "route": "“绘图工作台”的散点图可核对一对元素的坐标。",
+    "limit": "未见按未知样的多元素轮廓自动执行粗、中、细三档筛选并同步各图的专用功能。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Geographic Origin Determination of Ruby",
+    "year": 2019,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2019-ruby-geographic-origin-determination",
+    "number": "Fig. 56",
+    "family": "产地分组散点图",
+    "need": "以高铁型红宝石的多元素关系图比较莫桑比克、马达加斯加及泰国和柬埔寨等参考群。",
+    "level": "external",
+    "route": "可用“绘图工作台”查看单组散点，再用外部工具按产地设置符号、图例并组合元素对。",
+    "limit": "快速散点图接收一组横纵坐标并关闭图例，不能把点群分离直接解释为产地结论。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Natural-Color Blue, Gray, and Violet Diamonds: Allure of the Deep",
+    "year": 2018,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/summer-2018-natural-color-blue-gray-violet-diamonds",
+    "number": "Fig. 14B",
+    "family": "磷光衰减光谱",
+    "need": "比较 40 秒内 500 nm 与 660 nm 磷光带随时间的变化，保留各条光谱的时间标记与相对强度。",
+    "level": "compose",
+    "route": "把波长设为 X、各采集时刻的磷光强度设为 Y，用“数据表联动图”叠绘，按时刻设置图例。",
+    "limit": "须提供各时刻的波长和强度数据。逐条归一化会掩盖衰减，不宜使用宝石联合对照的默认堆叠。",
+    "evidence": [
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Natural-Color Blue, Gray, and Violet Diamonds: Allure of the Deep",
+    "year": 2018,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/summer-2018-natural-color-blue-gray-violet-diamonds",
+    "number": "Fig. 14C",
+    "family": "分组频数图",
+    "need": "对 IIb 型钻石按体色分组，展示各类磷光反应的分布。",
+    "level": "gap",
+    "route": "“按列检查”可复核原始记录，快速绘图的“峰强柱”只绘已检出的峰。",
+    "limit": "缺少将体色与磷光反应交叉计数、直接输出分类直方图的入口。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Natural-Color Blue, Gray, and Violet Diamonds: Allure of the Deep",
+    "year": 2018,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/summer-2018-natural-color-blue-gray-violet-diamonds",
+    "number": "Fig. 16",
+    "family": "PL 缺陷峰对照图",
+    "need": "上下对照 IIb 型与富氢钻石的光致发光谱，在波长轴标记特征峰并移除本征拉曼线。",
+    "level": "external",
+    "route": "外部识别并处理本征拉曼线，保留处理记录。用普通数据表绘制 PL 曲线和峰位标注，再拼成上下两图。",
+    "limit": "普通波长和强度列可作图。未见按激发条件识别并去除金刚石本征拉曼线的流程。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Internal Structures of Known Pinctada maxima Pearls: Natural Pearls from Wild Marine Mollusks",
+    "year": 2021,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/spring-2021-internal-structures-of-pinctada-maxima-pearls-from-wild-marine-mollusks",
+    "number": "Fig. 6",
+    "family": "内部结构分类汇总",
+    "need": "汇总 774 颗天然珍珠的六类内部结构，并给出各类占比。",
+    "level": "external",
+    "route": "在普通表中核对六类数量，添加公式列计算比例，以“派生三线表”校对后再按文中结构分类制作汇总图。",
+    "limit": "能整理百分比和分类表。未核实到按结构类别自动汇总占比并配图的入口，图形版式需另行完成。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Internal Structures of Known Pinctada maxima Pearls: Natural Pearls from Wild Marine Mollusks",
+    "year": 2021,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/spring-2021-internal-structures-of-pinctada-maxima-pearls-from-wild-marine-mollusks",
+    "number": "Table 3",
+    "family": "多模态图像对照表",
+    "need": "按珍珠编号并列生长位置、实时 X 射线影像与微米 CT 切片，核对紧密或少生长结构的样本。",
+    "level": "gap",
+    "route": "“派生三线表”可排编号和描述，“显微测量”可另看二维切片。",
+    "limit": "三线表按文本单元格绘制，未见可在同一行嵌入多张影像并标明生长位置的表格类型。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Internal Structures of Known Pinctada maxima Pearls: Natural Pearls from Wild Marine Mollusks",
+    "year": 2021,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/spring-2021-internal-structures-of-pinctada-maxima-pearls-from-wild-marine-mollusks",
+    "number": "Fig. 8",
+    "family": "微米 CT 三向切片",
+    "need": "从三个方向复核样本 3-5 主核旁不规则小结构及其内部生长层。",
+    "level": "external",
+    "route": "先用断层软件重建并导出方向明确的切片，再用“导入显微照片”和“双图对照”检查二维细节。",
+    "limit": "显微测量只处理平面图，未见三维体数据重切、同步定位三视图或体素标定功能。",
+    "evidence": [
+      "flutter_ui/lib/ui/microscopy.dart"
+    ]
+  },
+  {
+    "title": "Low-Temperature Heat Treatment of Pink Sapphires from Ilakaka, Madagascar",
+    "year": 2020,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2020-ilakaka-pink-sapphires-heat-treatment",
+    "number": "Fig. 2",
+    "family": "热处理前后 FTIR 对照",
+    "need": "用蓝、橙两条非偏振红外光谱对比粉色蓝宝石在 800 °C 加热 160 分钟前后的特征，沿纵轴错开显示。",
+    "level": "compose",
+    "route": "在普通数据表指定波数列和两列光谱，进入“曲线属性”设置线色、图例与纵向偏移，再保存联动图。",
+    "limit": "横坐标用 cm⁻¹，先核对两次测量的网格与纵轴单位。显示偏移不能当作吸收强度差。",
+    "evidence": [
+      "flutter_ui/lib/ui/sheet_editor.dart"
+    ]
+  },
+  {
+    "title": "Low-Temperature Heat Treatment of Pink Sapphires from Ilakaka, Madagascar",
+    "year": 2020,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2020-ilakaka-pink-sapphires-heat-treatment",
+    "number": "Fig. 3",
+    "family": "包裹体前后对照图版",
+    "need": "将 A–H 八组相同视场的包裹体按加热前左、加热后右排列，标出变化部位并逐组说明视场宽度。",
+    "level": "external",
+    "route": "“双图对照”可逐组检查，已归档的显微测量图可分批排版，完整八对图版需外部合并。",
+    "limit": "一张“多子图排版”限 2–8 项结果，不能一次放入 16 个独立画面。视场宽度也随组别变化。",
+    "evidence": [
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Low-Temperature Heat Treatment of Pink Sapphires from Ilakaka, Madagascar",
+    "year": 2020,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2020-ilakaka-pink-sapphires-heat-treatment",
+    "number": "Fig. 4",
+    "family": "加热序列显微图版",
+    "need": "按未加热及 200、400、600、800、1000 °C 编排同一独居石晶体的六张显微图，视场宽 1.05 mm。",
+    "level": "compose",
+    "route": "逐张导入已知视场和成像条件的照片，校准标尺、测量同一晶体并归档，再用“多子图排版”按温度顺序标 A–F。",
+    "limit": "仅适用于有可复核标尺和实际测量对象的图版。先确认各图裁切与倍率，视场宽度不能直接替代任意长度的标尺。",
+    "evidence": [
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Low-Temperature Heat Treatment of Pink Sapphires from Ilakaka, Madagascar",
+    "year": 2020,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2020-ilakaka-pink-sapphires-heat-treatment",
+    "number": "Fig. 5",
+    "family": "阶段加热拉曼堆叠图",
+    "need": "按加热步骤堆叠 PS23 锆石包裹体的拉曼谱，记录半高全宽，区分 1000–1100 cm⁻¹ 的发光信号。",
+    "level": "compose",
+    "route": "用“分峰拟合”复核各阶段峰宽，以“数据表联动图”设置偏移、图例和文本标注。",
+    "limit": "论文用 GRAMS 测宽，须另行核对基线、峰型和宽度算法，不能自动把发光判为拉曼峰。",
+    "evidence": [
+      "flutter_ui/lib/ui/spectrum_inspector.dart"
+    ]
+  },
+  {
+    "title": "Low-Temperature Heat Treatment of Pink Sapphires from Ilakaka, Madagascar",
+    "year": 2020,
+    "journal": "Gems & Gemology",
+    "url": "https://www.gia.edu/gems-gemology/winter-2020-ilakaka-pink-sapphires-heat-treatment",
+    "number": "Fig. 7",
+    "family": "半高全宽温度趋势",
+    "need": "横轴为加热温度，纵轴为独居石约 974–976 cm⁻¹ 峰的半高全宽相对变化，分列 PS22 的 6 颗与 PS23 的 2 颗晶体。",
+    "level": "compose",
+    "route": "分别求峰宽并按晶体配对，在派生表用公式计算相对变化，各晶体设独立标记，两个样本各生成一幅联动图后拼版。",
+    "limit": "需确认基准值和相对变化的定义，保留个体点。窗口插值与拟合求得的半高全宽不能直接混用。",
+    "evidence": [
+      "flutter_ui/lib/ui/spectral_stats.dart"
+    ]
+  },
+  {
+    "title": "A Comparative Study of the Gemological Characteristics and Inclusions in Spinels from Myanmar and Tajikistan",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/5/617",
+    "number": "Fig. 1",
+    "family": "采样地理位置图",
+    "need": "在地理底图上表示缅甸和塔吉克斯坦尖晶石产地。",
+    "level": "gap",
+    "route": "可在普通数据表记录采样地和坐标，现有网格制图面向数值场。",
+    "limit": "没有核实到地图底图、地理坐标投影与产地标注联动的制图入口。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "A Comparative Study of the Gemological Characteristics and Inclusions in Spinels from Myanmar and Tajikistan",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/5/617",
+    "number": "Fig. 3",
+    "family": "显微标尺与光斑测量",
+    "need": "在 500× 显微图上保留标尺，核对文中约 1 μm 的激光光斑尺寸。",
+    "level": "direct",
+    "route": "“导入显微照片”后选标尺两端，填写已知长度、单位和倍率，核对成像条件，选择“长度”测光斑并归档。",
+    "limit": "需要有效的同平面标尺和足够的图像分辨率。不能仅凭倍率换算，也不能由照片反推光斑能量分布。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "A Comparative Study of the Gemological Characteristics and Inclusions in Spinels from Myanmar and Tajikistan",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/5/617",
+    "number": "Fig. 7",
+    "family": "显微照片与拉曼配对",
+    "need": "将缅甸 M−9 与塔吉克斯坦 T−3 的磷灰石包裹体照片分别与其显微拉曼谱配对，分成 a–d 四个面板。",
+    "level": "compose",
+    "route": "在宝石观察中关联拉曼原件，分别归档测量图和光谱结果，用“多子图排版”按样本和测点交替排列。",
+    "limit": "关联原件仅用于追溯，照片上的点和拉曼扫描位置需手工核对，软件不会自动配准。",
+    "evidence": [
+      "flutter_ui/lib/ui/gem_dialog.dart"
+    ]
+  },
+  {
+    "title": "A Comparative Study of the Gemological Characteristics and Inclusions in Spinels from Myanmar and Tajikistan",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/5/617",
+    "number": "Table 1",
+    "family": "拉曼峰位归属表",
+    "need": "并列两地产尖晶石的拉曼峰位与振动归属，波数单位为 cm⁻¹。",
+    "level": "compose",
+    "route": "先找峰并人工复核，将两组峰位及已确认的归属整理到普通表，保存后生成“派生三线表”。",
+    "limit": "须人工匹配相应振动带并注明归属依据，未观测峰留空，不能把峰库候选直接当作确定归属。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Cause of Color Modification in Tanzanite after Heat Treatment",
+    "year": 2020,
+    "journal": "Molecules",
+    "url": "https://www.mdpi.com/1420-3049/25/16/3743",
+    "number": "Fig. 1",
+    "family": "多色性方向照片",
+    "need": "同一天然坦桑石旋转到三个观察方向，展示紫、蓝、绿三色性并保留方向对应关系。",
+    "level": "external",
+    "route": "用“宝石观察”记录测量方向和多色性，分别附照片。可在“双图对照”逐对核对，纯照片三联版另行排版。",
+    "limit": "观察照片与带标尺、对象的显微测量结果不同，现有测量归档要求至少有一个真实对象。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "Cause of Color Modification in Tanzanite after Heat Treatment",
+    "year": 2020,
+    "journal": "Molecules",
+    "url": "https://www.mdpi.com/1420-3049/25/16/3743",
+    "number": "Fig. 4",
+    "family": "多晶轴吸收光谱",
+    "need": "T04 的 a、b、c 三个晶轴各一幅子图，蓝、红曲线区分天然与加热状态，核对约 460 nm 和 585–600 nm 吸收带。",
+    "level": "compose",
+    "route": "按晶轴分别设置波长和两列吸收信号，生成三张联动图，在“多子图排版”固定顺序、横轴与处理状态图例。",
+    "limit": "各轴要有真实配对数据。方向变化和处理变化应分开记录，避免用独立归一化后的曲线判断带强变化。",
+    "evidence": [
+      "flutter_ui/lib/ui/figure_panels.dart"
+    ]
+  },
+  {
+    "title": "Cause of Color Modification in Tanzanite after Heat Treatment",
+    "year": 2020,
+    "journal": "Molecules",
+    "url": "https://www.mdpi.com/1420-3049/25/16/3743",
+    "number": "Table 3",
+    "family": "XANES 吸收边能量表",
+    "need": "列出各块坦桑石加热前后 V 和 Ti 的 K 边吸收能量，按元素与状态配对。",
+    "level": "external",
+    "route": "需在外部完成 XANES 能量校准和边位提取，再导入数据表，按样本编号整理成“派生三线表”。",
+    "limit": "能排已有数值，未核实到从 XANES 原始数据求吸收边能量的专用入口。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Cause of Color Modification in Tanzanite after Heat Treatment",
+    "year": 2020,
+    "journal": "Molecules",
+    "url": "https://www.mdpi.com/1420-3049/25/16/3743",
+    "number": "Fig. 5",
+    "family": "价态与吸收边标定图",
+    "need": "按 V 的吸收边能量 E₀ 比较加热前后各样本，以 V₂O₃ 与 V₂O₄ 标准物质拟合虚线标定关系。",
+    "level": "external",
+    "route": "由外部 XANES 分析确认标准物质、边位和标定关系，导入标准线与样本坐标后用“曲线属性”设置虚线和点型。",
+    "limit": "普通曲线样式不能替代对价态、参考物质及吸收边能量的专业标定。",
+    "evidence": [
+      "flutter_ui/lib/ui/sheet_editor.dart"
+    ]
+  },
+  {
+    "title": "The Different Inclusions’ Characteristics between Natural and Heat-Treated Tanzanite: Evidence from Raman Spectroscopy",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1302",
+    "number": "Table 1",
+    "family": "常规宝石学性质表",
+    "need": "按样品编号列出颜色、透明度、折射率、相对密度与多色性，保留天然和加热样本标识。",
+    "level": "compose",
+    "route": "用“宝石观察”录入折射率、相对密度、多色性和处理状态。将颜色、透明度等列补入普通表，再生成“派生三线表”。",
+    "limit": "联合对照的默认观察表只列编号、折射率上下限、实测双折射和相对密度。单一折射率读数不能据此推算双折射。",
+    "evidence": [
+      "workbench/gem_report.py"
+    ]
+  },
+  {
+    "title": "The Different Inclusions’ Characteristics between Natural and Heat-Treated Tanzanite: Evidence from Raman Spectroscopy",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1302",
+    "number": "Fig. 11",
+    "family": "包裹体显微拉曼谱",
+    "need": "比较 N4、N12、T2 三个样品中黝帘石包裹体的显微拉曼谱，以拉曼位移和强度表示。",
+    "level": "direct",
+    "route": "在快速文件中勾选三条原谱并用“多谱叠加”，按样本编号核对图例和共同波数范围。",
+    "limit": "需要同技术、相容单位和明确样本标签。曲线相似不能直接认定包裹体矿种。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "The Different Inclusions’ Characteristics between Natural and Heat-Treated Tanzanite: Evidence from Raman Spectroscopy",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1302",
+    "number": "Fig. 12",
+    "family": "多矿物拉曼图版",
+    "need": "将白云石、辉钼矿、葡萄石、金红石和赤铁矿包裹体的拉曼谱分别排入 a–e 五个面板。",
+    "level": "compose",
+    "route": "把各测点的光谱分别归档，按矿物和样本编号命名结果，在“多子图排版”设置五个面板的次序和尺寸。",
+    "limit": "须保留 N5、N8、N12 等样本与测点的对应关系，必要时分别设置波数范围。",
+    "evidence": [
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Measurement of Gem Colour Using a Computer Vision System: A Case Study with Jadeite-Jade",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/11/8/791",
+    "number": "Table 1",
+    "family": "主观颜色评价表",
+    "need": "汇总 10 位专家对 111 件翡翠共 1110 次相似度评价，按色调和评分档位列出比例。",
+    "level": "compose",
+    "route": "将专家、样品、色调和评分录入普通表，按类别筛选核对数量，以公式列算比例后生成“派生三线表”。",
+    "limit": "评分是观察数据，需逐组核对有效评价次数和分母，不能用透射色度读数替代。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Measurement of Gem Colour Using a Computer Vision System: A Case Study with Jadeite-Jade",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/11/8/791",
+    "number": "Fig. 3",
+    "family": "CIELAB 颜色分布与样照",
+    "need": "对照色度计 CM 与计算机视觉系统 CVS 得到的翡翠 CIELAB 颜色分布，并配示例照片。",
+    "level": "gap",
+    "route": "“CIE 透射色度”可由透过率求色度量并绘制 xy 色品位置。",
+    "limit": "该流程不处理相机像素的颜色标定，也没有对应的 CM 与 CVS 双方法 CIELAB 分布配样照图版。",
+    "evidence": [
+      "workbench/colorimetry.py"
+    ]
+  },
+  {
+    "title": "Measurement of Gem Colour Using a Computer Vision System: A Case Study with Jadeite-Jade",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/11/8/791",
+    "number": "Table 2",
+    "family": "色度参数均值与标准误表",
+    "need": "按色调和仪器对比 L*、a*、b*、C*、h 等色度参数的均值与标准误，保留方法间色差。",
+    "level": "external",
+    "route": "先用经校准的两种测量结果统计均值、标准误与色差，再将估计值和误差列配对，生成三线表。",
+    "limit": "“按列检查”给出样本标准差，不能原样填作标准误。图像颜色提取和仪器间统计检验需另行完成。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Measurement of Gem Colour Using a Computer Vision System: A Case Study with Jadeite-Jade",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/11/8/791",
+    "number": "Fig. 4",
+    "family": "色度方法回归图",
+    "need": "以四个面板展示 CM 与 CVS 读数的关系，L*、a*、b*、C* 用二次曲线，h 用线性回归。",
+    "level": "external",
+    "route": "外部拟合模型、检验系数并整理观测值和预测值，导入联动图后在“多子图排版”组合。",
+    "limit": "快速散点图关闭拟合，不能据该图自动选出满足决定系数和显著性要求的模型。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Gemological and Mineralogical Studies of Greenish Blue Apatite in Madagascar",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/8/1067",
+    "number": "Fig. 6",
+    "family": "稀土元素配分曲线",
+    "need": "按元素顺序比较马达加斯加磷灰石的球粒陨石标准化稀土元素配分，使用文中指定的 Herman（1971）基准。",
+    "level": "compose",
+    "route": "将元素序号、基准值与样本浓度置于普通表，用公式列逐项相除，指定 X 和各样本 Y 列，设置对应元素标注。",
+    "limit": "基准值、元素顺序和低于检出限的处理需由研究者提供并核对。使用对数轴时须检查正值。",
+    "evidence": [
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Gemological and Mineralogical Studies of Greenish Blue Apatite in Madagascar",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/8/1067",
+    "number": "Fig. 8",
+    "family": "卤素组成产地散点图",
+    "need": "按产地比较磷灰石的 F 与 Cl 质量百分含量，每个点对应一次分析。",
+    "level": "external",
+    "route": "“绘图工作台”可查看单组散点。需在外部统一多产地符号、化学量轴题和图例。",
+    "limit": "快速散点入口将纵轴标为强度并关闭图例，不宜原样作为质量百分数分组图发表。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Gemological and Mineralogical Studies of Greenish Blue Apatite in Madagascar",
+    "year": 2022,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/12/8/1067",
+    "number": "Fig. 10",
+    "family": "稀土总量与标准化比值图",
+    "need": "比较不同产地磷灰石的稀土总量 ΣREE 与标准化比值 (Ce/Yb)ₙ，保留参考组与本次样本。",
+    "level": "external",
+    "route": "可用数据表公式整理各元素含量及比值。多产地点群、图例及文献数据区分需在外部完成。",
+    "limit": "须使用一致的元素求和口径和标准化基准，并单独处理 Yb 为零或低于检出限的数据。",
+    "evidence": [
+      "server/routes_chart.py"
+    ]
+  },
+  {
+    "title": "Spectroscopy and Trace-Element Characteristics of Emeralds from Kamakanga, Zambia",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/11/1605",
+    "number": "Fig. 3",
+    "family": "偏振 UV–Vis–NIR 对照",
+    "need": "叠加 ZAKA-7 祖母绿寻常光与非寻常光方向的紫外至近红外光谱，用波长轴比较吸收带。",
+    "level": "direct",
+    "route": "在快速文件中勾选两个方向的光谱，选择“多谱叠加”，以文件名区分 o 光、e 光。",
+    "limit": "须保留取向和偏振条件，确认波长单位及吸收量的定义一致。不要把吸收信号当透过率用于色度计算。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Spectroscopy and Trace-Element Characteristics of Emeralds from Kamakanga, Zambia",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/11/1605",
+    "number": "Fig. 4",
+    "family": "分波段红外对照",
+    "need": "对照 ZAKA-2 与 ZAKA-4 在 3800–3500、3000–2000、1700–1500 cm⁻¹ 三个区段的红外谱。",
+    "level": "compose",
+    "route": "在“数据表联动图”中设置波数方向及三套出图范围，分别保存两个样品的对照曲线，再按 a–c 拼版。",
+    "limit": "三个横轴范围不同，不应统一联动缩放。各面板须保留同一名义波数方向。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Spectroscopy and Trace-Element Characteristics of Emeralds from Kamakanga, Zambia",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/11/1605",
+    "number": "Fig. 6",
+    "family": "色带与微区测点图",
+    "need": "在色带、浅色核心与近无色边缘的显微照片上，以白圈依次标出 ZAKA-3-1 至 ZAKA-3-7 的分析位置。",
+    "level": "external",
+    "route": "“显微测量”可核对图像尺度和对象位置，七个独立分析点的白圈、点号及化学数据对应关系需额外制图。",
+    "limit": "现有叠加层以标尺和测量对象的顶点、线或轮廓为主，不能用虚构的线段代替微区点位。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "Spectroscopy and Trace-Element Characteristics of Emeralds from Kamakanga, Zambia",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/11/1605",
+    "number": "Fig. 7",
+    "family": "微区成分剖面",
+    "need": "沿 ZAKA-3 的七个连续测点比较 V、Cr、Fe、Sc、Ga、Rb 和 Cs，按元素浓度范围分别设置纵轴尺度。",
+    "level": "compose",
+    "route": "按测点顺序设置 X，分别为各元素保存联动图，使用“多子图排版”对齐七个面板，保留独立纵轴。",
+    "limit": "七幅分图可表达不同量级。若需在单图内设置多个不等距纵坐标，普通图只提供左右两轴。",
+    "evidence": [
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Spectroscopy and Trace-Element Characteristics of Emeralds from Kamakanga, Zambia",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/11/1605",
+    "number": "Fig. 10",
+    "family": "产地三元成分图",
+    "need": "按 K、Rb、Li + Cs 的相对丰度绘制祖母绿三元图，并区分研究样本和文献产地。",
+    "level": "compose",
+    "route": "先求 Li + Cs，用 K、Rb、Li + Cs 三列及第 4 列「分组」打开三元图。",
+    "limit": "组别上限为 8。各元素须同基准，每行总和大于零。文献来源须保留。",
+    "evidence": [
+      "server/ternary_table.py"
+    ]
+  },
+  {
+    "title": "Comparative Study on Gemological and Mineralogical Characteristics and Coloration Mechanism of Four Color Types of Fluorite",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/1/75",
+    "number": "Fig. 5",
+    "family": "拉曼双图对照",
+    "need": "一图比较四种颜色的萤石拉曼谱，另一图展示浅蓝紫色样品内重晶石包裹体的拉曼谱。",
+    "level": "compose",
+    "route": "按主体和包裹体分别整理拉曼位移与强度数据，保存两张联动图，再以“多子图排版”并列。",
+    "limit": "需区分宿主和微区测点，标注激发条件，不能由颜色直接归属包裹体。",
+    "evidence": [
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Comparative Study on Gemological and Mineralogical Characteristics and Coloration Mechanism of Four Color Types of Fluorite",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/1/75",
+    "number": "Fig. 6",
+    "family": "红外与衍射联合图版",
+    "need": "将四种颜色萤石的红外谱和 X 射线衍射谱并列，分别保留波数与 2θ 坐标。",
+    "level": "compose",
+    "route": "按技术各保存一幅多曲线图，在“多子图排版”中使用独立横轴和明确的样本顺序。",
+    "limit": "两种技术的横轴物理量和单位不同，不应强制共享横轴，也不应直接相减。",
+    "evidence": [
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Comparative Study on Gemological and Mineralogical Characteristics and Coloration Mechanism of Four Color Types of Fluorite",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/1/75",
+    "number": "Fig. 7",
+    "family": "激发波长与温度发光图版",
+    "need": "四联图比较 365 nm、254 nm 激发下的发射谱，并展示白色和变色萤石在 365 nm 激发下的不同升温序列。",
+    "level": "compose",
+    "route": "把发射波长作为 X、各条件的 PL 强度作为 Y，按激发条件和样本保存四张联动图后拼版。",
+    "limit": "必须分别标明激发波长和发射波长。两组温度上限分别为 250 °C 和 300 °C，强度比较应保留采集尺度。",
+    "evidence": [
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Comparative Study on Gemological and Mineralogical Characteristics and Coloration Mechanism of Four Color Types of Fluorite",
+    "year": 2023,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/13/1/75",
+    "number": "Fig. 9",
+    "family": "单样 UV–Vis 光谱",
+    "need": "绘制变色萤石的 UV–Vis 光谱，保留原始波长和纵轴物理量。",
+    "level": "direct",
+    "route": "通过“导入”选择 UV–Vis–NIR，核对 nm 和信号通道，在光谱视图选定范围后导出 SVG。",
+    "limit": "应使用实际光谱数据，先核对吸光度、透过率等通道定义。该图本身不产生致色机理判断。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Correlation Between Color and Bubble Microstructural Characteristics in Baltic Amber",
+    "year": 2026,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/19/10/1978",
+    "number": "Fig. 2",
+    "family": "不同倍率 SEM 图版",
+    "need": "将波罗的海琥珀 1 号样的低倍与高倍扫描电镜照片配对，核对约 4–5 μm 气泡的尺寸与形态。",
+    "level": "compose",
+    "route": "每张二维图各自校准标尺，分别测量气泡尺寸并归档，使用“双图对照”复核和“多子图排版”并列。",
+    "limit": "低倍和高倍图不能共用换算比例，须保留原始标尺。二维截面的气泡直径不能直接代表三维孔径分布。",
+    "evidence": [
+      "flutter_ui/lib/ui/micro_studio_view.dart"
+    ]
+  },
+  {
+    "title": "Correlation Between Color and Bubble Microstructural Characteristics in Baltic Amber",
+    "year": 2026,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/19/10/1978",
+    "number": "Fig. 11",
+    "family": "多样品 FTIR 光谱",
+    "need": "对照九个可用样本的 FTIR 光谱，标识约 1730 cm⁻¹ 等特征吸收区，并保留缺测样本的说明。",
+    "level": "compose",
+    "route": "使波数列与各样品的强度列对应，在“曲线属性”设偏移和图例，用“标注与局部放大”标识特征区。",
+    "limit": "需按共同网格整理列或明确重采样规则。损坏样本不补造曲线，环境 CO₂ 吸收不能误作琥珀成分。",
+    "evidence": [
+      "flutter_ui/lib/ui/studio_sheet.dart"
+    ]
+  },
+  {
+    "title": "Correlation Between Color and Bubble Microstructural Characteristics in Baltic Amber",
+    "year": 2026,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/19/10/1978",
+    "number": "Table 2",
+    "family": "气泡显微统计表",
+    "need": "逐样列出 SEM 倍率、气泡数、直径范围和面积占比，6 号样记录 678 个气泡。",
+    "level": "external",
+    "route": "少量对象可用“显微测量”复核直径和投影面积。大量对象的分割、计数和面积分数先在外部完成，再导入派生三线表。",
+    "limit": "每版仅能测 1–64 个对象，且面积分数必须有一致的有效视场分母，不能用已测对象数替代全场计数。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "Redetermination and new description of the crystal structure of vanthoffite, Na6Mg(SO4)4",
+    "year": 2020,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2020/06/00/wm5553/index.html",
+    "number": "Fig. 1",
+    "family": "局部配位与位移椭球",
+    "need": "以 MgO₆ 配位多面体为中心展示邻近原子，用 50% 等概率椭球表示各向异性位移。",
+    "level": "gap",
+    "route": "在「三维测量」核对中心及邻位，再用「导出配位对照图 A/B」查看局部与整体。",
+    "limit": "现有原子样式和配位面缺少从 Uᵢⱼ 到概率椭球的变换，原子球半径不能表达 50% 等概率面。",
+    "evidence": [
+      "flutter_ui/lib/ui/mol3d.dart",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Redetermination and new description of the crystal structure of vanthoffite, Na6Mg(SO4)4",
+    "year": 2020,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2020/06/00/wm5553/index.html",
+    "number": "Fig. 4",
+    "family": "按晶向投影",
+    "need": "沿 [001] 观察 Na₆Mg(SO₄)₄ 的结构，在投影内标出 A、B 两类结构层。",
+    "level": "external",
+    "route": "导入结构 CIF，在「晶胞视角」选 [001]，核对晶胞轮廓、元素与 Å 比例尺后导出。",
+    "limit": "该投影按元素绘制位点，没有为结构层分类并在图内标出 A、B 的入口，需要在导出图上补标。",
+    "evidence": [
+      "workbench/crystal_views.py",
+      "workbench/artwork.py"
+    ]
+  },
+  {
+    "title": "Redetermination and new description of the crystal structure of vanthoffite, Na6Mg(SO4)4",
+    "year": 2020,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2020/06/00/wm5553/index.html",
+    "number": "Fig. 6",
+    "family": "分层配位多面体",
+    "need": "仅呈现 A 层的 Mg、S1、Na3 多面体及附着的 S2、Na1 球体，投影到 (100) 面并让 c 轴竖直。",
+    "level": "external",
+    "route": "用「晶面切片」按 (100) 和厚度检查 A 层，再用「导出多面体出版图」核对结构。",
+    "limit": "位点分层、同元素不同位点的球体与多面体混排需另行制图。对于单斜晶胞还需区分 (100) 法向与 [100] 晶向。",
+    "evidence": [
+      "workbench/crystal_section.py",
+      "polyrender.py"
+    ]
+  },
+  {
+    "title": "Redetermination and new description of the crystal structure of vanthoffite, Na6Mg(SO4)4",
+    "year": 2020,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2020/06/00/wm5553/index.html",
+    "number": "Table 1",
+    "family": "配位多面体参数表",
+    "need": "按阳离子列出配位数、平均键长（Å）、键价和、多面体体积（Å³）及 IVTON 畸变、非球形度和偏心指标。",
+    "level": "gap",
+    "route": "在「晶面切片」选中心和邻位半径，复核几何配位数、平均距离和凸包体积。旧版命令行的 --bvs 可另查部分阳离子与氧的键价和。",
+    "limit": "截断半径不能判定化学键，旧命令的键价参数表也有适用范围。现有键长畸变指数不能代替完整的 IVTON 形状参数。",
+    "evidence": [
+      "workbench/coordination.py",
+      "structurelib.py",
+      "jws2csv.py"
+    ]
+  },
+  {
+    "title": "Redetermination and new description of the crystal structure of vanthoffite, Na6Mg(SO4)4",
+    "year": 2020,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2020/06/00/wm5553/index.html",
+    "number": "Table 2",
+    "family": "单晶实验与精修信息表",
+    "need": "汇编晶系、空间群、晶胞常数和体积，另列仪器、反射数、精修参数数目与残余电子密度极值。",
+    "level": "external",
+    "route": "先从结构 CIF 生成「晶胞参数表」，再用「编辑数据表」整理实验和精修报告中的字段，制作「派生三线表」。",
+    "limit": "结构表可直接给出晶胞、空间群和体积。单晶仪器记录、反射与残余密度统计依赖原实验和精修报告。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Quantitative Phase Analysis of Skarn Rocks by the Rietveld Method Using X-ray Powder Diffraction Data",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/10/894",
+    "number": "Fig. 2",
+    "family": "粉末衍射峰标注",
+    "need": "在石榴子石矽卡岩的粉末衍射强度谱中，为主要峰标注晶面间距 d。",
+    "level": "compose",
+    "route": "将实测 2θ 和强度列做成「数据表联动图」，核对波长及峰位后逐峰添加 d 值文字。可参考「模拟粉末衍射」的 d、hkl 列。",
+    "limit": "模拟反射和实测峰须逐一核对。每张联动图至多 12 个标注，峰密集时需分区。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Quantitative Phase Analysis of Skarn Rocks by the Rietveld Method Using X-ray Powder Diffraction Data",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/10/894",
+    "number": "Fig. 3",
+    "family": "多相 Rietveld 精修图",
+    "need": "叠加实测与计算强度，依次为石英、方解石、两种石榴子石及绿泥石排列五行 Bragg 反射刻线。",
+    "level": "external",
+    "route": "在 GSAS-II 完成全谱精修，回到实测 XRD 的「GSAS-II 交换」载入同轮精修谱及反射表，按相号检查五行刻线。",
+    "limit": "程序能画出峰位行与差谱。物相比例、结构和线形的联合精修仍由外部完成，需要核对相号和矿物名称。",
+    "evidence": [
+      "workbench/gsas_exchange.py"
+    ]
+  },
+  {
+    "title": "Quantitative Phase Analysis of Skarn Rocks by the Rietveld Method Using X-ray Powder Diffraction Data",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/10/894",
+    "number": "Fig. 9",
+    "family": "精修谱与残差分层",
+    "need": "为含斜长石、单斜辉石、硅灰石和石榴子石的样品绘制实测与计算曲线，下方分列差谱和各相反射。",
+    "level": "external",
+    "route": "从「GSAS-II 交换」生成实测、计算、背景和差谱，并用同一精修的反射表生成多相刻线。",
+    "limit": "该入口固定将刻线放在主谱和差谱之间，实测值显示为点。严格复原论文层次及右上角相名说明还需外排。",
+    "evidence": [
+      "workbench/gsas_exchange.py",
+      "workbench/artwork.py"
+    ]
+  },
+  {
+    "title": "Quantitative Phase Analysis of Skarn Rocks by the Rietveld Method Using X-ray Powder Diffraction Data",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/10/894",
+    "number": "Table 1",
+    "family": "结构模型来源表",
+    "need": "以矿物名和文献来源两栏对应列出定量相分析的初始晶体结构模型。",
+    "level": "compose",
+    "route": "用「编辑数据表」保留两列文本，逐相填入原始出处，保存后在「派生三线表」调整列名和表注。",
+    "limit": "引用及初始模型的对应关系需要逐条核实，软件不会从物相名推断作者、年份和引文编号。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Rietveld Analysis of Elpidite Framework Flexibility Using in Situ Powder XRD Data of Thermally Treated Samples",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/7/639",
+    "number": "Fig. 3",
+    "family": "变温粉末衍射叠谱",
+    "need": "用共同衍射角坐标对比经过不同温度处理的 elpidite 粉末衍射谱，区分各温度的强度曲线。",
+    "level": "direct",
+    "route": "在「编辑数据表」把 2θ 设为 X、同网格的各温度强度设为 Y，用温度命名图例并设置纵向偏移，生成「数据表联动图」。",
+    "limit": "每条曲线须保留对应的实测角度，纵向偏移只用于显示。若网格不同，需先整理由各自角度定位的数据。",
+    "evidence": [
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Rietveld Analysis of Elpidite Framework Flexibility Using in Situ Powder XRD Data of Thermally Treated Samples",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/7/639",
+    "number": "Fig. 4",
+    "family": "变温多相精修图",
+    "need": "将热处理样品的实测十字点、计算曲线、分相 Bragg 刻线与差谱分图比较，包含 Pbcm 和 Pma2 双相模型。",
+    "level": "external",
+    "route": "各模型先做外部精修，在「GSAS-II 交换」分别载入谱和反射表，再将保存的结果做「多子图排版」。",
+    "limit": "双相结构参数须在精修程序中求解。交换图默认以点表示观测值，无法直接改成论文中的十字。",
+    "evidence": [
+      "workbench/gsas_exchange.py",
+      "workbench/cell_refinement.py"
+    ]
+  },
+  {
+    "title": "Rietveld Analysis of Elpidite Framework Flexibility Using in Situ Powder XRD Data of Thermally Treated Samples",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/7/639",
+    "number": "Table 1",
+    "family": "变温晶胞与精修统计表",
+    "need": "按 25–300 °C 的样品并列空间群、Z、晶胞参数及不确定度、Rp、观测数和 RF²。",
+    "level": "external",
+    "route": "用「晶胞参数表」提取几何数据，或从「GSAS-II 交换」取带不确定度的晶胞常数，并从各温度的精修报告补录统计量。",
+    "limit": "本地晶胞精修仅针对峰位几何。「GSAS-II 交换」中的 RMSE 与精修报告的 R 因子定义不同。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/gsas_exchange.py",
+      "workbench/gsas_pdcif.py"
+    ]
+  },
+  {
+    "title": "Rietveld Analysis of Elpidite Framework Flexibility Using in Situ Powder XRD Data of Thermally Treated Samples",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/7/639",
+    "number": "Table 2",
+    "family": "变温分数坐标与占位表",
+    "need": "每个位点列出 Pbcm 相 25 °C、60 °C 两行的 x、y、z、占位因子和 Uiso（Å²），保留括号不确定度。",
+    "level": "external",
+    "route": "用「分数坐标与占位率表」核对位点，或从「GSAS-II 交换」取带不确定度的位点数据，按原子标签配对两温度。",
+    "limit": "导出位点表未包含 Uiso，需从同轮精修报告补入。双行排列也需手工准备。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/gsas_pdcif.py"
+    ]
+  },
+  {
+    "title": "Rietveld Analysis of Elpidite Framework Flexibility Using in Situ Powder XRD Data of Thermally Treated Samples",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/7/639",
+    "number": "Table 4",
+    "family": "跨相变键长对照表",
+    "need": "分 Pbcm 和 Cmce 两组比较 25、60、90、165 °C 的指定原子对，列出键长（Å）、等效键重数和括号不确定度。",
+    "level": "external",
+    "route": "在各温度的结构上用「三维测量」复查成对原子和周期像，再将各相的键长结果整理到「派生三线表」。",
+    "limit": "几何距离不含来自位置和晶胞协方差的误差传播。相变后位点对应、重数和键长标准不确定度需由精修结果确定。",
+    "evidence": [
+      "workbench/coordination.py",
+      "workbench/crystal_workspace.py"
+    ]
+  },
+  {
+    "title": "Study on the High-Pressure Behavior of Goethite up to 32 GPa Using X-Ray Diffraction, Raman, and Electrical Impedance Spectroscopy",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/2/99",
+    "number": "Fig. 3",
+    "family": "高压拉曼谱与峰位轨迹",
+    "need": "一组谱展示升压、卸压至 0.2 GPa 以及峰的出现和消失，另两幅图比较峰位随压力的变化。",
+    "level": "compose",
+    "route": "将各压力拉曼曲线按纵向偏移叠放，利用「分峰拟合」复核峰位，另做压力与峰位的联动图，添加标记后「多子图排版」。",
+    "limit": "跨压力峰归属和消失判断需人工核实。图中文字和箭头数量有限，峰密集时需选取关键位置。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/plot_marks.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Study on the High-Pressure Behavior of Goethite up to 32 GPa Using X-Ray Diffraction, Raman, and Electrical Impedance Spectroscopy",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/2/99",
+    "number": "Fig. 6",
+    "family": "高压同步辐射 PXRD",
+    "need": "绘制最高 32 GPa 的衍射谱，在 0.4066 Å 波长下标注逐峰 hkl，并以红线跟踪氖压力介质的反射位置。",
+    "level": "external",
+    "route": "用「数据表联动图」叠放实测谱并整理氖峰轨迹，另导入同波长索引结果核对 hkl。满足交换条件的外部谱可用「GSAS-II 交换」。",
+    "limit": "此波长低于「模拟粉末衍射」的 0.5 Å 下限，无法就地用该入口算出参考峰。实测曲线绘制与交换没有同一限制。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/gsas_exchange.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Study on the High-Pressure Behavior of Goethite up to 32 GPa Using X-Ray Diffraction, Raman, and Electrical Impedance Spectroscopy",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/2/99",
+    "number": "Fig. 7",
+    "family": "压力体积状态方程",
+    "need": "用不同点形区分 0–16 与 16–32 GPa 两段体积数据，另用三种线型表现分段和全区间的状态方程拟合。",
+    "level": "gap",
+    "route": "「数据表联动图」可绘制压力与晶胞体积，分别设置三角形和方形。已有拟合坐标可作为额外 Y 列叠加。",
+    "limit": "缺少压力体积状态方程求解与分段拟合。「晶胞参数精修」输入的是衍射峰位，不能给出这些弹性参数。",
+    "evidence": [
+      "workbench/cell_refinement.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Study on the High-Pressure Behavior of Goethite up to 32 GPa Using X-Ray Diffraction, Raman, and Electrical Impedance Spectroscopy",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/2/99",
+    "number": "Fig. 8",
+    "family": "状态方程置信椭圆",
+    "need": "以 K₀ 和 K′ 为坐标，分线型绘制两个压力段和全区间拟合的三组置信椭圆，标出各自中心。",
+    "level": "gap",
+    "route": "可将外部计算出的置信轮廓作为普通坐标曲线复核，利用「数据表联动图」分配颜色和线型。",
+    "limit": "缺少 K₀、K′ 联合拟合及由二者协方差构造置信椭圆的计算。单变量误差棒无法表达相关性。",
+    "evidence": [
+      "workbench/plot_marks.py",
+      "workbench/cell_refinement.py"
+    ]
+  },
+  {
+    "title": "Study on the High-Pressure Behavior of Goethite up to 32 GPa Using X-Ray Diffraction, Raman, and Electrical Impedance Spectroscopy",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/10/2/99",
+    "number": "Fig. 10",
+    "family": "归一化晶胞压缩曲线",
+    "need": "以压力为横轴，比较 a/a₀、b/b₀、c/c₀ 三个无量纲比值，并用空心符号区分既有研究。",
+    "level": "compose",
+    "route": "用「编辑数据表」按论文给定的三个初始轴长逐列相除，在「数据表联动图」中添加参考数据，以不同标记区分来源。",
+    "limit": "需逐轴确认基准值和参考数据。内置点形可区分来源，未见独立设置空心填充的选项。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Isothermal equation of state and high-pressure phase transitions of synthetic meridianiite (MgSO4·11D2O) determined by neutron powder diffraction and quasielastic neutron spectroscopy",
+    "year": 2017,
+    "journal": "Acta Crystallographica Section B: Structural Science, Crystal Engineering and Materials",
+    "url": "https://journals.iucr.org/b/issues/2017/01/00/fx5002/index.html",
+    "number": "Fig. 3",
+    "family": "压力与晶胞参数拟合",
+    "need": "以压力为自变量比较不同实验的晶胞边长和夹角，用空心、实心点区分数据，用实线给出多项式拟合。",
+    "level": "external",
+    "route": "在「数据表联动图」分别绘制 Å 与角度曲线，用已知拟合系数建立公式列后叠加，再「多子图排版」。",
+    "limit": "论文按仪器权重进行一次或二次拟合。现有光谱多项式背景扣除无法替代这种回归，需外部提供系数。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/preprocessing.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Isothermal equation of state and high-pressure phase transitions of synthetic meridianiite (MgSO4·11D2O) determined by neutron powder diffraction and quasielastic neutron spectroscopy",
+    "year": 2017,
+    "journal": "Acta Crystallographica Section B: Structural Science, Crystal Engineering and Materials",
+    "url": "https://journals.iucr.org/b/issues/2017/01/00/fx5002/index.html",
+    "number": "Fig. 4",
+    "family": "晶体应变张量曲面",
+    "need": "将 240 K 热膨胀及 0、900 MPa 压缩性张量绘成三组方向曲面，用箭头区分正交参考系和张量特征向量。",
+    "level": "gap",
+    "route": "可用「晶胞几何」核对晶体方向，用「网格制图」检视已知二维截面上的标量。",
+    "limit": "普通三维曲面以规则网格的 Z 值作高程，未提供应变张量计算、方向曲面和特征向量叠绘。",
+    "evidence": [
+      "workbench/lattice.py",
+      "workbench/grid_plots.py"
+    ]
+  },
+  {
+    "title": "Isothermal equation of state and high-pressure phase transitions of synthetic meridianiite (MgSO4·11D2O) determined by neutron powder diffraction and quasielastic neutron spectroscopy",
+    "year": 2017,
+    "journal": "Acta Crystallographica Section B: Structural Science, Crystal Engineering and Materials",
+    "url": "https://journals.iucr.org/b/issues/2017/01/00/fx5002/index.html",
+    "number": "Fig. 9",
+    "family": "变压中子粉末衍射",
+    "need": "对比 240 K 下 0.77 至 0.91 GPa 加压过程中相变前后的中子衍射谱，以星号区分铅压力标记峰。",
+    "level": "compose",
+    "route": "用普通数据表保留原始衍射横坐标和单位，将各压力谱设为独立 Y 列并纵向偏移，再以星号文字标记铅峰。",
+    "limit": "应直接使用已归约的中子谱。专用「GSAS-II 交换」只接收恒波长 2θ 的 XRD 原件，不宜将中子谱改名套用。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py",
+      "workbench/gsas_exchange.py"
+    ]
+  },
+  {
+    "title": "Isothermal equation of state and high-pressure phase transitions of synthetic meridianiite (MgSO4·11D2O) determined by neutron powder diffraction and quasielastic neutron spectroscopy",
+    "year": 2017,
+    "journal": "Acta Crystallographica Section B: Structural Science, Crystal Engineering and Materials",
+    "url": "https://journals.iucr.org/b/issues/2017/01/00/fx5002/index.html",
+    "number": "Fig. 15",
+    "family": "压力温度相图",
+    "need": "绘制实验 P–T 路径、两种装置的转变点以及估算共晶线和拟议包晶线。点旁线段代表相邻实验步长所限的转变区间。",
+    "level": "external",
+    "route": "按温度、压力整理实验路径与已确定的相界坐标，在「数据表联动图」设不同线型和标记。",
+    "limit": "相界依赖独立物理模型。图表误差列只跟随 Y 值，双轴转变区间需外排，不能把实验步长当作标准不确定度。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Isothermal equation of state and high-pressure phase transitions of synthetic meridianiite (MgSO4·11D2O) determined by neutron powder diffraction and quasielastic neutron spectroscopy",
+    "year": 2017,
+    "journal": "Acta Crystallographica Section B: Structural Science, Crystal Engineering and Materials",
+    "url": "https://journals.iucr.org/b/issues/2017/01/00/fx5002/index.html",
+    "number": "Table 1",
+    "family": "晶胞压缩回归系数表",
+    "need": "对 a、b 轴给出二次项，对 c 轴及三夹角给出线性项，汇报带量纲的系数、不确定度和调整 R²。",
+    "level": "external",
+    "route": "从加权回归报告整理每个参数的系数与标准不确定度，在「派生三线表」设置列名、括号格式及表注。",
+    "limit": "需要外部提供与仪器权重一致的回归和调整 R²，表中不适用的二次项须留空。",
+    "evidence": [
+      "workbench/paper_tables.py",
+      "workbench/preprocessing.py"
+    ]
+  },
+  {
+    "title": "Precipitation of CaCO3 Polymorphs from Aqueous Solutions: The Role of pH and Sulphate Groups",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/9/3/178",
+    "number": "Fig. 1",
+    "family": "粉末衍射与红外并排图版",
+    "need": "并排比较反应 5 分钟后 A0、A5、A15、A22 四组沉淀的 XRD 和红外谱，保留各自的横轴单位。",
+    "level": "compose",
+    "route": "分别用「多谱叠加」制作衍射、红外两组图，保存为结果后进入「多子图排版」并排放置。",
+    "limit": "仅同一技术和单位的曲线可以直接叠加。两个子图需保留各自的角度或波数坐标，核对样品图例顺序。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Precipitation of CaCO3 Polymorphs from Aqueous Solutions: The Role of pH and Sulphate Groups",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/9/3/178",
+    "number": "Fig. 5",
+    "family": "矿物形貌 SEM 图版",
+    "need": "以 a–l 十二幅显微图比较不同离子比例、5 分钟至 14 天的沉淀形貌，含 h 图晶形插图和沿 [001] 的伸长。",
+    "level": "external",
+    "route": "用「导入显微照片」和「显微测量」校验比例尺，先将部分结果按反应条件分组做「多子图排版」。",
+    "limit": "单次排版支持 2–8 个互不重叠的结果，整套十二图和嵌套晶形示意需另排。晶面归属还需独立判断。",
+    "evidence": [
+      "workbench/microscopy.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Precipitation of CaCO3 Polymorphs from Aqueous Solutions: The Role of pH and Sulphate Groups",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/9/3/178",
+    "number": "Fig. 6a",
+    "family": "矿物成分与溶液比例",
+    "need": "横轴为初始硫酸根与碳酸根之比，纵轴为反应 5 分钟后硫的原子百分数，对比方解石和球霰石。",
+    "level": "direct",
+    "route": "将初始比值设为 X，两种矿物的硫含量设为 Y，统一使用原子百分数，在「数据表联动图」分别选择点形与颜色。",
+    "limit": "采用同一计量基准，某一矿物未检出或缺测的含量保留空白，避免填成零。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Precipitation of CaCO3 Polymorphs from Aqueous Solutions: The Role of pH and Sulphate Groups",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/9/3/178",
+    "number": "Fig. 7a",
+    "family": "反应前后浓度曲线",
+    "need": "以初始硫酸根与碳酸根之比为横轴，实线连接初始硫浓度，虚线表示反应 5 分钟后的溶液 ICP-OES 读数。",
+    "level": "direct",
+    "route": "把共同的初始比值设为 X，把初始和 5 分钟的浓度设为两列同单位 Y，通过「数据表联动图」选择实线、虚线和图例。",
+    "limit": "要求浓度单位一致并按配液比例对齐。这里绘制已有浓度，不涉及从仪器信号重新定量。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Precipitation of CaCO3 Polymorphs from Aqueous Solutions: The Role of pH and Sulphate Groups",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163x/9/3/178",
+    "number": "Table 2",
+    "family": "物相随时间变化表",
+    "need": "按实验号、初始离子比和 5 分钟至 14 天的六个时间点列矿物缩写，以括号区分含量少但已确认的物相。",
+    "level": "compose",
+    "route": "将时间列保留为文本，用「编辑数据表」录入各时点的矿物组合，保存后用「派生三线表」设置列顺序及括号含义。",
+    "limit": "物相是否确证和是否为微量由实验者判断。应保留括号文本，避免被当作数值不确定度。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Topology and temperature dependence of the diffuse X-ray scattering in Na0.5Bi0.5TiO3 ferroelectric single crystals",
+    "year": 2015,
+    "journal": "Journal of Applied Crystallography",
+    "url": "https://journals.iucr.org/j/issues/2015/05/00/ks5473/index.html",
+    "number": "Fig. 2",
+    "family": "三维倒易空间漫散射",
+    "need": "重建倒易点 [032]* 附近漫散射强度的三维等值轮廓，并从多个方向投影观察同一轮廓。",
+    "level": "gap",
+    "route": "用「网格制图」查看独立截面上的二维等高线，必要时用「晶胞几何」核对晶向。",
+    "limit": "二维网格的三维高程图只能表示 Z(X,Y)，缺少 I(h,k,l) 体数据的三维等值面提取和旋转。",
+    "evidence": [
+      "workbench/grid_plots.py",
+      "workbench/lattice.py"
+    ]
+  },
+  {
+    "title": "Topology and temperature dependence of the diffuse X-ray scattering in Na0.5Bi0.5TiO3 ferroelectric single crystals",
+    "year": 2015,
+    "journal": "Journal of Applied Crystallography",
+    "url": "https://journals.iucr.org/j/issues/2015/05/00/ks5473/index.html",
+    "number": "Fig. 4",
+    "family": "变温倒易空间图",
+    "need": "对比 [032]* 邻域 0kl 平面在 100、545、606 K 的强度分布，以白、红虚线标示径向和横向晶体学方向。",
+    "level": "external",
+    "route": "先在外部进行探测器坐标到倒易空间的变换并切出各温度 0kl 网格，在「网格制图」分别画热力图，再「多子图排版」。",
+    "limit": "没有探测器几何校正到 hkl 的专用流程。规则网格可以绘制强度，晶向虚线须结合取向矩阵另标。",
+    "evidence": [
+      "workbench/grid_plots.py",
+      "workbench/artwork.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Topology and temperature dependence of the diffuse X-ray scattering in Na0.5Bi0.5TiO3 ferroelectric single crystals",
+    "year": 2015,
+    "journal": "Journal of Applied Crystallography",
+    "url": "https://journals.iucr.org/j/issues/2015/05/00/ks5473/index.html",
+    "number": "Fig. 5b",
+    "family": "一维径向散射剖面",
+    "need": "用 300 K 时沿 [032]* 的径向坐标与强度绘制一维曲线，显示积分区域内的峰形。",
+    "level": "direct",
+    "route": "对于已给出的一维剖面，将径向坐标 lᵣ 作为 X，强度作为 Y，注明 300 K 后生成「数据表联动图」。",
+    "limit": "此级别仅指分图 b 的曲线绘制。若起点是三维散射图，还需外部按分图 a 的积分框提取剖面。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Topology and temperature dependence of the diffuse X-ray scattering in Na0.5Bi0.5TiO3 ferroelectric single crystals",
+    "year": 2015,
+    "journal": "Journal of Applied Crystallography",
+    "url": "https://journals.iucr.org/j/issues/2015/05/00/ks5473/index.html",
+    "number": "Fig. 7c",
+    "family": "温度与漫散射强度热图",
+    "need": "绘出沿 [100]* 的漫散射强度随 h 和温度的变化，以虚线追踪两条散射带峰位并标明 455 K、585 K。",
+    "level": "external",
+    "route": "将 h、温度和已积分的强度组织为 X、Y、Z，在「网格制图」选择热力图并核对缺测区域。",
+    "limit": "可生成底图，但还需提取两条峰位轨迹并在热图上叠加曲线和温度界线。当前网格图使用独立绘图器。",
+    "evidence": [
+      "workbench/grid_plots.py",
+      "workbench/artwork.py"
+    ]
+  },
+  {
+    "title": "Crystal structure of Na2HfSi2O7 by Rietveld refinement",
+    "year": 2016,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2016/10/00/vn2115/index.html",
+    "number": "Fig. 1",
+    "family": "多面体与位移椭球混排",
+    "need": "用蓝色 SiO₄、绿色 HfO₆ 和黄色 Na 展示结构，按 99% 等概率面绘制位移椭球。",
+    "level": "gap",
+    "route": "用「导出多面体出版图」核对 Si、Hf 配位框架，再到「三维测量」检查 Na 位点。",
+    "limit": "配位面按元素着色。缺少以原子位移张量设置 99% 等概率椭球的绘制入口，不能用空间填充球替代。",
+    "evidence": [
+      "polyrender.py",
+      "flutter_ui/lib/ui/mol3d.dart"
+    ]
+  },
+  {
+    "title": "Crystal structure of Na2HfSi2O7 by Rietveld refinement",
+    "year": 2016,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2016/10/00/vn2115/index.html",
+    "number": "Fig. 2",
+    "family": "带局部放大的 Rietveld 图",
+    "need": "用红色方点和实线比较实测及计算强度，在下方画差谱并放大 2θ 为 12–35° 的区间。",
+    "level": "external",
+    "route": "取外部精修的实测、计算及差谱坐标，使用「数据表联动图」添加方形标记和局部放大图，另排下方差谱。",
+    "limit": "论文用 JANA2006 精修。不能直接假设其输出符合 GSAS-II 的单谱交换格式，专用交换图也未内置该放大框。",
+    "evidence": [
+      "workbench/gsas_exchange.py",
+      "workbench/plot_marks.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Crystal structure of Na2HfSi2O7 by Rietveld refinement",
+    "year": 2016,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2016/10/00/vn2115/index.html",
+    "number": "Table 1",
+    "family": "两种结构几何参数对照表",
+    "need": "并排比较 Na₂HfSi₂O₇ 和 Na₂ZrSi₂O₇ 的晶胞参数、距离、夹角及多面体体积，保留原子标号和括号不确定度。",
+    "level": "external",
+    "route": "分别生成「晶胞参数表」，用「三维测量」和「晶面切片」核对对应键、角及邻位凸包，再整理到「派生三线表」。",
+    "limit": "需校对两种结构的对称等价位点。软件不能从点选几何值还原精修键长和夹角的不确定度。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/coordination.py"
+    ]
+  },
+  {
+    "title": "Crystal structure of Na2HfSi2O7 by Rietveld refinement",
+    "year": 2016,
+    "journal": "Acta Crystallographica Section E: Crystallographic Communications",
+    "url": "https://journals.iucr.org/e/issues/2016/10/00/vn2115/index.html",
+    "number": "Table 2",
+    "family": "粉末衍射实验条件表",
+    "need": "汇总晶胞、测试温度、反射几何、扫描方式、2θ 起止角和步长，以及 Rp、Rwp、Rexp、R(F) 和 χ²。",
+    "level": "external",
+    "route": "用「晶胞参数表」提取基本结构字段，结合原始测试日志与 JANA2006 精修报告组织「派生三线表」。",
+    "limit": "晶胞数据和采集步长不足以恢复精修统计量。GSAS-II 交换报告的未加权 RMSE 无法替代这些因子。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/gsas_exchange.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Unexpected phase transition sequence in the ferroelectric Bi4Ti3O12",
+    "year": 2019,
+    "journal": "IUCrJ",
+    "url": "https://journals.iucr.org/m/issues/2019/03/00/lc5103/index.html",
+    "number": "Fig. 2",
+    "family": "八面体倾转模式分解",
+    "need": "分别展示三种倾转模式，以 0.5 Å 模拟振幅孤立三层八面体结构块，分别平行和垂直于 c 轴观察。",
+    "level": "gap",
+    "route": "用「三维测量」沿轴查看已有结构模型，用「晶面切片」核实层间几何关系。",
+    "limit": "现有视角控制无法进行母相到低对称相的模式分解或按指定振幅生成纯模式结构，需要另有对称模式工具。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart",
+      "workbench/crystal_section.py"
+    ]
+  },
+  {
+    "title": "Unexpected phase transition sequence in the ferroelectric Bi4Ti3O12",
+    "year": 2019,
+    "journal": "IUCrJ",
+    "url": "https://journals.iucr.org/m/issues/2019/03/00/lc5103/index.html",
+    "number": "Fig. 3",
+    "family": "晶胞参数随温度变化图版",
+    "need": "上排为全温区，下排为放大区，三列依次对照 a 与 b、c 和晶胞体积 V 的温度变化。",
+    "level": "compose",
+    "route": "按温度汇总各结构的「晶胞参数表」，为三类指标各生成全区间和局部范围的「数据表联动图」，再用「多子图排版」排为两行三列。",
+    "limit": "需核对不同空间群下的轴置换和晶胞选择。Å 与 Å³ 各自保留纵轴，不宜直接共用。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Unexpected phase transition sequence in the ferroelectric Bi4Ti3O12",
+    "year": 2019,
+    "journal": "IUCrJ",
+    "url": "https://journals.iucr.org/m/issues/2019/03/00/lc5103/index.html",
+    "number": "Fig. 6",
+    "family": "晶体位移模式箭头图",
+    "need": "在 P4/mbm 结构上用箭头显示 M₁⁺ 模式中 Bi 位点相对中心八面体交替靠近和远离的位移方向。",
+    "level": "gap",
+    "route": "可用「导出多面体出版图」核对八面体位置，用「沿轴看」确认各层 Bi 位点的投影关系。",
+    "limit": "缺少按对称模式求 Bi 位移并叠加逐位点极性箭头的流程。晶轴或磁矩箭头的物理含义不同。",
+    "evidence": [
+      "polyrender.py",
+      "flutter_ui/lib/ui/command_registry.dart",
+      "jws2csv.py"
+    ]
+  },
+  {
+    "title": "Unexpected phase transition sequence in the ferroelectric Bi4Ti3O12",
+    "year": 2019,
+    "journal": "IUCrJ",
+    "url": "https://journals.iucr.org/m/issues/2019/03/00/lc5103/index.html",
+    "number": "Table 1",
+    "family": "空间群与模型精修比较表",
+    "need": "按温度和候选空间群列示显著模式、晶胞尺度、自由原子坐标数、总参数数、χ² 与 Rwp。",
+    "level": "external",
+    "route": "由「晶胞参数表」取得几何信息，按温度和候选模型关联外部模式分析与精修报告，用「派生三线表」编排。",
+    "limit": "结构 CIF 的独立位点数不能用作自由坐标数。模式标签、约束参数和精修优度取决于各次拟合。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/cell_refinement.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Unexpected phase transition sequence in the ferroelectric Bi4Ti3O12",
+    "year": 2019,
+    "journal": "IUCrJ",
+    "url": "https://journals.iucr.org/m/issues/2019/03/00/lc5103/index.html",
+    "number": "Table 3",
+    "family": "含键重数的键长表",
+    "need": "针对 685 °C 中间相 P4/mbm，将 Bi–O、Ti–O 的关键键按两组并排列出，注明重数和带标准不确定度的长度（Å）。",
+    "level": "external",
+    "route": "在「晶面切片」指定中心和氧邻位，结合「三维测量」复核周期像距离。将整理好的键组和误差列放入「派生三线表」。",
+    "limit": "按距离汇总的邻位数与精修给出的对称等价键重数并不总一致，需外部核定键组和协方差传播结果。",
+    "evidence": [
+      "workbench/coordination.py",
+      "workbench/gsas_pdcif.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Patynite, NaKCa4[Si9O23], a New Mineral from the Patynskiy Massif, Southern Siberia, Russia",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/9/10/611",
+    "number": "Fig. 7",
+    "family": "矿物拉曼 Voigt 分峰图",
+    "need": "633 nm 激发，横轴为 50–1500 cm⁻¹ 拉曼位移，以点表示实测值，以线展示 Voigt 总拟合和各分量。",
+    "level": "compose",
+    "route": "用「专业分峰拟合」选择 Voigt 峰型并复核背景和残差，在各拟合区间查看总曲线和分峰，按需分区排图。",
+    "limit": "单次拟合最多 8 个峰。超过时分段可比较局部峰，但不能据此宣称已得到论文相同的全谱联合解。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/fit_profiles.py"
+    ]
+  },
+  {
+    "title": "Patynite, NaKCa4[Si9O23], a New Mineral from the Patynskiy Massif, Southern Siberia, Russia",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/9/10/611",
+    "number": "Fig. 8",
+    "family": "矿物红外吸收谱",
+    "need": "以波数为横轴显示 patynite 的红外吸收谱，保留原始吸收信号及峰形。",
+    "level": "direct",
+    "route": "导入红外吸收数据，用「在快速工作区打开」选择吸收通道，核对波数方向、单位和显示区间后导出。",
+    "limit": "先确认信号类型和横坐标单位。若源数据是透射率，需要按实验定义换算后重新核验。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart",
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Patynite, NaKCa4[Si9O23], a New Mineral from the Patynskiy Massif, Southern Siberia, Russia",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/9/10/611",
+    "number": "Table 1",
+    "family": "矿物化学成分统计表",
+    "need": "以 Na₂O、K₂O、CaO、SiO₂ 为行，列质量分数、测值范围和标准差，表尾给出总量。",
+    "level": "compose",
+    "route": "把各成分的质量百分数、区间文本、标准差列整理为派生表，保留总量行，用「派生三线表」设置单位和精度。",
+    "limit": "需以同一批分析点的统计为准，范围保留为上下限。总量不应强行归一到 100%。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Patynite, NaKCa4[Si9O23], a New Mineral from the Patynskiy Massif, Southern Siberia, Russia",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/9/10/611",
+    "number": "Table 3",
+    "family": "分数坐标与等效位移参数表",
+    "need": "按位点列 x、y、z 及 Ueq（Å²），各项保留末位标准不确定度。",
+    "level": "external",
+    "route": "先在「分数坐标与占位率表」核对位点标签和分数坐标，再从精修结果补齐 Ueq 列后制作「派生三线表」。",
+    "limit": "结构读取器会读取 CIF 中的 Uiso 或 Ueq 数值，但桌面坐标表未输出该列，也不能从占位反算 Ueq。",
+    "evidence": [
+      "structurelib.py",
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Patynite, NaKCa4[Si9O23], a New Mineral from the Patynskiy Massif, Southern Siberia, Russia",
+    "year": 2019,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/9/10/611",
+    "number": "Table 4",
+    "family": "各向异性位移参数表",
+    "need": "逐位点列明 U¹¹、U²²、U³³、U¹²、U¹³、U²³ 六个分量（Å²）及括号标准不确定度。",
+    "level": "gap",
+    "route": "已有六分量和不确定度时，可将其作为普通表格输入，用「派生三线表」排版。",
+    "limit": "结构和精修交换的位点表缺少各向异性位移张量字段与坐标基底转换，单一 Ueq 不能恢复六个分量。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/gsas_pdcif.py",
+      "structurelib.py"
+    ]
+  },
+  {
+    "title": "Gothic-Arch Calcite from Speleothems of the Bohemian Karst (Czech Republic): Its Occurrence, Microscopic Ultrastructure and Possible Mechanism of Growth",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/11/8/866",
+    "number": "Fig. 3",
+    "family": "晶习与聚晶形貌素描",
+    "need": "按实体显微镜观察绘制四幅方解石形貌图，表现菱面上的三角薄片、附生小晶体、聚晶和局部孔洞。",
+    "level": "gap",
+    "route": "以「导入显微照片」记录实物，必要时用旧版命令行的 CIF 与 BDF 晶面文件生成理想单晶轮廓作为参考。",
+    "limit": "Wulff 构造基于半空间交集，只给出凸晶形，不能重现孔蚀、表面薄片和多晶附生，需要专门的形貌绘图。",
+    "evidence": [
+      "structurelib.py",
+      "jws2csv.py",
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "Gothic-Arch Calcite from Speleothems of the Bohemian Karst (Czech Republic): Its Occurrence, Microscopic Ultrastructure and Possible Mechanism of Growth",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/11/8/866",
+    "number": "Fig. 4",
+    "family": "透射偏光薄片图版",
+    "need": "四幅微交偏光薄片照片对照生长环带、暗色包裹体、蚀变边界和后期覆盖层，标出局部位置。",
+    "level": "external",
+    "route": "导入薄片照片并记录成像条件。若有真实标尺和可测对象，可在「显微测量」保存测量结果，再用「多子图排版」组织四图。",
+    "limit": "显微结果须有真实标尺与至少一项测量，编号标注不等同于自由箭头。保留论文的纯观察照片和指示箭头需另行排版。",
+    "evidence": [
+      "workbench/microscopy.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Gothic-Arch Calcite from Speleothems of the Bohemian Karst (Czech Republic): Its Occurrence, Microscopic Ultrastructure and Possible Mechanism of Growth",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/11/8/866",
+    "number": "Fig. 6",
+    "family": "腐蚀晶面 SEM 组图",
+    "need": "以 A–F 六图展示蚀坑、受蚀晶尖、外层孔洞下暴露的内层及矛头状微晶，用箭头定位局部特征。",
+    "level": "external",
+    "route": "用「显微测量」核对可量测区域和比例尺，「多子图排版」可放下六个已有结果。",
+    "limit": "显微绘图器按测量点、线和编号标记，缺少直接为未经测量的特征绘制自由箭头的界面，原图式样需另加注。",
+    "evidence": [
+      "workbench/microscopy.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Gothic-Arch Calcite from Speleothems of the Bohemian Karst (Czech Republic): Its Occurrence, Microscopic Ultrastructure and Possible Mechanism of Growth",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/11/8/866",
+    "number": "Fig. 7",
+    "family": "显微总览与局部放大",
+    "need": "在尖刺状方解石的 SEM 总览中框选区域，第二幅显示相应放大细节并以箭头指示残留针晶。",
+    "level": "external",
+    "route": "分别导入总览和高倍照片，在「显微测量」分别校准两种倍率并核查位置。可将保存的测量结果并排。",
+    "limit": "照片之间的框选区域与放大视野需要另行配准和标注。「数据表联动图」的局部放大只适用于曲线。",
+    "evidence": [
+      "workbench/microscopy.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Gothic-Arch Calcite from Speleothems of the Bohemian Karst (Czech Republic): Its Occurrence, Microscopic Ultrastructure and Possible Mechanism of Growth",
+    "year": 2021,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/11/8/866",
+    "number": "Fig. 12",
+    "family": "跨尺度晶体微结构示意图",
+    "need": "在整体结构旁放大尖刺和条带状亚晶，突出扁六棱柱薄片的发育面与沿 c 轴的取向关系。",
+    "level": "gap",
+    "route": "用「晶胞几何」核对晶向和夹角，用旧版 BDF 晶形工具检查理想晶面的相对发育。",
+    "limit": "缺少将多尺度薄片、条带集合和局部放大示意组合绘制的工具。理想单晶几何也不能推断实际微结构。",
+    "evidence": [
+      "workbench/lattice.py",
+      "structurelib.py",
+      "jws2csv.py"
+    ]
+  },
+  {
+    "title": "Non-destructive determination of the biotite crystal chemistry using Raman spectroscopy: how far we can go?",
+    "year": 2022,
+    "journal": "European Journal of Mineralogy",
+    "url": "https://ejm.copernicus.org/articles/34/573/2022/",
+    "number": "Fig. 3",
+    "family": "偏振拉曼堆叠谱",
+    "need": "按拉曼位移（cm⁻¹）与强度绘制金云母的四种散射几何，纵向错开曲线并保留几何标识。",
+    "level": "direct",
+    "route": "在样品对照中记录偏振与测量方向，选择四条拉曼谱，按指定顺序等距堆叠。",
+    "limit": "比较平行与交叉偏振的绝对强度时应统一单位和采集条件，关闭逐谱归一化。",
+    "evidence": [
+      "workbench/comparison.py",
+      "workbench/spectral_views.py"
+    ]
+  },
+  {
+    "title": "Non-destructive determination of the biotite crystal chemistry using Raman spectroscopy: how far we can go?",
+    "year": 2022,
+    "journal": "European Journal of Mineralogy",
+    "url": "https://ejm.copernicus.org/articles/34/573/2022/",
+    "number": "Fig. 5a",
+    "family": "成分与两种峰参数的关系",
+    "need": "以八面体位 Mg 含量为共用横坐标，用黑、灰两组符号区分约 190 cm⁻¹ 振动的峰位与半高全宽。",
+    "level": "compose",
+    "route": "逐样品分峰拟合后，将 Mg 含量、峰位和半高全宽汇到派生表，数据表联动图中分设纵列和标记。",
+    "limit": "Mg 含量需与测点逐一匹配，单峰拟合不会给出晶格位占位量。联动图可用缺测行断开相邻点。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Non-destructive determination of the biotite crystal chemistry using Raman spectroscopy: how far we can go?",
+    "year": 2022,
+    "journal": "European Journal of Mineralogy",
+    "url": "https://ejm.copernicus.org/articles/34/573/2022/",
+    "number": "Table 3",
+    "family": "拉曼峰归属表",
+    "need": "将 OH 伸缩振动峰与八面体阳离子的局部组合逐项对应，保留波数和构型标签。",
+    "level": "compose",
+    "route": "从找峰或拟合结果提取峰位，在编辑数据表中补充局部构型和归属依据，保存后用派生三线表排版。",
+    "limit": "构型由研究者根据振动模式及化学组成判定，不能用峰位近似命中代替。",
+    "evidence": [
+      "workbench/paper_tables.py",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Study on Gemological Characteristics of Blue Sapphires from Baw-Mar Mine, Mogok, Myanmar",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1275",
+    "number": "Fig. 5",
+    "family": "宝石紫外–可见–近红外吸收谱",
+    "need": "以波长（nm）为横轴比较蓝宝石吸收谱，辨认 370、454 nm 窄峰和约 585 nm 宽带。",
+    "level": "direct",
+    "route": "将各吸收通道按 UV–Vis–NIR 光谱导入，用多谱叠加比较同单位曲线，在光谱工作区查看峰位。",
+    "limit": "保持原吸收信号与光程信息，谱形本身不能验证铁钛离子对的成因。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart",
+      "workbench/spectrum_workspace_source.py"
+    ]
+  },
+  {
+    "title": "Study on Gemological Characteristics of Blue Sapphires from Baw-Mar Mine, Mogok, Myanmar",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1275",
+    "number": "Fig. 6",
+    "family": "红外分组对照谱",
+    "need": "分别展示原石与弧面加工样品的 FTIR 吸收谱，以波数对照 3619、3696 cm⁻¹ 等羟基峰。",
+    "level": "compose",
+    "route": "按样品状态分别生成红外对照结果，随后用多子图排版并对齐波数范围。",
+    "limit": "两组需保留同一种信号定义和波数方向，不应混合透过率谷与吸收峰。",
+    "evidence": [
+      "workbench/spectral_views.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Study on Gemological Characteristics of Blue Sapphires from Baw-Mar Mine, Mogok, Myanmar",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1275",
+    "number": "Table 3",
+    "family": "红外峰与归属三线表",
+    "need": "按 cm⁻¹ 列出红外峰位，区分高岭石羟基、硅氧振动等归属。",
+    "level": "compose",
+    "route": "归档红外峰表，在派生表中补充振动归属，再选派生三线表设置列名和单位。",
+    "limit": "矿物与官能团归属需要人工复核，尤其要注明表面附着物的影响。",
+    "evidence": [
+      "workbench/paper_tables.py",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Study on Gemological Characteristics of Blue Sapphires from Baw-Mar Mine, Mogok, Myanmar",
+    "year": 2021,
+    "journal": "Crystals",
+    "url": "https://www.mdpi.com/2073-4352/11/11/1275",
+    "number": "Fig. 7",
+    "family": "拉曼特征峰谱",
+    "need": "横轴为拉曼位移，纵轴为散射强度，标明刚玉在 369、410、437 cm⁻¹ 等位置的特征峰。",
+    "level": "direct",
+    "route": "导入拉曼单谱，执行找峰，核对峰位后导出带峰标签的出版谱图。",
+    "limit": "峰阈值与最小间距需要按实测分辨率设置，峰号不代表已验证物相。",
+    "evidence": [
+      "workbench/plot_marks.py",
+      "workbench/spectrum_workspace_source.py"
+    ]
+  },
+  {
+    "title": "Fingerprinting of ruby and sapphire gemstones through Fourier-transform infrared (FTIR) methodologies",
+    "year": 2025,
+    "journal": "European Journal of Mineralogy",
+    "url": "https://ejm.copernicus.org/articles/37/53/2025/",
+    "number": "Fig. 3",
+    "family": "FTIR 局部放大谱",
+    "need": "蓝宝石 SN1 的红外谱只显示 900–400 cm⁻¹ 区间，以便核对氧化铝吸收峰。",
+    "level": "direct",
+    "route": "在红外光谱工作区框选 400–900 cm⁻¹，按原谱波数方向导出选区和峰标记。",
+    "limit": "必须有该低波数段的实测数据，放大坐标不能补齐仪器未测区间。",
+    "evidence": [
+      "workbench/spectrum_workspace_source.py",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Fingerprinting of ruby and sapphire gemstones through Fourier-transform infrared (FTIR) methodologies",
+    "year": 2025,
+    "journal": "European Journal of Mineralogy",
+    "url": "https://ejm.copernicus.org/articles/37/53/2025/",
+    "number": "Table 2",
+    "family": "红外吸收带归属表",
+    "need": "并列主要峰位与宽吸收带的波数范围、候选致因，保留 cm⁻¹ 单位。",
+    "level": "compose",
+    "route": "编辑数据表时将单峰与区间分别标明，增加致因列，保存后导出派生三线表。",
+    "limit": "带宽区间与物质归属需要人工录入，自动峰表只提供数值线索。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Quantification of Solute Composition in H2O-NaCl-CaCl2 Solutions Using Cryogenic 2D Raman Mapping",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/11/1043",
+    "number": "Fig. 2C",
+    "family": "单点拉曼分峰与拟合包络",
+    "need": "对 S1 的低温拉曼谱显示原始曲线、总拟合与各峰分量，检查 3385 cm⁻¹ 处极弱信号。",
+    "level": "compose",
+    "route": "按论文的 3000–3250 和 3350–3600 cm⁻¹ 两个窗口分别扣线性基线、分峰拟合，再排成相邻图。",
+    "limit": "单次拟合限一个连续窗口、最多八峰。缺相判定阈值需另行核查。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Quantification of Solute Composition in H2O-NaCl-CaCl2 Solutions Using Cryogenic 2D Raman Mapping",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/11/1043",
+    "number": "Fig. 2E",
+    "family": "拉曼峰强面扫热图",
+    "need": "将冰在约 3090 cm⁻¹ 的特征峰强度按二维测点位置展开，使用连续色阶比较冻结分布。",
+    "level": "direct",
+    "route": "光谱面扫描选择拉曼及测点空间单位，在冰特征峰附近设置波数窗口，指定峰高并输出热力图。",
+    "limit": "按窗口读出的峰高可能不同于文中分峰后的强度。若要核对逐点数值，应先核实拟合和基线设置。",
+    "evidence": [
+      "workbench/spectral_map.py",
+      "workbench/grid_plots.py"
+    ]
+  },
+  {
+    "title": "Quantification of Solute Composition in H2O-NaCl-CaCl2 Solutions Using Cryogenic 2D Raman Mapping",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/11/1043",
+    "number": "Fig. 3",
+    "family": "低温拉曼多相面扫",
+    "need": "每份样品对齐 2800 个 XY 测点和代表谱，分别显示冰与两种盐水合物的空间分布，用黑色标出未检出区。",
+    "level": "external",
+    "route": "在光谱面扫描中分别对 3090、3385、3537 cm⁻¹ 取峰高热图，导出坐标及读数供分相。",
+    "limit": "论文以两种盐水合物的分峰强度大于 5 计数为检出条件并允许共存，需另制相掩膜。11 份样品的 44 个面板也超过单版八图上限。",
+    "evidence": [
+      "workbench/spectral_map.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Quantification of Solute Composition in H2O-NaCl-CaCl2 Solutions Using Cryogenic 2D Raman Mapping",
+    "year": 2020,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/10/11/1043",
+    "number": "Fig. 4",
+    "family": "物相面积分数与溶液组成",
+    "need": "比较二水氯化钠的相对面积与溶液 NaCl 摩尔分数，用蓝点和红点区分毛细管样和夹片样。",
+    "level": "external",
+    "route": "由分相图取得两水合物面积后，录入派生表计算相对面积，以不同系列绘制两类样品。",
+    "limit": "面扫提供波段读数，论文所用分相及面积计数需另做，不能把谱峰积分直接当作空间面积。",
+    "evidence": [
+      "workbench/spectral_map.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Optical Properties of ITO/Glass Substrates Modified by Silver Nanoparticles for PV Applications",
+    "year": 2023,
+    "journal": "Coatings",
+    "url": "https://www.mdpi.com/2079-6412/13/1/61",
+    "number": "Fig. 1a",
+    "family": "紫外–可见–近红外透射谱",
+    "need": "比较裸 ITO1 玻璃及不同银层厚度样品的透射率随波长的变化，图例须能区分膜层。",
+    "level": "direct",
+    "route": "按 nm 导入透射通道，确认以 T 或 %T 表示，选择多谱叠加并用膜层厚度命名各曲线。",
+    "limit": "这里只判断子图 a。若制作完整四个基底的对照版面，可再用多子图排版。",
+    "evidence": [
+      "flutter_ui/lib/ui/command_registry.dart",
+      "workbench/spectral_views.py"
+    ]
+  },
+  {
+    "title": "Optical Properties of ITO/Glass Substrates Modified by Silver Nanoparticles for PV Applications",
+    "year": 2023,
+    "journal": "Coatings",
+    "url": "https://www.mdpi.com/2079-6412/13/1/61",
+    "number": "Fig. 5",
+    "family": "薄膜吸收系数全谱与局部谱",
+    "need": "按厚度、透射率和反射率计算吸收系数，分别作 180–2500 nm 全区与可见区两图。",
+    "level": "compose",
+    "route": "在编辑数据表中对齐 T、R 与厚度，按文中式（1）用平方根和自然对数公式求 α，分别绘制两个范围。",
+    "limit": "T 和 R 要先转为无量纲比例，膜厚单位决定 α 的单位。单独从透过率算吸光度不能得到此量。",
+    "evidence": [
+      "workbench/formula_engine.py",
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Optical Properties of ITO/Glass Substrates Modified by Silver Nanoparticles for PV Applications",
+    "year": 2023,
+    "journal": "Coatings",
+    "url": "https://www.mdpi.com/2079-6412/13/1/61",
+    "number": "Fig. 6",
+    "family": "Tauc 光学带隙图",
+    "need": "以光子能量 hν 为横轴、(αhν)² 为纵轴，对比 ITO1 和含银试样的直接跃迁线性区。",
+    "level": "compose",
+    "route": "在派生表中由波长换算能量，以已求得的 α 计算 (αhν)²，再用数据表联动图绘制各组曲线。",
+    "limit": "须人工确定跃迁模型和线性区，未见专门的 Tauc 选段与截距不确定度工具。",
+    "evidence": [
+      "workbench/formula_engine.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Characteristics of Absorption Spectra of Chromophoric Dissolved Organic Matter in the Pearl River Estuary in Spring",
+    "year": 2019,
+    "journal": "Remote Sensing",
+    "url": "https://www.mdpi.com/2072-4292/11/13/1533",
+    "number": "Fig. 3",
+    "family": "分层吸收系数曲线",
+    "need": "对照珠江口表层和底层水样的 250–700 nm 吸收系数谱，纵轴保留 m⁻¹。",
+    "level": "compose",
+    "route": "将波长和各测站的吸收系数列放入派生表，分层绘制联动图，用共同坐标范围组合。",
+    "limit": "吸收系数和仪器吸光度的定义不同。测站多时需分组，避免用独立归一化抹去量级差。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Characteristics of Absorption Spectra of Chromophoric Dissolved Organic Matter in the Pearl River Estuary in Spring",
+    "year": 2019,
+    "journal": "Remote Sensing",
+    "url": "https://www.mdpi.com/2072-4292/11/13/1533",
+    "number": "Fig. 6b",
+    "family": "扣除指数基线后的残差信号",
+    "need": "按波长显示表层、底层吸收系数减去指数基线后的差值。基线通过迭代剔除峰和肩部得到。",
+    "level": "external",
+    "route": "软件可拟合指数背景。严格按文中剔除规则得到基线后，导入原谱和基线两列，作差绘图。",
+    "limit": "常规拟合残差等于实测减完整模型，已扣除峰分量。此处需保留峰分量，不能直接套用拟合残差面板。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/bounded_fit.py",
+      "workbench/formula_engine.py"
+    ]
+  },
+  {
+    "title": "Characteristics of Absorption Spectra of Chromophoric Dissolved Organic Matter in the Pearl River Estuary in Spring",
+    "year": 2019,
+    "journal": "Remote Sensing",
+    "url": "https://www.mdpi.com/2072-4292/11/13/1533",
+    "number": "Fig. 6c",
+    "family": "吸收残差高斯分解",
+    "need": "A3 表层样的扣基线曲线以灰色显示，叠加七个彩色高斯分量，在图例注明峰高、中心和标准差 σ。",
+    "level": "external",
+    "route": "先按原文得到基线残差，再用专业分峰拟合比较 1–8 个高斯峰，导出各分量，用联动图编辑曲线名称。",
+    "limit": "需单独复核论文的基线和 BIC 选模流程，按高斯关系把半高全宽换算为 σ。普通总拟合图不会自动给出该图例。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/fit_diagnostics.py",
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Characteristics of Absorption Spectra of Chromophoric Dissolved Organic Matter in the Pearl River Estuary in Spring",
+    "year": 2019,
+    "journal": "Remote Sensing",
+    "url": "https://www.mdpi.com/2072-4292/11/13/1533",
+    "number": "Fig. 7b",
+    "family": "克里金插值空间分布图",
+    "need": "根据离散测站数据，对峰位处残差信号占原吸收的比例作克里金插值，比较表层与底层。",
+    "level": "gap",
+    "route": "最接近的是网格制图，可显示已具备 XY 坐标和比例值的网格。",
+    "limit": "网格缺测处保留空值，未见变异函数建模和克里金估计。普通等高线不能代替该方法。",
+    "evidence": [
+      "workbench/grid_plots.py"
+    ]
+  },
+  {
+    "title": "Effect of Deposition Temperature on Zn Interstitials and Oxygen Vacancies in RF-Sputtered ZnO Thin Films and Thin Film-Transistors",
+    "year": 2024,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/17/21/5153",
+    "number": "Fig. 7",
+    "family": "XPS 芯能级谱",
+    "need": "显示 Zn 2p 双峰，以结合能（eV）和强度为轴，检查两个自旋轨道峰约 23.1 eV 的间距。",
+    "level": "compose",
+    "route": "用编辑数据表保留 eV 和强度列，借助数据表联动图添加峰位提示，核对能量方向。",
+    "limit": "需要使用已经校准的结合能数据。通用表图没有 XPS 荷电校正或自旋轨道自动标识。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py",
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Effect of Deposition Temperature on Zn Interstitials and Oxygen Vacancies in RF-Sputtered ZnO Thin Films and Thin Film-Transistors",
+    "year": 2024,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/17/21/5153",
+    "number": "Fig. 8",
+    "family": "XPS O 1s 分峰对照",
+    "need": "按 C、D、E 三种样品分面，红线显示实测谱，绿色和酒红色区分作者约 532、530 eV 的两种分量。",
+    "level": "external",
+    "route": "先完成 XPS 能量校正、背景处理和受约束分峰，导入各分量列后按颜色叠加，再用多子图排版。",
+    "limit": "未见 XPS 专用谱轴与背景模型。作者对分量的氧空位解释不能由通用高斯拟合直接确认。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Effect of Deposition Temperature on Zn Interstitials and Oxygen Vacancies in RF-Sputtered ZnO Thin Films and Thin Film-Transistors",
+    "year": 2024,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/17/21/5153",
+    "number": "Table 5",
+    "family": "XPS 分量参数与面积百分比表",
+    "need": "按薄膜样品和 O 1s 分量列出结合能、半高全宽及相对面积，用于对照作者的缺陷解释。",
+    "level": "external",
+    "route": "将经审核的 XPS 拟合参数和面积按样品整理为派生表，再排为三线表。",
+    "limit": "需外部获得同一背景与约束下的分量面积。分量面积占比不能直接视作全元素原子百分比。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Blue-Light-Excited Eu3+/Sm3+ Co-Doped NaLa(MoO4)2 Phosphors: Synthesis, Characterizations and Red Emission Enhancement for WLEDs",
+    "year": 2018,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/11/7/1090",
+    "number": "Fig. 6",
+    "family": "多激发条件荧光发射谱",
+    "need": "以发射波长为横轴、发光强度为纵轴，对比 393、403 和 465 nm 激发下的三条光致发光谱。",
+    "level": "direct",
+    "route": "将发射波长设为 X，各激发条件的光强为独立 Y 列，用数据表联动图直接绘制三条线。",
+    "limit": "只评价已测光谱的绘图。激发功率、探测器响应与纵轴归一化要注明。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Blue-Light-Excited Eu3+/Sm3+ Co-Doped NaLa(MoO4)2 Phosphors: Synthesis, Characterizations and Red Emission Enhancement for WLEDs",
+    "year": 2018,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/11/7/1090",
+    "number": "Fig. 8",
+    "family": "激发谱与发射谱配对图",
+    "need": "一图固定监测波长 615 nm 扫描激发，另一图固定激发波长 464 nm 扫描发射，均区分六档 Sm³⁺ 掺杂量。",
+    "level": "compose",
+    "route": "在两张派生表分别设激发和发射波长列，用同一组掺杂量图例独立绘制，随后并排组合。",
+    "limit": "两种波长含义不同，不宜用同一联动轴。需手工保持配色与浓度顺序一致。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Blue-Light-Excited Eu3+/Sm3+ Co-Doped NaLa(MoO4)2 Phosphors: Synthesis, Characterizations and Red Emission Enhancement for WLEDs",
+    "year": 2018,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/11/7/1090",
+    "number": "Fig. 9",
+    "family": "荧光衰减曲线",
+    "need": "在固定 Sm³⁺ 条件下，以时间对光强作图，对比 Eu³⁺ 掺杂量 0、5、10、15、20% 的衰减。",
+    "level": "direct",
+    "route": "将时间列及五个强度序列导入派生表，使用数据表联动图按掺杂量绘线。",
+    "limit": "可直接显示时间轨迹。寿命求解或仪器响应反卷积需另核验，谱峰的指数背景模型不承担该任务。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/bounded_fit.py"
+    ]
+  },
+  {
+    "title": "Blue-Light-Excited Eu3+/Sm3+ Co-Doped NaLa(MoO4)2 Phosphors: Synthesis, Characterizations and Red Emission Enhancement for WLEDs",
+    "year": 2018,
+    "journal": "Materials",
+    "url": "https://www.mdpi.com/1996-1944/11/7/1090",
+    "number": "Fig. 11",
+    "family": "发光 CIE 色品图",
+    "need": "在 CIE 色品图中定位不同 Sm³⁺ 掺杂量、464 nm 激发下的发射色坐标。",
+    "level": "gap",
+    "route": "软件现有色度入口是透射色度。已有外部计算的 x、y 可先绘普通散点图。",
+    "limit": "透射色度明确要求排除发光贡献，无法按该流程计算自发光样品色坐标及带光谱轨迹的专用图。",
+    "evidence": [
+      "workbench/colorimetry.py",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "A Portable Measurement Device Based on Phenanthroline Complex for Iron Determination in Water",
+    "year": 2023,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/23/3/1058",
+    "number": "Fig. 10b",
+    "family": "铁离子线性标定曲线",
+    "need": "以 Fe²⁺ 标准液浓度 50–1000 µg/L 为横轴、525 nm 吸光响应为纵轴，核对斜率、截距和 R²。",
+    "level": "compose",
+    "route": "把浓度和指定波长吸光响应放入两列 CSV，用标定曲线预览核查线性参数，在派生表添加拟合值列后绘图。",
+    "limit": "预览不提供正式定量结论。光谱定量的窗口峰高或面积不能自动等同于固定 525 nm 读数。",
+    "evidence": [
+      "server/routes_tools.py",
+      "workbench/quantitation_plot.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "A Portable Measurement Device Based on Phenanthroline Complex for Iron Determination in Water",
+    "year": 2023,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/23/3/1058",
+    "number": "Fig. 11",
+    "family": "双仪器一致性与局部误差图",
+    "need": "横纵轴分别取参考仪器和便携仪器的吸光度，加等值线，并对五个标准点分别放大查看误差棒。",
+    "level": "external",
+    "route": "在数据表联动图中加入 y=x 参照列及误差列，分别检查各标准点范围。",
+    "limit": "现有联动图支持纵向误差，未见双向不确定度与五组对应放大图自动联排，完整对照需另作。",
+    "evidence": [
+      "workbench/plot_marks.py",
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "A Portable Measurement Device Based on Phenanthroline Complex for Iron Determination in Water",
+    "year": 2023,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/23/3/1058",
+    "number": "Table 4",
+    "family": "重复吸光度与精密度表",
+    "need": "按首批铁标准液列出两台仪器的平均吸光度、便携仪器测量方差和参比不确定度。",
+    "level": "compose",
+    "route": "将每组平行读数单独列出，用 mean 和 sd 计算均值与样本标准差，由标准差平方求方差，汇成派生三线表。",
+    "limit": "参考仪器给出的标准不确定度来自仪器资料，不能直接当作本组平行样的方差。",
+    "evidence": [
+      "workbench/formula_engine.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Fusion of Mid-Wave Infrared and Long-Wave Infrared Reflectance Spectra for Quantitative Analysis of Minerals",
+    "year": 2020,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/20/5/1472",
+    "number": "Fig. 4",
+    "family": "矿物红外 PCA 得分图",
+    "need": "对 58 份全谱 FTIR 数据做主成分分析，按 SiO₂、Fe₂O₃、Al₂O₃ 各自的两个质量分数区间分组显示。",
+    "level": "external",
+    "route": "编辑光谱统计可查看同技术样品的 PCA 得分和载荷。完整 58 样本得分须在同一外部模型中计算，再按浓度分组作图。",
+    "limit": "当前入口上限 32 条，内建得分图按聚类着色。分成两批重算会改变主成分坐标。",
+    "evidence": [
+      "workbench/spectral_statistics.py"
+    ]
+  },
+  {
+    "title": "Fusion of Mid-Wave Infrared and Long-Wave Infrared Reflectance Spectra for Quantitative Analysis of Minerals",
+    "year": 2020,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/20/5/1472",
+    "number": "Fig. 6b",
+    "family": "双波段融合 PLS 校准和交叉验证",
+    "need": "归一化后拼接中波与长波红外特征，以 Al₂O₃ 实测浓度对预测浓度作图，区分校准和交叉验证并报告两种 RMSE。",
+    "level": "external",
+    "route": "PLS1 定量可绘制参考值、拟合值和折外预测值。要复核本文，先完成两个波段的分块归一化、拼接与一致的验证划分。",
+    "limit": "内建模型使用单一连续等距网格，未提供两块分别预处理后融合的同等建模流程。",
+    "evidence": [
+      "workbench/pls.py",
+      "workbench/pls_plot.py"
+    ]
+  },
+  {
+    "title": "Fusion of Mid-Wave Infrared and Long-Wave Infrared Reflectance Spectra for Quantitative Analysis of Minerals",
+    "year": 2020,
+    "journal": "Sensors",
+    "url": "https://www.mdpi.com/1424-8220/20/5/1472",
+    "number": "Table 1",
+    "family": "多模型性能汇总表",
+    "need": "围绕 Fe₂O₃ 质量分数，对比不同红外数据集和预处理下的 PLSR、PCR、SVR 校准与预测误差、R²。",
+    "level": "external",
+    "route": "从 PLS1 报告提取校准、折外和测试指标，外部补齐 PCR 与 SVR 的同划分结果，再用派生三线表排版。",
+    "limit": "当前光谱建模入口没有与论文相同的 PCR、SVR 对照。比较须固定样本划分和浓度单位。",
+    "evidence": [
+      "workbench/pls_plot.py",
+      "flutter_ui/lib/ui/command_registry.dart"
+    ]
+  },
+  {
+    "title": "Rapid Analysis of Chemical Composition and Physical Properties of Gemstones Using LIBS and Chemometric Technique",
+    "year": 2021,
+    "journal": "Applied Sciences",
+    "url": "https://www.mdpi.com/2076-3417/11/13/6156",
+    "number": "Table 2",
+    "family": "LIBS 元素谱线清单",
+    "need": "列出宝石发射谱中识别的元素及相应波长（nm），保留同元素的多条谱线。",
+    "level": "external",
+    "route": "将已核准的元素、谱线波长与样品标识导入数据表，保存后用派生三线表排版。",
+    "limit": "缺少专用 LIBS 原子发射线归属流程，不能拿拉曼峰库匹配元素。",
+    "evidence": [
+      "workbench/analysis.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Rapid Analysis of Chemical Composition and Physical Properties of Gemstones Using LIBS and Chemometric Technique",
+    "year": 2021,
+    "journal": "Applied Sciences",
+    "url": "https://www.mdpi.com/2076-3417/11/13/6156",
+    "number": "Table 6",
+    "family": "硬度与硅谱线强度比表",
+    "need": "对六种宝石列出莫氏硬度与 Si II 634.7 nm、Si I 250.67 nm 强度比，保留每样 15 次采集的统计口径。",
+    "level": "compose",
+    "route": "将对应谱线强度与硬度录入派生表，按原文约定计算比值和均值，复核后生成三线表。",
+    "limit": "需从已经确认归属的谱线取得读数，并明确先求比还是先平均。莫氏硬度由独立测量提供。",
+    "evidence": [
+      "workbench/formula_engine.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Rapid Analysis of Chemical Composition and Physical Properties of Gemstones Using LIBS and Chemometric Technique",
+    "year": 2021,
+    "journal": "Applied Sciences",
+    "url": "https://www.mdpi.com/2076-3417/11/13/6156",
+    "number": "Fig. 8",
+    "family": "谱线比值与硬度相关图",
+    "need": "以莫氏硬度对硅离子线和原子线强度比作图，比较六组宝石数据并报告线性关系的 R²。",
+    "level": "compose",
+    "route": "由强度比表生成数据表联动图，按原文的线性关系计算参照线并标记各样品。",
+    "limit": "需核实样品分组和拟合口径，此处的经验相关性不能当作独立硬度预测验证。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Rapid Analysis of Chemical Composition and Physical Properties of Gemstones Using LIBS and Chemometric Technique",
+    "year": 2021,
+    "journal": "Applied Sciences",
+    "url": "https://www.mdpi.com/2076-3417/11/13/6156",
+    "number": "Fig. 10a",
+    "family": "LIBS 三维 PCA 得分图",
+    "need": "以 PC1、PC2、PC3 为三个坐标轴，区分六种宝石并标注三个主成分的方差贡献率。",
+    "level": "gap",
+    "route": "最近的功能为编辑光谱统计中的 PCA，提供二维得分图和载荷输出。",
+    "limit": "内建统计面向拉曼、红外、UV–Vis，不接收原生 LIBS 数据，也未见三维 PCA 得分散点图。",
+    "evidence": [
+      "workbench/spectral_statistics.py",
+      "workbench/grid_plots.py"
+    ]
+  },
+  {
+    "title": "Precise Determination of Eu Concentration in Coal and Sedimentary Rock Samples Using High-Resolution Inductively Coupled Plasma Mass Spectrometry (HR-ICP-MS)",
+    "year": 2024,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/14/1/8",
+    "number": "Fig. 2",
+    "family": "高分辨质谱峰形对照",
+    "need": "以质荷比和离子信号显示 ¹⁵³Eu 附近峰形，比较 300、4000、10000、12000 四档分辨率下的干扰分离。",
+    "level": "compose",
+    "route": "按分辨率将 m/z 和对应信号保留为数值列，逐组制作数据表联动图，组合为四个面板。",
+    "limit": "只复现峰形对比，需要仪器导出的质量轴与信号，不将 m/z 误作波数。软件不自动鉴定干扰离子。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/figures.py"
+    ]
+  },
+  {
+    "title": "Precise Determination of Eu Concentration in Coal and Sedimentary Rock Samples Using High-Resolution Inductively Coupled Plasma Mass Spectrometry (HR-ICP-MS)",
+    "year": 2024,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/14/1/8",
+    "number": "Table 5",
+    "family": "质谱标定与方法检出限表",
+    "need": "按分辨率列 Eu 的线性标定式、相关系数和方法检出限。文中检出限取 11 份独立空白结果标准差的三倍。",
+    "level": "compose",
+    "route": "分组预览浓度与响应的线性拟合，用派生表对空白结果列执行 3×sd，汇入三线表。",
+    "limit": "核实空白结果的浓度单位，区分相关系数与决定系数。不能套用预览给出的另一种检出限估计。",
+    "evidence": [
+      "server/routes_tools.py",
+      "workbench/formula_engine.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Precise Determination of Eu Concentration in Coal and Sedimentary Rock Samples Using High-Resolution Inductively Coupled Plasma Mass Spectrometry (HR-ICP-MS)",
+    "year": 2024,
+    "journal": "Minerals",
+    "url": "https://www.mdpi.com/2075-163X/14/1/8",
+    "number": "Table 6",
+    "family": "标准物质准确度与回收率表",
+    "need": "对四种煤和沉积岩标准物质比较六次测定均值与证书值，列相对误差、标准差、RSD 和铑内标回收率。",
+    "level": "compose",
+    "route": "按样品及分辨率分别整理平行测量，用 mean、sd 与比值公式算统计量，录入证书值和内标响应后排三线表。",
+    "limit": "分清 Eu 测定误差和 ¹⁰³Rh 内标回收率，保留 µg/g 与百分比的不同量纲。",
+    "evidence": [
+      "workbench/formula_engine.py",
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Accurate and stable measurement of ash in coal by X-ray fluorescence spectrometry based on partial least squares",
+    "year": 2022,
+    "journal": "Frontiers in Physics",
+    "url": "https://www.frontiersin.org/journals/physics/articles/10.3389/fphy.2022.1054796/full",
+    "number": "Fig. 2",
+    "family": "煤样 X 射线荧光谱",
+    "need": "以仪器道号对计数强度作图，标出与灰分有关的金属元素及硫的特征谱线。",
+    "level": "compose",
+    "route": "在派生表将道号设为 X、光谱强度设为 Y，使用数据表联动图加文字或竖线标注已确认的元素。",
+    "limit": "道号与能量需要独立校准。不能将该谱按粉末衍射的 2θ 轴处理。",
+    "evidence": [
+      "workbench/tables.py",
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Accurate and stable measurement of ash in coal by X-ray fluorescence spectrometry based on partial least squares",
+    "year": 2022,
+    "journal": "Frontiers in Physics",
+    "url": "https://www.frontiersin.org/journals/physics/articles/10.3389/fphy.2022.1054796/full",
+    "number": "Fig. 4",
+    "family": "留一交叉验证预测图",
+    "need": "在 45 个煤样内轮流留出一份，横纵轴比较标准灰分与折外预测灰分（%），汇报 R² 和 RMSE。",
+    "level": "external",
+    "route": "软件的 PLS1 报告可区分校准点与折外点。本文需用外部 XRF 元素强度矩阵留一建模，导入折外结果再绘制。",
+    "limit": "当前 PLS1 接收同技术光谱并在连续网格提取特征，不能把离散元素强度列伪装成波数轴。",
+    "evidence": [
+      "workbench/pls.py",
+      "workbench/quantitation.py",
+      "workbench/pls_plot.py"
+    ]
+  },
+  {
+    "title": "Accurate and stable measurement of ash in coal by X-ray fluorescence spectrometry based on partial least squares",
+    "year": 2022,
+    "journal": "Frontiers in Physics",
+    "url": "https://www.frontiersin.org/journals/physics/articles/10.3389/fphy.2022.1054796/full",
+    "number": "Fig. 5",
+    "family": "独立验证集预测图",
+    "need": "在固定校准模型下，用另 15 个煤样的标准灰分与预测灰分作图，单独报告预测 RMSE 与 R²。",
+    "level": "external",
+    "route": "导入锁定的 XRF 模型生成的独立验证值和参考值，制作联动图，独立标出验证集结果。",
+    "limit": "验证样不得参与校准。软件可以展示成对数据，但内建光谱模型无法直接复用论文的 XRF 元素矩阵。",
+    "evidence": [
+      "workbench/pls.py",
+      "workbench/quantitation.py",
+      "workbench/tables.py"
+    ]
+  },
+  {
+    "title": "Fibrous tourmaline from San Piero in Campo (Elba, Italy)",
+    "url": "https://ejm.copernicus.org/articles/37/437/2025/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2025,
+    "number": "Fig. 3",
+    "family": "两种晶形的粉末精修谱",
+    "level": "external",
+    "need": "区分柱状与纤维状样品的拟合质量。",
+    "route": "从 GSAS-II 交换导入实测、计算、差值和反射表，分别归档再排版。",
+    "limit": "强度模拟不能替代 Rietveld 精修。",
+    "evidence": [
+      "workbench/gsas_exchange.py"
+    ]
+  },
+  {
+    "title": "Fibrous tourmaline from San Piero in Campo (Elba, Italy)",
+    "url": "https://ejm.copernicus.org/articles/37/437/2025/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2025,
+    "number": "Fig. 10",
+    "family": "羟基区拉曼分峰",
+    "level": "compose",
+    "need": "对照各样品羟基振动带的重叠分量。",
+    "route": "在相同区间分别分峰拟合，核查基线和残差后做多子图。",
+    "limit": "原文约束和仪器条件须另核。",
+    "evidence": [
+      "workbench/joint_fit.py"
+    ]
+  },
+  {
+    "title": "Fibrous tourmaline from San Piero in Campo (Elba, Italy)",
+    "url": "https://ejm.copernicus.org/articles/37/437/2025/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2025,
+    "number": "Fig. 11",
+    "family": "硼同位素测量对照",
+    "level": "external",
+    "need": "不同类型样品的 δ¹¹B 测量值。",
+    "route": "把测点编号、校正值和不确定度分列后制误差图。",
+    "limit": "标准物质与质量偏差校正须由实验室提供。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Crystal chemistry and trace-element behaviour in tourmalines from Minas Gerais, Brazil",
+    "url": "https://ejm.copernicus.org/articles/37/709/2025/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2025,
+    "number": "Table 2",
+    "family": "电气石主量成分",
+    "level": "compose",
+    "need": "按样品列示多种氧化物。",
+    "route": "按分析点汇总普通表，统一单位后制作派生三线表。",
+    "limit": "低于检出限的记录应保留标记。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Crystal chemistry and trace-element behaviour in tourmalines from Minas Gerais, Brazil",
+    "url": "https://ejm.copernicus.org/articles/37/709/2025/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2025,
+    "number": "Fig. 10",
+    "family": "晶胞与平均键长",
+    "level": "compose",
+    "need": "比较晶胞参数和不同位点的平均键长。",
+    "route": "逐个核对结构与邻位，汇总数据后按变量分别作散点图。",
+    "limit": "须由研究者统一配位壳层。",
+    "evidence": [
+      "workbench/coordination.py"
+    ]
+  },
+  {
+    "title": "Gemmological, Spectroscopic, and Origin Description Studies of Tourmaline from Yunnan, China",
+    "url": "https://www.mdpi.com/1420-3049/30/18/3680",
+    "journal": "Molecules",
+    "year": 2025,
+    "number": "Fig. 6",
+    "family": "电气石 X 位三元图",
+    "level": "compose",
+    "need": "表示 X 位点组分并用颜色区分样品。",
+    "route": "将已核对的 Na+K、Ca、空位和分组列送入三元图。",
+    "limit": "质量分数不能直接代替原子数。分类边界需另核。",
+    "evidence": [
+      "server/ternary_table.py"
+    ]
+  },
+  {
+    "title": "Gemmological, Spectroscopic, and Origin Description Studies of Tourmaline from Yunnan, China",
+    "url": "https://www.mdpi.com/1420-3049/30/18/3680",
+    "journal": "Molecules",
+    "year": 2025,
+    "number": "Fig. 7",
+    "family": "电气石 Y 位三元图",
+    "level": "external",
+    "need": "对照不同颜色样品的 Y 位化学组成。",
+    "route": "先完成化学式和位点分配，再按论文的三个端元定义作三元图。",
+    "limit": "不自动推断价态或占位。",
+    "evidence": [
+      "server/ternary_table.py"
+    ]
+  },
+  {
+    "title": "Gemmological, Spectroscopic, and Origin Description Studies of Tourmaline from Yunnan, China",
+    "url": "https://www.mdpi.com/1420-3049/30/18/3680",
+    "journal": "Molecules",
+    "year": 2025,
+    "number": "Fig. 10",
+    "family": "多色样品拉曼对照",
+    "level": "direct",
+    "need": "同图比较各颜色样品的拉曼峰。",
+    "route": "从样品对照选择相同技术的谱线，统一单位后堆叠。",
+    "limit": "叠谱不能自动判断致色原因。",
+    "evidence": [
+      "workbench/spectral_views.py"
+    ]
+  },
+  {
+    "title": "Gemmological, Spectroscopic, and Origin Description Studies of Tourmaline from Yunnan, China",
+    "url": "https://www.mdpi.com/1420-3049/30/18/3680",
+    "journal": "Molecules",
+    "year": 2025,
+    "number": "Fig. 13",
+    "family": "绿色样品双栏吸收谱",
+    "level": "compose",
+    "need": "并排对照两组绿色电气石的吸收带。",
+    "route": "按分组归档 UV–Vis 谱，在多子图排版中并列。",
+    "limit": "分组由研究者确定。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Gemmological, Spectroscopic, and Origin Description Studies of Tourmaline from Yunnan, China",
+    "url": "https://www.mdpi.com/1420-3049/30/18/3680",
+    "journal": "Molecules",
+    "year": 2025,
+    "number": "Fig. 18",
+    "family": "氧化物二元关系与圈区",
+    "level": "external",
+    "need": "比较 TiO₂ 与 MnO、FeO 的分布。",
+    "route": "按氧化物列建两张散点图。",
+    "limit": "虚线圈区需另外标绘，不代表置信椭圆。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Dutrowite, Na(Fe2+2.5Ti0.5)Al6(Si6O18)(BO3)3(OH)3O, a new mineral from the Apuan Alps (Tuscany, Italy): the first member of the tourmaline supergroup with Ti as a species-forming chemical constituent",
+    "url": "https://ejm.copernicus.org/articles/35/81/2023/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2023,
+    "number": "Fig. 2",
+    "family": "拉曼全谱与两段拟合",
+    "level": "compose",
+    "need": "全谱配 100–500 和 3400–3800 cm⁻¹ 两段拟合。",
+    "route": "在同一原件选两次区间，分别归档，和全谱一起排版。",
+    "limit": "区间只在原件覆盖时可用，核对峰型及基线。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Dutrowite, Na(Fe2+2.5Ti0.5)Al6(Si6O18)(BO3)3(OH)3O, a new mineral from the Apuan Alps (Tuscany, Italy): the first member of the tourmaline supergroup with Ti as a species-forming chemical constituent",
+    "url": "https://ejm.copernicus.org/articles/35/81/2023/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2023,
+    "number": "Fig. 3",
+    "family": "穆斯堡尔谱铁价态双峰",
+    "level": "gap",
+    "need": "拟合不同铁价态的吸收双峰。",
+    "route": "可在普通表显示已计算的分量。",
+    "limit": "没有超精细相互作用专用模型。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Dutrowite, Na(Fe2+2.5Ti0.5)Al6(Si6O18)(BO3)3(OH)3O, a new mineral from the Apuan Alps (Tuscany, Italy): the first member of the tourmaline supergroup with Ti as a species-forming chemical constituent",
+    "url": "https://ejm.copernicus.org/articles/35/81/2023/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2023,
+    "number": "Table 5",
+    "family": "分数坐标、占位与位移",
+    "level": "external",
+    "need": "位点、Wyckoff 位置、占位率、分数坐标及等效位移。",
+    "route": "原子表中生成位点表，再按标签与精修记录配对。",
+    "limit": "双层表头解决列宽，未自动补齐 Wyckoff 和等效位移参数。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Dutrowite, Na(Fe2+2.5Ti0.5)Al6(Si6O18)(BO3)3(OH)3O, a new mineral from the Apuan Alps (Tuscany, Italy): the first member of the tourmaline supergroup with Ti as a species-forming chemical constituent",
+    "url": "https://ejm.copernicus.org/articles/35/81/2023/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2023,
+    "number": "Table 9",
+    "family": "粉末反射表",
+    "level": "compose",
+    "need": "列出计算强度、晶面间距和晶面指数。",
+    "route": "模拟粉末衍射后核对反射表，导出并选列。",
+    "limit": "避免把计算强度标为实测。结构因子和仪器模型会影响结果。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Chemical Composition and Spectral Variation in Gem-Quality Blue Iron-Bearing Tourmaline from Brazil",
+    "url": "https://www.mdpi.com/2073-4352/14/10/877",
+    "journal": "Crystals",
+    "year": 2024,
+    "number": "Fig. 1",
+    "family": "电气石结构多面体",
+    "level": "compose",
+    "need": "整体结构中的配位关系。",
+    "route": "导入完整 CIF，核对中心后保存配位对照图。",
+    "limit": "可能需要重新标注位点类别和配色。",
+    "evidence": [
+      "workbench/poly_raster.py"
+    ]
+  },
+  {
+    "title": "Chemical Composition and Spectral Variation in Gem-Quality Blue Iron-Bearing Tourmaline from Brazil",
+    "url": "https://www.mdpi.com/2073-4352/14/10/877",
+    "journal": "Crystals",
+    "year": 2024,
+    "number": "Table 2",
+    "family": "十颗宝石的常规性质",
+    "level": "compose",
+    "need": "逐颗列出性质与观察结果。",
+    "route": "用宝石观察归档，再汇总为派生表。",
+    "limit": "记录方向、方法及不可测项。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "Chemical Composition and Spectral Variation in Gem-Quality Blue Iron-Bearing Tourmaline from Brazil",
+    "url": "https://www.mdpi.com/2073-4352/14/10/877",
+    "journal": "Crystals",
+    "year": 2024,
+    "number": "Fig. 5",
+    "family": "十份中红外及近红外谱",
+    "level": "compose",
+    "need": "比较两段红外响应。",
+    "route": "按分段分别叠谱，归档并排版。",
+    "limit": "统一波数方向与信号定义，比较峰高时关闭独立归一化。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Zirconium-bearing accessory minerals in UK Paleogene granites: textural, compositional, and paragenetic relationships",
+    "url": "https://ejm.copernicus.org/articles/33/537/2021/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2021,
+    "number": "Fig. 4",
+    "family": "锆石微量元素替代",
+    "level": "compose",
+    "need": "比较替代组分与理想式偏离量。",
+    "route": "核对每化学式单位的原子数后计算派生列并作图。",
+    "limit": "元素换算与价态假设单独记录。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Reactive interaction between migmatite-related melt and mafic rocks: clues from the Variscan lower crust of Palmi (southwestern Calabria, Italy)",
+    "url": "https://ejm.copernicus.org/articles/35/1/2023/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2023,
+    "number": "Fig. 8",
+    "family": "角闪石稀土配分图",
+    "level": "compose",
+    "need": "以球粒陨石为基准比较稀土及不相容元素。",
+    "route": "按文中基准表逐项相除，保持元素顺序，联动绘线。",
+    "limit": "基准值须提供，标签及对数轴下的缺失值另核对。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "Multiple growth of zirconolite in marble (Mogok metamorphic belt, Myanmar): evidence for episodes of fluid metasomatism and Zr–Ti–U mineralization in metacarbonate systems",
+    "url": "https://ejm.copernicus.org/articles/36/11/2024/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2024,
+    "number": "Fig. 8a",
+    "family": "锆钛矿组分三元图",
+    "level": "direct",
+    "need": "比较按化学式单位计的 Ca、Ti、Zr。",
+    "route": "以 Ca、Ti、Zr 为三列进入三元图并核对顶点顺序。",
+    "limit": "只评估子图 a 和已换算原子数。",
+    "evidence": [
+      "server/ternary_table.py"
+    ]
+  },
+  {
+    "title": "Multiple growth of zirconolite in marble (Mogok metamorphic belt, Myanmar): evidence for episodes of fluid metasomatism and Zr–Ti–U mineralization in metacarbonate systems",
+    "url": "https://ejm.copernicus.org/articles/36/11/2024/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2024,
+    "number": "Fig. 10",
+    "family": "U–Pb 年龄谐和图",
+    "level": "gap",
+    "need": "Tera–Wasserburg 谐和线及测点误差椭圆。",
+    "route": "以普通表保存同位素比值。",
+    "limit": "缺年龄模型、相关误差与回归。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "First in situ Lu–Hf garnet date for a lithium–caesium–tantalum (LCT) pegmatite from the Kietyönmäki Li deposit, Somero–Tammela pegmatite region, SW Finland",
+    "url": "https://ejm.copernicus.org/articles/36/433/2024/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2024,
+    "number": "Fig. 10a",
+    "family": "石榴子石 Lu–Hf 等时线",
+    "level": "gap",
+    "need": "由同位素测量拟合等时线。",
+    "route": "仅可检查已有比值列。",
+    "limit": "外标回归不能替代同位素定年及相关误差处理。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "First in situ Lu–Hf garnet date for a lithium–caesium–tantalum (LCT) pegmatite from the Kietyönmäki Li deposit, Somero–Tammela pegmatite region, SW Finland",
+    "url": "https://ejm.copernicus.org/articles/36/433/2024/",
+    "journal": "European Journal of Mineralogy",
+    "year": 2024,
+    "number": "Fig. 13",
+    "family": "重稀土与钇分布图",
+    "level": "compose",
+    "need": "元素浓度二维分布和剖面。",
+    "route": "导入校正好的 XYZ 表，分别绘制网格图和剖面曲线后拼版。",
+    "limit": "剖面点序和浓度校正要预先给出。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Shining a Light on Gemstone Properties: An Exploration of Photoluminescence Spectroscopy",
+    "url": "https://www.gia.edu/gems-gemology/winter-2024-photoluminescence-spectroscopy",
+    "journal": "Gems & Gemology",
+    "year": 2024,
+    "number": "Fig. 8",
+    "family": "铬相关光致发光分布",
+    "level": "external",
+    "need": "用伪彩色展示发光强度空间变化。",
+    "route": "导入已提取的 XYZ 强度表，保存网格并生成热力图。",
+    "limit": "没有自动识别发光中心的专用流程。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Shining a Light on Gemstone Properties: An Exploration of Photoluminescence Spectroscopy",
+    "url": "https://www.gia.edu/gems-gemology/winter-2024-photoluminescence-spectroscopy",
+    "journal": "Gems & Gemology",
+    "year": 2024,
+    "number": "Fig. 10",
+    "family": "三维光谱体数据",
+    "level": "gap",
+    "need": "对多深度谱图逐像素分解后显示截面和体积。",
+    "route": "可逐层展示二维切片。",
+    "limit": "单值三维曲面不等于体绘制。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "Shining a Light on Gemstone Properties: An Exploration of Photoluminescence Spectroscopy",
+    "url": "https://www.gia.edu/gems-gemology/winter-2024-photoluminescence-spectroscopy",
+    "journal": "Gems & Gemology",
+    "year": 2024,
+    "number": "Fig. 11",
+    "family": "时间分辨荧光衰减",
+    "level": "external",
+    "need": "比较不同 NV 电荷态的衰减。",
+    "route": "导入时间和光强列绘制曲线。",
+    "limit": "计时响应校正和寿命模型需外部处理。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "Laboratory-Grown Diamonds: An Update on Identification and Products Evaluated at GIA",
+    "url": "https://my.gia.edu/gems-gemology/summer-2024-gia-update-on-laboratory-grown-diamonds",
+    "journal": "Gems & Gemology",
+    "year": 2024,
+    "number": "Fig. 10a",
+    "family": "硅空位发光随年份变化",
+    "level": "compose",
+    "need": "在半对数坐标上按年度比较 SiV⁻ 响应。",
+    "route": "把年度和已核对的强度列作联动图，纵轴设为对数。",
+    "limit": "零值和低于检出限的记录不能任意改成小正数。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "CVD Laboratory-Grown Gem Diamonds from Plasmability",
+    "url": "https://www.gia.edu/gems-gemology/spring-2025-lab-notes-cvd-diamonds-from-plasmability",
+    "journal": "Gems & Gemology",
+    "year": 2025,
+    "number": "Fig. 2",
+    "family": "深紫外荧光照片",
+    "level": "external",
+    "need": "比较钻石的荧光生长纹理。",
+    "route": "导入已有显微照片并记录光源与观察条件。",
+    "limit": "图像来自独立成像设备。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "Large CVD-Grown Diamond Resubmitted after HPHT Treatment",
+    "url": "https://www.gia.edu/gems-gemology/spring-2024-lab-notes-cvd-grown-diamond-resubmitted",
+    "journal": "Gems & Gemology",
+    "year": 2024,
+    "number": "Fig. 3",
+    "family": "处理前后发光谱",
+    "level": "compose",
+    "need": "两种激发波长下的前后对照。",
+    "route": "按拉曼线统一缩放，再将两组光谱纵向偏移并排版。",
+    "limit": "须保留实际缩放基准和原强度。",
+    "evidence": [
+      "workbench/publication.py"
+    ]
+  },
+  {
+    "title": "新疆白杨河U-Be矿床中电气石的矿物学特征及其成矿指示",
+    "url": "https://html.rhhz.net/ysxb/20191111.htm",
+    "journal": "岩石学报",
+    "year": 2019,
+    "number": "表 1",
+    "family": "三种产状电气石组成",
+    "level": "compose",
+    "need": "比较不同产状及核边位置的化学组成。",
+    "route": "样品、位置与氧化物分列，设置精度后制作派生表。",
+    "limit": "保留质量分数单位，分析总量不能作为端元。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "新疆白杨河U-Be矿床中电气石的矿物学特征及其成矿指示",
+    "url": "https://html.rhhz.net/ysxb/20191111.htm",
+    "journal": "岩石学报",
+    "year": 2019,
+    "number": "图 6",
+    "family": "电气石分类与替代矢量",
+    "level": "external",
+    "need": "比较替代矢量和 X 位空位。",
+    "route": "以校正后的原子数建立派生列并排版散点图。",
+    "limit": "需另给结构式、矢量与分类线。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "东秦岭花岗伟晶岩中电气石地球化学特征及成矿指示意义",
+    "url": "https://html.rhhz.net/ysxb/20220208.htm",
+    "journal": "岩石学报",
+    "year": 2022,
+    "number": "图 4a",
+    "family": "电气石三角分类图",
+    "level": "external",
+    "need": "按 X 位空位、Na(+K)、Ca 区分电气石。",
+    "route": "按顶点映射重排列，分组显示样品。",
+    "limit": "支持点和图例。需按引用规范另绘命名区界，不能由点位自动定名。",
+    "evidence": [
+      "server/ternary_table.py"
+    ]
+  },
+  {
+    "title": "东秦岭花岗伟晶岩中电气石地球化学特征及成矿指示意义",
+    "url": "https://html.rhhz.net/ysxb/20220208.htm",
+    "journal": "岩石学报",
+    "year": 2022,
+    "number": "图 5",
+    "family": "微量元素与锂含量",
+    "level": "compose",
+    "need": "多种元素相对锂浓度的二元关系。",
+    "route": "用 Li 作 X，各元素分别作散点图，按共同轴顺序拼版。",
+    "limit": "不同检出限和分析批次须区别处理。",
+    "evidence": [
+      "workbench/plot_marks.py"
+    ]
+  },
+  {
+    "title": "东秦岭花岗伟晶岩中电气石地球化学特征及成矿指示意义",
+    "url": "https://html.rhhz.net/ysxb/20220208.htm",
+    "journal": "岩石学报",
+    "year": 2022,
+    "number": "图 6",
+    "family": "原位硼同位素测点图",
+    "level": "external",
+    "need": "在矿物照片上标记测点和 δ¹¹B。",
+    "route": "归档显微照片和测点表，按编号复核。",
+    "limit": "同位素标定及逐点数值叠印需外部处理。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "岩浆岩定量分类方法探讨—以甘肃省西秦岭地区为例",
+    "url": "https://html.rhhz.net/ysxb/20180209.htm",
+    "journal": "岩石学报",
+    "year": 2018,
+    "number": "图 2",
+    "family": "TAS 岩石分类图",
+    "level": "gap",
+    "need": "显示 SiO₂ 和碱总量的分类区界。",
+    "route": "可按数据表计算碱总量并检查散点。",
+    "limit": "无按引用方案划分岩石类别的内置底图。",
+    "evidence": [
+      "workbench/analysis.py"
+    ]
+  },
+  {
+    "title": "岩浆岩定量分类方法探讨—以甘肃省西秦岭地区为例",
+    "url": "https://html.rhhz.net/ysxb/20180209.htm",
+    "journal": "岩石学报",
+    "year": 2018,
+    "number": "表 1",
+    "family": "氧化物统计参数",
+    "level": "compose",
+    "need": "按氧化物汇总研究区数据。",
+    "route": "各列做列统计与质检，核对统计口径后制作派生表。",
+    "limit": "缺失项和异常样本处理需另列明。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  },
+  {
+    "title": "肥东群变质岩石学、年代学分析及变形时限的探讨",
+    "url": "https://html.rhhz.net/ysxb/20160409.htm",
+    "journal": "岩石学报",
+    "year": 2016,
+    "number": "图 4",
+    "family": "变质岩显微图版",
+    "level": "compose",
+    "need": "按野外编号对照不同岩性的薄片显微照片。",
+    "route": "分别归档带条件的显微图，再排版。",
+    "limit": "需要原图、光路和独立标尺，不推断矿物名称。",
+    "evidence": [
+      "workbench/microscopy.py"
+    ]
+  },
+  {
+    "title": "肥东群变质岩石学、年代学分析及变形时限的探讨",
+    "url": "https://html.rhhz.net/ysxb/20160409.htm",
+    "journal": "岩石学报",
+    "year": 2016,
+    "number": "表 3",
+    "family": "锆石 U–Pb 年龄数据",
+    "level": "external",
+    "need": "报告同位素比值、年龄与误差。",
+    "route": "导入外部结果表，核对有效位数与不确定度，制作派生表。",
+    "limit": "没有同位素年龄计算及校正流程。",
+    "evidence": [
+      "workbench/paper_tables.py"
+    ]
+  }
+]

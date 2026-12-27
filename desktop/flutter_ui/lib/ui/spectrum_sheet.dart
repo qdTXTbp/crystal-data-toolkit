@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'spectrum_document.dart';
+import 'scientific_labels.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 
 class SpectrumSheet extends StatefulWidget {
@@ -51,7 +53,7 @@ class _SpectrumSheetState extends State<SpectrumSheet> {
     final peaks = doc.tableTab == 'peaks' && peakRows.isNotEmpty;
     final extra = packet.traces.where((s) => s.role != 'input').toList();
     final x = doc.xUnit;
-    final y = trace.unit.isEmpty ? t('单位待确认', 'unconfirmed') : trace.unit;
+    final y = trace.unit.isEmpty ? t('单位待确认', 'unconfirmed') : signalUnitLabel(trace.unit, widget.english);
     final fields = [
       'center',
       'x',
@@ -170,33 +172,31 @@ class _SpectrumSheetState extends State<SpectrumSheet> {
             color: c.surface,
             child: Column(children: [
               Row(children: [
-                StudioAction(t('数据', 'Data'), Icons.table_rows_outlined, () {
+                StudioAction(t('数据', 'Data'), commandIcon('table'), () {
                   doc.tableTab = 'input';
                   doc.update();
-                }, selected: !peaks),
+                }, key: const Key('trace-tab-data'), selected: !peaks),
                 if (peakRows.isNotEmpty)
                   StudioAction(t('峰表', 'Peaks') + ' (${peakRows.length})',
-                      Icons.show_chart, () {
+                      commandIcon('quick.peakTable'), () {
                     doc.tableTab = 'peaks';
                     doc.update();
-                  }, selected: peaks),
+                  }, key: const Key('trace-tab-peaks'), selected: peaks),
                 const SizedBox(width: 7),
                 Expanded(
                     child: Text(
                         peaks
-                            ? t('点峰定位', 'Click to locate')
+                            ? t('单击行定位峰位', 'Click a row to locate its peak')
+                            : doc.frozen ? t('只读 · 单击行定位', 'Read-only · click a row to locate')
                             : t('Shift 连选 · ${doc.selectedCount} / ${trace.x.length} 行',
                                 'Shift to select · ${doc.selectedCount} / ${trace.x.length}'),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                             fontSize: 12, color: c.onSurfaceVariant))),
-                StudioAction(t('复制选区', 'Copy range'), Icons.copy, copy,
+                StudioAction(peaks ? t('复制全部峰', 'Copy all peaks') : t('复制选区', 'Copy range'), Icons.copy, copy,
                     iconOnly: true),
-                StudioAction(t('收起数据表', 'Collapse sheet'),
-                    Icons.keyboard_arrow_down, () => doc.requestSheet(false),
-                    iconOnly: true)
-              ]),
+                              ]),
               Expanded(child: LayoutBuilder(builder: (context, box) {
                 final w = math.max(132.0,
                     (box.maxWidth - _rowWidth) / math.max(1, titles.length));

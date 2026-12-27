@@ -1,5 +1,6 @@
 import 'package:crystal_ui/ui/curve_import.dart';
 import 'package:crystal_ui/ui/projects.dart';
+import 'package:crystal_ui/ui/studio_sources.dart' show sourceIcon;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -88,9 +89,30 @@ Future<_PowderApi> openImport(WidgetTester t, List<String> paths,
     await t.pump();
     await t.pump(const Duration(milliseconds: 400));
   }
+  final xrd = find.byKey(const Key('import-kind-xrd'));
+  expect(find.descendant(of: xrd, matching: find.byIcon(sourceIcon('xrd'))),
+      findsOneWidget);
   expect(find.textContaining('单 BANK'), findsOneWidget);
+  expect(find.descendant(of: xrd, matching: find.textContaining('单 BANK')),
+      findsOneWidget);
+  for (final kind in ['table', 'gsas_cif']) {
+    expect(find.byKey(ValueKey('import-kind-$kind')),
+        workflow ? findsNothing : findsOneWidget);
+  }
+  final formats = find.byKey(const Key('import-format-limits'));
+  expect(
+      find.descendant(of: formats, matching: find.textContaining('每批最多 32 条')),
+      findsOneWidget);
+  expect(find.textContaining('CONST STD 定宽整数计数'), findsNothing);
+  await tap(t, '格式与限制');
   expect(find.textContaining('CONST STD 定宽整数计数'), findsOneWidget);
   expect(find.textContaining('不支持厂商二进制 RAW'), findsOneWidget);
+  expect(
+      find.descendant(
+          of: formats,
+          matching: find.textContaining(workflow ? '普通表格需先保存派生版本' : 'XLSX')),
+      findsOneWidget);
+  expect(api.pickers, isEmpty);
   await tap(t, '粉末 XRD · 2θ (°)');
   expect(api.pickers, ['/api/pick?kind=xrd']);
   return api;

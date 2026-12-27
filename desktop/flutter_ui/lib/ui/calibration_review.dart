@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'analysis_plot.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 
 /// A read-only view of the archived model. Never estimate a missing unknown by
@@ -113,19 +114,17 @@ class _CalibrationReviewState extends State<CalibrationReview> {
   }
 
   Widget tools() {
-    Widget action(String id, String title, IconData icon,
-            {bool enabled = true}) =>
-        StudioAction(title, icon, enabled ? () => widget.run(id) : null,
+    Widget action(String id, String title, {bool enabled = true}) =>
+        StudioAction(
+            title, commandIcon(id), enabled ? () => widget.run(id) : null,
             key: ValueKey('calibration-$id'));
     return Wrap(spacing: 4, runSpacing: 4, children: [
-      action(record.pls ? 'pls' : 'quant', t('新建标定', 'New calibration'),
-          Icons.tune),
-      action('result.predict', t('沿用模型', 'Reuse model'), Icons.science_outlined,
-          enabled: record.valid),
-      action('result.drift', t('质控趋势', 'QC trend'), Icons.trending_up),
-      action('publication', t('排版出图', 'Publish'), Icons.image_outlined),
+      action(record.pls ? 'pls' : 'quant', t('新建标定', 'New calibration')),
+      action('result.predict', t('沿用模型', 'Reuse model'), enabled: record.valid),
+      action('result.drift', t('质控趋势', 'QC trend')),
+      action('publication', t('排版出图', 'Publish')),
       if (widget.expert)
-        action('result.json', t('结果包', 'Record JSON'), Icons.data_object),
+        action('result.json', t('导出结果 JSON', 'Export result JSON')),
     ]);
   }
 
@@ -301,11 +300,18 @@ class _CalibrationReviewState extends State<CalibrationReview> {
     final compact = width < 490;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 4, runSpacing: 4, children: [
-        for (final key in ['all', 'unknown', 'qc', 'test', 'standard', 'blank'])
+        for (final (key, icon) in const [
+          ('all', Icons.view_list),
+          ('unknown', Icons.help_outline),
+          ('qc', Icons.verified_outlined),
+          ('test', Icons.assignment_turned_in_outlined),
+          ('standard', Icons.science_outlined),
+          ('blank', Icons.water_drop_outlined),
+        ])
           if (key == 'all' || p.count(key) > 0)
             StudioAction(
                 role(key),
-                Icons.filter_alt_outlined,
+                icon,
                 () => setState(() {
                       filter = key;
                       selected = null;

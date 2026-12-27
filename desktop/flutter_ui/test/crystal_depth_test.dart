@@ -100,8 +100,8 @@ void main() {
     final g = StructGeometry(const [
       Atom3('O', 2, 0, 2, .85, red),
       Atom3('O', 2, 2, 2, .85, red),
-      Atom3('Si', 0, 2, 1, .2, green),
-      Atom3('Si', 4, 2, 1, .2, green)
+      Atom3('Si', 0, 2, 3, .2, green),
+      Atom3('Si', 4, 2, 3, .2, green)
     ], [
       Bond3(2, 3)
     ], [], cube());
@@ -121,7 +121,7 @@ void main() {
       'translucent face covers rear atom only, even after pan and rotation',
       (t) async {
     final g = StructGeometry(const [
-      Atom3('O', 2, 2, 2.6, .5, red)
+      Atom3('O', 2, 2, 1.4, .5, red)
     ], [], [
       MolPoly('Si', 0, green, [vertices])
     ], cube());
@@ -153,9 +153,9 @@ void main() {
     final c = Camera3(yaw: 0, pitch: 0);
     final pic = await draw(t, g, c,
         style: StructStyle.polyhedra, imageName: 'poly-521');
-    expect(rgb(pic, 177, 200)[1], greaterThan(20));
+    expect(rgb(pic, 223, 200)[1], greaterThan(20));
     expect(rgb(pic, 200, 200), [255, 0, 0]);
-    expect(rgb(pic, 223, 200), [255, 0, 0]);
+    expect(rgb(pic, 177, 200), [255, 0, 0]);
   });
   testWidgets('a b labels and compass leave the occupied corner readable',
       (t) async {

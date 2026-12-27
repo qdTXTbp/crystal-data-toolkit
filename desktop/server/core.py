@@ -1,6 +1,8 @@
 # -*- coding: utf-8 -*-
 """进程内状态 + 几个公共辅助（被 routes_* 共用）。"""
 import base64
+from functools import wraps
+from threading import RLock
 from pathlib import Path
 from core import curve_import, settings
 import os
@@ -60,6 +62,21 @@ _FILES0, _ACTIVE0 = _load_session()
 STATE = {"files": _FILES0, "active": _ACTIVE0, "theme": _initial_theme()}
 
 
+# The HTTP server is threaded. A source switch, edit and snapshot selection
+# must agree on one (CIF, working model, history) tuple. Rendering a captured
+# model runs outside this lock and never modifies it in place.
+_structure_lock = RLock()
+
+
+def structure_locked(fn):
+    @wraps(fn)
+    def guarded(*args, **kwargs):
+        with _structure_lock:
+            return fn(*args, **kwargs)
+    return guarded
+
+
+@structure_locked
 def reload_session(*, pending_only=False):
     global _waiting_for_root
     if pending_only and not _waiting_for_root:
@@ -281,8 +298,9 @@ def preview(path, w, h, mode, xmin=None, xmax=None, meta=False, extra=None):
 def cif_path():
     """当前该用哪个 CIF：用户导入的优先，否则回落到 工具数据/晶体结构 里的第一个。"""
     p = STATE.get("cif")
-    if p and os.path.isfile(p):
-        return p
+    if p:
+        # Losing an explicit source must not silently select another sample.
+        return p if os.path.isfile(p) else None
     folder = os.path.join(J.data_root(), "晶体结构")
     if os.path.isdir(folder):
         for f in sorted(os.listdir(folder)):
@@ -315,45 +333,38 @@ def active_spectrum(q=None):
     raise ValueError("没有可用的光谱：先导入一条 .jws/.csv 谱")
 
 
-def structure_poly(w, h, style="poly", cluster=None, shells=1, yaw=24.0, pitch=16.0):
+def structure_poly(w, h, style="poly", cluster=None, shells=1, yaw=24.0, pitch=16.0, *, query=None):
     """论文级多面体渲染（polyrender）。"""
     import polyrender
 
-    path = cif_path()
-    if not path:
-        raise RuntimeError("no cif")
-    tmp = os.path.join(tempfile.gettempdir(), "_webui_poly.png")
+    from .routes_structure import _active_model
+    path, model = _active_model(query or {})
     cl = None
     if cluster and cluster not in ("", "none", "0"):
         cl = {"element": cluster, "shells": int(shells)}
-    polyrender.render_poly(
-        path, tmp, width=w, height=h, yaw_deg=float(yaw), pitch_deg=float(pitch),
-        show_cell=True, show_axes=True, cluster=cl, bg=(255, 255, 255))
-    with open(tmp, "rb") as fh:
-        return fh.read(), os.path.basename(path)
+    with tempfile.TemporaryDirectory(prefix="crystal-poly-") as folder:
+        target = Path(folder) / "view.png"
+        polyrender.render_poly(
+            model, str(target), width=w, height=h, yaw_deg=float(yaw), pitch_deg=float(pitch),
+            show_cell=True, show_axes=True, cluster=cl, bg=(255, 255, 255))
+        return target.read_bytes(), os.path.basename(path)
 
 
-def structure_png(w, h, meta=False, view=None):
+def structure_png(w, h, meta=False, view=None, *, query=None):
     if structurelib is None:
         raise RuntimeError("structurelib missing")
-    # 之前这里只认 工具数据/晶体结构/ 里的第一个文件，
-    # 用户在界面上导入的 CIF 根本不生效（点了"导入 CIF"结构页仍然报 no cif）。
-    path = cif_path()
-    if not path:
-        raise RuntimeError("no cif")
-    from .routes_struct_pick import _model
-    model = _model()
-    tmp = os.path.join(tempfile.gettempdir(), "_webui_struct.png")
+    from .routes_structure import _active_model
+    path, model = _active_model(query or {})
     opts = {"width": w, "height": h}
     # 视角参数：界面上拖动旋转/滚轮缩放都通过它回到后端重绘
     if view:
         for k in ("yaw", "pitch", "zoom", "pan_x", "pan_y"):
             if view.get(k) is not None:
                 opts[k] = float(view[k])
-    geo = structurelib.render_structure(tmp, model, opts=opts,
-                                        return_geometry=True)
-    with open(tmp, "rb") as fh:
-        data = fh.read()
+    with tempfile.TemporaryDirectory(prefix="crystal-preview-") as folder:
+        target = Path(folder) / "view.png"
+        geo = structurelib.render_structure(str(target), model, opts=opts, return_geometry=True)
+        data = target.read_bytes()
     if not meta:
         return data, os.path.basename(path)
     atoms = []

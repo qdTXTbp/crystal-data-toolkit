@@ -2,23 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../theme.dart';
+import 'command_icons.dart';
 import 'tool_windows.dart';
 import 'tool_session.dart';
 
 const stages = ['导入', '处理', '分析', '制图', '报告'];
 const stageIcons = [
   Icons.input,
-  Icons.tune,
+  Icons.transform,
   Icons.analytics_outlined,
   Icons.auto_graph,
-  Icons.article_outlined
+  Icons.assignment_outlined
 ];
 const groups = ['晶体与 XRD', '光谱分析', '宝石观察'];
-const groupIcons = [
-  Icons.view_in_ar_outlined,
-  Icons.multiline_chart,
-  Icons.diamond_outlined
-];
+const groupIcons = [Icons.grain, Icons.multiline_chart, Icons.diamond_outlined];
 const tasks = <String, (String, String)>{
   'home': ('科研工作台', 'Workspace'),
   'data': ('数据', 'Data'),
@@ -253,7 +250,7 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
   }
 
   Widget _button(String label, VoidCallback run,
-      {IconData? icon, bool selected = false, Key? key}) {
+      {required IconData icon, bool selected = false, Key? key}) {
     final t = widget.tok;
     return TextButton(
         key: key,
@@ -265,7 +262,8 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
             foregroundColor: selected ? t.accent : t.text,
             backgroundColor: selected ? t.accentBg : null),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          if (icon != null) ...[Icon(icon, size: 16), const SizedBox(width: 5)],
+          Icon(icon, size: 16),
+          const SizedBox(width: 5),
           Text(label,
               style: TextStyle(
                   fontSize: 13,
@@ -273,13 +271,19 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
         ]));
   }
 
+  Widget _menuLabel(String id, String label) => Row(children: [
+        Icon(commandIcon(id), size: 17),
+        const SizedBox(width: 8),
+        Expanded(
+            child: Text(label, maxLines: 2, overflow: TextOverflow.ellipsis)),
+      ]);
+
   Widget _strip(List<Widget> items) => Expanded(
       child: SingleChildScrollView(
           scrollDirection: Axis.horizontal, child: Row(children: items)));
   @override
   Widget build(BuildContext context) {
     final t = widget.tok, expanded = prefs.expanded(widget.kind);
-    final compact = MediaQuery.sizeOf(context).width < 1100;
     final commands = {
       ..._primary[widget.stage],
       for (final i in expanded) ..._special[i]
@@ -295,7 +299,7 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
                     _button(
                         text(stages[i], _en[i]), () => widget.changeStage(i),
                         selected: i == widget.stage,
-                        icon: compact ? null : stageIcons[i],
+                        icon: stageIcons[i],
                         key: ValueKey('stage-$i')),
                   const SizedBox(width: 12),
                   for (final i in prefs.order)
@@ -306,21 +310,24 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
                           itemBuilder: (_) => [
                                 for (final id in _special[i])
                                   PopupMenuItem(
-                                      value: id, child: Text(task(id)))
+                                      value: id,
+                                      child: _menuLabel(id, task(id)))
                               ],
                           child: Padding(
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 7, vertical: 8),
                               child: Row(children: [
-                                Icon(
-                                    prefs.pinned.contains(i)
-                                        ? Icons.push_pin
-                                        : groupIcons[i],
+                                Icon(groupIcons[i],
                                     size: 16,
                                     color: expanded.contains(i)
                                         ? t.accent
                                         : t.dim),
                                 const SizedBox(width: 4),
+                                if (prefs.pinned.contains(i)) ...[
+                                  Icon(Icons.push_pin,
+                                      size: 13, color: t.accent),
+                                  const SizedBox(width: 3),
+                                ],
                                 Text(group(i) + ' ▾',
                                     style: TextStyle(
                                         color: expanded.contains(i)
@@ -347,10 +354,14 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
                           itemBuilder: (_) => [
                                 for (final e in windows.titles.entries)
                                   PopupMenuItem(
-                                      value: e.key, child: Text(e.value))
+                                      value: e.key,
+                                      child: Tooltip(
+                                          message: e.value,
+                                          child:
+                                              _menuLabel(e.key.tool, e.value)))
                               ])),
                 _button(task('learn'), () => widget.run('learn'),
-                    icon: compact ? null : Icons.school_outlined)
+                    icon: commandIcon('learn'))
               ])),
           Container(
               color: t.panel2,
@@ -359,9 +370,7 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
                 _strip([
                   for (final id in commands)
                     _button(task(id), () => widget.run(id),
-                        icon: id == 'home'
-                            ? Icons.space_dashboard_outlined
-                            : null)
+                        icon: commandIcon(id))
                 ]),
                 PopupMenuButton<String>(
                     tooltip: text('全部任务', 'All tasks'),
@@ -369,7 +378,8 @@ class _ResearchNavigationState extends State<ResearchNavigation> {
                     onSelected: widget.run,
                     itemBuilder: (_) => [
                           for (final id in tasks.keys)
-                            PopupMenuItem(value: id, child: Text(task(id)))
+                            PopupMenuItem(
+                                value: id, child: _menuLabel(id, task(id)))
                         ])
               ]))
         ]));

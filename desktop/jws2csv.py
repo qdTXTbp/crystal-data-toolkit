@@ -3050,6 +3050,7 @@ def _html_escape(text):
 def write_report_html(path, title, subtitle="", info=None, images=None, tables=None,
                       notes=None):
     """生成自包含 HTML 分析报告（图片内嵌 base64，可浏览器打印为 PDF 或 Word 打开）。"""
+    from workbench.sc_fonts import PAPER_STACK
     info = info or []
     images = images or []
     tables = tables or []
@@ -3060,7 +3061,7 @@ def write_report_html(path, title, subtitle="", info=None, images=None, tables=N
         % ("zh-CN" if ui_lang() == "zh" else "en"),
         "<title>%s</title>" % _html_escape(title),
         "<style>",
-        "body{font-family:'Microsoft YaHei',SimSun,Arial,sans-serif;margin:32px 40px;color:#222;}",
+        "body{font-family:" + PAPER_STACK + ";margin:32px 40px;color:#222;}",
         "h1{font-size:24px;border-bottom:2px solid #1a4a8a;padding-bottom:8px;margin-bottom:6px;}",
         ".sub{color:#666;font-size:13px;margin-bottom:18px;}",
         "h2{font-size:17px;color:#1a4a8a;margin-top:26px;margin-bottom:8px;}",
@@ -5585,7 +5586,7 @@ def _print_usage():
             "    jws2csv.py --calcurve 标定.csv --quant-y 1.23   标定曲线与定量反推",
             "    jws2csv.py --xrd-peaks 峰表.csv [--xrd-instrument 标准样.csv]   晶粒尺寸与应变",
             "    jws2csv.py --xrd-qpa 定量表.csv    RIR 相含量；--xrd-crystallinity 谱.csv   结晶度",
-            "    jws2csv.py --xrd-series 目录 --series-peak 26.6   原位序列：峰位/半宽随温度",
+            "    jws2csv.py --xrd-series 目录 --series-peak 26.6   原位序列：峰位/半高全宽随温度",
             "    jws2csv.py --mineral-search 名称     查内置矿物特征峰表",
             "    jws2csv.py --manual [路径]           打印 / 导出说明书",
             "    jws2csv.py --lang en|zh              切换界面语言",
@@ -6819,7 +6820,7 @@ def _cli_core(args):
             return 1
         rows = xrdlib.sequence_track(frames, target, window=win)
         print(T("原位序列：%d 帧   跟踪峰 %.2f° ±%.2f°") % (len(rows), target, win))
-        print("  %-8s %10s %10s %10s" % (T("序列"), T("峰位"), T("半高宽"), "R²"))
+        print("  %-8s %10s %10s %10s" % (T("序列"), T("峰位"), T("半高全宽"), "R²"))
         good = []
         for r in rows:
             if "error" in r:
@@ -6833,7 +6834,7 @@ def _cli_core(args):
             print(T("  峰位从 %.3f 变到 %.3f（Δ=%.3f°）")
                   % (good[0]["center"], good[-1]["center"],
                      good[-1]["center"] - good[0]["center"]))
-            print(T("  半高宽从 %.3f 变到 %.3f")
+            print(T("  半高全宽从 %.3f 变到 %.3f")
                   % (good[0]["fwhm"], good[-1]["fwhm"]))
         out_csv = os.path.join(results_dir(), "原位序列_跟踪表.csv")
         try:
@@ -6929,11 +6930,11 @@ def _cli_core(args):
             print(T("读峰表失败：%s") % exc)
             return 1
         if len(peaks) < 2:
-            print(T("峰表至少要有 2 行（2θ, 半高宽）"))
+            print(T("峰表至少要有 2 行（2θ, 半高全宽）"))
             return 1
         if (not all(0 < a < 180 and 0 < b < 2*min(a,180-a) for a,b in peaks)
                 or len({a for a,_ in peaks})!=len(peaks)):
-            print("请核对峰位、重复项及正的半高宽，单位为 2θ 度。")
+            print("请核对峰位、重复项和半高全宽。半高全宽须为正数，单位为 2θ 度。")
             return 1
         if not xrdinst_arg:
             print("未提供标准样，仅列原始峰宽。请用 --xrd-instrument 指定同条件校准峰表。")
@@ -7043,7 +7044,7 @@ def _cli_core(args):
               % (name, out_fit["range"][0], out_fit["range"][1], len(res["peaks"]),
                  res["r2"], res["dof"]))
         print(T("  %-3s %-10s %-10s %-9s %-9s %-8s") % ("#", T("中心"), T("峰高"),
-                                                       T("半高宽"), T("面积"), "η"))
+                                                       T("半高全宽"), T("面积"), "η"))
         for i, q in enumerate(res["peaks"], 1):
             print("  %-3d %8.2f±%-6.2f %7.2f±%-6.2f %6.2f±%-5.2f %8.1f±%-6.1f %.2f"
                   % (i, q["center"], q["center_err"], q["height"], q["height_err"],
@@ -7661,7 +7662,7 @@ def _cli_core(args):
             except ValueError:
                 target = None
             metric_cn = "%.1f cm-1 附近峰强度" % (target or 0.0)
-        metric_shown = T(metric_cn)
+        metric_shown = T("主峰半高全宽（FWHM）" if metric == "fwhm" else metric_cn)
         values = []
         for name, xs, ys in spectra:
             peaks = analyze_peaks(xs, ys, plot)
@@ -7885,6 +7886,8 @@ def _cli_core(args):
 
 def _attach_tooltip(widget, text, delay=450):
     """给控件挂一个悬停提示（tkinter 自带能力，不引第三方库）。"""
+    import tkinter as tk
+    from workbench.sc_fonts import tk_family
     state = {"job": None, "win": None}
 
     def show():
@@ -7903,7 +7906,7 @@ def _attach_tooltip(widget, text, delay=450):
         except Exception:      # noqa: BLE001
             pass
         tk.Label(win, text=text, background="#ffffe0", relief="solid", borderwidth=1,
-                 font=("Microsoft YaHei UI", 8), padx=6, pady=2).pack()
+                 font=(tk_family(), 9), padx=7, pady=4).pack()
         state["win"] = win
 
     def hide(_e=None):
@@ -8177,7 +8180,9 @@ def _run_gui():
     import traceback
     import tkinter as tk
     from tkinter import ttk, filedialog, messagebox, simpledialog
+    from workbench.sc_fonts import configure_tk, tk_family
 
+    ui_family = tk_family()
     set_ui_lang(detect_ui_lang(), persist=False, apply_now=False)
 
     # 双语：所有对话框在布局完成后自动套用当前语言；弹窗与文本同步翻译。
@@ -8244,6 +8249,7 @@ def _run_gui():
 
         def __init__(self):
             super().__init__()
+            configure_tk(self)
             self.title("晶体数据处理工具 · 光谱 / 衍射 / 结构")
             _apply_icon(self)
             self.geometry("1280x860")
@@ -8296,10 +8302,10 @@ def _run_gui():
                 style.theme_use("clam")
             except tk.TclError:
                 pass
-            style.configure("Big.TButton", font=("Microsoft YaHei UI", 11, "bold"), padding=8)
+            style.configure("Big.TButton", font=(ui_family, 11, "bold"), padding=8)
             # 顶部工具栏：比默认按钮扁一点、留白少一点，一行塞得下 7 个入口
-            style.configure("Tool.TButton", font=("Microsoft YaHei UI", 9), padding=(10, 4))
-            style.configure("ToolAccent.TButton", font=("Microsoft YaHei UI", 10, "bold"),
+            style.configure("Tool.TButton", font=(ui_family, 9), padding=(10, 4))
+            style.configure("ToolAccent.TButton", font=(ui_family, 10, "bold"),
                             padding=(14, 5))
 
             # ---- 视觉层：把默认灰窗口换成浅色"卡片"界面 ----
@@ -8317,12 +8323,12 @@ def _run_gui():
             style.configure("TLabel", background=BG, foreground="#1f2937")
             style.configure("Card.TLabel", background=CARD, foreground="#1f2937")
             style.configure("Hint.TLabel", background=CARD, foreground="#6b7280",
-                            font=("Microsoft YaHei UI", 8))
+                            font=(ui_family, 8))
             # 卡片：所有 Labelframe 统一白底 + 细边 + 蓝色小标题
             style.configure("TLabelframe", background=CARD, bordercolor="#d7dee8",
                             relief="solid", borderwidth=1)
             style.configure("TLabelframe.Label", background=CARD, foreground=ACCENT,
-                            font=("Microsoft YaHei UI", 9, "bold"), padding=(2, 2))
+                            font=(ui_family, 9, "bold"), padding=(2, 2))
             style.configure("TButton", background="#ffffff", foreground="#1f2937",
                             bordercolor="#cfd8e3", relief="flat", padding=(10, 5))
             style.map("TButton",
@@ -8342,11 +8348,11 @@ def _run_gui():
                                                    ("Checkbutton.label", {"sticky": "nswe"})]})]})])
             except Exception as exc:      # noqa: BLE001 - 自定义失败就退回默认样式
                 self._chk_error = "%s: %s" % (type(exc).__name__, exc)
-            style.configure("TCheckbutton", background=CARD, font=("Microsoft YaHei UI", 9),
+            style.configure("TCheckbutton", background=CARD, font=(ui_family, 9),
                             padding=(2, 4))
             style.map("TCheckbutton", background=[("active", CARD)])
             style.configure("TNotebook", background=BG, borderwidth=0, tabmargins=(6, 6, 6, 0))
-            style.configure("TNotebook.Tab", font=("Microsoft YaHei UI", 10),
+            style.configure("TNotebook.Tab", font=(ui_family, 10),
                             padding=(18, 8), background="#e3e8f0", foreground="#374151")
             style.map("TNotebook.Tab",
                       background=[("selected", CARD)],
@@ -8354,15 +8360,15 @@ def _run_gui():
                       expand=[("selected", (1, 1, 1, 0))])
             style.configure("Treeview", background=CARD, fieldbackground=CARD,
                             rowheight=24, borderwidth=0)
-            style.configure("Treeview.Heading", font=("Microsoft YaHei UI", 9, "bold"),
+            style.configure("Treeview.Heading", font=(ui_family, 9, "bold"),
                             background="#f1f4f9", relief="flat")
             style.configure("Tool.TButton", background=CARD, padding=(12, 5))
             style.configure("ToolAccent.TButton", background=ACCENT, foreground="#ffffff",
-                            font=("Microsoft YaHei UI", 10, "bold"), padding=(18, 6))
-            style.configure("TButton", font=("Microsoft YaHei UI", 9), padding=5)
-            style.configure("TLabel", font=("Microsoft YaHei UI", 9))
-            style.configure("TCheckbutton", font=("Microsoft YaHei UI", 9))
-            style.configure("TLabelframe.Label", font=("Microsoft YaHei UI", 9, "bold"))
+                            font=(ui_family, 10, "bold"), padding=(18, 6))
+            style.configure("TButton", font=(ui_family, 9), padding=5)
+            style.configure("TLabel", font=(ui_family, 9))
+            style.configure("TCheckbutton", font=(ui_family, 9))
+            style.configure("TLabelframe.Label", font=(ui_family, 9, "bold"))
 
         def _center(self):
             self.update_idletasks()
@@ -8596,7 +8602,7 @@ def _run_gui():
             top = ttk.Frame(win)
             top.pack(fill="x", padx=12, pady=(10, 4))
             ttk.Label(top, text="使用说明书",
-                      font=("Microsoft YaHei UI", 13, "bold")).pack(side="left")
+                      font=(ui_family, 13, "bold")).pack(side="left")
             ttk.Label(top, text="点左侧章节跳转", foreground="#777").pack(side="left", padx=8)
             ttk.Label(top, text="查找：").pack(side="left", padx=(16, 2))
             q = tk.StringVar(value="")
@@ -8618,9 +8624,9 @@ def _run_gui():
 
             left = ttk.Frame(body)
             left.pack(side="left", fill="y")
-            ttk.Label(left, text="章节目录", font=("Microsoft YaHei UI", 9, "bold")).pack(anchor="w")
+            ttk.Label(left, text="章节目录", font=(ui_family, 9, "bold")).pack(anchor="w")
             toc = tk.Listbox(left, width=24, activestyle="none", exportselection=False,
-                             font=("Microsoft YaHei UI", 10), height=26)
+                             font=(ui_family, 10), height=26)
             tsb = ttk.Scrollbar(left, orient="vertical", command=toc.yview)
             toc.configure(yscrollcommand=tsb.set)
             toc.pack(side="left", fill="both", expand=True, pady=(2, 0))
@@ -8628,7 +8634,7 @@ def _run_gui():
 
             right = ttk.Frame(body)
             right.pack(side="left", fill="both", expand=True, padx=(12, 0))
-            txt = tk.Text(right, wrap="word", font=("Microsoft YaHei UI", 11),
+            txt = tk.Text(right, wrap="word", font=(ui_family, 11),
                           padx=16, pady=12, spacing1=2, spacing3=3,
                           background="#fdfdfd", highlightthickness=1,
                           highlightbackground="#dcdcdc")
@@ -8638,7 +8644,7 @@ def _run_gui():
             ysb.pack(side="left", fill="y")
 
             txt.tag_configure("hit", background="#ffe08a")
-            txt.tag_configure("sec", font=("Microsoft YaHei UI", 12, "bold"),
+            txt.tag_configure("sec", font=(ui_family, 12, "bold"),
                               foreground="#1a4a8a")
             sep = "=" * 60
             cur_lang = [ui_lang()]
@@ -8699,7 +8705,7 @@ def _run_gui():
                     size = int(size_var.get())
                 except ValueError:
                     return
-                txt.configure(font=("Microsoft YaHei UI", size))
+                txt.configure(font=(ui_family, size))
 
             toc.bind("<<ListboxSelect>>", jump)
             ent.bind("<Return>", find_next)
@@ -9529,7 +9535,7 @@ def _run_gui():
                 lines.append(T("背景 %.3f ± %.3f") % (bg["c0"], bg.get("c0_err", 0.0)))
             lines.append("")
             head = T("%-3s %-16s %-16s %-14s %-15s") % ("#", T("中心"), T("峰高"),
-                                                         T("半高宽"), T("面积"))
+                                                         T("半高全宽"), T("面积"))
             lines.append(head)
             for i, q in enumerate(r["peaks"], 1):
                 lines.append("%-3d %7.2f±%-7.2f %7.2f±%-7.2f %6.2f±%-6.2f %8.1f±%-7.1f"
@@ -9552,7 +9558,7 @@ def _run_gui():
             win.transient(self)
             _apply_icon(win)
             ttk.Label(win, text=T("标定文件（两列：浓度, 响应）"),
-                      font=("Microsoft YaHei UI", 9, "bold")).pack(anchor="w", padx=12, pady=(10, 2))
+                      font=(ui_family, 9, "bold")).pack(anchor="w", padx=12, pady=(10, 2))
             row = ttk.Frame(win)
             row.pack(fill="x", padx=12)
             calib_var = tk.StringVar(value="")
@@ -9611,7 +9617,7 @@ def _run_gui():
             y_entry.pack(side="left", padx=6)
             result_var = tk.StringVar(value="")
             ttk.Label(yrow, textvariable=result_var,
-                      font=("Microsoft YaHei UI", 10, "bold")).pack(side="left", padx=10)
+                      font=(ui_family, 10, "bold")).pack(side="left", padx=10)
 
             def quantify():
                 cal = state["cal"]
@@ -9655,7 +9661,7 @@ def _run_gui():
             win.title(T("分峰与不确定度"))
             win.transient(self)
             _apply_icon(win)
-            ttk.Label(win, text=str(label), font=("Microsoft YaHei UI", 10, "bold")
+            ttk.Label(win, text=str(label), font=(ui_family, 10, "bold")
                       ).pack(anchor="w", padx=12, pady=(10, 2))
             row = ttk.Frame(win)
             row.pack(fill="x", padx=12, pady=(0, 6))
@@ -9669,7 +9675,7 @@ def _run_gui():
             n_var = tk.StringVar(value="6")
             ttk.Entry(row, textvariable=n_var, width=4).pack(side="left")
             share_var = tk.BooleanVar(value=False)
-            ttk.Checkbutton(row, text=T("共享半高宽"), variable=share_var
+            ttk.Checkbutton(row, text=T("共享半高全宽"), variable=share_var
                             ).pack(side="left", padx=8)
 
             body = tk.Text(win, height=14, width=76, font=("Consolas", 9),
@@ -9782,11 +9788,11 @@ def _run_gui():
             card.pack(fill="x", padx=8, pady=(8, 0))
             head = tk.Label(card, text=title, background="#ffffff", foreground="#1a5fb4",
                             anchor="w", justify="left", cursor="hand2",
-                            font=("Microsoft YaHei UI", 10, "bold"))
+                            font=(ui_family, 10, "bold"))
             head.pack(fill="x", padx=10, pady=(7, 0))
             note = tk.Label(card, text=desc, background="#ffffff", foreground="#6b7280",
                             anchor="w", justify="left", cursor="hand2", wraplength=300,
-                            font=("Microsoft YaHei UI", 8))
+                            font=(ui_family, 8))
             note.pack(fill="x", padx=10, pady=(1, 7))
             self._theme_widgets.extend([(card, "card"), (head, "card_title"),
                                         (note, "card_note")])
@@ -9814,7 +9820,7 @@ def _run_gui():
             top = ttk.Frame(root)
             top.pack(fill="x", padx=10, pady=(10, 4))
             ttk.Label(top, text="① 选择文件：.jws 转数据/图表，.csv 转图片（可多选或整个文件夹）",
-                      font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w")
+                      font=(ui_family, 10, "bold")).pack(anchor="w")
 
             # 文件表区域改到 ②③ 之后创建（见下方 _list_area），
             # 这样窗口变矮时优先压缩文件表，而不是把「开始转换」挤到屏幕外。
@@ -10003,12 +10009,12 @@ def _run_gui():
             h = max(160, self.canvas.winfo_height())
             self.canvas.delete("all")
             self.canvas.create_text(w // 2, h // 2 - 30, text=head,
-                                    font=("Microsoft YaHei UI", 12, "bold"),
+                                    font=(ui_family, 12, "bold"),
                                     fill="#7c8798")
             y = h // 2 + 2
             for i, text in enumerate(steps, 1):
                 self.canvas.create_text(w // 2, y, text="%d. %s" % (i, text),
-                                        font=("Microsoft YaHei UI", 10),
+                                        font=(ui_family, 10),
                                         fill="#9aa4b2")
                 y += 24
             self.info_var.set(head)
@@ -10128,7 +10134,7 @@ def _run_gui():
             # 否则这一行在窄窗口下会被裁掉半个按钮。
             self.info_var = tk.StringVar(value=T("尚未选择文件"))
             ttk.Label(box, textvariable=self.info_var, foreground="#555",
-                      font=("Microsoft YaHei UI", 9)).pack(anchor="w", padx=10)
+                      font=(ui_family, 9)).pack(anchor="w", padx=10)
 
             # 图表设置收进可折叠区：默认收起，把画布面积让出来；标题行给一行摘要
             setbar = ttk.Frame(box)
@@ -10218,7 +10224,7 @@ def _run_gui():
             ttk.Button(viewbar, text=T("保存为 PNG"), style="Tool.TButton",
                        command=self.save_preview_png).pack(side="left", padx=6)
             ttk.Label(viewbar, text=T("滚轮缩放 · Shift+滚轮纵轴 · 中键拖动平移 · Ctrl+0 复位"),
-                      foreground="#888", font=("Microsoft YaHei UI", 8)).pack(side="right")
+                      foreground="#888", font=(ui_family, 8)).pack(side="right")
             self.canvas.bind("<Configure>", self._on_canvas_resize)
             self._drag0 = None
             self._drag_rect = None
@@ -11514,7 +11520,7 @@ def _run_gui():
             head = ttk.Frame(win)
             head.pack(fill="x", padx=18, pady=(16, 6))
             ttk.Label(head, text=T("晶体数据处理工具"),
-                      font=("Microsoft YaHei", 15, "bold")).pack(anchor="w")
+                      font=(ui_family, 15, "bold")).pack(anchor="w")
             ttk.Label(head, text=T("光谱 / 衍射 / 结构，一个窗口里做完"),
                       foreground="#7c8798").pack(anchor="w", pady=(2, 0))
 
@@ -11524,7 +11530,7 @@ def _run_gui():
             def card(title, desc, command):
                 f = ttk.Frame(body, relief="groove", borderwidth=1)
                 f.pack(fill="x", pady=4)
-                ttk.Label(f, text=title, font=("Microsoft YaHei", 11, "bold")).pack(
+                ttk.Label(f, text=title, font=(ui_family, 11, "bold")).pack(
                     anchor="w", padx=10, pady=(8, 0))
                 ttk.Label(f, text=desc, foreground="#7c8798",
                           wraplength=520).pack(anchor="w", padx=10)
@@ -11533,7 +11539,7 @@ def _run_gui():
                     anchor="e", padx=10, pady=(2, 8))
 
             card(T("看图：晶体结构"),
-                 T("读一个 CIF，球棍/多面体/空间填充随便切，晶胞参数与键长键角直接标在图上。"),
+                 T("读取 CIF 后，可切换球棍、多面体或空间填充模型，查看晶胞参数、键长和键角。"),
                  lambda: self.pick_structure_file())
             card(T("画图：分子结构"),
                  T("点选画原子、拖拽连键、环模板一键插入；也可以贴 SMILES 直接生成。"),
@@ -11692,13 +11698,13 @@ def _run_gui():
                             highlightbackground=c["line"])
             wrap.pack(fill="both", expand=True, padx=10, pady=10)
             var = tk.StringVar()
-            entry = tk.Entry(wrap, textvariable=var, font=("Microsoft YaHei UI", 12),
+            entry = tk.Entry(wrap, textvariable=var, font=(ui_family, 12),
                              relief="flat", background=c["card"], foreground=c["text"],
                              insertbackground=c["text"])
             entry.pack(fill="x", padx=12, pady=(12, 6))
             ttk.Label(wrap, text=T("↑↓ 选择 · Enter 执行 · Esc 关闭"), style="Hint.TLabel"
                       ).pack(anchor="w", padx=12, pady=(0, 6))
-            box = tk.Listbox(wrap, font=("Microsoft YaHei UI", 10), activestyle="none",
+            box = tk.Listbox(wrap, font=(ui_family, 10), activestyle="none",
                              exportselection=False, relief="flat", highlightthickness=0,
                              background=c["card"], foreground=c["text"],
                              selectbackground=c["accent"], selectforeground="#ffffff")
@@ -11876,7 +11882,7 @@ def _run_gui():
                 obj = current()
                 if obj is None:
                     canvas.create_text(w / 2, h / 2, text=T("（先加一个对象）"),
-                                       fill="#7c8798", font=("Microsoft YaHei", 12))
+                                       fill="#7c8798", font=(ui_family, 12))
                     return
                 obj["title"] = title_var.get() or obj.get("title") or ""
                 try:
@@ -12348,7 +12354,7 @@ def _run_gui():
             bar = ttk.Frame(win)
             bar.pack(fill="x", padx=10, pady=(8, 4))
             ttk.Label(bar, text=os.path.basename(str(path)),
-                      font=("Microsoft YaHei UI", 10, "bold")).pack(side="left")
+                      font=(ui_family, 10, "bold")).pack(side="left")
             info_var = tk.StringVar(value="")
             ttk.Label(bar, textvariable=info_var, foreground="#666").pack(side="left", padx=10)
 
@@ -12397,7 +12403,7 @@ def _run_gui():
             legend_entry = ttk.Entry(ctrls, textvariable=legend_text_var)
             legend_entry.grid(row=4, column=1, columnspan=2, sticky="we", padx=(0, 6))
             ttk.Label(ctrls, text="例如 O=氧；Si=硅（留空用默认）", foreground="#888",
-                      font=("Microsoft YaHei UI", 8)).grid(row=5, column=0, columnspan=3,
+                      font=(ui_family, 8)).grid(row=5, column=0, columnspan=3,
                                                            sticky="w", padx=(6, 0))
             for var in (legend_text_var,):
                 var.trace_add("write", lambda *a: redraw(supersample=1))
@@ -12414,7 +12420,7 @@ def _run_gui():
                                lambda _e: redraw(supersample=2))
 
             text = tk.Text(side, width=36, height=18, wrap="word",
-                           font=("Microsoft YaHei UI", 9), relief="flat",
+                           font=(ui_family, 9), relief="flat",
                            background="#f7f8fa")
             text.pack(fill="both", expand=True)
 
@@ -12481,7 +12487,7 @@ def _run_gui():
                     my = (pts[0]["y"] + pts[1]["y"]) / 2
                     canvas.create_text(mx, my - 12, text="%.3f Å" % dist,
                                        fill="#ffd166", tags="pick",
-                                       font=("Microsoft YaHei UI", 10, "bold"))
+                                       font=(ui_family, 10, "bold"))
                     measure_var.set(T("键长 %.3f Å") % dist)
                 else:
                     measure_var.set(T("已选 %d/2 个原子") % len(pts))
@@ -12873,7 +12879,7 @@ def _run_gui():
 
             ttk.Label(win, textvariable=status, foreground="#555").pack(
                 anchor="w", padx=14, pady=(8, 0))
-            text = tk.Text(win, height=10, wrap="word", font=("Microsoft YaHei UI", 9),
+            text = tk.Text(win, height=10, wrap="word", font=(ui_family, 9),
                            relief="flat", background="#fbfbfb")
             text.pack(fill="both", expand=True, padx=12, pady=(6, 12))
             win.after(50, lambda: win.lift())
@@ -13096,13 +13102,13 @@ def _run_gui():
             ttk.Label(row2, text="~").pack(side="left")
             ttk.Entry(row2, textvariable=brk_b, width=8).pack(side="left", padx=4)
             ttk.Label(box, text=T("图注（会另存为同名的 .caption.txt）"),
-                      font=("Microsoft YaHei UI", 8)).pack(anchor="w", pady=(8, 2))
+                      font=(ui_family, 8)).pack(anchor="w", pady=(8, 2))
             cap_var = tk.StringVar(value=svgkit.caption(
                 labels, xlabel=xlabel, ylabel=ylabel, title=title))
             ttk.Entry(box, textvariable=cap_var, width=64).pack(fill="x")
             note = tk.StringVar(value="")
             ttk.Label(box, textvariable=note, foreground="#555",
-                      font=("Microsoft YaHei UI", 8)).pack(anchor="w", pady=(6, 0))
+                      font=(ui_family, 8)).pack(anchor="w", pady=(6, 0))
 
             def do_save():
                 preset = preset_var.get() or "双栏"
@@ -13329,7 +13335,7 @@ def _run_gui():
 
             ttk.Label(win, text=T("不知道样品是什么？选中一条光谱，工具拿它的峰去参考库里比对，")
                                  + _sp() + T("按可信度给出候选矿物。"),
-                      font=("Microsoft YaHei UI", 10, "bold")).pack(
+                      font=(ui_family, 10, "bold")).pack(
                 anchor="w", padx=12, pady=(10, 2))
 
             tgt = ttk.LabelFrame(win, text="① 待鉴定的未知光谱")
@@ -14242,7 +14248,7 @@ def _run_gui():
             if getattr(self, "_leg_font", None) is None:
                 try:
                     from tkinter import font as tkfont
-                    self._leg_font = tkfont.Font(font=("Microsoft YaHei UI", 8))
+                    self._leg_font = tkfont.Font(font=(ui_family, 8))
                 except Exception:
                     self._leg_font = False
             font = self._leg_font
@@ -14268,7 +14274,7 @@ def _run_gui():
                 self._view_series = None
                 self._fit_band = None
                 cv.create_text(w // 2, h // 2, text="暂无预览\n① 添加文件　② 选一条谱　③ 点「预览选中文件」",
-                               fill="#999", font=("Microsoft YaHei UI", 11), justify="center")
+                               fill="#999", font=(ui_family, 11), justify="center")
                 return
 
             p = self.current_plot_options()
@@ -14420,7 +14426,7 @@ def _run_gui():
                         ly = gy - (9, 25, 41)[k % 3]
                         if p["peak_labels"]:
                             cv.create_text(gx, ly, text=text, fill=mark_color,
-                                           font=("Microsoft YaHei UI", 8), anchor="s")
+                                           font=(ui_family, 8), anchor="s")
 
             legend_rows, legend_hidden, legend_box = legend_place(
                 entries, legend_pos, ml, mt, pw, ph, xy=p.get("legend_xy"),
@@ -14432,25 +14438,25 @@ def _run_gui():
                     cv.create_line(cx, cy, cx + LEGEND_SWATCH, cy, fill=color, width=2)
                     cv.create_text(cx + LEGEND_SWATCH + LEGEND_TEXT_GAP, cy, text=text,
                                    fill="#333", anchor="w",
-                                   font=("Microsoft YaHei UI", 8))
+                                   font=(ui_family, 8))
                 if legend_hidden > 0 and legend_box:
                     cv.create_text(legend_box[0] + LEGEND_PAD,
                                    legend_box[3] - LEGEND_ROW_H // 2,
                                    text=T("…还有 %d 条") % legend_hidden,
                                    fill="#963c3c", anchor="w",
-                                   font=("Microsoft YaHei UI", 8))
+                                   font=(ui_family, 8))
 
             if title and p["show_title"]:
                 # top 位置时图例占了标题下面那一带，标题留在最上面不跟图例叠
                 ty = mt_base - 20 if (legend_pos == "top" and legend_rows) else mt - 20
                 cv.create_text(ml + pw / 2, ty, text=title, fill="#222",
-                               font=("Microsoft YaHei UI", 10, "bold"))
+                               font=(ui_family, 10, "bold"))
             if xlabel:
                 cv.create_text(ml + pw / 2, mt + ph + 34, text=xlabel, fill="#333",
-                               font=("Microsoft YaHei UI", 9))
+                               font=(ui_family, 9))
             if ylabel:
                 cv.create_text(14, mt + ph / 2, text=ylabel, fill="#333", angle=90,
-                               font=("Microsoft YaHei UI", 9))
+                               font=(ui_family, 9))
 
         def _out_dir(self):
             if self.same_dir.get():
@@ -14619,7 +14625,7 @@ def _run_gui():
             root_var = tk.StringVar()
             info_var = tk.StringVar()
             ttk.Label(win, text="工具自身的数据（下载的参考谱、RRUFF 数据包、分析结果）统一保存在：",
-                      font=("Microsoft YaHei UI", 10, "bold")).grid(
+                      font=(ui_family, 10, "bold")).grid(
                 row=0, column=0, columnspan=4, sticky="w", padx=12, pady=(12, 2))
             ttk.Label(win, textvariable=root_var, foreground="#1a4a8a", wraplength=560,
                       justify="left").grid(row=1, column=0, columnspan=4, sticky="w", padx=12)
@@ -15584,7 +15590,7 @@ def _run_gui():
             win.transient(self)
             win.resizable(False, False)
             ttk.Label(win, text="把选中的 %d 条光谱按“行优先”顺序铺成点阵。" % n,
-                      font=("Microsoft YaHei UI", 10, "bold")).grid(
+                      font=(ui_family, 10, "bold")).grid(
                 row=0, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 4))
             ttk.Label(win, text="行数：").grid(row=1, column=0, sticky="w", padx=12, pady=3)
             rows_var = tk.StringVar(value=str(best[0]))
@@ -15594,7 +15600,7 @@ def _run_gui():
             ttk.Entry(win, textvariable=cols_var, width=8).grid(row=2, column=1, sticky="w", pady=3)
             ttk.Label(win, text="热图指标：").grid(row=3, column=0, sticky="w", padx=12, pady=3)
             metric_labels = {"main_peak": "主峰位 (cm-1)", "intensity": "主峰强度",
-                             "fwhm": "主峰半高宽 FWHM", "peaks": "识别峰数",
+                             "fwhm": "主峰半高全宽（FWHM）", "peaks": "识别峰数",
                              "total": "总强度", "at": "指定波数附近的峰强度"}
             metric_shown = {k: T(v) for k, v in metric_labels.items()}
             mvar = tk.StringVar(value=metric_shown["main_peak"])
@@ -16030,7 +16036,7 @@ def _run_gui():
             win.transient(self)
             win.resizable(False, False)
             ttk.Label(win, text="把目标谱的一段波数区间替换成另一条谱的对应区间。",
-                      font=("Microsoft YaHei UI", 10, "bold")).grid(
+                      font=(ui_family, 10, "bold")).grid(
                 row=0, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 4))
             ttk.Label(win, text="目标谱：").grid(row=1, column=0, sticky="w", padx=12, pady=3)
             tgt_var = tk.StringVar(value=names[0])
@@ -16128,9 +16134,9 @@ def _run_gui():
             win.title("交互式相减 · A − k·B")
             win.transient(self)
             win.resizable(False, False)
-            ttk.Label(win, text="A：%s" % name_a, font=("Microsoft YaHei UI", 10, "bold")).grid(
+            ttk.Label(win, text="A：%s" % name_a, font=(ui_family, 10, "bold")).grid(
                 row=0, column=0, columnspan=3, sticky="w", padx=12, pady=(12, 2))
-            ttk.Label(win, text="B：%s" % name_b, font=("Microsoft YaHei UI", 10, "bold")).grid(
+            ttk.Label(win, text="B：%s" % name_b, font=(ui_family, 10, "bold")).grid(
                 row=1, column=0, columnspan=3, sticky="w", padx=12, pady=(0, 6))
             norm_var = tk.BooleanVar(value=True)
             ttk.Checkbutton(win, text="先各自按最大值归一化再相减（推荐，便于找平）",
@@ -16188,7 +16194,7 @@ def _run_gui():
             win.transient(self)
             win.geometry("760x620")
             ttk.Label(win, text="内置常见矿物特征峰表（用于峰位归属参考，可离网使用）。",
-                      font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w",
+                      font=(ui_family, 10, "bold")).pack(anchor="w",
                                                                    padx=12, pady=(12, 4))
             top = ttk.Frame(win)
             top.pack(fill="x", padx=12)
@@ -16409,7 +16415,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.2.1"
+_MANUAL_VERSION = "5.2.2"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16676,7 +16682,7 @@ Windows 桌面版的导出位置
 峰列表（*_peaks.csv）里有什么
   峰位(cm-1)  强度  相对强度(%)  半高宽FWHM  峰突出度  来源  归属
   · 相对强度：以最强峰为 100%
-  · FWHM：半高宽，结晶度/应力分析常用
+  · FWHM 表示半高全宽，常用于结晶度和应力分析。对称峰的半高半宽（HWHM）为 FWHM 的一半。
   · 来源：自动 / 手动
   · 归属：设了归属矿物才有
 
@@ -17084,16 +17090,16 @@ Windows 桌面版的导出位置
 
 衍射定量与尺寸（v2.10 新增）
   --xrd-peaks 峰表.csv [--xrd-instrument 标准样.csv] [--wavelength 1.5406] [--xrd-k 0.9]
-        峰表两列（2θ, 半高宽）：打印逐峰表观尺寸，并给 Williamson–Hall 的尺寸与应变。
+        峰表两列（2θ, 半高全宽）：打印逐峰表观尺寸，并给 Williamson–Hall 的尺寸与应变。
         不给标准样只显示原始峰宽。给标准样时用 Caglioti U/V/W 扣除仪器展宽。
   --xrd-qpa 定量表.csv           RIR 定量相分析（相名, 强度, RIR[, 强度误差]）
   --xrd-crystallinity 谱.csv [--xrd-cryst-range 10,60]   结晶度（SNIP 包络法）
   --xrd-series 目录 --series-peak 26.6 [--series-window 1.5]
-        原位序列：逐帧跟踪一个反射，输出峰位/半宽随序列的变化，并存跟踪表 CSV
+        原位序列：逐帧跟踪一个反射，输出峰位/半高全宽随序列的变化，并存跟踪表 CSV
 
 谱处理与定量（v2.9 新增）
   --fit-peaks 谱.csv [--fit-range 600,700] [--fit-max 6] [--fit-share-width]
-        多峰拟合：打印中心/峰高/半高宽/面积（各带 ±1σ），并保存 *_分峰.csv
+        多峰拟合：打印中心/峰高/半高全宽/面积（各带 ±1σ），并保存 *_分峰.csv
   --calcurve 标定.csv [--quant-y 16.5]
         标定曲线（浓度, 响应 两列）：给出斜率/截距/R²/LOD/LOQ，并反推未知样的浓度
 

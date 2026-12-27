@@ -15,7 +15,9 @@ import 'sheet_frame.dart';
 import 'sheet_offset.dart';
 import 'sheet_transfer.dart';
 import 'studio_controls.dart';
-import 'studio_intake.dart' show tableRoles;
+import 'command_icons.dart' show commandIcon;
+import 'studio_intake.dart'
+    show canAssignThreeColumns, inputSuffix, layoutCaption, tableRoles, threeColumnLayouts;
 import 'package:flutter/foundation.dart' show compute;
 
 part 'studio_sheet.dart';
@@ -37,6 +39,7 @@ class SheetEditor extends StatefulWidget {
       this.english=false,
       this.onDerived,
       this.inspect,
+      this.onCommand,
       required this.asset});
   final Map? initialView;
   final List<Map> references;
@@ -45,6 +48,7 @@ class SheetEditor extends StatefulWidget {
   final bool english;
   final Future<void> Function(String asset)? onDerived;
   final VoidCallback? inspect;
+  final Future<void> Function(String id)? onCommand;
   final ValueChanged<Map<String, dynamic>?>? onViewport;
   final Api api;
   final String project;
@@ -202,6 +206,13 @@ class _SheetEditorState extends State<SheetEditor> {
   Snapshot? original;
   bool get dirty => original != null && snapshot != original;
   bool draftSaved = false;
+  bool get isDerived => widget.asset['metadata']?['sheet'] is Map;
+
+  // The first version can use the reviewed import definitions unchanged.
+  // Subsequent versions still need a staged, validated edit.
+  bool get canSaveVersion =>
+      original != null && rows.isNotEmpty && issues.isEmpty &&
+      (dirty ? draftSaved : widget.dock != null && widget.onDerived != null && !isDerived);
   static const roles = ['普通', 'X', 'Y', '右Y', 'Z', '误差', '标签', '分组', '备注'];
   static const path = '/api/desktop/tables';
   Snapshot get snapshot => (rows, columns, header);
@@ -623,6 +634,13 @@ class _SheetEditorState extends State<SheetEditor> {
           restore(redo.removeLast());
         case '首行为表头':
           replace(rows, columns, first: !header);
+        case '设为 X、Y、Z':
+        case '设为 X、Y、误差':
+          if (!canAssignThreeColumns(columns)) return;
+          final roles = threeColumnLayouts[action]!;
+          replace(rows, [
+            for (final (i, col) in columns.indexed) {...col, 'role': roles[i]}
+          ]);
         case '复制':
           final block = marked.isEmpty?encodeSheetTsv(rows, top, left, bottom, right):
             encodeSheetTsv([for(final i in marked.toList()..sort())rows[i]],0,0,marked.length-1,columns.length-1);
@@ -912,7 +930,9 @@ class _SheetEditorState extends State<SheetEditor> {
             ]);
           }
         case '保存派生版本':
-          if(!dirty || issues.isNotEmpty || unsafe)throw const FormatException('请完成草稿暂存并修正公式后再保存。');
+          if (!canSaveVersion) {
+            throw const FormatException('请完成草稿暂存并修正公式后再保存。');
+          }
           final result = await transfer.write('save', rows, columns, header);
           if (mounted) {
             forget();
@@ -1162,7 +1182,7 @@ class _SheetEditorState extends State<SheetEditor> {
         selectRange((0, 0, rows.length - 1, columns.length - 1));
       } else if (!(action == '撤销' && undo.isEmpty ||
           action == '重做' && redo.isEmpty ||
-          action == '保存派生版本' && (!dirty || issues.isNotEmpty))) {
+          action == '保存派生版本' && !canSaveVersion)) {
         run(action);
       }
       return KeyEventResult.handled;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'scientific_labels.dart';
 
 /// A decision is bound to a single run's archived peak table and fit interval.
 Future<Map<String, dynamic>?> chooseWorkflowPeaks(
@@ -34,8 +35,8 @@ Future<Map<String, dynamic>?> chooseWorkflowPeaks(
                           Text(
                               '${review["axis"]} · ${review["lo"]} – ${review["hi"]} · 区间外 ${review["omitted"]} 个'),
                           Text(review['share_width'] == true
-                              ? '峰高取突出度。共享半高宽初值取勾选峰的中位数 ${fmt(shared)}。'
-                              : '峰高初值取突出度，峰宽初值取实测半高宽。'),
+                              ? '峰高初值取突出度。共享半高全宽的初值取所选峰实测半高全宽的中位数 ${fmt(shared)}。'
+                              : '峰高初值取突出度，峰宽初值取实测半高全宽。'),
                           const Text('请核对峰位与原谱。未勾选的峰不参与初始化。'),
                           Expanded(
                               child: ListView.builder(
@@ -62,8 +63,8 @@ Future<Map<String, dynamic>?> chooseWorkflowPeaks(
                                   value: ids.contains(key),
                                   title: Text('峰 $key · ${fmt(r["x"])}'),
                                   subtitle: Text(blocked
-                                      ? r["reason"]
-                                      : '突出度 ${fmt(r["prominence"])} · 半高宽 ${fmt(r["fwhm"])}'),
+                                      ? peakWidthLabel(r["reason"])
+                                      : '突出度 ${fmt(r["prominence"])} · 半高全宽 ${fmt(r["fwhm"])}'),
                                   onChanged: blocked ||
                                           ids.length >= limit &&
                                               !ids.contains(key)

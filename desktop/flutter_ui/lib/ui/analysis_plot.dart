@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 
 /// Values shown in the inspector and on the axes. Missing measurements never
 /// enter the numerical range or get rendered as zeros.
@@ -247,7 +248,7 @@ class _ReviewPainter extends CustomPainter {
         ellipsis: '…',
         text: TextSpan(
             text: text,
-            style: TextStyle(
+            style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback,
                 fontSize: 11.5,
                 color: color ?? colors.onSurfaceVariant,
                 fontFeatures: const [FontFeature.tabularFigures()])))

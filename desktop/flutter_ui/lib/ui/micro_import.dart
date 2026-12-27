@@ -150,7 +150,7 @@ class _MicroImportState extends State<MicroImportDialog> {
           '透射': 'Transmitted',
           '反射': 'Reflected',
           '偏光': 'Polarized',
-          '交叉偏光': 'Crossed polars'
+          '正交偏光': 'Crossed polars'
         }.entries)
           ChoiceChip(
               selected: mode == pair.key,

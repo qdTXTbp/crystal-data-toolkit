@@ -1,0 +1,15 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","硅晶体示例"]},
+  {"action":["tap","新建样品"],"pumps":35,"expect":"晶体结构"},
+  {"action":["contains","晶体结构"],"files":["silicon.cif"],"pumps":45,"expect":"正交投影"},
+  {"action":["tap","专业工具"]},
+  {"action":["tap","晶体结构"]},
+  {"action":["tap","晶胞视角"],"pumps":20,"expect":"适配全部"},
+  {"action":["drag",660,408,65,-46],"expect":"晶胞有裁切"},
+  {"action":["tap","适配全部"]},
+  {"action":["tap","保存并出版"],"pumps":45,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":52,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":52,"expect":"图表包已保存到"}
+]

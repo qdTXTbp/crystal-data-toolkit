@@ -249,7 +249,7 @@ class _PreprocessDialogState extends State<PreprocessDialog> {
         'none': '保持强度',
         'max': '最大绝对值',
         'area': '绝对强度梯形积分',
-        'l2': 'L2 范数'
+        'l2': 'L₂ 范数'
       }),
       choice('derivative', '⑥ 数值求导', const {0: '不求导', 1: '一阶导数', 2: '二阶导数'}),
     ]);

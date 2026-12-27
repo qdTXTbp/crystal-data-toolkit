@@ -72,7 +72,7 @@ footer{margin-top:28px;color:#8a97a6;font-size:11.5px;border-top:1px solid #e3e8
 
 <h2>峰表（%(n)d 个）</h2>
 <table><tr><th>#</th><th>峰位</th><th>峰高</th><th>基线</th><th>净峰高</th>
-<th>半高宽</th><th>相对强度</th></tr>%(rows)s</table>
+<th>半高全宽</th><th>相对强度</th></tr>%(rows)s</table>
 
 <h2>方法与复现</h2>
 <p>源文件：<code>%(src)s</code><br>

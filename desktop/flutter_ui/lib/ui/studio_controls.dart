@@ -1,12 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../theme.dart' show Dim;
+
+const studioActionText = TextStyle(
+  fontFamily: Dim.font,
+  fontFamilyFallback: Dim.fallback,
+  fontSize: 13,
+  height: 1.35,
+  fontWeight: FontWeight.w600,
+);
 
 /// A text button uses 20 logical pixels of horizontal padding and 23 for
 /// the glyph and its gap. Measure with the active locale, font and scale.
 double studioBarSpace(BuildContext context, List<String> labels) {
   final style = DefaultTextStyle.of(context)
       .style
-      .merge(const TextStyle(fontSize: 13, fontWeight: FontWeight.w600));
+      .merge(studioActionText);
   final p = TextPainter(
+      locale: Localizations.localeOf(context),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1);
@@ -49,7 +60,7 @@ class StudioAction extends StatelessWidget {
           : selected
               ? c.onPrimaryContainer
               : c.onSurface,
-      disabledForegroundColor: c.onSurfaceVariant,
+      disabledForegroundColor: c.onSurfaceVariant.withValues(alpha: MediaQuery.highContrastOf(context) ? .78 : .52),
       disabledBackgroundColor: primary ? c.surfaceContainerHighest : null,
       backgroundColor: primary
           ? c.primary
@@ -57,7 +68,7 @@ class StudioAction extends StatelessWidget {
               ? c.primaryContainer
               : null,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(7)),
-      textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      textStyle: studioActionText,
     );
     final child = TextButton(
         onPressed: onPressed,
@@ -70,13 +81,72 @@ class StudioAction extends StatelessWidget {
             Flexible(child: Text(caption, softWrap: true))
           ],
         ]));
+    final detail = tip?.trim() ?? '';
+    final hint = detail.isEmpty || detail == caption ? caption :
+        iconOnly && !detail.startsWith(caption) ? '$caption\n$detail' : detail;
     return Semantics(
         selected: selected,
-        child: Tooltip(
-            message: tip ?? caption,
-            waitDuration: const Duration(milliseconds: 400),
-            child: child));
+        label: iconOnly ? caption : null,
+      hint: detail.isNotEmpty && detail != caption ? detail : null,
+        child: StudioHint(message: hint, iconOnly: iconOnly, excludeFromSemantics: true, child: child));
   }
+}
+
+/// Keep compact buttons discoverable by mouse, touch, and keyboard.
+/// A mouse click must not leave a keyboard hint over the next dialog.
+class StudioHint extends StatefulWidget {
+  const StudioHint({super.key, required this.message, required this.child, this.iconOnly = true, this.excludeFromSemantics = false});
+  final Widget child;
+  final String message;
+  final bool iconOnly, excludeFromSemantics;
+  @override
+  State<StudioHint> createState() => _StudioHintState();
+}
+
+class _StudioHintState extends State<StudioHint> {
+  final _tip = GlobalKey<TooltipState>();
+  bool _shown = false;
+  bool _focused = false;
+
+  void focus(bool active) {
+    _focused = active;
+    if (!active && _shown) {
+      Tooltip.dismissAllToolTips();
+      _shown = false;
+    } else if (active &&
+        widget.iconOnly &&
+        HardwareKeyboard.instance.isLogicalKeyPressed(LogicalKeyboardKey.tab)) {
+      // Focus notifications can arrive in either order. Let the previous
+      // control dismiss its hint before showing the new keyboard target.
+      Future<void>.microtask(() {
+        if (!mounted || !_focused || !widget.iconOnly) return;
+        _shown = _tip.currentState?.ensureTooltipVisible() ?? false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tip = Tooltip(key: _tip, message: widget.message, excludeFromSemantics: widget.excludeFromSemantics,
+        waitDuration: Duration(milliseconds: widget.iconOnly ? 260 : 480),
+        child: widget.child);
+    if (!widget.iconOnly) return tip;
+    return Focus(canRequestFocus: false, skipTraversal: true, includeSemantics: false,
+        onFocusChange: focus, child: tip);
+  }
+}
+
+/// A single inspector is shared by all research editors. When it is present
+/// the editor does not need a second copy of the same controls.
+class StudioDock extends InheritedWidget {
+  const StudioDock({super.key, required this.inspectorVisible, this.navigationVisible = false, this.statusVisible = false,
+      required super.child});
+  final bool inspectorVisible, navigationVisible, statusVisible;
+  static StudioDock? of(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StudioDock>();
+  @override
+  bool updateShouldNotify(StudioDock oldWidget) =>
+      inspectorVisible != oldWidget.inspectorVisible || navigationVisible != oldWidget.navigationVisible || statusVisible != oldWidget.statusVisible;
 }
 
 class StudioNotice extends StatelessWidget {
@@ -136,15 +206,21 @@ class StudioNotice extends StatelessWidget {
 }
 
 class StudioHeading extends StatelessWidget {
-  const StudioHeading(this.label, {super.key, this.icon, this.action});
+  const StudioHeading(this.label, {super.key, this.icon, this.action,
+      this.operation = false});
+  final bool operation;
   final IconData? icon;
   final String label;
   final Widget? action;
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    return Padding(
-        padding: const EdgeInsets.only(top: 8, bottom: 7),
+    return Semantics(header: true,
+      child: Container(
+        margin: const EdgeInsets.only(top: 9, bottom: 6),
+        padding: operation ? const EdgeInsets.fromLTRB(7, 5, 5, 5) : const EdgeInsets.symmetric(vertical: 2),
+        decoration: operation ? BoxDecoration(color: c.primaryContainer,
+          borderRadius: BorderRadius.circular(6)) : null,
         child: Row(children: [
           if (icon != null) ...[
             Icon(icon, color: c.primary, size: 18),
@@ -154,8 +230,11 @@ class StudioHeading extends StatelessWidget {
               child: Text(label,
                   style: const TextStyle(
                       fontWeight: FontWeight.w700, fontSize: 14))),
-          if (action != null) action!,
-        ]));
+          if (action != null)
+            ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 135),
+                child: Semantics(container: true, child: action!)),
+        ])));
   }
 }
 
@@ -167,25 +246,31 @@ class StudioValue extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Theme.of(context).colorScheme;
-    final label = value == null || value == '' ? '—' : '$value';
-    const style =
-        TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]);
+    final label = value == null || value == '' || (value is num && !(value as num).isFinite)
+        ? '—' : '$value';
+    const base = TextStyle(fontSize: 13, height: 1.4);
+    final number = base.copyWith(fontWeight: FontWeight.w600,
+        color: label == '—' ? c.onSurfaceVariant : c.onSurface,
+        fontFeatures: const [FontFeature.tabularFigures()]);
+    final title = Text(name, style: base.copyWith(color: c.onSurfaceVariant));
+    Widget readout(TextAlign align) => copy
+        ? SelectableText(label, style: number, textAlign: align)
+        : Text(label, textAlign: align, style: number, softWrap: true);
+    // Wrap uses the actual typeface, DPI and available width. It also
+    // supports intrinsic layout in dialogs, where LayoutBuilder cannot.
+    final stack = label.length > 34 || label.contains('\n');
     return Padding(
-        padding: const EdgeInsets.symmetric(vertical: 3),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-              flex: 4,
-              child: Text(name,
-                  style: TextStyle(fontSize: 13, color: c.onSurfaceVariant))),
-          const SizedBox(width: 7),
-          Expanded(
-              flex: 7,
-              child: copy
-                  ? SelectableText(label,
-                      style: style, textAlign: TextAlign.end)
-                  : Text(label,
-                      textAlign: TextAlign.end, style: style, softWrap: true)),
-        ]));
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: stack
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [title, readout(TextAlign.start)])
+          : Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.start,
+              spacing: 8, runSpacing: 2,
+              children: [title, readout(TextAlign.end)]),
+    );
   }
 }
 

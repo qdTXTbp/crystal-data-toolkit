@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'analysis_plot.dart';
+import 'command_icons.dart';
 import 'studio_controls.dart';
 
 String _short(Object? value) {
@@ -61,6 +62,11 @@ class _Profile {
       .map((row) => row['native'] as Map? ?? row)
       .toList();
   late final List x = view?['x'] ?? series.firstOrNull?['x'] ?? [];
+  late final int pointCount = switch (series.firstOrNull?['native_points']) {
+    final int n when view == null && n > x.length => n,
+    _ => x.length,
+  };
+  bool get preview => pointCount != x.length;
   late final Map? residual =
       view != null ? {'x': x, 'y': view!['residual']} : data['residual'];
   late final phases =
@@ -103,10 +109,20 @@ class _Profile {
   String get spacing {
     if (x.length < 2) return '—';
     double low = double.infinity, high = double.negativeInfinity;
-    for (int i = 1; i < x.length; i++) {
-      final dx = (x[i] as num).toDouble() - (x[i - 1] as num).toDouble();
-      low = math.min(low, dx);
-      high = math.max(high, dx);
+    if (preview) {
+      // A decimated plot is not a sampling grid. Earlier servers may omit
+      // its full-resolution step range, in which case leave it unknown.
+      final step = series.firstOrNull?['native_step'];
+      if (step is! List || step.length != 2) return '—';
+      low = finiteReading(step[0]) ?? double.infinity;
+      high = finiteReading(step[1]) ?? double.negativeInfinity;
+      if (high < low) return '—';
+    } else {
+      for (int i = 1; i < x.length; i++) {
+        final dx = (x[i] as num).toDouble() - (x[i - 1] as num).toDouble();
+        low = math.min(low, dx);
+        high = math.max(high, dx);
+      }
     }
     if (low <= 0 || !high.isFinite) return '—';
     return (high - low).abs() <= high * 1e-6
@@ -194,30 +210,22 @@ class _DiffractionReviewState extends State<DiffractionReview> {
     }
   }
 
-  Widget action(String id, String zh, String en, IconData icon,
-          {bool primary = false}) =>
-      StudioAction(t(zh, en), icon, () => widget.run(id),
+  Widget action(String id, String zh, String en, {bool primary = false}) =>
+      StudioAction(t(zh, en), commandIcon(id), () => widget.run(id),
           key: ValueKey('diffraction-$id'), primary: primary);
 
   Widget tools() => Wrap(spacing: 4, runSpacing: 4, children: [
         if (profile.multiple) ...[
-          action('xrd', '晶相与仪器', 'Phases & instrument', Icons.tune,
-              primary: true),
-          action('xrd.annotate', '标注 hkl', 'Label hkl', Icons.edit_note),
+          action('xrd', '晶相与仪器', 'Phases & instrument', primary: true),
+          action('xrd.annotate', '标注 hkl', 'Label hkl'),
         ] else if (profile.simulation)
-          action(
-              'xrd.compare', '比对实测谱', 'Compare profile', Icons.multiline_chart,
-              primary: true)
+          action('xrd.compare', '比对实测谱', 'Compare profile', primary: true)
         else
-          action(
-              'xrd.difference', '计算差谱', 'Difference', Icons.difference_outlined,
-              primary: true),
-        action('source', '原件', 'Source', Icons.reply),
-        action('publication', '排版出图', 'Publish', Icons.image_outlined),
-        if (widget.expert)
-          action(
-              'result.csv', '导出表格', 'Export table', Icons.table_chart_outlined),
-        action('doc.info', '参数', 'Inspector', Icons.tune_outlined),
+          action('xrd.difference', '计算差谱', 'Difference', primary: true),
+        action('source', '原件', 'Source'),
+        action('publication', '排版出图', 'Publish'),
+        if (widget.expert) action('result.csv', '导出表格', 'Export table'),
+        action('doc.info', '参数', 'Inspector'),
       ]);
 
   Widget chart(ColorScheme c, double height) {
@@ -304,6 +312,7 @@ class _DiffractionReviewState extends State<DiffractionReview> {
       if (index != null)
         SelectableText(
             [
+              if (p.preview) t('预览点', 'Preview point'),
               '2θ ${reading(p.x[index], digits: 8)}°',
               for (final (i, line) in lines.indexed)
                 if (line.x == p.x && index < line.length)
@@ -315,8 +324,11 @@ class _DiffractionReviewState extends State<DiffractionReview> {
                 fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()]))
       else
         Text(
-            t('点选曲线读取采样值，或选择反射查看角度。',
-                'Select a point to read the profile or choose a reflection.'),
+            p.preview
+                ? t('点选读取预览点，出图使用完整网格。选择反射可查看角度。',
+                    'Read preview points here. Output uses the full grid.')
+                : t('点选曲线读取采样值，或选择反射查看角度。',
+                    'Select a point to read the profile or choose a reflection.'),
             style: TextStyle(fontSize: 12, color: c.onSurfaceVariant)),
     ]);
   }
@@ -327,9 +339,8 @@ class _DiffractionReviewState extends State<DiffractionReview> {
     final missing = p.rows.where((r) => r.unmatched).length;
     final ambiguous = p.rows.where((r) => r.ambiguous).length;
     final narrow = width < 530;
-    Widget tab(String id, String title) => StudioAction(
-            title, id == 'all' ? Icons.view_list : Icons.filter_alt_outlined,
-            () {
+    Widget tab(String id, String title, IconData icon) =>
+        StudioAction(title, icon, () {
           setState(() {
             filter = id;
             picked = null;
@@ -377,11 +388,14 @@ class _DiffractionReviewState extends State<DiffractionReview> {
     final selected = picked;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Wrap(spacing: 5, runSpacing: 3, children: [
-        tab('all', t('全部 · ${p.rows.length}', 'All · ${p.rows.length}')),
+        tab('all', t('全部 · ${p.rows.length}', 'All · ${p.rows.length}'),
+            Icons.view_list),
         if (!p.simulation)
-          tab('missing', t('未匹配 · $missing', 'Unmatched · $missing')),
+          tab('missing', t('未匹配 · $missing', 'Unmatched · $missing'),
+              Icons.link_off),
         if (ambiguous > 0)
-          tab('ambiguous', t('多解或平顶 · $ambiguous', 'Ambiguous · $ambiguous')),
+          tab('ambiguous', t('多解或平顶 · $ambiguous', 'Ambiguous · $ambiguous'),
+              Icons.alt_route),
       ]),
       if (selected != null)
         Padding(
@@ -497,7 +511,8 @@ class DiffractionInspector extends StatelessWidget {
     };
     final phaseCount = math.max(references.length, p.phases.length);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      StudioHeading(t('衍射方法', 'Diffraction method'), icon: Icons.tune),
+      StudioHeading(t('衍射方法', 'Diffraction method'), operation: true,
+          icon: commandIcon('doc.info')),
       if (!p.simulation) ...[
         value(
             '实测谱',
@@ -522,7 +537,9 @@ class DiffractionInspector extends StatelessWidget {
           '${reading(params["lo"], digits: 7)} – ${reading(params["hi"], digits: 7)}'),
       value(p.residual != null && !p.multiple ? '差谱步宽 (°)' : '网格步宽 (°)',
           'Grid spacing (°)', p.spacing),
-      value('采样点', 'Points', p.x.length),
+      value(p.simulation ? '模拟点数' : '采样点',
+          p.simulation ? 'Simulation points' : 'Points', p.pointCount),
+      if (p.preview) value('预览点数', 'Preview points', p.x.length),
       if (!p.simulation) value('背景', 'Background', bg),
       if (instrument['caglioti'] case final List factors)
         StudioValue('U · V · W (°²)', factors.join(' · '))
@@ -543,8 +560,8 @@ class DiffractionInspector extends StatelessWidget {
             '${metrics["hit"] ?? "—"} / ${metrics["total"] ?? "—"}'),
       ],
       const Divider(),
-      StudioHeading(t('参考晶相', 'Reference phases'),
-          icon: Icons.view_in_ar_outlined),
+      StudioHeading(t('参考晶相', 'Reference phases'), operation: true,
+          icon: commandIcon('structure')),
       for (int i = 0; i < phaseCount; i++) ...[
         Builder(builder: (_) {
           final source = references.elementAtOrNull(i);

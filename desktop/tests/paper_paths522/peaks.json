@@ -1,0 +1,17 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"]},
+  {"action":["type","教学样品 · 拉曼"]},
+  {"action":["tap","新建样品"]},
+  {"action":["contains","拉曼 ·"],"files":["synthetic-raman.csv"]},
+  {"action":["contains","测量条件 ·"]},
+  {"action":["input","强度单位","a.u."]},
+  {"action":["tap","确认单位并导入"]},
+  {"action":["tap","找峰"]},
+  {"action":["tap","预览"]},
+  {"action":["tap","应用"]},
+  {"action":["tap","归档"],"expect":"排版出图"},
+  {"action":["tap","排版出图"]},
+  {"action":["tap","选择位置并导出"]},
+  {"action":["tap","确认保存"]}
+]

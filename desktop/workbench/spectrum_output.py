@@ -64,7 +64,19 @@ def desktop_view(record):
     data = _annotated(record)
     curves = data.get("series") or []
     if any("native" in curve for curve in curves):
-        data = dict(data, series=[{k: v for k, v in curve.items() if k != "native"} for curve in curves])
+        display = [{k: v for k, v in curve.items() if k != "native"} for curve in curves]
+        # The XRD inspector reports the measured (or simulated) first profile.
+        # A min/max envelope preserves peaks but not the original step size.
+        if record.get("operation") in ("simulate", "compare"):
+            native = curves[0].get("native")
+            x = native.get("x") if isinstance(native, dict) else None
+            if isinstance(x, (list, tuple)) and len(x) == curves[0].get("native_points") and len(x) > 1:
+                from itertools import pairwise
+                low = min(b - a for a, b in pairwise(x))
+                high = max(b - a for a, b in pairwise(x))
+                if low > 0:
+                    display[0]["native_step"] = [low, high]
+        data = dict(data, series=display)
     return record if data is record["data"] else dict(record, data=data)
 
 

@@ -16,9 +16,14 @@ $ProgressPreference = 'SilentlyContinue'
 $script:stage = 'arguments'
 $sample = 'docs/示例工程/科研工作台-合成示例-v50-8.crystalproject'
 $server = 'CrystalServer/CrystalServer.exe'
+# The isolated service renders publication figures from these shared Flutter files.
+$fontRoot = 'data/flutter_assets/assets/fonts/'
+$scAssets = @('CrystalSansSC-Regular.ttf','CrystalSansSC-SemiBold.ttf','CrystalSansSC-Bold.ttf',
+    'CrystalSerifSC-Regular.ttf','CrystalSerifSC-Bold.ttf','LICENSE-sans.txt','LICENSE-serif.txt','NOTICE.txt') |
+    ForEach-Object { $fontRoot + $_ }
 $runner = '晶体数据处理工具.exe'
 # Standalone release pin. build_windows.release_version checks it against pubspec.
-$targetVersion = [version]'5.2.1.0'
+$targetVersion = [version]'5.2.2.0'
 $targetSemVer = $targetVersion.ToString(3)
 $targetRelease = if ($targetSemVer -eq '5.0.0') { '5.0' } else { $targetSemVer }
 $targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
@@ -226,7 +231,9 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
         'data/icudtl.dat','data/flutter_assets/AssetManifest.bin','data/flutter_assets/assets/logo.png',
         'CrystalServer/_internal/flutter_ui/pubspec.yaml','CrystalServer/_internal/base_library.zip',
         'CrystalServer/_internal/_sqlite3.pyd','CrystalServer/_internal/webui/index.html',
-        'CrystalServer/_internal/webui/app-v5-live.js','CrystalServer/_internal/assets/icon_64.b64')
+        'CrystalServer/_internal/webui/app-v5-live.js','CrystalServer/_internal/assets/icon_64.b64',
+        'data/flutter_assets/FontManifest.json','data/flutter_assets/fonts/MaterialIcons-Regular.otf',
+        ($fontRoot+'CrystalScience.ttf')) + $scAssets
     foreach ($key in $keys) {
         Assert-OfflineCheck ($hashes.ContainsKey($key) -and $inventory.Files[$key] -gt 0)
     }
@@ -245,12 +252,13 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
 }
 
 function Copy-IsolatedService([IO.Compression.ZipArchive]$Zip, $Hashes, [string]$Root) {
-    # Copy only the verified server subtree and synthetic project from the
-    # still-open ZIP. Never execute in an existing installation or profile.
+    # Copy only the verified server, shared SC font assets and synthetic project
+    # from the still-open ZIP. Never run in an existing installation or profile.
     $script:stage = 'isolated-copy'
     foreach ($entry in $Zip.Entries) {
         $key = $entry.FullName.Substring('CrystalDataToolkit/'.Length)
-        if ($key -cne $sample -and -not $key.StartsWith('CrystalServer/',[StringComparison]::Ordinal)) { continue }
+        if ($key -cne $sample -and $key -cnotin $scAssets -and
+            -not $key.StartsWith('CrystalServer/',[StringComparison]::Ordinal)) { continue }
         $dest = [IO.Path]::Combine($Root,$key.Replace('/','\'))
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($dest))
         $inputStream = $entry.Open()

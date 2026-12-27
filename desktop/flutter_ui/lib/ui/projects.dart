@@ -41,6 +41,8 @@ import 'grid_plot.dart';
 import 'output_history.dart';
 import 'result_diff.dart';
 import 'sample_browser.dart';
+import 'scientific_labels.dart';
+import 'result_properties.dart';
 import 'documents.dart';
 import 'document_panels.dart';
 import 'sheet_editor.dart';
@@ -70,6 +72,7 @@ import 'cif_index.dart';
 import 'xrd_difference_dialog.dart';
 import 'xrd_phases.dart';
 import 'command_registry.dart';
+import 'command_icons.dart';
 import 'studio_hub.dart';
 import 'studio_controls.dart';
 import 'studio_sources.dart';
@@ -103,9 +106,16 @@ const _kinds = {
   'gsas_cif': 'GSAS-II 精修交换 CIF',
   'table': '普通表格',
 };
-String _opusHint(bool english) => english
-    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block. For OPUS series and SPC, choose up to 32 spectra on the same grid per batch.'
-    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。OPUS 序列和 SPC 可分批选择，每批最多 32 条同网格子谱。';
+String _opusBlockHint(bool english) => english
+    ? 'For Bruker OPUS (.0–.999999 or .opus), choose IR, Raman or UV–Vis–NIR, then select a compatible block.'
+    : 'Bruker OPUS（.0 至 .999999 或 .opus）请按实际光谱类型选择红外、拉曼或 UV–Vis–NIR，再选择匹配的数据块。';
+
+String _opusBatchHint(bool english) => english
+    ? 'For OPUS series and SPC, choose up to 32 spectra on the same grid per batch.'
+    : 'OPUS 序列和 SPC 可分批选择，每批最多 32 条同网格子谱。';
+
+String _opusHint(bool english) =>
+    [_opusBlockHint(english), _opusBatchHint(english)].join(english ? ' ' : '');
 
 String _gsasCifHint(bool english) => english
     ? 'Archive a GSAS-II refinement CIF for review with the measured XRD profile. For structure analysis choose Crystal structure.'
@@ -115,19 +125,105 @@ bool _openInWorkspace(Map asset) =>
     !const {'gem', 'gsas_cif'}.contains(asset['kind']) &&
     !(asset['kind'] == 'table' && asset['metadata']?['xlsx'] != null);
 
+const _gsasReadLimits = '不套用分隔文本列映射，不支持厂商二进制 RAW。辐射类型和波长请以仪器配置为准。';
 const _gsasImportHint =
-    'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。'
-    '不套用分隔文本列映射，不支持厂商二进制 RAW。辐射类型和波长请以仪器配置为准。';
+    'GSAS .raw / .gsa / .gsas 仅支持单 BANK、恒波长、等步长的 CONST STD 定宽整数计数。$_gsasReadLimits';
 
-Widget _importKindOption(BuildContext context, MapEntry<String, String> item) =>
-    SimpleDialogOption(
-        onPressed: () => Navigator.pop(context, item.key),
-        child: item.key == 'xrd'
-            ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(item.value),
-                Text(_gsasImportHint, style: Theme.of(context).textTheme.bodySmall),
-              ])
-            : Text(item.value));
+Widget _importKindOption(
+    BuildContext context, MapEntry<String, String> item, bool english) {
+  final theme = Theme.of(context);
+  final kind = item.key;
+  final label = english ? kindLabel(kind, true) : item.value;
+  final hint = switch (kind) {
+    'xrd' => english
+        ? 'GSAS requires one BANK with constant wavelength and step (CONST STD).'
+        : 'GSAS 仅支持单 BANK、恒波长、等步长的 CONST STD 格式。',
+    'gsas_cif' => english
+        ? 'Review the refinement with measured XRD data.'
+        : '配合实测 XRD 数据复核精修结果。',
+    _ => null,
+  };
+  return SimpleDialogOption(
+      key: ValueKey('import-kind-$kind'),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      onPressed: () => Navigator.pop(context, kind),
+      child: Row(children: [
+        Icon(sourceIcon(kind), size: 20, color: theme.colorScheme.primary),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.titleSmall),
+              if (hint != null) Text(hint, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+        const SizedBox(width: 8),
+        Icon(Icons.chevron_right,
+            size: 18, color: theme.colorScheme.onSurfaceVariant)
+      ]));
+}
+
+Widget _importFormatHints(bool english, bool workflow) {
+  final details = [
+    _opusBlockHint(english),
+    jcampHint(english),
+    english
+        ? 'GSAS .raw / .gsa / .gsas requires fixed-width integer counts in CONST STD format. Delimited column mappings do not apply. Binary vendor RAW files are unsupported. Check the radiation type and wavelength against the instrument settings.'
+        : 'GSAS .raw / .gsa / .gsas 仅支持 CONST STD 定宽整数计数。$_gsasReadLimits',
+    if (!workflow) ...[xlsxHint(english), _gsasCifHint(english)],
+    if (workflow)
+      english
+          ? 'Save a derived version of a general table first. Add gem observations from the sample page.'
+          : '普通表格需先保存派生版本，宝石观察请从样品页添加。'
+  ];
+  return ExpansionTile(
+      key: const Key('import-format-limits'),
+      tilePadding: const EdgeInsets.symmetric(horizontal: 20),
+      childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 4),
+      expandedCrossAxisAlignment: CrossAxisAlignment.start,
+      title: Text(english ? 'Formats and limits' : '格式与限制'),
+      subtitle: Text(_opusBatchHint(english)),
+      children: [
+        for (final note in details)
+          Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(note))
+      ]);
+}
+
+Widget _importKindDialog(BuildContext context, String sample,
+    {required bool english, bool workflow = false}) {
+  final title = '${english ? "Import into" : "导入到"} · $sample';
+  return SimpleDialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      title: Tooltip(
+          message: title,
+          child: Text(title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+      children: [
+        SizedBox(
+            width: 540,
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                      child: Text(english
+                          ? 'Choose the measurement technique and check the horizontal axis unit.'
+                          : '请按测量技术和实际横轴单位选择。')),
+                  for (final item in _kinds.entries)
+                    if (!workflow ||
+                        (item.key != 'table' && item.key != 'gsas_cif'))
+                      _importKindOption(context, item, english),
+                  const Divider(height: 1),
+                  _importFormatHints(english, workflow),
+                  Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: Text(english ? 'Cancel' : '取消')))
+                ]))
+      ]);
+}
 
 const _methods = {
   'crystal_view':'晶胞视角',
@@ -144,7 +240,7 @@ const _methods = {
   'gem': '宝石观察记录',
   'absorption': '吸光度换算',
   'cell': '晶胞参数表',
-  'sites': '分数坐标及占位表',
+  'sites': '分数坐标与占位率表',
   'peaks': '找峰',
   'baselines': '基线比较',
   'preprocess': '光谱预处理',
@@ -177,7 +273,7 @@ Future<void> showResearchTerms(BuildContext context) async {
     '归一化 · 怎样比较谱形':
         '峰表用处理后强度除以全谱处理强度的最大绝对值。样品对照则按每条入选谱分别缩放。例如两条谱的最大强度分别为 100 和 500，归一化后都可达到 1。比较绝对强度时请回到原始列，核对单位、激光功率和积分时间。',
     '峰面积 · 为什么峰高相同，面积不同':
-        '分峰表的面积来自拟合峰型的积分，取决于峰高、半高宽和峰型。拉曼横轴用 cm⁻¹ 时，面积单位为强度单位乘以 cm⁻¹。比较前请核对背景模型和拟合区间。定量还需要适用的标定关系。',
+        '分峰表的面积来自拟合峰型的积分，取决于峰高、半高全宽和峰型。拉曼横轴用 cm⁻¹ 时，面积单位为强度单位乘以 cm⁻¹。比较前请核对背景模型和拟合区间。定量还需要适用的标定关系。',
     '拟合误差 · 怎样读 σ 和残差':
         '残差为实测值减拟合值。连续同向的偏差可能提示背景或峰型不合适。参数旁的 σ 为局部线性近似下的标准误差。空值表示缺少可靠估计，不能按零处理。请同时检查收敛状态和重叠峰。',
     '匹配分数 · 怎样复核候选':
@@ -275,8 +371,8 @@ class ProjectsState extends State<ProjectsDialog> {
     final key=ToolWindowKey(tool,project,asset['id'],jsonEncode([
       asset['sha256'],parent?['id'],parent?['params']?['provenance']?['output_sha256'],
       extra['locked'],extra['recipe']?['method_result']]));
-    final title=[toolNames[tool]!,_project!['name'],asset['name'],asset['id'],
-      if(parent!=null)'来源 '+parent['id'].toString()].join(' · ');
+    final title=[toolNames[tool]!,_project!['name'],asset['name'],shortId(asset['id']),
+      if(parent!=null)_t('来源 ','Source ')+shortId(parent['id'])].join(' · ');
     final startingResult=_result?['id'];
     await widget.windows!.launch(api,key,title,{
       'asset':asset,'parent':parent,'english':widget.english,
@@ -628,17 +724,10 @@ class ProjectsState extends State<ProjectsDialog> {
       await _create();
     }
     if (!mounted || id == null) return;
-    final kind = await showDialog<String>(context: context,
-      builder: (ctx) => SimpleDialog(
-        title: Text('${widget.english ? "Import into" : "导入到"} · ${_project!["name"]}'),
-        children: [
-          for (final item in _kinds.entries)
-            _importKindOption(ctx, item),
-          Padding(padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}\n'
-                  '${xlsxHint(widget.english)}\n${_gsasCifHint(widget.english)}')),
-          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: Text(widget.english ? 'Cancel' : '取消'))
-        ]));
+    final kind = await showDialog<String>(
+        context: context,
+        builder: (ctx) => _importKindDialog(ctx, _project!['name'],
+            english: widget.english));
     if (!mounted || kind == null) return;
     setState(() => _kind = kind);
     await _import();
@@ -1105,18 +1194,8 @@ class ProjectsState extends State<ProjectsDialog> {
     if (!mounted || id != project) return null;
     final kind = await showDialog<String>(
         context: context,
-        builder: (ctx) => SimpleDialog(
-            title: Text('导入到 · ${_project!["name"]}'),
-            children: [
-              for (final item in _kinds.entries)
-                if (item.key != 'table' && item.key != 'gsas_cif')
-                  _importKindOption(ctx, item),
-              Padding(
-                  padding: const EdgeInsets.fromLTRB(24, 8, 24, 0),
-                  child: Text('${_opusHint(widget.english)}\n${jcampHint(widget.english)}\n曲线文件请按实际横轴单位选择。普通表格需先保存派生版本，宝石观察请从样品页添加。')),
-              SimpleDialogOption(
-                  onPressed: () => Navigator.pop(ctx), child: const Text('取消'))
-            ]));
+        builder: (ctx) => _importKindDialog(ctx, _project!['name'],
+            english: widget.english, workflow: true));
     if (!mounted || id != project || kind == null) return null;
     return _importFiles(kind);
   }
@@ -1454,15 +1533,16 @@ class ProjectsState extends State<ProjectsDialog> {
         : '已导出全部 SPC 子谱 · ${reply["path"]}');
   }
 
-  Future<void> _open([String? asset]) async {
+  Future<void> _open([String? asset, bool composition = false]) async {
+    final owner = id;
     final reply = await api.postJson('$base/project/open', {
       'project': id,
       if (asset != null) 'asset': asset
     }) as Map<String, dynamic>;
-    if (!mounted) return;
+    if (!mounted || id != owner || (composition && _assetId != asset)) return;
     if (widget.onOpenTool != null) {
       final selected=_source(asset??_assetId);
-      await widget.onOpenTool!({...reply,'originProject':id,'originAsset':selected?['id'],
+      await widget.onOpenTool!({...reply,if(composition)'composition':true,'originProject':id,'originAsset':selected?['id'],
         'originHash':selected?['sha256'],'originName':_project?['name']});
     } else {
       Navigator.pop(context, reply);
@@ -2156,7 +2236,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (data['difference'] != null)
         Padding(
             padding: const EdgeInsets.only(bottom: 6),
-            child: Text('差值仅用于目视比较，不是精修、相含量或定量结果。查看方法与限制请展开结果参数。',
+            child: Text('差值仅供目视比较，不是精修结果，不能用于物相定量分析。查看方法与限制请展开结果参数。',
                 key: const Key('xrd-difference-note'),
                 style: TextStyle(color: Theme.of(context).colorScheme.error))),
       if (data['joint_fit'] case final List parts)
@@ -2277,7 +2357,13 @@ class ProjectsState extends State<ProjectsDialog> {
         QuantitationTable(key: ValueKey((quantitationOp, record['id'])), data: data,
             unit: record['params']['unit'], english: widget.english)
       else if (data['rows'] is List)
-        RecordTable(key: ValueKey(('table', record['id'])), rows: data['rows']),
+        RecordTable(
+            key: ValueKey(('table', record['id'])),
+            rows: data['rows'],
+            columnLabel: data['spectral_stats'] != null || data['scan'] != null ||
+                    data['absorption_bands'] != null
+                ? peakWidthLabel
+                : null),
       Wrap(spacing: 8, children: [
         if (record['operation'] == seriesTrendOp && (data[seriesTrendOp]?['valid'] ?? 0) >= 2)
           FilledButton.tonalIcon(
@@ -2656,18 +2742,10 @@ class ProjectsState extends State<ProjectsDialog> {
       if (meta?['sheet'] case final Map sheet)
         SelectableText(
             '派生表 · 来源 ${sheet["parent"]}\n原件 SHA-256 ${sheet["source_sha256"]}'),
-      Text('测量条件', style: Theme.of(context).textTheme.titleSmall),
-      for (final c in cond.entries)
-        SelectableText(
-            '${conditionNames[c.key] ?? c.key} · ${c.value ?? "未知"}'),
-      if (cond.isEmpty) const Text('未记录'),
-      if (params.isNotEmpty) ...[
-        const Divider(),
-        Text('处理参数', style: Theme.of(context).textTheme.titleSmall),
-        for (final e in params.entries)
-          if (e.key != 'provenance' && e.key != 'items')
-            SelectableText('${parameterNames[e.key] ?? e.key} · ${e.value}')
-      ],
+      if (cond.isNotEmpty || params.isNotEmpty)
+        ResultProperties(conditions:cond, params:params, operation:_result?['operation'],
+            sourceKind: _source(_assetId)?['kind'],
+            conditionNames:conditionNames, parameterNames:parameterNames, english:widget.english),
       if (active != null) ...[
         const Divider(),
         SelectableText('${derivedLabel ?? "原件"} SHA-256\n${active["sha256"]}')
@@ -3297,22 +3375,6 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 }
 
-const conditionNames = {
-  'point': '测点',
-  'run': '测次',
-  'instrument': '仪器',
-  'temperature_c': '温度 (℃)',
-  'intensity_unit': '强度单位',
-  'laser_nm': '激光 (nm)',
-  'power_mw': '功率 (mW)',
-  'integration_s': '积分时间 (s)',
-  'polarization': '偏振',
-  'direction': '方向',
-  'treatment': '处理状态',
-  'path_mm': '光程 (mm)',
-  'wavelength_angstrom': '波长 (Å)'
-};
-
 const parameterNames = {
   'channel': '通道索引',
   'baseline': '基线',
@@ -3324,7 +3386,7 @@ const parameterNames = {
   'max_peaks': '最大峰数',
   'threshold': '峰高阈值 (%)',
   'wavelength': '波长 (Å)',
-  'fwhm': '半高宽 (°)',
+  'fwhm': '半高全宽 (°)',
   'tolerance': '峰位容差 (°)',
   'grid': '差值网格',
   'grid_step': '网格间距 (°)',
@@ -3462,15 +3524,20 @@ class _OptionsDialogState extends State<_OptionsDialog> {
                   onChanged: (value) {
                     if (value != null) setState(() => baseline = value);
                   }),
-            for (final field in fields.entries)
+            for (final field in fields.entries) ...[
+              if (compare || widget.method == 'simulate') const SizedBox(height: 12),
               TextFormField(
                   controller: field.value,
-                  decoration:
-                      InputDecoration(labelText: parameterNames[field.key]),
+                  decoration: InputDecoration(labelText: switch (field.key) {
+                    'lo' when widget.method == 'simulate' => '起点 2θ (°)',
+                    'hi' when widget.method == 'simulate' => '终点 2θ (°)',
+                    _ => parameterNames[field.key],
+                  }),
                   validator: (value) =>
                       double.tryParse(value ?? '')?.isFinite == true
                           ? null
                           : '请输入有效数字'),
+            ],
           ]))),
       actions: [
         TextButton(

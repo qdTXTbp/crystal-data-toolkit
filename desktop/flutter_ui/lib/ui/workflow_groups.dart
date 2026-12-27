@@ -18,7 +18,7 @@ const _titles = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
-  'sites': '分数坐标及占位',
+  'sites': '分数坐标与占位率',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',
@@ -291,7 +291,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
         (await call('alternatives', target(row)))['items'] as List;
     if (!mounted) return;
     if (alternatives.isEmpty)
-      throw FormatException(t('请在失败项所属样品下先导入修正原件，再从恢复任务进入。','Import a corrected file into this sample, then reopen the group.'));
+      throw FormatException(t('请先在失败项所属样品下导入修正后的原件，再从「恢复多样品任务」中选择原任务。','Import a corrected file into this sample, then reopen the group.'));
     final asset = await showDialog<String>(
         context: context,
         builder: (c) => AlertDialog(
@@ -367,8 +367,8 @@ class _GroupState extends State<WorkflowGroupsDialog> {
         .toList();
     return _rows('workflow-group-sources', [
       Text(
-          t('${widget.flow!['title']} v${widget.flow!['version']} · 已选 ${chosen.length}/100 份。首项为当前原件。实验性功能，请核对通道、单位和实验条件。',
-            '${widget.flow!['title']} v${widget.flow!['version']} · ${chosen.length}/100 selected. The first source is the reference. Check units, channels and acquisition conditions.')),
+          t('${widget.flow!['title']} v${widget.flow!['version']} · 已选 ${chosen.length}/100 份。当前原件为基准。「选中可用项」会追加筛选结果中的可用原件。实验性功能，请核对通道、单位和实验条件。',
+            '${widget.flow!['title']} v${widget.flow!['version']} · ${chosen.length}/100 selected. The current source is the reference. “Select eligible” adds matching sources to your current selection. Check units, channels and acquisition conditions.')),
       if (trend != null)
         Text(t('序列趋势 · ${trendConditions(trend["options"])}。按原始帧序处理，逐样品复核，质检通道不限制帧范围。',
            'Series trend · ${trend['options']}. Review frame order and range separately for each sample.')),
@@ -391,7 +391,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
             onPressed: () => setState(() => chosen
               ..clear()
               ..add(widget.anchor)),
-            child: Text(t('清除选择','Clear selection')))
+            child: Text(t('仅保留基准','Keep reference only')))
       ]),
     ], visible.length, (_, i) {
       final row = visible[i], id = row['asset'];

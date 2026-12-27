@@ -57,13 +57,13 @@ def check_headings(headings, unit):
         theta = matches(r"(?<![a-z])theta(?![a-z])") and not matches(r"2[\s*-]*theta|two[\s-]*theta")
         if i == 0:
             if (rad or length or other or theta or
-                    matches(r"fwhm|峰宽|半高宽|(?<![a-z])(?:q|d|width)(?![a-z])")):
+                    matches(r"fwhm|峰宽|半高全?宽|(?<![a-z])(?:q|d|width)(?![a-z])")):
                 raise ValueError("峰位列与 2θ 度冲突，请核对坐标、单位及列号。")
         else:
             if (other or length or theta or
                     (matches(r"2[\s*-]*theta|two[\s-]*theta|峰位|衍射角") and
-                     not matches(r"fwhm|半高宽|峰宽|width|展宽|β"))):
-                raise ValueError("峰宽列须为 2θ 的 FWHM，不能代入峰位、σ、半高半宽或积分宽度。")
+                     not matches(r"fwhm|半高全?宽|峰宽|width|展宽|β"))):
+                raise ValueError("峰宽列须为 2θ 的半高全宽（FWHM），不能代入峰位、σ、半高半宽（HWHM）或积分宽度。")
             if (rad and unit != "rad") or (deg and unit != "deg"):
                 raise ValueError("峰宽列表头与声明的 FWHM 单位冲突，实测宽和仪器宽须使用同一单位。")
 
@@ -246,7 +246,7 @@ def from_fit(db,asset,parent,options,params):
             if angle-obs/2<xs[0] or angle+obs/2>xs[-1]:
                 issue="半高区超出拟合范围"
             elif sum(abs(x-angle)<=obs/2 for x in xs)<3:
-                issue="半高宽内采样不足 3 点"
+                issue="半高全宽内采样不足 3 点"
             rows.append((angle,obs,None,f"v{trace['version']} / {row['peak_id']}",issue))
     return sorted(rows)
 

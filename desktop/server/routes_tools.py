@@ -147,7 +147,7 @@ def _tool(q, tmp):
             rows = max(1, int(n ** 0.5))
         cols = (n + rows - 1) // rows
         labels = {"main_peak": "主峰位", "intensity": "主峰强度",
-                  "fwhm": "主峰半高宽", "peaks": "峰数", "total": "总强度"}
+                  "fwhm": "主峰半高全宽", "peaks": "峰数", "total": "总强度"}
         metric = str(q.get("metric", ["main_peak"])[0])
         if metric not in labels:
             raise ValueError("请选择有效的成像指标。")

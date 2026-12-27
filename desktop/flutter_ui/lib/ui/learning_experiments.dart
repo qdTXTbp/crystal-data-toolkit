@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 
 /// Closed-form teaching illustrations, independent of the user's data and the analysis engine.
 class LearningExperiment extends StatefulWidget {
@@ -27,7 +28,7 @@ class _LearningExperimentState extends State<LearningExperiment> {
         ? '移动零点，看模拟刻线如何对齐'
         : gem
             ? '改变三次读数的离散程度'
-            : '降低门槛，让弱峰重新出现';
+            : '降低阈值，找回弱峰';
     final label = xrd
         ? '零点 ${shift.toStringAsFixed(2)}°'
         : gem
@@ -37,7 +38,7 @@ class _LearningExperimentState extends State<LearningExperiment> {
         ? '预测 ${(angle + shift).toStringAsFixed(3)}° · 合成观测 ${(angle + .08).toStringAsFixed(3)}°'
         : gem
             ? '均值 2.650 · 样本标准差 ${spread.toStringAsFixed(3)}'
-            : '高于或等于阈值的峰 ${value <= 35 ? 2 : 1} / 2 · 阈值为 35% 时弱峰刚好达到门槛';
+            : '高于或等于阈值的峰 ${value <= 35 ? 2 : 1} / 2 · 35% 时弱峰刚好达标';
     return DecoratedBox(
         decoration: BoxDecoration(
             border: Border.all(color: cs.outlineVariant),
@@ -104,7 +105,7 @@ class _TeachingPlot extends CustomPainter {
     void label(String text, double x, double y, Color color) {
       final p = TextPainter(
           text: TextSpan(
-              text: text, style: TextStyle(color: color, fontSize: 12)),
+              text: text, style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, color: color, fontSize: 12)),
           textDirection: TextDirection.ltr)
         ..layout();
       p.paint(canvas,

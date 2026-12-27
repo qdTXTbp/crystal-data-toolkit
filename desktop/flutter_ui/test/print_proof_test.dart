@@ -49,7 +49,7 @@ class _PaperApi extends Api {
   _PaperApi() : super('http://localhost');
   final List<Map> calls = [];
   Completer<void>? blocker;
-  bool wrong = false, cancel = false, fail = false;
+  bool wrong = false, cancel = false, fail = false, embedded = false;
   @override
   Future<dynamic> getJson(String path) async =>
       record(Uri.parse(path).queryParameters['result']!);
@@ -107,7 +107,8 @@ class _PaperApi extends Api {
             'y': 'counts',
             'warnings': [],
             'sha256': '$id' * 64,
-            'summary': 'two peaks'
+            if (embedded) 'figure': true,
+          'summary': 'two peaks'
           }
       ]
     };
@@ -154,6 +155,16 @@ PublicationDialog page(_PaperApi api, {bool en = false}) => PublicationDialog(
     project: 'p',
     record: record('a'),
     records: [record('a'), record('b')]);
+
+StudioAction _action(WidgetTester t, String key) =>
+    t.widget<StudioAction>(find.byKey(ValueKey(key)));
+
+// Keep the controls in view while isolating changes to the pane layout.
+Future<void> _resizeProof(WidgetTester t, double width) async {
+  await t.binding.setSurfaceSize(Size(width, 1200));
+  await t.pumpAndSettle();
+  expect(t.takeException(), isNull, reason: 'Window width $width');
+}
 
 void main() {
   testWidgets(
@@ -299,6 +310,38 @@ void main() {
     expect(find.byType(ProofImage), findsNothing);
   });
 
+  testWidgets('Report previews a verified figure, retries and reuses the same version',
+      (t) async {
+    final api = _PaperApi()..embedded = true;
+    await start(t, api, StudioReport(
+      api: api, sample: sample, active: 'b', methods: const {}, english: false,
+    ));
+    await click(t, 'report-active');
+    await click(t, 'report-preview');
+    final tile = find.text('查看引用图件');
+    expect(tile.hitTestable(), findsOneWidget);
+    api.wrong = true;
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.textContaining('版本不匹配'), findsOneWidget);
+    expect(find.byType(Image), findsNothing);
+    api.wrong = false;
+    await t.tap(find.text('重新加载图件'));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byType(Image), findsOneWidget);
+    expect(api.calls.last['kind'], 'publication');
+    expect(api.calls.last['results'], ['b']);
+    final count = api.calls.length;
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    await t.tap(tile);
+    await t.pumpAndSettle();
+    expect(api.calls, hasLength(count));
+    expect(find.byType(Image), findsOneWidget);
+  });
+
   testWidgets('Restored draft pins the selected result, never a new version',
       (t) async {
     final api = _PaperApi();
@@ -339,6 +382,153 @@ void main() {
     expect(api.calls.last['results'], ['b']);
     expect(api.calls.last['options']['note'], 'updated');
     expect(find.byType(StudioReport), findsNothing);
+  });
+
+  for (final en in [false, true]) {
+    testWidgets('Publication navigation follows the visible panes · $en',
+        (t) async {
+      final api = _PaperApi();
+      await start(t, api, page(api, en: en));
+      final back = find.text(en ? 'View page' : '查看画布');
+      final axes = find.text(en ? 'Axes' : '轴与图例');
+      final files = find.text(en ? 'Files' : '格式');
+      final layer = find.byKey(const Key('print-object-axes'));
+      final reverse = find.byKey(const Key('print-check-reverse'));
+
+      // A wide dialog already shows both the layer tree and the proof.
+      expect(layer.hitTestable(), findsOneWidget);
+      expect(axes, findsNothing);
+      expect(files, findsNothing);
+      expect(back, findsNothing);
+      expect(_action(t, 'print-undo').tip, contains(en ? 'undo' : '撤销'));
+      expect(_action(t, 'print-redo').tip, contains(en ? 'redo' : '重做'));
+
+      // At medium width the tree and controls share a pane.
+      await _resizeProof(t, 960);
+      expect(axes.hitTestable(), findsOneWidget);
+      expect(files.hitTestable(), findsOneWidget);
+      expect(back, findsNothing);
+      await click(t, 'print-pane-1');
+      await click(t, 'print-object-axes');
+      expect(reverse, findsOneWidget);
+      expect(_action(t, 'print-pane-2').selected, isTrue);
+      await t.tap(find.text(en ? 'Page' : '版面'));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('print-preset-85')), findsOneWidget);
+
+      // In a compact dialog the properties must lead back to the proof.
+      await _resizeProof(t, 720);
+      await click(t, 'print-pane-2');
+      await t.tap(axes);
+      await t.pumpAndSettle();
+      expect(reverse, findsOneWidget);
+      expect(back.hitTestable(), findsOneWidget);
+      await t.tap(back);
+      await t.pumpAndSettle();
+      expect(_action(t, 'print-pane-0').selected, isTrue);
+      await _resizeProof(t, 1450);
+      expect(layer.hitTestable(), findsOneWidget);
+      expect(axes, findsNothing);
+      expect(files, findsNothing);
+      expect(back, findsNothing);
+      expect(api.calls.single['action'], 'preview');
+    });
+
+    testWidgets('Report navigation and review follow the current draft · $en',
+        (t) async {
+      final api = _PaperApi();
+      await start(
+          t,
+          api,
+          StudioReport(
+              api: api,
+              sample: sample,
+              active: 'a',
+              english: en,
+              methods: const {}));
+      final back = find.text(en ? 'Back to preview' : '返回预览');
+      expect(back, findsNothing);
+      expect(_action(t, 'report-save').onPressed, isNull);
+      expect(_action(t, 'report-save').tip, contains(en ? 'Review' : '核对版本'));
+      await t.tap(find.text(en ? 'None' : '清空'));
+      await t.pumpAndSettle();
+      for (final key in ['report-preview', 'report-save']) {
+        expect(_action(t, key).onPressed, isNull);
+        expect(_action(t, key).tip, contains(en ? 'at least one' : '至少一项'));
+      }
+      expect(api.calls, isEmpty);
+      await click(t, 'report-active');
+      await click(t, 'report-preview');
+      expect(api.calls.single['results'], ['a']);
+      expect(_action(t, 'report-save').onPressed, isNotNull);
+
+      await _resizeProof(t, 960);
+      await click(t, 'print-pane-2');
+      expect(find.byKey(const Key('report-title')), findsOneWidget);
+      expect(back, findsNothing);
+      await _resizeProof(t, 720);
+      await click(t, 'print-pane-2');
+      await t.enterText(find.byKey(const Key('report-title')), 'New draft');
+      await t.pump(const Duration(milliseconds: 400));
+      expect(_action(t, 'report-save').onPressed, isNull);
+      expect(back.hitTestable(), findsOneWidget);
+      await t.tap(back);
+      await t.pumpAndSettle();
+      expect(_action(t, 'print-pane-0').selected, isTrue);
+      expect(find.text('New draft'), findsWidgets);
+      await click(t, 'report-preview');
+      expect(api.calls.last['options']['title'], 'New draft');
+      expect(_action(t, 'report-save').onPressed, isNotNull);
+      await _resizeProof(t, 1450);
+      expect(back, findsNothing);
+      expect(api.calls.map((p) => p['action']), ['preview', 'preview']);
+    });
+  }
+
+  testWidgets('Panel export requires two results and a current preview',
+      (t) async {
+    final api = _PaperApi();
+    await start(
+        t,
+        api,
+        FigurePanels(
+            api: api,
+            project: 'p',
+            initial: 'a',
+            studio: true,
+            records: sample['results'],
+            assets: sample['assets'],
+            methods: const {'peaks': '找峰'}));
+    expect(find.textContaining('至少选择 2 项归档结果才能预览'), findsOneWidget);
+    for (final key in ['plate-preview', 'plate-export']) {
+      expect(_action(t, key).onPressed, isNull);
+      expect(_action(t, key).tip, contains('至少选择 2 项'));
+    }
+    await click(t, 'result-b');
+    expect(_action(t, 'plate-preview').onPressed, isNotNull);
+    expect(_action(t, 'plate-export').onPressed, isNull);
+    expect(_action(t, 'plate-export').tip, contains('预览排版'));
+    expect(api.calls, isEmpty);
+
+    await click(t, 'plate-preview');
+    expect(find.textContaining('修改版式后请重新预览'), findsOneWidget);
+    expect(_action(t, 'plate-export').onPressed, isNotNull);
+    expect(api.calls.single['options']['width'], 180);
+    await t.tap(find.widgetWithText(ActionChip, '单栏'));
+    await t.pumpAndSettle();
+    expect(_action(t, 'plate-export').onPressed, isNull);
+    expect(find.byType(ProofImage), findsNothing);
+    expect(api.calls, hasLength(1));
+
+    await click(t, 'plate-preview');
+    expect(api.calls.last['options']['width'], 85);
+    expect(_action(t, 'plate-export').onPressed, isNotNull);
+    await click(t, 'plate-export');
+    await click(t, 'proof-confirm');
+    expect(api.calls.map((p) => p['action']),
+        ['preview', 'preview', 'choose', 'save']);
+    expect(api.calls.last['options'], api.calls[1]['options']);
+    expect(t.takeException(), isNull);
   });
 
   for (final mode in ['single', 'plate', 'report']) {

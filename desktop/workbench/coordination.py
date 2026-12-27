@@ -11,7 +11,7 @@ def measurements(points):
         return {}
     a,b=points[:2]
     if any(np.linalg.norm(p-q)<1e-8 for p,q in combinations(points,2)):
-        raise ValueError("选中原子有重合位置。")
+        raise ValueError("所选原子的位置重合。")
     out={"A–B (Å)":float(np.linalg.norm(a-b))}
     if len(points)>2:
         c=points[2]

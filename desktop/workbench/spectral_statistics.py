@@ -268,6 +268,68 @@ def attachments(data,outputs):
     save("cluster-leaves",["叶节点","记录号","类别"],([i+1,v,g] for i,(v,g) in enumerate(zip(ids,info["clusters"]))))
 
 
+def _score_offsets(points, sizes, bounds):
+    """Fit record IDs around fixed score markers, in printer's points."""
+    x0, y0, x1, y1 = bounds
+    occupied = [(x, y, 3, 3) for x, y in points]
+    for (x, y), (width, height) in zip(points, sizes):
+        w, h = width / 2 + 1, height / 2 + 1
+        candidates = []
+        for gap in (3.5, 8):
+            dx, dy = gap + w, gap + h
+            for u, v in ((dx, 0), (-dx, 0), (0, dy), (0, -dy),
+                         (dx, dy), (-dx, dy), (dx, -dy), (-dx, -dy)):
+                cx, cy = x + u, y + v
+                if not (x0+w <= cx <= x1-w and y0+h <= cy <= y1-h):
+                    continue
+                overlap = sum(max(0, w+a-abs(cx-p)) * max(0, h+b-abs(cy-q))
+                              for p, q, a, b in occupied)
+                candidates.append((overlap, u, v))
+        _, u, v = min(candidates, key=lambda c: c[0], default=(0, 0, 0))
+        occupied.append((x + u, y + v, w, h))
+        yield u, v
+
+
+def _score_labels(ax, points, ids):
+    """Measure after layout so PNG, vector exports and small panels all fit."""
+    from matplotlib.artist import Artist
+
+    labels = [ax.annotate(str(i), xy, xytext=(0, 0), textcoords="offset points",
+                          fontsize=7, ha="center", va="center", clip_on=True)
+              for i, xy in zip(ids, points)]
+    for text in labels:
+        text.set_in_layout(False)
+
+    class LabelLayout(Artist):
+        def draw(self, renderer):
+            scale = renderer.points_to_pixels(1)
+            sizes = [text.get_window_extent(renderer).size / scale for text in labels]
+            offsets = _score_offsets(ax.transData.transform(points) / scale, sizes,
+                                     ax.bbox.extents / scale)
+            for text, offset in zip(labels, offsets):
+                text.set_position(offset)
+
+    # Compute offsets immediately before the annotations, after the axes are sized.
+    layout = LabelLayout()
+    layout.set_zorder(2.9)
+    layout.set_in_layout(False)
+    ax.add_artist(layout)
+
+
+def _radial_labels(ax, points, maximum):
+    from matplotlib.ticker import MaxNLocator
+
+    limit = maximum * 1.25 if maximum > 0 else 1.
+    ticks = MaxNLocator(nbins=5, steps=[1, 2, 2.5, 5, 10]).tick_values(0, limit)
+    ax.set_yticks([r for r in ticks if 0 < r <= limit * .89])
+    ax.set_ylim(0, limit)
+    # Keep radial numbers between measured directions and away from grid spokes.
+    directions = [p[0] for p in points] + [0, 45, 90]
+    angle = max(range(10, 81), key=lambda a: min(abs((a-t+180) % 360-180) for t in directions))
+    ax.set_rlabel_position(angle)
+    ax.set_axisbelow(True)
+
+
 def draw(fig,data,cfg):
     info=data["spectral_stats"]
     mode=info["mode"]
@@ -280,8 +342,8 @@ def draw(fig,data,cfg):
         points=info["points"]
         angle=np.deg2rad([p[0] for p in points])
         radius=[p[1] for p in points]
-        ax.scatter(angle,radius,color=color)
-        ax.set_ylim(0,max(radius)*1.15 if max(radius)>0 else 1.)
+        ax.scatter(angle, radius, color=color, s=26, zorder=3)
+        _radial_labels(ax, points, max(radius))
         unit=info["unit"]
         if info["metric"]=="area":
             unit+="·"+("nm" if "nm" in data["axis"] else "cm⁻¹")
@@ -293,7 +355,7 @@ def draw(fig,data,cfg):
         unit="nm" if "nm" in data["axis"] else "cm⁻¹"
         for ax,key in zip(axes,("峰位漂移","半高宽")):
             ax.scatter([r["记录号"] for r in rows],[np.nan if r[key] is None else r[key] for r in rows],c=color)
-            ax.set_ylabel(f"{key} ({unit})")
+            ax.set_ylabel(f"{'半高全宽' if key == '半高宽' else key} ({unit})")
             if key=="峰位漂移":
                 ax.axhline(0,ls=":",color="gray")
         axes[-1].set_xlabel("记录号")
@@ -302,12 +364,20 @@ def draw(fig,data,cfg):
     axes=fig.subplots(3,1,gridspec_kw={"height_ratios":[1,.8,1.15]})
     scores=info["scores"]
     ids=info["indices"]
-    for i,(s,label) in enumerate(zip(scores,info["clusters"])):
-        x,y=s[0],s[1] if len(s)>1 else 0.
-        axes[0].scatter([x],[y],color="black" if cfg["mono"] else f"C{(label-1)%10}",
-                        marker="os^DPX"[label%6])
-        axes[0].annotate(str(ids[i]),(x,y),xytext=(2,3),textcoords="offset points",fontsize=7)
-    axes[0].margins(.14)
+    positions = [(s[0], s[1] if len(s) > 1 else 0.) for s in scores]
+    groups = {}
+    for (x, y), label in zip(positions, info["clusters"]):
+        marker = axes[0].scatter([x], [y], color="black" if cfg["mono"] else f"C{(label-1)%10}",
+                                 marker="os^DPX"[label%6], s=22)
+        groups.setdefault(label, marker)
+    axes[0].margins(.16)
+    _score_labels(axes[0], positions, ids)
+    legend = dict(fontsize=7, frameon=False, loc="lower center", bbox_to_anchor=(.5, 1.01),
+                  borderaxespad=.12, handlelength=1.6, columnspacing=.8, handletextpad=.45)
+    if cfg["legend"] and 1 < len(groups) <= 6:
+        ordered = sorted(groups)
+        axes[0].legend([groups[k] for k in ordered], [f"第 {k} 类" for k in ordered],
+                       ncol=min(3, len(groups)), **legend)
     titles=[f"PC{i+1} ({e:.1f}%)" for i,e in enumerate(info["explained"])]
     axes[0].set_xlabel(titles[0])
     if len(titles)>1:
@@ -318,7 +388,7 @@ def draw(fig,data,cfg):
         axes[1].plot(info["grid"],line,label=f"PC{i+1}",ls=["-","--",":"][i],
                      color="black" if cfg["mono"] else f"C{i}",lw=cfg["line"])
     if cfg["legend"]:
-        axes[1].legend(fontsize=7,frameon=False,ncol=len(titles))
+        axes[1].legend(ncol=len(titles), **legend)
     axes[1].set_xlabel(data["axis"])
     axes[1].set_ylabel("载荷")
     if cfg["reverse"]:
@@ -329,4 +399,5 @@ def draw(fig,data,cfg):
     axes[2].set_xticks(list(ticks),ids[::step])
     axes[2].set_yticks(list(ticks),ids[::step])
     axes[2].set_xlabel("记录号")
+    axes[2].set_ylabel("记录号")
     fig.colorbar(mat,ax=axes[2],label="Pearson r")

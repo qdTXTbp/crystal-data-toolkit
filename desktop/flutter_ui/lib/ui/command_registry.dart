@@ -33,6 +33,7 @@ class CommandContext {
     this.quickVisible = 0,
     this.quickMeasured = false,
     this.quickFirst,
+    this.replacementLimits = false,
     this.fitLimits = false,
   });
   final bool sample, quick, busy, selection, draft;
@@ -49,7 +50,7 @@ class CommandContext {
   /// The quick selection, visible list, active file and loaded measured scan
   /// are independent. A CIF can be active while the scan is in another tab.
   final int quickVisible;
-  final bool quickMeasured, fitLimits;
+  final bool quickMeasured, fitLimits, replacementLimits;
   final String? quickFirst;
   final Map? asset, result;
   final int checked;
@@ -75,9 +76,9 @@ enum _Section {
   files('data', '快速文件', 'Quick files'),
   spectra('tools', '光谱分析', 'Spectroscopy'),
   crystal('tools', '晶体结构', 'Crystal structure'),
-  xrd('tools', 'XRD 衍射', 'XRD'),
+  xrd('tools', 'X 射线衍射', 'XRD'),
   gem('tools', '宝石与显微', 'Gemology and microscopy'),
-  chemometrics('tools', '化学计量', 'Chemometrics'),
+  chemometrics('tools', '化学计量学', 'Chemometrics'),
   automation('workflow', '工作流与批量', 'Workflows and batches'),
   history('workflow', '任务与版本', 'Tasks and versions'),
   plot('report', '绘图', 'Plotting'),
@@ -85,7 +86,7 @@ enum _Section {
   exports('report', '导出与记录', 'Exports and records'),
   libraries('references', '参考库', 'References'),
   protection('settings', '数据保护', 'Data protection'),
-  preferences('settings', '设置', 'Settings'),
+  preferences('settings', '常规设置', 'General'),
   guidance('help', '帮助与学习', 'Help and learning');
 
   const _Section(this.area, this.zh, this.en);
@@ -105,7 +106,7 @@ enum _Input {
   spectrum('常规光谱', 'A regular spectrum'),
   curve('常规光谱或实测 XRD', 'A regular spectrum or measured XRD'),
   irUv('红外或 UV–Vis 透射、吸光度谱', 'IR or UV–Vis transmission or absorbance'),
-  uv('UV–Vis 透射、吸光度谱', 'UV–Vis transmission or absorbance'),
+  uv('UV–Vis 透射谱', 'UV–Vis transmittance'),
   xrd('实测粉末 XRD', 'A measured powder XRD profile'),
   cif('样品中的结构 CIF', 'A sample structure CIF'),
   model('当前结构 CIF', 'The active structure CIF'),
@@ -265,11 +266,11 @@ class ResearchCommand {
   String helpText(bool english) => english ? helpEn : help;
   String get target => _input.zh;
   String get targetEn => _input.en;
-  String get helpLink => 'docs/命令目录-v5.2.0.md#cmd-$id';
+  String get helpLink => 'docs/命令目录-v5.2.2.md#cmd-$id';
   String get acceptance => 'registry/$id';
 
   String get units => switch (_input) {
-        _Input.uv => 'nm · %T / T / A',
+        _Input.uv => 'nm · %T / T',
         _Input.irUv => 'IR · cm⁻¹, UV–Vis · nm · %T / T / A',
         _Input.spectrum ||
         _Input.processed ||
@@ -311,6 +312,19 @@ class ResearchCommand {
           }
       };
 
+  // Title hits precede aliases, units and general group keywords. All terms
+  // must belong to one title so bilingual fragments don't create false hits.
+  bool titleMatches(String query) {
+    final words = query
+        .trim()
+        .split(_space)
+        .map(_key)
+        .where((s) => s.isNotEmpty)
+        .toList();
+    return words.isNotEmpty &&
+        (words.every(_key(zh).contains) || words.every(_key(en).contains));
+  }
+
   bool matches(String search) {
     final query = search.trim();
     if (query.isEmpty) return true;
@@ -328,7 +342,19 @@ class ResearchCommand {
       return tr('当前任务正在处理，请等待完成后再试。',
           'A task is running. Wait for it to finish and try again.');
     }
+    if (id == 'quick.ternary' && !ctx.quick && ctx.asset?['kind'] == 'table') {
+      if (ctx.result != null) {
+        return tr('请先选中原表或已保存的派生表。', 'Select a source table or a saved table version first.');
+      }
+      if (!const {'.csv', '.tsv', '.txt', '.dat'}.contains(_suffix(ctx.asset))) {
+        return tr('请先另存为 CSV、TSV、TXT 或 DAT 成分表。', 'Save the composition table as CSV, TSV, TXT or DAT first.');
+      }
+    }
     if (_input == _Input.idle) return null;
+    if (ctx.quick && ctx.asset?['composition'] == true &&
+        const {'quick.workbench', 'quick.export.png', 'quick.export.svg', 'quick.export.pdf'}.contains(id)) {
+      return null;
+    }
     final asset = ctx.asset;
     final kind = _kind(asset);
     final meta = _map(asset?['metadata']);
@@ -336,6 +362,10 @@ class ResearchCommand {
     final op = record?['operation'];
     final data = _map(record?['data']);
     final params = _map(record?['params']);
+    if ((id == 'result.repeat' || id == 'result.edit') && params['workspace'] != null) {
+      final issue = commandById('spectrum.recipe').disabled(ctx, english: english);
+      if (issue != null) return issue;
+    }
     final trace = _map(params['provenance']);
     final suffix = _suffix(asset);
     final quickCurve = _curves.contains(kind) ||
@@ -400,10 +430,20 @@ class ResearchCommand {
           return null;
         case _Input.model:
         case _Input.quickCif:
-          return quickCif
-              ? null
-              : tr('当前文件不是晶体结构，请先导入 CIF。',
-                  'Open a crystal structure CIF first.');
+          if (!quickCif) {
+            return tr(
+                '当前文件不是晶体结构，请先导入 CIF。', 'Open a crystal structure CIF first.');
+          }
+          if (id != 'quick.xrd' && asset?['modelReady'] == false) {
+            return tr('请先载入三维结构。', 'Load the 3D structure first.');
+          }
+          if (const {'quick.figure', 'quick.panels', 'quick.animation'}
+                  .contains(id) &&
+              asset?['polyhedra'] == false) {
+            return tr('没有配位多面体。请核对成键或另存当前视角。',
+                'No polyhedra. Check bonds or save the current view.');
+          }
+          return null;
         case _Input.quickReplace:
         case _Input.quickPair:
         case _Input.quickMany:
@@ -423,9 +463,11 @@ class ResearchCommand {
             return tr('请在快速文件中打开按顺序勾选的第一条曲线 A，再选择替换区间。',
                 'Open the first checked curve A in Quick files, then select the replacement interval.');
           }
-          if (_input == _Input.quickReplace && !ctx.selection) {
-            return tr('请在第一条曲线 A 上拖选要替换的区间。',
-                'Select the interval to replace on the first curve A.');
+          if (_input == _Input.quickReplace &&
+              !ctx.selection &&
+              !ctx.replacementLimits) {
+            return tr('请在第一条曲线 A 上拖选要替换的区间，或在参数栏填写替换范围的两个端点。',
+                'Select an interval on the first curve A or enter both replacement limits.');
           }
           return null;
         case _Input.analyze:
@@ -517,8 +559,8 @@ class ResearchCommand {
             'Select measured powder XRD with a 2θ (°) axis.');
       }
       if (_input == _Input.uv && kind != 'uvvis') {
-        return tr('请选择 UV–Vis 透射或吸光度谱，横轴应为 nm。',
-            'Choose a UV–Vis transmission or absorbance spectrum in nm.');
+        return tr('请选择横轴为波长（nm）、纵轴为透过率（T 或 %T）的 UV–Vis 光谱。',
+            'Choose UV–Vis transmittance (T or %T) with wavelengths in nm.');
       }
       if (_input == _Input.irUv && kind != 'uvvis' && kind != 'ir') {
         return tr('请选择红外 (cm⁻¹) 或 UV–Vis (nm) 透射或吸光度谱。',
@@ -544,6 +586,10 @@ class ResearchCommand {
       if (issue != null) return issue;
       if ((_input == _Input.irUv || _input == _Input.uv) &&
           _reflectance(asset, meta)) {
+        if (_input == _Input.uv) {
+          return tr('反射率 %R 不能用于透射色度，请改选透过率通道（T 或 %T）。',
+              'Select transmittance (T or %T) for colorimetry. Reflectance (%R) is unsuitable.');
+        }
         return tr('反射率 %R 不适用，请改选透射或吸光度通道。',
             'Reflectance (%R) is incompatible. Choose a transmission or absorbance channel.');
       }
@@ -1373,7 +1419,7 @@ const List<ResearchCommand> commandRegistry = [
             '在快速列表中逐条切换勾选，计算按加入顺序进行。',
             'Ctrl+点选 / Shift+点选 / Ctrl+click / Shift+click'),
         CommandStep('files.pan', '平移快速曲线', 'Pan quick curve',
-            '在快速曲线图中拖动视野，不改变已有选区。', 'Shift+拖动 / Shift+drag'),
+            '先清除选区，再按住 Shift 拖动以平移视野。', 'Shift+拖动 / Shift+drag'),
         CommandStep('files.full', '全谱', 'Restore full range',
             '在快速区的拟合栏中清空选区、视野和临时拟合结果，再检查全谱。'),
         CommandStep(
@@ -1499,7 +1545,7 @@ const List<ResearchCommand> commandRegistry = [
       '核对当前范围与峰型，检查残差和收敛情况。',
       'Review the fit range and line shape, then check residuals and convergence.',
       aliases: ['峰型拟合', '多峰拟合', 'Peak fit', 'Fit peaks'],
-      keywords: '高斯 洛伦兹 伪Voigt 拟合误差 半高宽 FWHM XRD',
+      keywords: '高斯 洛伦兹 伪Voigt 拟合误差 半高全宽 半高宽 FWHM XRD',
       steps: [
         CommandStep(
             'fit.seeds', '图上设初峰', 'Pick fit seeds', '点击选区内的峰位、拖动初峰并重新预览。'),
@@ -1543,10 +1589,11 @@ const List<ResearchCommand> commandRegistry = [
       _Input.spectrum,
       '基线校正',
       'Baseline correction',
-      '在当前区间选择扣底方法，预览后核对峰形。',
+      '选择基线校正方法，预览并核对峰形。',
       'Select a baseline method for the range and inspect the resulting peak shapes.',
       aliases: [
         '扣除基线',
+        '重设两端',
         '扣底',
         '基线扣除',
         'Baseline removal',
@@ -1557,8 +1604,8 @@ const List<ResearchCommand> commandRegistry = [
       steps: [
         CommandStep('spectrum.baseline.anchors', '编辑锚点', 'Edit anchors',
             '选择手动锚点，覆盖选区两端，拖动中间锚点。'),
-        CommandStep(
-            'spectrum.baseline.ends', '重设两端', 'Reset ends', '按选区端点恢复两端锚点。'),
+        CommandStep('spectrum.baseline.ends', '重置为两端锚点', 'Reset to endpoints',
+            '清除中间锚点，用选区两端的实测值重置基线。'),
         CommandStep('spectrum.baseline.coordinates', '锚点坐标',
             'Anchor coordinates', '按输入信号单位核对每个锚点。')
       ]),
@@ -1570,7 +1617,7 @@ const List<ResearchCommand> commandRegistry = [
       'Smoothing',
       '设置窗口并对照原件，检查窄峰是否受影响。',
       'Set a window and compare narrow peaks with the source.',
-      aliases: ['光谱平滑', 'Smooth', '去噪与平滑'],
+      aliases: ['光谱平滑', 'Smooth', '去噪与平滑', '比较两次'],
       keywords: '降噪 窗口',
       steps: [
         CommandStep('spectrum.smooth.compare', '对照平滑方法', 'Compare smoothing',
@@ -1706,7 +1753,7 @@ const List<ResearchCommand> commandRegistry = [
       _Input.curve,
       '专业找峰',
       'Advanced peak picking',
-      '从原件启动独立找峰，核对通道、峰距和阈值。',
+      '打开独立找峰窗口，核对输入谱、通道、峰距和阈值。',
       'Open the full peak editor to verify channel, minimum distance and threshold.',
       aliases: ['完整找峰', '找峰对话框'],
       keywords: '原件分析 寻峰 阈值'),
@@ -1716,10 +1763,10 @@ const List<ResearchCommand> commandRegistry = [
       _Input.curve,
       '专业分峰拟合',
       'Advanced peak fitting',
-      '从原件启动独立拟合，重新核对区间、初始峰和约束。',
-      'Open the full fit editor from the source and recheck the range, seeds and constraints.',
+      '打开独立拟合窗口，核对输入谱、区间、初始峰和约束。',
+      'Open the fit editor and check the input spectrum, range, seeds and constraints.',
       aliases: ['完整拟合', '分峰拟合对话框'],
-      keywords: '独立窗口 手动初始峰 共享半高宽 约束',
+      keywords: '独立窗口 手动初始峰 共享半高全宽 共享半高宽 约束',
       steps: [
         CommandStep('spectrum.advancedFit.closeEditor', '关闭编辑窗口',
             'Close editor', '独立编辑器中确认保留、继续或放弃未归档的修改。', 'Ctrl+W / Esc')
@@ -1960,8 +2007,8 @@ const List<ResearchCommand> commandRegistry = [
       _Input.quickReplace,
       '谱段替换',
       'Replace interval',
-      '用第二条勾选曲线替换第一条的选中区间。',
-      'Use the second checked curve to replace the selected interval in the first.',
+      '用第二条勾选曲线替换第一条的指定谱段。优先采用手填的两个端点，均留空时采用选区。',
+      'Replace a segment of the first checked curve using the second. Enter both limits or leave both blank to use the selection.',
       aliases: ['用 B 替换 A 的选区'],
       keywords: 'replace 区间'),
   ResearchCommand._(
@@ -2072,11 +2119,11 @@ const List<ResearchCommand> commandRegistry = [
       'sites',
       _Section.crystal,
       _Input.cif,
-      '分数坐标及占位表',
+      '分数坐标与占位率表',
       'Fractional coordinates and occupancy',
       '逐位点检查分数坐标、元素与占位。',
       'Review fractional coordinates, elements and occupancy site by site.',
-      aliases: ['分数坐标及占位'],
+      aliases: ['分数坐标及占位表', '分数坐标及占位', '生成位点表', '独立位点表'],
       keywords: '原子 位点 部分占位'),
   ResearchCommand._(
       'quick.snapshot',
@@ -2345,10 +2392,10 @@ const List<ResearchCommand> commandRegistry = [
       _Input.sample,
       '样品对照',
       'Compare',
-      '明确选择参与对照的样品与通道，检查可比单位和分组。',
-      'Select samples and channels explicitly, then review comparable units and groups.',
+      '选择光谱并核对单位，绘制堆叠谱、偏振拉曼极图或 PCA 得分图。',
+      'Select spectra and verify units for stacked spectra, polarized Raman or PCA scores.',
       aliases: ['样品对照与统计', 'contrast', '样品比较'],
-      keywords: '统计 叠加 PCA 分组 重复测量 同技术'),
+      keywords: '光谱统计 叠加 堆叠谱 偏移 偏振拉曼 极坐标 主成分 PCA 分组 重复测量 同技术 polar stacked spectra scores'),
   ResearchCommand._(
       'spectral_stats',
       _Section.chemometrics,
@@ -2492,7 +2539,7 @@ const List<ResearchCommand> commandRegistry = [
             '核对原件、单位、范围、各节点条件、预计结果和存储空间。不会计算。'),
         CommandStep('workflow.history', '任务历史', 'Workflow history',
             '选择一次任务核对修订号、上游归档版本及失败记录。'),
-        CommandStep('workflow.compareRuns', '比较两次', 'Compare runs',
+        CommandStep('workflow.compareRuns', '对照两条任务', 'Compare runs',
             '分别查看两次任务的条件、计算参数、警告与归档版本。'),
         CommandStep('workflow.copyRun', '复制到新任务', 'Copy to new run',
             '复制原件选择和方法，从质检重新开始。'),
@@ -2636,7 +2683,7 @@ const List<ResearchCommand> commandRegistry = [
       _Input.view,
       '绘图',
       'Plot',
-      '在绘图区核对原件、图型和可见范围。',
+      '在绘图区核对原件、图表类型和可见范围。',
       'Verify the active source, chart type and visible range in the plot workspace.',
       aliases: ['切换到「绘图」页', '绘图页'],
       keywords: '制图 曲线 样式 图例 分子 SMILES'),
@@ -2661,6 +2708,16 @@ const List<ResearchCommand> commandRegistry = [
       aliases: ['网格图'],
       keywords: '等高线 瀑布 热图'),
   ResearchCommand._(
+      'quick.ternary',
+      _Section.plot,
+      _Input.idle,
+      '三元成分图',
+      'Ternary composition',
+      '取当前数据表或选择文件。前三列为同一计量基准的非负组分，可加“分组”列。',
+      'Use the current table or choose a file with three non-negative components on the same basis and an optional Group column.',
+      aliases: ['三元图'],
+      keywords: '三角图 成分三角图 三元相图 ternary Ca Na 空位 端元 分组'),
+  ResearchCommand._(
       'quick.workbench',
       _Section.plot,
       _Input.quickCurve,
@@ -2669,7 +2726,7 @@ const List<ResearchCommand> commandRegistry = [
       '核对快速谱图、选区和标注，再选择保存格式。',
       'Review the quick plot, interval and annotations before choosing an export format.',
       aliases: ['打开工作台…', '绘图工作区'],
-      keywords: '折线 峰棒 散点 瀑布 镜像 极坐标 三元图'),
+      keywords: '折线 峰棒 散点 瀑布 镜像 极坐标'),
   ResearchCommand._(
       'quick.overlay',
       _Section.plot,
@@ -2967,19 +3024,24 @@ const List<ResearchCommand> commandRegistry = [
       _Input.quickCif,
       '导出多面体出版图',
       'Export polyhedra figure',
-      '将当前快速晶体模型另存为多面体图。',
-      'Save a polyhedra figure for the active quick structure.',
+      '按预设正交视角绘制当前模型。保留屏幕视角请用“另存当前视角”。',
+      'Render the model in a preset orthographic view. Use Save current view to keep the camera.',
       aliases: ['导出出版图（多面体）', '多面体出版图', 'Polyhedra figure', '导出出版图'],
       keywords: '晶体 图像'),
   ResearchCommand._(
       'quick.panels',
       _Section.exports,
       _Input.quickCif,
-      '导出多面板图 A/B/C/D',
-      'Export four structure panels',
-      '从快速结构导出多面板图，核对各视角。',
-      'Export structure panels and check the views.',
-      aliases: ['多面板图'],
+      '导出配位对照图 A/B',
+      'Export coordination panels A/B',
+      '选择中心原子。A 为局部配位，B 为整体结构，均为正交投影。',
+      'Pick a centre. A shows local coordination and B the full model, both orthographic.',
+      aliases: [
+        '多面板图',
+        '导出多面板图 A/B/C/D',
+        'Export four structure panels',
+        '配位对照 A/B'
+      ],
       keywords: '晶体 结构 视角'),
   ResearchCommand._(
       'quick.animation',
@@ -2987,8 +3049,8 @@ const List<ResearchCommand> commandRegistry = [
       _Input.quickCif,
       '导出旋转 GIF',
       'Export rotating GIF',
-      '核对当前结构模型并导出旋转图。',
-      'Check the current structure and export a rotation.',
+      '将当前配位多面体导出为正交旋转图（16 帧）。',
+      'Export a 16-frame orthographic rotation of the current polyhedra.',
       aliases: ['旋转图'],
       keywords: '结构 动图'),
   ResearchCommand._(
@@ -3218,21 +3280,21 @@ const List<ResearchCommand> commandRegistry = [
       'quick.identify',
       _Section.libraries,
       _Input.quickCurve,
-      '未知鉴定（全库检索）',
+      '未知样谱库检索',
       'Search unknown against library',
       '以快速曲线检索候选，复核条件和匹配分数。',
       'Search for candidates and review conditions and scores for the quick curve.',
-      aliases: ['未知鉴定', '定性鉴定'],
+      aliases: ['未知鉴定（全库检索）', '未知鉴定', '定性鉴定'],
       keywords: 'identify 匹配 全库'),
   ResearchCommand._(
       'quick.identify_batch',
       _Section.libraries,
       _Input.quickMany,
-      '批量鉴定',
+      '批量谱库检索',
       'Batch library search',
       '仅检索勾选的曲线并分别核对候选。',
       'Review candidate matches separately for each checked spectrum.',
-      aliases: ['批量检索'],
+      aliases: ['批量检索', '批量鉴定'],
       keywords: 'identify_batch 全库'),
   ResearchCommand._(
       'quick.pair',

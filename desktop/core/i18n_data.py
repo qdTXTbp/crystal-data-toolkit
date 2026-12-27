@@ -711,7 +711,7 @@ Ketcher 不可用||Ketcher unavailable
 晶体数据处理工具||Crystal Data Toolkit
 光谱 / 衍射 / 结构，一个窗口里做完||Spectra, diffraction and structures in one place
 看图：晶体结构||View a crystal structure
-读一个 CIF，球棍/多面体/空间填充随便切，晶胞参数与键长键角直接标在图上。||Open a CIF; switch ball/polyhedron/space-fill; cell parameters and bond geometry are annotated on the figure.
+读取 CIF 后，可切换球棍、多面体或空间填充模型，查看晶胞参数、键长和键角。||Open a CIF; switch ball/polyhedron/space-fill; cell parameters and bond geometry are annotated on the figure.
 画图：分子结构||Draw a molecule
 点选画原子、拖拽连键、环模板一键插入；也可以贴 SMILES 直接生成。||Click to place atoms, drag to move, insert ring templates, or paste a SMILES.
 出图：绘图工作台||Compose a figure
@@ -1298,6 +1298,7 @@ poor · 非定向||poor · unoriented
 主峰位 (cm-1)||main peak (cm-1)
 主峰位(cm-1)||main peak (cm-1)
 主峰半高宽 FWHM||main peak FWHM
+主峰半高全宽（FWHM）||main peak FWHM
 主峰半高宽FWHM||main peak FWHM
 主峰强度||main peak intensity
 主成分散点（PC1-PC2）||PCA scatter (PC1-PC2)
@@ -1704,6 +1705,7 @@ Kubelka–Munk（漫反射）||Kubelka-Munk (diffuse reflectance)
 XRD 模块缺失（xrdlib.py 没找到）。||The XRD module is missing (xrdlib.py not found).
 读峰表失败：%s||Reading the peak table failed: %s
 峰表至少要有 2 行（2θ, 半高宽）||The peak table needs at least 2 rows (2theta, FWHM)
+峰表至少要有 2 行（2θ, 半高全宽）||The peak table needs at least 2 rows (2theta, FWHM)
 仪器展宽标定（%d 个标准峰）：U=%.5f V=%.5f W=%.5f  R²=%.5f||Instrument broadening (%d standard peaks): U=%.5f V=%.5f W=%.5f  R2=%.5f
 标准样标定失败：%s||Calibrating against the standard failed: %s
   2θ        观测FWHM   仪器     校正后   表观D(nm)||  2theta   FWHM obs   inst    corrected   D_app(nm)
@@ -1719,11 +1721,14 @@ W–H 拟合失败：%s||W-H fitting failed: %s
 序列||Series
 峰位||Centre
 半高宽||FWHM
+半高全宽||FWHM
   峰位从 %.3f 变到 %.3f（Δ=%.3f°）||  Centre moved from %.3f to %.3f (delta %.3f°)
   半高宽从 %.3f 变到 %.3f||  FWHM went from %.3f to %.3f
+  半高全宽从 %.3f 变到 %.3f||  FWHM went from %.3f to %.3f
 跟踪表已保存：%s||Tracking table saved: %s
 写跟踪表失败：%s||Writing the tracking table failed: %s
     jws2csv.py --xrd-series 目录 --series-peak 26.6   原位序列：峰位/半宽随温度||    jws2csv.py --xrd-series FOLDER --series-peak 26.6   in-situ centre/FWHM versus temperature
+    jws2csv.py --xrd-series 目录 --series-peak 26.6   原位序列：峰位/半高全宽随温度||    jws2csv.py --xrd-series FOLDER --series-peak 26.6   in-situ centre/FWHM versus temperature
 定量表里没有有效行（需要：相名, 强度, RIR[, 强度误差]）||No valid rows in the QPA table (need: phase, intensity, RIR[, intensity error])
 RIR 定量失败：%s||RIR quantification failed: %s
 RIR 定量相分析（%d 相）||RIR quantitative phase analysis (%d phases)
@@ -1742,6 +1747,7 @@ RIR 定量相分析（%d 相）||RIR quantitative phase analysis (%d phases)
 区间||Range
 峰数上限||Max peaks
 共享半高宽||Shared FWHM
+共享半高全宽||Shared FWHM
 点“开始拟合”||Click Start fitting
 开始拟合||Start fitting
 保存结果 CSV…||Save result CSV...

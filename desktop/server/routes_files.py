@@ -5,6 +5,7 @@ import os
 import jws2csv as J
 
 from core import settings
+from .ternary_table import chart_hint
 from .core import STATE, SPECTRUM_EXT, list_files, reload_session, save_session
 
 
@@ -14,7 +15,7 @@ def get_state(_q):
     if not root["available"]:
         return dict(common, files=[], active=None, data_issue=root)
     reload_session(pending_only=True)
-    return dict(common, files=list_files(), active=STATE["active"])
+    return dict(common, files=list_files(), active=STATE["active"], **chart_hint(STATE["active"]))
 
 
 def _import_dir(path, limit=3000):
@@ -109,7 +110,7 @@ def post_add(body, *, remember=False):
         remember_selected(selected)
     save_session()
     return {"files": list_files(), "active": STATE["active"],
-            "added": len(added), "notes": notes}
+            "added": len(added), "notes": notes, **chart_hint(STATE["active"])}
 
 
 def post_active(body):
@@ -117,7 +118,7 @@ def post_active(body):
     if p in STATE["files"]:
         STATE["active"] = p
     save_session()
-    return {"active": STATE["active"]}
+    return {"active": STATE["active"], **chart_hint(STATE["active"])}
 
 
 def post_remove(body):
@@ -127,7 +128,7 @@ def post_remove(body):
         if STATE["active"] == p:
             STATE["active"] = STATE["files"][0] if STATE["files"] else None
     save_session()
-    return {"files": list_files(), "active": STATE["active"]}
+    return {"files": list_files(), "active": STATE["active"], **chart_hint(STATE["active"])}
 
 
 TEXT_EXT = (".csv", ".txt", ".dat", ".tsv", ".xy", ".asc", ".dpt")
@@ -164,6 +165,9 @@ def pick(_q):
     kind = str(_q.get("kind", ["spectrum"])[0]).lower()
     if kind == "rruff":
         title, ftypes = "RRUFF ZIP", [("RRUFF","*.zip")]
+    elif kind == "ternary":
+        title = "选择三元成分表"
+        ftypes = [("三列组分及可选的分组", "*.csv *.txt *.tsv *.dat")]
     elif kind == "vendor_results":
         from workbench.method_fields import EXCHANGE
         title, ftypes = "选择厂商定量结果表", [("结果表", " ".join("*" + s for s in sorted(EXCHANGE)))]
@@ -213,8 +217,8 @@ def pick(_q):
         title = "选择表格文件（CSV/TXT）"
         ftypes = [("表格", "*.csv *.txt *.dat *.tsv"), ("所有文件", "*.*")]
     else:
-        title = "选择光谱文件"
-        ftypes = [("光谱 / 数据包", " ".join("*" + suffix for suffix in (*SPECTRUM_EXT, ".zip"))),
+        title = "选择数据文件"
+        ftypes = [("光谱 / 数据表 / 数据包", " ".join("*" + suffix for suffix in (*SPECTRUM_EXT, ".zip"))),
                   ("所有文件", "*.*")]
 
     # dry=1 只回显配置、不弹窗——自动化测试用，避免挂起
@@ -236,7 +240,7 @@ def pick(_q):
         if kind == "dir":
             one = filedialog.askdirectory(parent=root, title=title)
             picked = ([one] if one else [])
-        elif kind == "pls_model":
+        elif kind in ("pls_model", "ternary"):
             one = filedialog.askopenfilename(parent=root, title=title, filetypes=ftypes)
             picked = [one] if one else []
         else:

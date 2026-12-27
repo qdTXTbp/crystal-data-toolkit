@@ -174,7 +174,7 @@ const _sheetActions = {
   '插入列': 'Insert column',
   '删除列': 'Delete columns',
   '保存派生版本': 'Save new version',
-  '按列检查': 'Check column',
+  '列统计与质检': 'Column statistics',
   '仅保留高亮行': 'Keep highlighted rows',
   '跨表对照': 'Compare worksheets',
   '清除高亮': 'Clear highlights',
@@ -182,14 +182,66 @@ const _sheetActions = {
   '统计与质检': 'Statistics and checks',
   '列定义': 'Column details',
   '数据与编辑': 'Data and edits',
-  '作图与计算': 'Plot and calculate',
+  '曲线与计算': 'Curves and formulas',
+  '制图与制表': 'Plots and tables',
+  '网格制图': 'Grid plot',
+  '三元图': 'Ternary plot',
+  '光谱面扫描': 'Spectral map',
+  '派生三线表': 'Derived sheet table',
   '行列操作': 'Rows and columns',
 };
 
 extension StudioSheetEditor on _SheetEditorState {
   String _t(String cn, String en) => widget.english ? en : cn;
-  String _label(String key) =>
-      widget.english ? (_sheetActions[key] ?? tableRoles[key] ?? key) : key;
+  String _label(String key) => threeColumnLayouts.containsKey(key)
+      ? layoutCaption(key, widget.english)
+      : widget.english ? (_sheetActions[key] ?? tableRoles[key] ?? key) : key;
+
+  static const _figures = {
+    '网格制图': 'sheet_grid',
+    '三元图': 'quick.ternary',
+    '光谱面扫描': 'spectral_map',
+    '派生三线表': 'sheet_table',
+  };
+
+  bool get _xyz => ['X', 'Y', 'Z'].every(
+      (role) => columns.where((col) => col['role'] == role).length == 1);
+
+  String get _saveHint {
+    if (issues.isNotEmpty) {
+      return _t('请先修正公式并重算。', 'Repair and recalculate formulas first.');
+    }
+    if (dirty) {
+      return draftSaved
+          ? _t('保存草稿为派生版本，原件不变。', 'Save the draft as a new version.')
+          : _t('请先完成草稿暂存。', 'Wait for the draft to be stored.');
+    }
+    return isDerived
+        ? _t('当前已是派生版本，修改后可另存。', 'This version is saved. Edit to save a new one.')
+        : _t('按当前列定义另存派生表，原件不变。', 'Save a derived table with these column roles. The source is unchanged.');
+  }
+
+  String _figureHint(String item) {
+    if (dirty) {
+      return _t('请先保存派生版本。', 'Save the draft as a new version first.');
+    }
+    if (item == '光谱面扫描') {
+      return _t('指定测点 X、Y 和光谱列，绘制峰强、峰位或面积分布。',
+          'Map peak heights, positions or areas from X, Y and spectra.');
+    }
+    if (item == '三元图') {
+      return _t('前三列为非负组分，第四列可分组。', 'Three nonnegative components and an optional group column.');
+    }
+    if (item == '网格制图' && !_xyz) {
+      return _t('各设一列 X、Y、Z，再保存派生版本。', 'Assign one X, Y and Z column and save a new version.');
+    }
+    if (!isDerived) {
+      return _t('先点右下角「保存派生版本」。', 'Choose Save new version at bottom right.');
+    }
+    return item == '网格制图'
+        ? _t('热力图、等高线图、三维曲面和瀑布图', 'Heatmaps, contours, surfaces and waterfalls')
+        : _t('归档后点「论文三线表」设置不确定度。', 'Choose Publication table on the result to format uncertainties.');
+  }
   String get _location =>
       'R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1}';
   bool _enabled(String item) =>
@@ -198,15 +250,25 @@ extension StudioSheetEditor on _SheetEditorState {
       switch (item) {
         '撤销' => undo.isNotEmpty,
         '重做' => redo.isNotEmpty,
-        '保存派生版本' => dirty && draftSaved && issues.isEmpty,
+        '保存派生版本' => canSaveVersion,
+        '网格制图' => !dirty && isDerived && _xyz,
+        '派生三线表' => !dirty && isDerived,
+        '三元图' || '光谱面扫描' => !dirty,
+        '设为 X、Y、Z' || '设为 X、Y、误差' =>
+          marked.isEmpty && canAssignThreeColumns(columns),
         '跨表对照' => widget.references.isNotEmpty && !plotPending,
-        '按列检查' => !readingAudit,
+        '列统计与质检' => !readingAudit,
         _ => true
       };
   Future<void> _action(String item) async {
     if (!_enabled(item)) return;
+    final command = _figures[item];
+    if (command != null) {
+      await widget.onCommand?.call(command);
+      return;
+    }
     switch (item) {
-      case '按列检查':
+      case '列统计与质检':
         return _checkColumn();
       case '跨表对照':
         return compareSheets();
@@ -296,7 +358,7 @@ extension StudioSheetEditor on _SheetEditorState {
     String? val(double? v) =>
         v == null ? null : double.parse(v.toStringAsPrecision(10)).toString();
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      StudioHeading('C${i + 1}  ${_label('列定义')}',
+      StudioHeading('C${i + 1}  ${_label('列定义')}', operation: true,
           icon: Icons.view_column_outlined),
       if (header)
         SelectableText(rows.first[i],
@@ -330,7 +392,7 @@ extension StudioSheetEditor on _SheetEditorState {
               ? _t('检查整列，不含声明的表头。',
                   'Check the full column, excluding its header.')
               : _t('只检查选区行，不含声明的表头。', 'Selected rows, excluding the header.')),
-      StudioAction('${_label('按列检查')}  C${i + 1}', Icons.analytics_outlined,
+      StudioAction(_t('统计 C${i + 1}', 'Analyze C${i + 1}'), Icons.analytics_outlined,
           busy || readingAudit ? null : _checkColumn,
           key: const Key('sheet-audit')),
       if (readingAudit) const LinearProgressIndicator(),
@@ -377,7 +439,26 @@ extension StudioSheetEditor on _SheetEditorState {
                 PopupMenuItem(
                     value: key,
                     enabled: _enabled(key),
-                    child: Text(_label(key)))
+                    child: _figures.containsKey(key)
+                        ? SizedBox(
+                            width: 252,
+                            child: Row(children: [
+                              Icon(commandIcon(_figures[key]!), size: 18),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                  child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                    Text(_label(key)),
+                                    Text(_figureHint(key),
+                                        style: TextStyle(
+                                            fontSize: 12,
+                                            color: Theme.of(context)
+                                                .colorScheme.onSurfaceVariant))
+                                  ]))
+                            ]))
+                        : Text(_label(key)))
             ],
         child: Padding(
             padding: const EdgeInsets.fromLTRB(6, 8, 3, 8),
@@ -387,8 +468,11 @@ extension StudioSheetEditor on _SheetEditorState {
                     style: const TextStyle(
                         fontSize: 13, fontWeight: FontWeight.w600))
               else
-                Icon(name == '行列操作' ? Icons.grid_on_outlined : Icons.functions,
-                    size: 18),
+                Icon(switch (name) {
+                  '行列操作' => Icons.grid_on_outlined,
+                  '制图与制表' => Icons.insert_chart_outlined,
+                  _ => Icons.functions
+                }, size: 18),
               const Icon(Icons.expand_more, size: 15)
             ])));
   }
@@ -443,6 +527,7 @@ extension StudioSheetEditor on _SheetEditorState {
           StudioAction(
               _label(key), icon, _enabled(key) ? () => _action(key) : null,
               key: ValueKey('sheet-action-$key'),
+              tip: key == '保存派生版本' ? _saveHint : null,
               iconOnly: iconOnly ?? tight,
               primary: primary,
               selected: selected);
@@ -458,7 +543,15 @@ extension StudioSheetEditor on _SheetEditorState {
                 action('公式列', Icons.functions, iconOnly: tiny),
                 action('联动图', Icons.show_chart,
                     selected: chart, iconOnly: tiny),
-                if (!short && !tight) action('按列检查', Icons.analytics_outlined),
+                if (widget.onCommand != null)
+                  _menu('制图与制表', [
+                    if (canAssignThreeColumns(columns)) ...threeColumnLayouts.keys,
+                    '网格制图',
+                    '光谱面扫描',
+                    if (const {'.csv', '.txt', '.tsv', '.dat'}.contains(
+                        inputSuffix(widget.asset['name'] ?? ''))) '三元图',
+                    '派生三线表'
+                  ], compact: tiny || tight && short),
                 _menu(
                     '行列操作',
                     [
@@ -469,7 +562,7 @@ extension StudioSheetEditor on _SheetEditorState {
                       '粘贴',
                       '查找替换',
                       '类型转换',
-                      '按列检查',
+                      '列统计与质检',
                       '升序',
                       '降序',
                       '筛选保留',
@@ -480,7 +573,7 @@ extension StudioSheetEditor on _SheetEditorState {
                     ],
                     compact: tiny || tight && short),
                 _menu(
-                    '作图与计算',
+                    '曲线与计算',
                     [
                       '列单位',
                       '列物理量',
@@ -590,10 +683,10 @@ extension StudioSheetEditor on _SheetEditorState {
                     busy ? null : _correctFirst,
                     iconOnly: true),
               StudioAction(
-                  _t('检查列', 'Inspect column'), Icons.tune, widget.inspect,
+                  _t('打开列设置', 'Column settings'), Icons.view_column_outlined, widget.inspect,
                   iconOnly: true, key: const Key('sheet-inspect')),
               action('保存派生版本', Icons.save_outlined,
-                  iconOnly: tiny, primary: dirty && draftSaved),
+                  iconOnly: tiny, primary: canSaveVersion),
             ]))
       ]);
     }));

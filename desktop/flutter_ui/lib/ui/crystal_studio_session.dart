@@ -105,6 +105,9 @@ class CrystalDocument extends ChangeNotifier {
   StructStyle style = StructStyle.ballStick;
   bool cell = true, axes = true, bonds = true;
   List<int> picks = [];
+  // Camera navigation can pause a measurement without changing its point order.
+  String? _pickTool;
+  int? repeatedPoint;
   List<List<int>> paths = [];
   List<_Json> savedMetrics = [];
   StructGeometry? geometry, _plane;
@@ -133,7 +136,7 @@ class CrystalDocument extends ChangeNotifier {
       measureError == null &&
       picks.length >= 2 &&
       metrics.isNotEmpty &&
-      paths.length < 256;
+      (paths.length < 256 || paths.any((path) => listEquals(path, picks)));
   bool get canArchive =>
       canEdit &&
       !calculating &&
@@ -141,7 +144,9 @@ class CrystalDocument extends ChangeNotifier {
       (dirty || operation != 'section' && !_archived);
   bool get canPersist => _draft != null;
   bool get planar => mode == 'projection';
-  int get maxPicks => switch (tool) { 'distance' => 2, 'angle' => 3, _ => 4 };
+  bool get perspective => !planar && mode != 'atoms' && camera.perspective;
+  static const _measurements = {'distance': 2, 'angle': 3, 'dihedral': 4};
+  int get maxPicks => _measurements[tool] ?? 4;
   bool get hasMarks => picks.isNotEmpty || paths.isNotEmpty;
   bool get sliced => options['thickness'] != null;
   List get atoms => raw['atoms'] as List;
@@ -194,7 +199,7 @@ class CrystalDocument extends ChangeNotifier {
         [
           for (final p in g.polys)
             MolPoly(p.element, p.centre, p.color,
-                [for (final face in p.faces) face.map(rotate).toList()]),
+                [for (final face in p.faces) face.map(rotate).toList()], p.edgeMasks),
         ],
         cell,
         g.viewId);
@@ -253,9 +258,11 @@ class CrystalDocument extends ChangeNotifier {
         'camera': {
           'yaw': camera.yaw,
           'pitch': camera.pitch,
+          if (camera.roll != 0) 'roll': camera.roll,
           'zoom': camera.zoom,
           'pan_x': camera.panX,
-          'pan_y': camera.panY
+          'pan_y': camera.panY,
+          'perspective': camera.perspective,
         },
         'mode': mode,
         'style': style.name,
@@ -263,6 +270,7 @@ class CrystalDocument extends ChangeNotifier {
         'axes': axes,
         'bonds': bonds,
         'tool': tool,
+        if (pausedTool != null) 'paused_tool': pausedTool,
         'picks': picks,
         'paths': paths
       };
@@ -331,14 +339,27 @@ class CrystalDocument extends ChangeNotifier {
               p.any((i) => i < 0 || i >= g.atoms.length))) {
         throw const FormatException('选点编号不符 / Invalid atom numbers');
       }
+      // Two picks could be a finished distance or an unfinished angle or
+      // dihedral. Legacy records do not identify a paused tool.
+      final paused = st['paused_tool'];
+      if (st.containsKey('paused_tool') &&
+          (!const {'select', 'rotate', 'pan'}.contains(st['tool']) ||
+              paused is! String ||
+              selected.isEmpty ||
+              selected.length > (_measurements[paused] ?? 0))) {
+        throw const FormatException(
+            '暂停的测量工具与选点不符 / Invalid paused measurement');
+      }
       final newStyle = StructStyle.values.byName(st['style']);
       // Geometry edits invalidate indices, but can keep the display choices.
       if (next == null) {
         camera.yaw = (pose['yaw'] as num).toDouble();
         camera.pitch = (pose['pitch'] as num).toDouble();
+        camera.roll = (pose['roll'] as num?)?.toDouble() ?? 0;
         camera.zoom = (pose['zoom'] as num).toDouble();
         camera.panX = (pose['pan_x'] as num).toDouble();
         camera.panY = (pose['pan_y'] as num).toDouble();
+        camera.perspective = pose['perspective'] as bool? ?? false;
         cell = st['cell'];
         axes = st['axes'];
         bonds = st['bonds'];
@@ -360,6 +381,8 @@ class CrystalDocument extends ChangeNotifier {
       options = _map(packet['options']);
       metrics = _map(packet['metrics']);
       picks = selected;
+      repeatedPoint = null;
+      _pickTool = guided && picks.isNotEmpty ? tool : paused as String?;
       paths = marks;
       savedMetrics = saved;
       measureError = null;
@@ -419,9 +442,24 @@ class CrystalDocument extends ChangeNotifier {
     _changed();
   }
 
+  bool startsNewPath(String next) =>
+      picks.isNotEmpty && _measurements.containsKey(next) && next != _pickTool;
+
+  // Never replace a result that is pending, invalid or cannot be kept.
+  bool get canReplacePicks => picks.length < 2 || canPin;
+  bool canChooseTool(String next) =>
+      canEdit && (!startsNewPath(next) || canReplacePicks);
+
   void chooseTool(String next) {
-    if (!canEdit) return;
+    if (tool == next || !canChooseTool(next)) return;
+    final restart = startsNewPath(next);
+    repeatedPoint = null;
     tool = next;
+    if (restart) {
+      if (canPin) _pinCurrent();
+      clearPicks();
+      return;
+    }
     if (next == 'rotate' && planar) mode = sliced ? 'slice' : 'space';
     _changed();
   }
@@ -464,9 +502,9 @@ class CrystalDocument extends ChangeNotifier {
     _moved();
   }
 
-  void drag(double dx, double dy, double width, double height) {
+  void drag(double dx, double dy, double width, double height, {bool pan = false}) {
     if (!canEdit || width <= 0 || height <= 0) return;
-    if (planar || tool == 'pan') {
+    if (planar || pan || tool == 'pan') {
       camera.panX = (camera.panX + dx / width).clamp(-1.0, 1.0);
       camera.panY = (camera.panY + dy / height).clamp(-1.0, 1.0);
     } else {
@@ -474,6 +512,13 @@ class CrystalDocument extends ChangeNotifier {
       camera.yaw = camera.yaw.remainder(2 * math.pi);
     }
     _moved();
+  }
+
+  void setPerspective(bool value) {
+    if (!canEdit || planar || mode == 'atoms' || value == camera.perspective)
+      return;
+    camera.perspective = value;
+    _changed();
   }
 
   void reset() {
@@ -485,28 +530,30 @@ class CrystalDocument extends ChangeNotifier {
   void along(int axis) {
     if (!canEdit) return;
     if (planar || mode == 'atoms') mode = sliced ? 'slice' : 'space';
-    camera.along(geometry!.cell!.vector(axis));
+    camera.alignAxis(geometry!.cell!, axis);
     _changed();
   }
 
-  bool get guided => const {'distance', 'angle', 'dihedral'}.contains(tool);
+  bool get guided => _measurements.containsKey(tool);
+  String? get pausedTool => guided ? null : _pickTool;
 
   void pick(int index) {
     if (!canEdit || index < 0 || index >= atoms.length) return;
-    _clearObject();
-    if (!guided) {
-      if (picks.length > 1 && !canPin) return;
-      if (picks.length > 1) _pinCurrent();
+    if (!guided || picks.length >= maxPicks) {
+      if (!canReplacePicks) return;
+      if (canPin) _pinCurrent();
       picks = [index];
-    } else if (picks.length >= maxPicks) {
-      if (!canPin) return;
-      _pinCurrent();
-      picks = [index];
-    } else if (!picks.contains(index)) {
-      picks = [...picks, index];
     } else {
-      return;
+      final repeat = picks.indexOf(index);
+      if (repeat >= 0) {
+        repeatedPoint = repeat;
+        notifyListeners();
+        return;
+      }
+      picks = [...picks, index];
     }
+    _pickTool = guided ? tool : null;
+    _clearObject();
     unawaited(_measure());
   }
 
@@ -537,7 +584,7 @@ class CrystalDocument extends ChangeNotifier {
   }
 
   void recall(int i) {
-    if (!canEdit || calculating || i < 0 || i >= paths.length) return;
+    if (!canEdit || !canReplacePicks || i < 0 || i >= paths.length) return;
     if (canPin) _pinCurrent();
     picks = paths[i];
     metrics = savedMetrics[i];
@@ -546,6 +593,8 @@ class CrystalDocument extends ChangeNotifier {
       3 => 'angle',
       _ => 'dihedral'
     };
+    _pickTool = tool;
+    repeatedPoint = null;
     measureError = null;
     _clearObject();
     _changed();
@@ -560,6 +609,8 @@ class CrystalDocument extends ChangeNotifier {
 
   Future<void> _measure() async {
     if (!canEdit) return;
+    repeatedPoint = null;
+    if (picks.isEmpty) _pickTool = null;
     final generation = ++_request;
     error = null;
     measureError = null;

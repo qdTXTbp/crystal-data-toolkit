@@ -41,7 +41,7 @@ class _FitDialogState extends State<FitDialog> {
     'lo': '起点',
     'hi': '终点',
     'distance': '最小峰距',
-    'max_peaks': '最大峰数',
+    'max_peaks': '峰数上限',
     'threshold': '峰高阈值 (%)'
   };
   final fields = <String, TextEditingController>{};
@@ -365,14 +365,14 @@ class _FitDialogState extends State<FitDialog> {
     } else if (xs != null && (count < 10 || count > 5000)) {
       issue = '拟合需要 10–5,000 个采样点，请调整区间。';
     } else if (values.values.any((v) => v == null || !v.isFinite)) {
-      issue = '请输入有效数字。';
+      issue = '请输入有限数值。';
     } else if (!automatic &&
         (values['distance']! < 0 || values['distance']! > hi - lo)) {
       issue = '最小峰距须在 0 与区间宽度之间。';
     } else if (values['max_peaks']! < 1 ||
         values['max_peaks']! > 8 ||
         values['max_peaks']! % 1 != 0) {
-      issue = '最大峰数须为 1–8 的整数。';
+      issue = '峰数上限须为 1–8 的整数。';
     } else if (values['threshold']! < 0 || values['threshold']! > 100) {
       issue = '峰高阈值须在 0–100% 之间。';
     }
@@ -385,12 +385,12 @@ class _FitDialogState extends State<FitDialog> {
                 r['center'] > hi! ||
                 r['height'] <= 0 ||
                 r['fwhm'] <= 0))) {
-      issue = '检查初始峰数量、峰位范围和正数峰高、半高宽。';
+      issue = '初始峰数不得超过上限，峰位须在拟合区间内，峰高和半高全宽须为正数。';
     }
     if (issue == null) {
       for (final entry in seeds.indexed) {
         final row = entry.$2;
-        const titles = {'center': '峰位', 'height': '峰高', 'fwhm': '半高宽'};
+        const titles = {'center': '峰位', 'height': '峰高', 'fwhm': '半高全宽'};
         for (final k in _numeric) {
           final pair = row['bounds']?[k];
           if (pair != null && (row[k] < pair.first || row[k] > pair.last)) {
@@ -549,7 +549,7 @@ class _FitDialogState extends State<FitDialog> {
                                               shareWidth = v!;
                                               error = null;
                                             })),
-                                    const Text('共享半高宽'),
+                                    const Text('共享半高全宽'),
                                     if (hasEta) ...[
                                       Checkbox(
                                           value: shareEta,

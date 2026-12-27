@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
@@ -894,7 +895,7 @@ class _Chart extends CustomPainter {
     final tp = TextPainter(
         text: TextSpan(
             text: text,
-            style: TextStyle(fontSize: 11, color: colors.onSurface)),
+            style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, fontSize: 11, color: colors.onSurface)),
         textDirection: TextDirection.ltr)
       ..layout();
     tp.paint(canvas, offset);
@@ -1070,10 +1071,10 @@ class _Chart extends CustomPainter {
         text: TextSpan(
             text: label,
             style: kind == 'text'
-                ? TextStyle(
+                ? TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback,
                     fontSize: (m['size'] ?? 9) * 96 / 72,
                     color: traceColors[m['color'] ?? 0])
-                : TextStyle(fontSize: 11, color: colors.onSurface)),
+                : TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, fontSize: 11, color: colors.onSurface)),
         textDirection: TextDirection.ltr)
       ..layout();
     final origin = Offset(

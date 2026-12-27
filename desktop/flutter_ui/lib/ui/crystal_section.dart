@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import '../api.dart';
 import 'tool_session.dart';
 import 'mol3d.dart';
@@ -21,7 +22,7 @@ String sectionReadout(List rows, List<int> ids) {
           (sites.length > 2 ? '&k=2' : '') +
           (sites.length > 3 ? '&l=3' : ''));
   if (values.entries.any((v) => v.key.startsWith('d') && v.value < 1e-8)) {
-    return '选中原子有重合位置，请重新选择。';
+    return '所选原子的位置重合，请重新选择。';
   }
   String length(String key) => values[key].toStringAsFixed(3) + ' Å';
   return [
@@ -277,7 +278,7 @@ class _SectionDialogState extends State<SectionDialog> {
                                   field('element', '邻位元素 · 可选', geometry: false)
                                 ]),
                             const Text(
-                                '两点测距离，三点加键角，四点加二面角。填写半径后按周期晶格搜索 A 周围的邻位。')
+                                '选两点测距离，三点测夹角，四点测有向二面角。填写半径后按周期晶格搜索 A 周围的邻位。')
                           ],
                           if (error != null)
                             Text(error!,
@@ -342,7 +343,7 @@ class _Slice extends CustomPainter {
       canvas.drawCircle(pos, 5, style);
       final text = TextPainter(
           text: TextSpan(
-              text: 'ABCD'[i], style: TextStyle(color: colors.onSurface)),
+              text: 'ABCD'[i], style: TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, color: colors.onSurface)),
           textDirection: TextDirection.ltr)
         ..layout();
       text.paint(canvas, pos + const Offset(4, -18));

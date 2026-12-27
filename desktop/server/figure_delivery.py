@@ -12,8 +12,38 @@ from workbench import outputs
 
 _guard = Lock()
 _pending = OrderedDict()
+_suggestions = OrderedDict()
 _LIFETIME = 600
 _TYPES = {"workflow": ("工作流报告", ".zip"), "publication": ("出版图表", ".zip"), "panels": ("多子图", ".zip"), "report": ("样品报告", ".html")}
+
+
+def _key(arg):
+    return tuple(str(arg.get(k, "")) for k in ("project", "kind", "revision"))
+
+
+def suggested_label(arg):
+    """Only local, successful previews supply descriptive names for save dialogs."""
+    with _guard:
+        item = _suggestions.get(_key(arg))
+        if item and item[0] > monotonic():
+            return item[1]
+    return ""
+
+
+def _remember_preview(proof):
+    kind = proof["kind"]
+    tag, _ = _TYPES[kind]
+    rows = proof.get("results") or []
+    if kind == "publication" and len(rows) == 1:
+        record = rows[0]
+        tag = str(record["name"])[:24] + (f"_v{record['version']}" if record.get("version") else "") + "_" + tag
+    label = f"{proof['name'][:40]}_{tag}_{proof['revision'][:8]}"
+    with _guard:
+        key = _key(proof)
+        _suggestions.pop(key, None)
+        while len(_suggestions) >= 64:
+            _suggestions.popitem(last=False)
+        _suggestions[key] = (monotonic() + _LIFETIME, label)
 
 
 def _reserve(context, kind):
@@ -55,7 +85,9 @@ def handle(db, root, body):
     project = body.get("project")
     root = Path(root).resolve()
     if action == "preview":
-        return Proof.open(db, body).render(True)
+        proof = Proof.open(db, body).render(True)
+        _remember_preview(proof)
+        return proof
     revision = body.get("revision")
     if (not isinstance(revision, str) or len(revision) != 64 or not isinstance(project, str)
             or not 1 <= len(project) <= 128):

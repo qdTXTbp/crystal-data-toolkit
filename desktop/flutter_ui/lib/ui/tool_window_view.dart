@@ -82,6 +82,9 @@ Future<void> runToolWindow() async {
         final dark = m['data']['dark'] == true;
         final tok = dark ? Tok.dark : Tok.light;
         runApp(MaterialApp(
+            locale: DesktopLocale.resolve(m['data']['english'] == true),
+            supportedLocales: DesktopLocale.supported,
+            localizationsDelegates: DesktopLocale.delegates,
             title: m['label'],
             debugShowCheckedModeBanner: false,
             theme: buildTheme(tok, dark ? Brightness.dark : Brightness.light),
@@ -257,6 +260,7 @@ class _EditorHostState extends State<ToolHost> {
     switch (tool) {
       case 'crystal':
         return CrystalViewer(
+            english: data['english'] == true,
             tok: widget.tok,
             name: data['name'],
             model: model,
@@ -265,6 +269,9 @@ class _EditorHostState extends State<ToolHost> {
             measure: measure,
             onPick: (i) => measure.pick(i, model),
             onClear: measure.reset,
+            markImageExport: data['markImageExport'] != false,
+            onExportPanels: (centre) async =>
+                await api.call('coordination', '', {'centre': centre}) as String,
             exeDir: File(Platform.resolvedExecutable).parent.path);
       case 'fit':
         return FitDialog(

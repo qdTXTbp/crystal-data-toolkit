@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'gem_library.dart';
 import 'sample_browser.dart';
+import 'scientific_labels.dart';
 
 const gemReportOp = 'gem_report';
 const gemReportPath = '/api/desktop/gemology/report';
@@ -117,7 +118,7 @@ class _ReportState extends State<GemReportDialog> {
                         e.$2['kind'] == kind &&
                         e.$2['name'].toString().toLowerCase() ==
                             label.trim().toLowerCase())) {
-                  refresh(() => warning = '请为同一技术填写不同的窗口名称。');
+                  refresh(() => warning = '请输入窗口名称。同一测量技术下的窗口名称不能重复。');
                 } else if (lo == null ||
                     hi == null ||
                     !lo.isFinite ||
@@ -199,7 +200,7 @@ class _ReportState extends State<GemReportDialog> {
                                   onSelected: (_) =>
                                       refresh(() => negative = true)),
                             ]),
-                            const Text('窗口内至少要有 3 个实测点。按两端连线扣底，透过率向下的吸收带选负谷。'),
+                            const Text('窗口内至少需要 3 个实测点。以窗口两端的连线为基线进行校正。透过率谱中向下的吸收带请选择「负谷」。'),
                             if (warning != null)
                               Text(warning!,
                                   style: TextStyle(
@@ -250,7 +251,7 @@ class _ReportState extends State<GemReportDialog> {
               contentPadding: EdgeInsets.zero,
               title: const Text('已核对同技术的峰归属、通道和实验条件'),
               subtitle:
-                  const Text('同技术每组各一份光谱。需记录相同仪器、纵轴单位及拉曼激光波长或透射光程。条件不符时差值留空。'),
+                  const Text('每种测量技术在 A、B 两组中各选一份光谱。两组记录的仪器、纵轴单位及拉曼激光波长或透射光程须一致。条件不符时差值留空。'),
               onChanged: (v) =>
                   change(() => bandsConfirmed = v!, reset: false)),
       ]);
@@ -391,7 +392,7 @@ class _ReportState extends State<GemReportDialog> {
                               const Text('实验性功能。仅供对照，请结合实验记录复核。'),
                               Text(mode == 'overview'
                                   ? '同一样品可跨技术并列浏览。各谱独立归一化，不比较绝对强度。'
-                                  : '按 A、B 顺序勾选两组，仅变化${_axes[mode]}。其他两项须齐全且相同，差值为 B − A。'),
+                                  : '按 A、B 顺序勾选两组。两组间仅${_axes[mode]}可不同，其他两项须齐全且相同。差值为 B − A。'),
                               TextField(
                                   decoration: InputDecoration(
                                       labelText:
@@ -455,6 +456,9 @@ class _ReportState extends State<GemReportDialog> {
                                             .titleSmall),
                                     RecordTable(
                                         key: ObjectKey(data[e.key]),
+                                        columnLabel: e.key == 'bands' || e.key == 'band_shifts'
+                                            ? peakWidthLabel
+                                            : null,
                                         rows: data[e.key])
                                   ]
                               ]

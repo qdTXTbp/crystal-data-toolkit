@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/widgets.dart' show Key;
 import 'package:crystal_ui/ui/spectrum_document.dart'
     show JsonMap, SpectrumDocument;
 import 'package:crystal_ui/ui/projects.dart';
@@ -98,7 +99,7 @@ void main() {
   });
 
   testWidgets(
-      'From an empty library the next button runs both real preview actions with no stray manual anchors',
+      'The lesson points to the actual preview, apply and archive buttons',
       (t) async {
     final api = _ExampleApi()..empty = true;
     await start(t, api);
@@ -109,26 +110,50 @@ void main() {
     expect(doc.asset['id'], 'a');
     await click(t, 'example-next');
     expect(doc.options['baseline'], 'linear');
-    await click(t, 'example-next');
+    expect(find.byKey(const Key('example-next')), findsNothing);
+    expect(find.text('底栏 · 预览'), findsOneWidget);
+    await click(t, 'run-spectrum.preview');
     expect(api.calls.last['action'], 'preview');
     expect(api.calls.last['options'], isNot(contains('anchors')));
     expect(doc.canApply, isTrue);
-    await click(t, 'example-next');
+    await click(t, 'run-spectrum.apply');
     expect(doc.canArchive, isTrue);
-    await click(t, 'example-next');
+    await click(t, 'run-peaks');
     expect(doc.preparation, isNotNull);
-    await click(t, 'example-next');
+    await click(t, 'run-spectrum.preview');
     expect(api.calls.last['operation'], 'peaks');
     expect(
         api.calls.last['preparation']['options'], isNot(contains('anchors')));
-    await click(t, 'example-next');
+    await click(t, 'run-spectrum.apply');
     expect(api.results, isEmpty);
-    await click(t, 'example-next');
+    await click(t, 'run-spectrum.archive');
     expect(api.results.single['id'], 'result-1');
     expect(api.results.single['operation'], 'peaks');
     expect(find.text('8 / 8'), findsOneWidget);
     expect(find.text('已建立自己的峰表'), findsOneWidget);
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('The Raman lesson never suggests changing baselines during a fit', (t) async {
+    final api = _ExampleApi()..empty = true;
+    await start(t, api);
+    final state = t.state<ProjectsState>(find.byType(ProjectsDialog));
+    await state.runStudio('example.raman');
+    await t.pumpAndSettle();
+    final doc = t.widget<SpectrumView>(find.byType(SpectrumView)).doc;
+    await click(t, 'run-fit');
+    expect(doc.operation, 'fit');
+    expect(find.text('分峰拟合中 · 引导已暂停'), findsOneWidget);
+    expect(find.byKey(const Key('example-next')), findsNothing);
+    expect(find.text('设置端点基线'), findsNothing);
+    await click(t, 'lesson-open');
+    expect(find.textContaining('切回预处理'), findsOneWidget);
+    expect(find.byKey(const Key('lesson-continue')), findsNothing);
+    expect(doc.operation, 'fit');
+    await t.tap(find.text('返回工作台'));
+    await t.pumpAndSettle();
+    await click(t, 'run-preprocess');
+    expect(find.text('底栏 · 预览'), findsOneWidget);
   });
 
   testWidgets(

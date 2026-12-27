@@ -202,10 +202,10 @@ class _LessonModelState extends State<LessonModel> {
                     : '两个编号都会变成 32，无法判断测量属于哪个样品。');
       case 'methods':
         return card(
-            '比较两座峰的高度',
+            '比较两个峰的峰高',
             choices(['原谱', '归一化', '缩放后叠加'], selection),
             [
-              '扣底后两个峰高为 100 和 35。',
+              '基线校正后，两个峰的峰高为 100 和 35。',
               '除以峰高最大值后得到 1 和 0.35。',
               '两份谱的相对峰高都是 1 和 0.35。形状相同，绝对强度单位已改变。'
             ][k]);
@@ -318,7 +318,7 @@ class _LessonModelState extends State<LessonModel> {
             '把想法变成可检查的步骤',
             choices(['直接运行', '先看草稿', '交给模型计算'], selection),
             selection < 0
-                ? '目标是线性扣底后按阈值 9% 寻峰。'
+                ? '先做线性基线校正，再按 9% 阈值寻峰。'
                 : [
                     '先核对通道与原件。',
                     '检查寻峰上游是否为预处理，阈值是否为 9%。',
@@ -343,7 +343,7 @@ class _LessonModelState extends State<LessonModel> {
             '切换寻峰的数据来源',
             choices(['质量检查', '预处理'], selection),
             selection < 0
-                ? '目标是找到扣底谱上的峰。'
+                ? '在基线校正后寻峰。'
                 : selection == 0
                     ? '直接使用原始读数。'
                     : '使用预处理结果。先在上游设置线性基线。');

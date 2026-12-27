@@ -90,7 +90,7 @@ class _QuantitationState extends State<WorkflowQuantitationDialog> {
         throw FormatException('第 ${i + 1} 份质控样需填写大于零的参考浓度。');
       }
       if (pls && member.material.trim().isEmpty) {
-        throw FormatException('请填写第 ${i + 1} 份样品的实物组名。');
+        throw FormatException('请填写第 ${i + 1} 份样品的材料组名。');
       }
       samples.add({
         'asset': widget.items[i]['asset'],
@@ -195,7 +195,7 @@ class _QuantitationState extends State<WorkflowQuantitationDialog> {
                   key: ValueKey('group-$i'),
                   initialValue: member.material,
                   enabled: !busy,
-                  decoration: const InputDecoration(labelText: '实物组名'),
+                  decoration: const InputDecoration(labelText: '材料组名'),
                   onChanged: (v) => change(() => member.material = v),
                 ),
               ),
@@ -262,7 +262,7 @@ class _QuantitationState extends State<WorkflowQuantitationDialog> {
             style: Theme.of(context).textTheme.bodySmall),
         const SizedBox(height: 8),
         Text('锁定原${pls ? "标准样和独立测试集" : "标准样及空白"}共 ${selected["retained"]} 份。每批须使用独立采集的质控样。质控不通过时未知样浓度留空。'),
-        if (pls) const Text('同一实物的重复测量使用同一组名，不能跨用途或浓度分组。'),
+        if (pls) const Text('同一材料的重复测量须使用相同的组名和用途。若为质控样，参考浓度也须相同。'),
         const SizedBox(height: 10),
         Text('本批 ${members.length} 份 · 质控 $controls 份 · 未知样 ${members.length - controls} 份',
             style: Theme.of(context).textTheme.titleMedium),
@@ -272,7 +272,7 @@ class _QuantitationState extends State<WorkflowQuantitationDialog> {
           contentPadding: EdgeInsets.zero,
           value: confirmed,
           onChanged: busy ? null : (v) => setState(() => confirmed = v == true),
-          title: const Text('已核对样品用途、质控独立性及实物分组，确认信号、通道、光程和测量条件可比。'),
+          title: const Text('已核对样品用途、质控独立性及材料分组，确认信号、通道、光程和测量条件可比。'),
         ),
       ],
     ]);
@@ -307,7 +307,7 @@ class _QuantitationState extends State<WorkflowQuantitationDialog> {
           {
             '样品': row['name'],
             '用途': row['role'] == 'qc' ? '质控' : '未知样',
-            if (entry['operation'] == 'pls') '实物组': row['group'],
+            if (entry['operation'] == 'pls') '材料组': row['group'],
             '状态': row['status'],
             '预测 ($unit)': row['predicted'],
             '参考 ($unit)': row['reference'],

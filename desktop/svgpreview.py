@@ -36,7 +36,11 @@ def _hex(text):
         return (136, 136, 136)
 
 
-def render(svg_text, out_png, scale=3, font_path=None):
+def render(svg_text, out_png, scale=3, font_path=None, *, dpi=None):
+    if dpi is not None:
+        if dpi not in (300, 600):
+            raise ValueError("位图分辨率只支持 300 或 600 dpi。")
+        scale = dpi / (25.4 * 3.6)
     root = ET.fromstring(svg_text.strip())
     w_mm = _num(root.get("width"), 100.0)
     h_mm = _num(root.get("height"), 80.0)
@@ -83,11 +87,13 @@ def render(svg_text, out_png, scale=3, font_path=None):
     img = Image.new("RGB", (W, H), "white")
     d = ImageDraw.Draw(img, "RGBA")
 
+    from workbench.sc_fonts import paper_font, raster_text, raster_width
+
     @lru_cache(maxsize=96)
     def font_of(size):
         px = max(6, int(round(size * k * scale)))
         try:
-            return ImageFont.truetype(font_path or "C:/Windows/Fonts/simsun.ttc", px)
+            return ImageFont.truetype(font_path, px) if font_path else paper_font(px)
         except Exception:   # noqa: BLE001
             return ImageFont.load_default()
 
@@ -169,7 +175,7 @@ def render(svg_text, out_png, scale=3, font_path=None):
             x, y = s(_num(el.get("x"))) + dx, s(_num(el.get("y"))) + dy
             anchor = el.get("text-anchor", "start")
             try:
-                tw = d.textlength(text, font=f)
+                tw = raster_width(d, text, font=f)
             except Exception:   # noqa: BLE001
                 tw = len(text) * size * k * scale * 0.5
             rotate = re.match(r"rotate\((-?90)\b", el.get("transform", ""))
@@ -178,7 +184,7 @@ def render(svg_text, out_png, scale=3, font_path=None):
                 # All desktop y-axis labels rotate about their centered anchor.
                 pad = max(2, round(s(size)))
                 label = Image.new("RGBA", (round(tw) + 2 * pad, 3 * pad))
-                ImageDraw.Draw(label).text((pad, 2 * pad), text, font=f,
+                raster_text(ImageDraw.Draw(label), (pad, 2 * pad), text, font=f,
                                            fill=color, anchor="ls")
                 label = label.rotate(-int(rotate[1]), expand=True)
                 img.paste(label, (round(x - label.width / 2), round(y - label.height / 2)), label)
@@ -187,8 +193,8 @@ def render(svg_text, out_png, scale=3, font_path=None):
                     x -= tw / 2
                 elif anchor == "end":
                     x -= tw
-                d.text((x, y), text, font=f, fill=color, anchor="ls")
+                raster_text(d, (x, y), text, font=f, fill=color, anchor="ls")
     if not drawn:
         raise ValueError("此图没有可预览的图形元素。")
-    img.save(out_png)
+    img.save(out_png, **({"dpi": (dpi, dpi)} if dpi else {}))
     return out_png

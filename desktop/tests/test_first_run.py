@@ -211,7 +211,7 @@ class FirstRun(TestCase):
     def test_upgrade_study_materials_is_local_and_non_destructive(self):
         from workbench import practice_files
         study=self.root/"学习资料"
-        prior=study/"合成练习-v50-2"
+        prior=study/"合成练习-v50-4"
         prior.mkdir(parents=True)
         (prior/"笔记.txt").write_bytes(b"my notes")
         old=study/"使用说明书与实操课程-v50-32.html"
@@ -237,7 +237,12 @@ class FirstRun(TestCase):
         target=Path(samples["path"])/"示例工程"
         for name in practice_files.FILES:
             self.assertEqual((target/name).read_bytes(),(practice_files.source_root()/name).read_bytes())
-        self.assertIn("GSAS-II",(target/"练习索引.txt").read_text("utf-8-sig"))
+        index=(target/"练习索引.txt").read_text("utf-8-sig")
+        self.assertIn("GSAS-II",index)
+        self.assertIn("COD 1527410",index)
+        self.assertEqual({p.name for p in (target/"论文制图").iterdir()},set(practice_files.PAPER_INPUTS))
+        self.assertEqual(len(practice_files.PAPER_INPUTS),33)
+        self.assertIn("Na+K,Ca,空位,分组",(target/"论文制图/ternary.csv").read_text("utf8"))
         self.fetch.assert_not_called()
 
     def test_missing_bundled_examples_do_not_publish_partial_directories(self):

@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'scientific_labels.dart';
 
 Future<List<String>> batchPaths(String folder, List extensions) async {
   final paths = <String>[];
@@ -73,6 +74,12 @@ class _BatchFolderState extends State<BatchFolder> {
   Widget build(BuildContext context) {
     final s = widget.spec, unit = s['unit'];
     final needsCheck = unit != null || s['mapping'] != null;
+    final policy = s['mapping']?['missing_policy'] ?? 'reject';
+    const missingLabels = {
+      'reject': '阻止导入',
+      'mask': '任一所选通道缺值时跳过整行',
+      'interpolate': '按横坐标线性插值，不外推'
+    };
     return PopScope(
         canPop: !busy && !finished,
         child: AlertDialog(
@@ -98,7 +105,7 @@ class _BatchFolderState extends State<BatchFolder> {
                           CheckboxListTile(
                               title: const Text('确认所选文件均适用以下模板条件'),
                               subtitle: Text(
-                                  '强度单位 ${unit ?? "未记录"} · 横轴列 ${s["mapping"]?["x_column"] ?? "自动"} · 强度列 ${s["mapping"]?["y_columns"] ?? "自动"} · 缺值 ${s["mapping"]?["missing_policy"] ?? "reject"}'),
+                                  '强度单位 ${unit ?? "未记录"} · 横轴列 ${s["mapping"]?["x_column"] ?? "自动"} · 强度列 ${s["mapping"]?["y_columns"] ?? "自动"} · 空值处理 ${missingLabels[policy] ?? policy}'),
                               value: confirmed,
                               onChanged: (v) => setState(() => confirmed = v!)),
                         CheckboxListTile(
@@ -205,7 +212,7 @@ class _BatchSummaryState extends State<BatchSummary> {
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (peak) ...[
-                Text('峰位窗口 · ${data["axis"]} · 只统计覆盖全窗且无复核提示的单峰记录，双空取消统计。'),
+                Text('峰位窗口 · ${data["axis"]} · 只统计覆盖全窗且无复核提示的单峰记录。起点和终点均留空后点击「更新统计」可取消统计。'),
                 Row(children: [
                   for (final first in [true, false])
                     Expanded(
@@ -257,7 +264,8 @@ class _BatchSummaryState extends State<BatchSummary> {
                                   '复核提示',
                                   '错误'
                                 ])
-                                  if (r[k] != null && r[k] != '') '$k ${r[k]}'
+                                  if (r[k] != null && r[k] != '')
+                                    '${peakWidthLabel(k)} ${r[k]}'
                               ].join(' · ')));
                         }))
             ])),

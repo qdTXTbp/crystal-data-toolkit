@@ -101,13 +101,13 @@ boot();
 """
 
 _TPL = """<!DOCTYPE html>
-<html lang="zh"><head><meta charset="utf-8">
+<html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>__TITLE__</title>
 <!-- 3D 渲染引擎：3Dmol.js 3.0.0 (BSD-3-Clause)，已内联，离线可用 -->
 <style>
   html,body{margin:0;height:100%;background:#12161d;color:#e6ebf1;
-            font-family:"Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
+            font-family:"Crystal Sans SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei",system-ui,sans-serif;overflow:hidden}
   #viewer{position:absolute;inset:0}
   #bar{position:absolute;right:14px;top:12px;display:flex;gap:6px}
   button{background:#1a2029;color:#e6ebf1;border:1px solid #2b3444;border-radius:6px;

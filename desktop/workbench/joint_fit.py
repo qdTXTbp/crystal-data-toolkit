@@ -95,7 +95,7 @@ def link(blocks,center,width):
                     all(p["fixed"] for p in matches) and len({p["center"] for p in matches})==1):
                 raise ValueError("共享峰位要求对应峰均自由，或全部固定在相同位置。")
         if width and len({b["settings"]["share_width"] for b in blocks})!=1:
-            raise ValueError("请先统一各来源内部的共享半高宽设置。")
+            raise ValueError("请先统一各来源内部的共享半高全宽设置。")
     lookup={}
     params,keys,lower,upper,scales,labels=[],[],[],[],[],[]
     for number,b in enumerate(blocks,1):

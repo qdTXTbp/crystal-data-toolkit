@@ -1,0 +1,22 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"]},
+  {"action":["input","新样品名称","拉曼面扫描演示"]},
+  {"action":["tap","新建样品"]},
+  {"action":["tap","普通表格"],"files":["scan.csv"]},
+  {"action":["tap","首条记录是表头"]},
+  {"action":["tap","按此定义导入"]},
+  {"action":["tap","制图与制表"]},
+  {"action":["tap","光谱面扫描"],"expect":"首行为表头"},
+  {"action":["input","强度单位（如 counts、a.u.、%T）","counts"]},
+  {"action":["input","积分窗起点 (cm⁻¹)","100"]},
+  {"action":["input","积分窗终点 (cm⁻¹)","108"]},
+  {"action":["tap","积分面积分布"]},
+  {"action":["tap","生成面扫描图"],"expect":"积分面积面扫描 · 45 个读数 · 热力图 · 3 × 2 · 有效测点 5"},
+  {"action":["wheel",1015,608,185]},
+  {"action":["wheel",1015,608,-185]},
+  {"action":["tap","出版排版"]},
+  {"action":["input","图注补充 / 表注","拉曼面扫描合成数据。积分区间 100–108 cm⁻¹，扣除端点连线。测点坐标以 μm 示意，灰色叉号表示未采样位置。"]},
+  {"action":["tap","选择位置并导出"],"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"expect":"图表包已保存到"}
+]

@@ -10,7 +10,6 @@
 也可以直接用 /api/structure/pick?x=&y=&w=&h= 让后端算——两套都支持。
 """
 
-import copy
 import math
 
 __all__ = ["pick", "edit", "undo", "redo", "reset", "export", "ROUTES"]
@@ -24,9 +23,10 @@ try:
 except Exception:      # noqa: BLE001
     structedit = None
 
-from .core import STATE, cif_path
+from .core import STATE, cif_path, structure_locked
 
 
+@structure_locked
 def _model():
     if structurelib is None or structedit is None:
         raise RuntimeError("结构引擎不可用")
@@ -45,14 +45,6 @@ def _model():
     return STATE["edit_model"]
 
 
-def _push():
-    m = _model()
-    STATE.setdefault("edit_undo", []).append(copy.deepcopy(m))
-    if len(STATE["edit_undo"]) > 60:
-        STATE["edit_undo"].pop(0)
-    STATE.setdefault("edit_redo", []).clear()
-
-
 def _summary():
     m = _model()
     s = structedit.summary(m)
@@ -61,25 +53,16 @@ def _summary():
 
 
 def _png_bytes(model, w, h):
-    import io
-    import os
     import tempfile
+    from pathlib import Path
 
-    from PIL import Image
-    fd, tmp = tempfile.mkstemp(suffix=".png")
-    os.close(fd)
-    out = structurelib.render_structure(tmp, model,
-                                        opts={"width": w, "height": h,
-                                              "supersample": 1},
-                                        return_geometry=True)
-    geo = None
-    if isinstance(out, tuple):
-        img, geo = out
-    else:
-        img, geo = None, None
-    with open(tmp, "rb") as fh:
-        data = fh.read()
-    os.remove(tmp)
+    with tempfile.TemporaryDirectory(prefix="crystal-edit-") as folder:
+        tmp = Path(folder) / "view.png"
+        out = structurelib.render_structure(str(tmp), model,
+                                            opts={"width": w, "height": h, "supersample": 1},
+                                            return_geometry=True)
+        geo = out[1] if isinstance(out, tuple) else out
+        data = tmp.read_bytes()
     return data, geo
 
 
@@ -104,6 +87,7 @@ def _int(q, key, default):
         return default
 
 
+@structure_locked
 def pick(q):
     """点选：按屏幕坐标找最近的原子（取最靠前的）。"""
     import structurelib as SL
@@ -128,75 +112,107 @@ def pick(q):
     return out
 
 
+def _guard(body):
+    """Honor the exact rendered target; older clients omit both fields."""
+    from .structure_display import check_view
+    model = _model()
+    q = {k: [body[k]] for k in ("expected_cif", "view") if k in body}
+    check_view(model, q, action="编辑")
+    return model
+
+
+def _change(model, undo, redo, body, w=900, h=700):
+    # Edits produce new model dictionaries. Keep history intact if validation
+    # or the legacy raster response fails before the change is acknowledged.
+    previous = {k: STATE.get(k) for k in ("edit_model", "edit_redo", "edit_undo")}
+    STATE.update(edit_model=model, edit_undo=undo[-60:], edit_redo=redo[-60:])
+    try:
+        if model is None:
+            model = _model()
+        if body.get("geometry_only") is True:
+            from .structure_display import view_id
+            return {"view_id": view_id(model), "can_undo": bool(undo), "can_redo": bool(redo)}
+        return _react(w, h)
+    except Exception:
+        STATE.update(previous)
+        raise
+
+
+@structure_locked
 def edit(body):
-    """edit(body) —— op: set_element / move / delete / add / supercell。"""
     body = body or {}
     op = str(body.get("op") or "")
-    model = _model()
-    _push()
+    model = _guard(body)
+    if op in ("delete", "set_element", "move"):
+        index = int(body["index"])
+        if not 0 <= index < len(model["atoms"]):
+            raise ValueError("请重新选择要编辑的原子。")
+        if op == "delete" and len(model["atoms"]) == 1:
+            raise ValueError("结构至少需要保留一个原子。")
+    if op in ("add", "move") and not all(math.isfinite(float(body.get(k, 0))) for k in "xyz"):
+        raise ValueError("分数坐标必须是有限数值。")
     w = int(body.get("w") or 900)
     h = int(body.get("h") or 700)
-    try:
-        if op == "set_element":
-            STATE["edit_model"] = structedit.set_element(
-                model, int(body["index"]), str(body["element"]))
-        elif op == "move":
-            STATE["edit_model"] = structedit.move_atom(
-                model, int(body["index"]),
-                (float(body["x"]), float(body["y"]), float(body["z"])))
-        elif op == "delete":
-            STATE["edit_model"] = structedit.delete_atom(model, int(body["index"]))
-        elif op == "add":
-            STATE["edit_model"] = structedit.add_atom(
-                model, str(body.get("element") or "Si"),
-                (float(body.get("x") or 0), float(body.get("y") or 0),
-                 float(body.get("z") or 0)))
-        elif op == "supercell":
-            rep = (max(1, min(4, int(body.get("a") or 1))),
-                   max(1, min(4, int(body.get("b") or 1))),
-                   max(1, min(4, int(body.get("c") or 1))))
-            STATE["edit_model"] = structedit.supercell(model, rep)
-        elif op == "rebond":
-            bonds, _s = structedit.recompute_bonds(model)
-            model["bonds"] = bonds
-            STATE["edit_model"] = model
-        else:
-            raise ValueError("不认识的编辑操作：%s" % op)
-    except Exception:
-        STATE.setdefault("edit_undo", []).pop()
-        raise
-    return _react(w, h)
+    if op == "set_element":
+        changed = structedit.set_element(
+            model, int(body["index"]), str(body["element"]))
+    elif op == "move":
+        changed = structedit.move_atom(
+            model, int(body["index"]),
+            (float(body["x"]), float(body["y"]), float(body["z"])))
+    elif op == "delete":
+        changed = structedit.delete_atom(model, int(body["index"]))
+    elif op == "add":
+        changed = structedit.add_atom(
+            model, str(body.get("element") or "Si"),
+            (float(body.get("x") or 0), float(body.get("y") or 0),
+             float(body.get("z") or 0)))
+    elif op == "supercell":
+        rep = (max(1, min(4, int(body.get("a") or 1))),
+               max(1, min(4, int(body.get("b") or 1))),
+               max(1, min(4, int(body.get("c") or 1))))
+        changed = structedit.supercell(model, rep)
+    elif op == "rebond":
+        bonds, _s = structedit.recompute_bonds(model)
+        changed = dict(model, bonds=bonds)
+    else:
+        raise ValueError("不认识的编辑操作：%s" % op)
+    return _change(changed, [*(STATE.get("edit_undo") or []), model], [], body, w, h)
 
 
-def undo(_body=None):
-    und = STATE.get("edit_undo") or []
-    if not und:
+@structure_locked
+def undo(body=None):
+    body = body or {}
+    current = _guard(body)
+    undo = STATE.get("edit_undo") or []
+    if not undo:
         raise ValueError("没有可撤销的操作")
-    STATE.setdefault("edit_redo", []).append(copy.deepcopy(_model()))
-    STATE["edit_model"] = und.pop()
-    STATE["edit_series"] = True
-    return _react(900, 700)
+    return _change(undo[-1], undo[:-1], [*(STATE.get("edit_redo") or []), current], body)
 
 
-def redo(_body=None):
-    red = STATE.get("edit_redo") or []
-    if not red:
+@structure_locked
+def redo(body=None):
+    body = body or {}
+    current = _guard(body)
+    redo = STATE.get("edit_redo") or []
+    if not redo:
         raise ValueError("没有可重做的操作")
-    STATE.setdefault("edit_undo", []).append(copy.deepcopy(_model()))
-    STATE["edit_model"] = red.pop()
-    return _react(900, 700)
+    return _change(redo[-1], [*(STATE.get("edit_undo") or []), current], redo[:-1], body)
 
 
-def reset(_body=None):
-    STATE["edit_model"] = None
-    STATE["edit_undo"] = []
-    STATE["edit_redo"] = []
-    return _react(900, 700)
+@structure_locked
+def reset(body=None):
+    body = body or {}
+    if "view" in body or "expected_cif" in body:
+        _guard(body)
+    return _change(None, [], [], body)
 
 
 def export(q):
     """CIF / HTML：保存文件或返回内容供前端使用。"""
+    from .structure_display import check_view
     model = _model()
+    check_view(model, q, action="导出")
     fmt = str(q.get("fmt", ["cif"])[0]).lower()
     name = str(q.get("name", ["edited"])[0])
     save = str(q.get("save", ["0"])[0]) in ("1", "true", "yes")

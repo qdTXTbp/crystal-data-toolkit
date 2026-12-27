@@ -1,0 +1,14 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","硅晶体示例"]},
+  {"action":["tap","新建样品"],"pumps":35,"expect":"晶体结构"},
+  {"action":["contains","晶体结构"],"files":["silicon.cif"],"pumps":45,"expect":"正交投影"},
+  {"action":["tap","专业工具"]},
+  {"action":["tap","X 射线衍射"]},
+  {"action":["tap","模拟粉末衍射"],"pumps":24,"expect":"分析并保存"},
+  {"action":["tap","分析并保存"],"pumps":45,"expect":"排版出图"},
+  {"action":["tap","排版出图"],"pumps":38,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":52,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":52,"expect":"图表包已保存到"}
+]

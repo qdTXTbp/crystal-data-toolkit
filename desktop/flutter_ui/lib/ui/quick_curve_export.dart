@@ -28,10 +28,12 @@ final _digest = RegExp(r'^[a-f0-9]{64}$');
 class QuickChartPreview {
   int _request = 0;
   String? _stamp;
+  Map? composition;
 
   Future<Uint8List> load(Api api, String url, String? version) async {
     final request = ++_request;
     _stamp = null;
+    composition = null;
     final q = Uri.parse(url).queryParameters;
     final data = await api.getJson(ToolCall('/api/chart', {
       ...q,
@@ -44,7 +46,10 @@ class QuickChartPreview {
       throw const FormatException('图表来源未确认，请重新绘图。');
     }
     final bytes = base64Decode(data['png'] as String);
-    if (request == _request) _stamp = stamp;
+    if (request == _request) {
+      _stamp = stamp;
+      composition = data['composition'] as Map?;
+    }
     return bytes;
   }
 
@@ -150,7 +155,9 @@ class QuickCurveSummary {
       'csv' => t('CSV · 原始采样点', 'CSV · original samples'),
       'xlsx' => t('Excel · 原始采样点和图表', 'Excel · original samples and chart'),
       'svg' => t('SVG · 矢量图', 'SVG · vector figure'),
-      'png' => t('PNG · 位图', 'PNG · raster image'),
+      'png' => kind == null
+          ? t('PNG · 位图', 'PNG · raster image')
+          : t('PNG · 300 dpi 位图', 'PNG · 300 dpi image'),
       'pdf' => t('PDF · 300 dpi 位图', 'PDF · 300 dpi image'),
       _ => throw const FormatException('未知的导出格式。'),
     };
@@ -167,7 +174,12 @@ class QuickCurveSummary {
     final source = names.length == 1
         ? sample ?? t('快速文件', 'Quick file')
         : t('按勾选顺序', 'Checked files in order');
-    final chart = kind == null ? '' : ' · $kind';
+    const chartNames = {
+      'line': '折线图', 'stem': '峰棒图', 'scatter': '散点图', 'bar': '峰强柱状图',
+      'box': '箱线图', 'waterfall': '瀑布图', 'mirror': '镜像图', 'polar': '极坐标图',
+      'diffraction': '衍射图', 'heatmap': '强度热图', 'ternary': '三元成分图',
+    };
+    final chart = kind == null ? '' : ' · ${english ? kind : chartNames[kind] ?? kind}';
     final items = [
       '$source · $count',
       '${t('范围', 'Range')} · $range',

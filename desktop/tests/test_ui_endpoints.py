@@ -62,6 +62,24 @@ def ui_paths():
                     check("结果与报告导出入口齐全", {"csv", "json", "report"} <= kinds)
                     out.update("/api/desktop/project/" + kind for kind in kinds)
                     text = text.replace(dynamic, "")
+            # Expand the shared structure save helper at its call sites.
+            # A new nonliteral argument must be audited, never silently skipped.
+            model_path = "/api/structure/$kind"
+            if model_path in text:
+                args = re.findall(r"_exportModel\(\s*([^,]+),", text)
+                kinds = set()
+                for value in args:
+                    if value.strip() == "String kind":
+                        continue
+                    literal = re.fullmatch(r"'([A-Za-z0-9_-]+)'", value.strip())
+                    if not literal:
+                        check("结构导出路径必须明确", False, value[:60])
+                    else:
+                        kinds.add(literal[1])
+                check("结构模型、旋转、出版与拼图入口齐全",
+                      {"export", "anim", "figure", "panels"} <= kinds)
+                out.update("/api/structure/" + kind for kind in kinds)
+                text = text.replace(model_path, "")
             # A URI prefix comparison is not a request. Keep literal calls
             # to the same path (including trailing slashes) under test.
             text = re.sub(r"\.path\.startsWith\(\s*'/api/[A-Za-z0-9_/-]+/'\s*\)", "", text)

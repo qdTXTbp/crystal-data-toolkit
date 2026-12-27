@@ -807,12 +807,84 @@ def supercell(model, reps=(2, 1, 1), bond_scale=1.15, padding=0.3):
     return out
 
 
-def polyhedra(model, max_cn=8):
-    """每个中心原子的配位多面体（凸包三角面）。
+def _coordination_faces(pts, centre, edge_masks=None):
+    """Outward triangles for small coordination shells, including planar ones.
 
-    小配位数（3–8）直接暴力求凸包：对每个三元组，若其余所有点都在同一侧，
-    它就是一个外表面。比通用凸包算法短、也不会在退化构型上崩。
+    A supporting plane can contain four or more atoms. Build its boundary once
+    and triangulate that polygon; using every supporting triple overpaints
+    square faces and invents crossing edges. All coordinates are Cartesian Å.
     """
+    from itertools import combinations
+
+    faces = []
+    seen = set()
+    for i, j, k in combinations(range(len(pts)), 3):
+        a, b, c = pts[i], pts[j], pts[k]
+        u = [b[t] - a[t] for t in range(3)]
+        v = [c[t] - a[t] for t in range(3)]
+        normal = [u[1]*v[2] - u[2]*v[1], u[2]*v[0] - u[0]*v[2], u[0]*v[1] - u[1]*v[0]]
+        size = math.sqrt(sum(t*t for t in normal))
+        if size < 1e-10:
+            continue
+        tol = size * 1e-7
+        signed = [sum(normal[t] * (p[t] - a[t]) for t in range(3)) for p in pts]
+        if min(signed) < -tol and max(signed) > tol:
+            continue
+        plane = tuple(q for q, distance in enumerate(signed) if abs(distance) <= tol)
+        if plane in seen:
+            continue
+        seen.add(plane)
+        # Project along the largest normal component, keeping cyclic order.
+        axis = max(range(3), key=lambda t: abs(normal[t]))
+        def uv(q):
+            return pts[q][(axis + 1) % 3], pts[q][(axis + 2) % 3]
+
+        def chain(indices):
+            stack = []
+            for q in indices:
+                x, y = uv(q)
+                while len(stack) > 1:
+                    x0, y0 = uv(stack[-2])
+                    x1, y1 = uv(stack[-1])
+                    if (x1-x0)*(y-y0) - (y1-y0)*(x-x0) > 1e-10:
+                        break
+                    stack.pop()
+                stack.append(q)
+            return stack[:-1]
+
+        order = sorted(plane, key=uv)
+        polygon = chain(order) + chain(reversed(order))
+        # Orient from the interior even when the centre is outside the hull.
+        # For a wholly planar shell choose the side opposite the centre.
+        inward = (max(signed) > tol if len(plane) < len(pts) else
+                  sum(normal[t] * (centre[t] - a[t]) for t in range(3)) > 0)
+        if inward == (normal[axis] > 0):
+            polygon.reverse()
+        for q, r in zip(polygon[1:], polygon[2:]):
+            faces.append((pts[polygon[0]], pts[q], pts[r]))
+            if edge_masks is not None:
+                # Bits follow triangle edges 01, 12, 20. Fan diagonals inside
+                # a single supporting plane are not coordination edges.
+                edge_masks.append(2 | (1 if q == polygon[1] else 0) |
+                                  (4 if r == polygon[-1] else 0))
+    return faces
+
+
+def periodic_neighbours(polys):
+    """One image per original site and integer cell translation, in stable order."""
+    images = {}
+    for poly in polys:
+        for nb in poly["neighbours"]:
+            if not nb.get("image") or nb["element"] not in ANIONS:
+                continue
+            # Old CLI datasets have positions but may predate shift vectors.
+            key = (nb["index"], tuple(nb.get("shift") or nb["pos"]))
+            images.setdefault(key, nb)
+    return [images[k] for k in sorted(images)]
+
+
+def polyhedra(model, max_cn=8):
+    """以一次三角剖分绘制每个配位面，保留配位原子和周期像信息。"""
     atoms = model["atoms"]
     m = model["cell_matrix"]
 
@@ -830,9 +902,9 @@ def polyhedra(model, max_cn=8):
         shift = bond.get("shift") or (0, 0, 0)
         opposite = (-shift[0], -shift[1], -shift[2])
         neighbours[bond["i"]].append(
-            (shifted(bond["j"], shift), bond["j"], bool(bond.get("image"))))
+            (shifted(bond["j"], shift), bond["j"], bool(bond.get("image")), tuple(shift)))
         neighbours[bond["j"]].append(
-            (shifted(bond["i"], opposite), bond["i"], bool(bond.get("image"))))
+            (shifted(bond["i"], opposite), bond["i"], bool(bond.get("image")), opposite))
 
     out = []
     for index, atom in enumerate(atoms):
@@ -842,45 +914,12 @@ def polyhedra(model, max_cn=8):
         pts = [e[0] for e in entries]
         if not (3 <= len(pts) <= max_cn):
             continue
-        centre = atom["cart"]
-        faces = []
-        n = len(pts)
-        for i in range(n):
-            for j in range(i + 1, n):
-                for k in range(j + 1, n):
-                    a, b, c = pts[i], pts[j], pts[k]
-                    u = [b[t] - a[t] for t in range(3)]
-                    v = [c[t] - a[t] for t in range(3)]
-                    normal = [u[1] * v[2] - u[2] * v[1],
-                              u[2] * v[0] - u[0] * v[2],
-                              u[0] * v[1] - u[1] * v[0]]
-                    nn = math.sqrt(sum(t * t for t in normal)) or 1.0
-                    normal = [t / nn for t in normal]
-                    d = sum(normal[t] * a[t] for t in range(3))
-                    side = None
-                    ok = True
-                    for idx2 in range(n):
-                        if idx2 in (i, j, k):
-                            continue
-                        val = sum(normal[t] * pts[idx2][t] for t in range(3)) - d
-                        if abs(val) < 1e-6:
-                            continue
-                        s = 1 if val > 0 else -1
-                        if side is None:
-                            side = s
-                        elif side != s:
-                            ok = False
-                            break
-                    if not ok:
-                        continue
-                    # 让法向朝外（远离中心）
-                    if sum(normal[t] * (a[t] - centre[t]) for t in range(3)) < 0:
-                        a, c = c, a
-                    faces.append((a, b, c))
+        edge_masks = []
+        faces = _coordination_faces(pts, atom["cart"], edge_masks)
         if faces:
             out.append({"index": index, "element": atom["element"], "faces": faces,
-                        "cn": len(pts),
-                        "neighbours": [{"pos": e[0], "index": e[1], "image": e[2],
+                        "cn": len(pts), "edge_masks": edge_masks,
+                        "neighbours": [{"pos": e[0], "index": e[1], "image": e[2], "shift": e[3],
                                         "element": atoms[e[1]]["element"]}
                                        for e in entries]})
     return out
@@ -949,17 +988,7 @@ def coordination(model):
 # ---------------------------------------------------------------------------
 # 渲染
 # ---------------------------------------------------------------------------
-def _font(size):
-    fonts_dir = os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts")
-    for name in ("msyh.ttc", "msyh.ttf", "simhei.ttf", "simsun.ttc", "arial.ttf"):
-        try:
-            return ImageFont.truetype(os.path.join(fonts_dir, name), size)
-        except Exception:
-            continue
-    try:
-        return ImageFont.load_default()
-    except Exception:
-        return None
+from workbench.sc_fonts import paper_font as _font, raster_text, raster_width
 
 
 def _rotate(point, yaw, pitch):
@@ -1327,7 +1356,7 @@ def render_structure(path, model, title="", opts=None, return_geometry=False):
     if title_text:
         tx = pad if str(opts.get("title_align", "left")) != "center" else width / 2.0
         anchor = "la" if str(opts.get("title_align", "left")) != "center" else "ma"
-        draw.text((tx, pad + f_size_title * 0.15), title_text, font=f_title,
+        raster_text(draw, (tx, pad + f_size_title * 0.15), title_text, font=f_title,
                   fill=opts.get("title_color") or (238, 242, 248), anchor=anchor)
         boxes["title"] = (round(pad), round(pad), round(width - pad),
                           round(pad + title_band))
@@ -1346,7 +1375,7 @@ def render_structure(path, model, title="", opts=None, return_geometry=False):
         _n = len(_info_lines)
         for _k, _ln in enumerate(_info_lines):
             _iy = height - pad - f_size_note * (1.25 + 1.15 * (_n - 1 - _k))
-            draw.text((pad, _iy), _ln, font=f_note, fill=_icol)
+            raster_text(draw, (pad, _iy), _ln, font=f_note, fill=_icol)
         boxes["info"] = (round(pad), round(height - pad - info_band),
                          round(width - pad), round(height - pad))
 
@@ -1368,10 +1397,10 @@ def render_structure(path, model, title="", opts=None, return_geometry=False):
                            fill=color)
             # 图例文字可改：legend_labels 里给了就用给的（例如 O → 氧），否则默认"元素 数量"
             label = str(custom.get(sym) or "").strip() or ("%s %d" % (sym, counts[sym]))
-            draw.text((lx + f_size_note + 6, yy), label, font=f_note,
+            raster_text(draw, (lx + f_size_note + 6, yy), label, font=f_note,
                       fill=opts.get("legend_color") or (214, 222, 234))
             try:
-                lw = max(lw, draw.textlength(label, font=f_note) + f_size_note + 8)
+                lw = max(lw, raster_width(draw, label, font=f_note) + f_size_note + 8)
             except Exception:
                 lw = max(lw, 9.0 * len(label))
         boxes["legend"] = (round(lx), round(ly), round(lx + lw),
@@ -1479,7 +1508,7 @@ def render_three_views(path, model, titles=None, opts=None, gap=18, label_h=34,
                        outline=(70, 82, 100, 160))
         f_lab = _font(max(12, int(height / 34)))
         label = "%s  ·  横 %s、纵 %s" % (titles[idx], h_label, v_label)
-        draw.text((x0 + 10, y0 + height + 8), label, font=f_lab, fill=(210, 220, 234))
+        raster_text(draw, (x0 + 10, y0 + height + 8), label, font=f_lab, fill=(210, 220, 234))
         panels.append({"axis": axis, "x": x0, "y": y0, "width": width, "height": height,
                        "horizontal": h_label, "vertical": v_label})
 
@@ -1784,7 +1813,7 @@ def render_xrd_match(path, meas, sim, result, title="", opts=None,
     for k in range(5):
         y = plot[1] + k * curve_h / 4.0
         draw.line([plot[0], y, plot[2], y], fill=(38, 44, 56, 150), width=1)
-        draw.text((plot[0] - 8 * su, y), "%d" % int(top * (1 - k / 4.0)),
+        raster_text(draw, (plot[0] - 8 * su, y), "%d" % int(top * (1 - k / 4.0)),
                   font=_font(max(9, int(height / 52))), fill=(140, 148, 162), anchor="rm")
     # 实测曲线
     pts = [(sx(x), sy(y)) for x, y in zip(mx, my) if lo <= x <= hi]
@@ -1814,16 +1843,16 @@ def render_xrd_match(path, meas, sim, result, title="", opts=None,
                   fill=(120, 230, 140, 220), width=max(1, su))
     f_note = _font(max(9, int(height / 50)))
     if title:
-        draw.text((pad, 12 * su), title, font=_font(max(12, int(height / 30))),
+        raster_text(draw, (pad, 12 * su), title, font=_font(max(12, int(height / 30))),
                   fill=(236, 240, 248))
     note = ("r=%.3f · 峰位命中 %d/%d · 零点 %.2f° · 缩放 %.4f · 平均偏差 %s°"
             % (result["r"], result["hit"], result["total"], result["shift"],
                result["scale"],
                "%.3f" % result["mean_delta"] if result["mean_delta"] is not None else "-"))
-    draw.text((pad, H - 20 * su), note, font=f_note, fill=(150, 158, 172))
-    draw.text((plot[0] + 6 * su, plot[1] + 2 * su), "实测", font=f_note,
+    raster_text(draw, (pad, H - 20 * su), note, font=f_note, fill=(150, 158, 172))
+    raster_text(draw, (plot[0] + 6 * su, plot[1] + 2 * su), "实测", font=f_note,
               fill=(90, 170, 255), anchor="la")
-    draw.text((plot[0] + 6 * su, stick_top + 2 * su), "模拟", font=f_note,
+    raster_text(draw, (plot[0] + 6 * su, stick_top + 2 * su), "模拟", font=f_note,
               fill=(255, 170, 70), anchor="la")
     img = img.resize((width, height), Image.LANCZOS)
     if path is not None:
@@ -2087,18 +2116,18 @@ def render_slice(path, sl, title="", opts=None, return_geometry=False):
         y1 = plot[1] + (s + 1) * (plot[3] - plot[1]) / seg
         draw.rectangle([bar_x, y0, bar_x + bar_w, y1 + 1], fill=_cmap_color(t))
     f_note = _font(max(9, int(height / 52)))
-    draw.text((bar_x + bar_w + 4 * scale_up, plot[1]),
+    raster_text(draw, (bar_x + bar_w + 4 * scale_up, plot[1]),
               "%.3g" % sl["max"], font=f_note, fill=(200, 208, 220), anchor="la")
-    draw.text((bar_x + bar_w + 4 * scale_up, plot[3]),
+    raster_text(draw, (bar_x + bar_w + 4 * scale_up, plot[3]),
               "%.3g" % sl["min"], font=f_note, fill=(200, 208, 220), anchor="ls")
     if title:
-        draw.text((pad, 12 * scale_up), title, font=_font(max(12, int(height / 30))),
+        raster_text(draw, (pad, 12 * scale_up), title, font=_font(max(12, int(height / 30))),
                   fill=(232, 238, 246))
     axis_name = "abc"[sl["axis"]]
     note = "切片 ⊥%s 轴 · 第 %d 层 · %s×%s" % (axis_name, sl["index"],
                                              "%.2f" % (sl["u"][-1] - sl["u"][0]),
                                              "%.2f" % (sl["v"][-1] - sl["v"][0]))
-    draw.text((pad, H - 22 * scale_up), note, font=f_note, fill=(150, 158, 172))
+    raster_text(draw, (pad, H - 22 * scale_up), note, font=f_note, fill=(150, 158, 172))
     img = img.resize((width, height), Image.LANCZOS)
     if path is not None:
         os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
@@ -2226,10 +2255,10 @@ def render_isosurface(path, surf, title="", opts=None, return_geometry=False):
         draw.polygon([(p[0], p[1]) for p in screen],
                      fill=color + (255,), outline=(10, 14, 20, 60))
     if title:
-        draw.text((pad, 12 * scale_up), title, font=_font(max(12, int(height / 30))),
+        raster_text(draw, (pad, 12 * scale_up), title, font=_font(max(12, int(height / 30))),
                   fill=(232, 238, 246))
     f_note = _font(max(9, int(height / 52)))
-    draw.text((pad, H - 22 * scale_up),
+    raster_text(draw, (pad, H - 22 * scale_up),
               "等值面 level=%.4g · %d 个三角形" % (surf["level"], surf["count"]),
               font=f_note, fill=(150, 158, 172))
     img = img.resize((width, height), Image.LANCZOS)
@@ -2483,20 +2512,20 @@ def render_morphology(path, morph, title="", opts=None, return_geometry=False):
         if opts.get("label_faces", True) and depth > 0:
             mx = sum(p[0] for p in poly) / len(poly)
             my = sum(p[1] for p in poly) / len(poly)
-            draw.text((mx, my), form_key(face["hkl"]), font=_font(max(9, int(height / 46))),
+            raster_text(draw, (mx, my), form_key(face["hkl"]), font=_font(max(9, int(height / 46))),
                       fill=(16, 20, 28), anchor="mm")
 
     img = img.resize((width, height), Image.LANCZOS)
     draw = ImageDraw.Draw(img, "RGBA")
     if title:
-        draw.text((16, 12), title, font=_font(max(12, int(height / 30))),
+        raster_text(draw, (16, 12), title, font=_font(max(12, int(height / 30))),
                   fill=(238, 242, 248))
     legend_y = height - 16 - 18 * len(order)
     f_note = _font(max(9, int(height / 50)))
     for idx, key in enumerate(order):
         yy = legend_y + idx * 18
         draw.rectangle([16, yy + 3, 30, yy + 14], fill=forms[key])
-        draw.text((36, yy), key, font=f_note, fill=(214, 222, 234))
+        raster_text(draw, (36, yy), key, font=f_note, fill=(214, 222, 234))
     if path is not None:
         os.makedirs(os.path.dirname(os.path.abspath(path)) or ".", exist_ok=True)
         img.save(path)
@@ -2813,13 +2842,13 @@ def render_powder(path, pattern, title="", opts=None):
     for frac in (0, 0.25, 0.5, 0.75, 1.0):
         y = sy(frac * 100.0)
         draw.line([pad_l, y, W - pad_r, y], fill=(228, 231, 236, 255), width=1)
-        draw.text((pad_l - 8 * scale_up, y), "%d" % int(frac * 100), font=f_num,
+        raster_text(draw, (pad_l - 8 * scale_up, y), "%d" % int(frac * 100), font=f_num,
                   fill=(110, 118, 130), anchor="rm")
     xt = [lo + i * (hi - lo) / 8.0 for i in range(9)]
     for v in xt:
         x = sx(v)
         draw.line([x, H - pad_b, x, H - pad_b + 5 * scale_up], fill=(120, 128, 140), width=1)
-        draw.text((x, H - pad_b + 8 * scale_up), "%.0f" % v, font=f_num,
+        raster_text(draw, (x, H - pad_b + 8 * scale_up), "%.0f" % v, font=f_num,
                   fill=(110, 118, 130), anchor="ma")
 
     # 曲线
@@ -2841,13 +2870,13 @@ def render_powder(path, pattern, title="", opts=None):
             bump += 1
             ly -= 15 * scale_up
         placed.append((x, ly))
-        draw.text((x, ly), label, font=f_lab, fill=(120, 60, 60), anchor="mb")
+        raster_text(draw, (x, ly), label, font=f_lab, fill=(120, 60, 60), anchor="mb")
 
     if title:
-        draw.text((pad_l, 14 * scale_up), title, font=f_title, fill=(30, 34, 40))
+        raster_text(draw, (pad_l, 14 * scale_up), title, font=f_title, fill=(30, 34, 40))
     note = "Cu Kα %.4f Å · 2θ %.0f–%.0f° · 相对强度（峰位交叉验证用，非 Rietveld 精修）" % (
         pattern["wavelength"], lo, hi)
-    draw.text((pad_l, H - 22 * scale_up), note, font=f_lab, fill=(120, 128, 140))
+    raster_text(draw, (pad_l, H - 22 * scale_up), note, font=f_lab, fill=(120, 128, 140))
 
     img = img.resize((width, height), Image.LANCZOS)
     if path is not None:

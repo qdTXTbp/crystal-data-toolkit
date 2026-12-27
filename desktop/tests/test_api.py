@@ -273,7 +273,7 @@ check("报告落盘", os.path.isfile(rp) and jr.get("bytes", 0) > 5000, rp.split
 check("报告是 HTML", rp.endswith(".html"))
 _html = io.open(rp, encoding="utf-8").read() if os.path.isfile(rp) else ""
 check("图已内嵌", "data:image/png;base64," in _html)
-check("含峰表", "峰表" in _html and "半高宽" in _html)
+check("含峰表", "峰表" in _html and "半高全宽" in _html)
 
 print("=== /api/mineral | /api/tool ===")
 _st, mb, _ = get("/api/mineral?q=" + urllib.parse.quote("石英"))

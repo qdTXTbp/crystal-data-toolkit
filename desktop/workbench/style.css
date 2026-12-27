@@ -1,4 +1,7 @@
-:root{color-scheme:light;--bg:#edf3f1;--paper:#fff;--ink:#152c2b;--muted:#536965;--line:#d1ded9;--accent:#0a6658;--pale:#e4f3ed;--font:"Segoe UI","Microsoft YaHei UI",system-ui,sans-serif}
+@font-face{font-family:"Crystal Sans SC";font-style:normal;font-weight:400;font-display:swap;src:url("/fonts/CrystalSansSC-Regular.ttf") format("truetype")}
+@font-face{font-family:"Crystal Sans SC";font-style:normal;font-weight:600;font-display:swap;src:url("/fonts/CrystalSansSC-SemiBold.ttf") format("truetype")}
+@font-face{font-family:"Crystal Sans SC";font-style:normal;font-weight:700;font-display:swap;src:url("/fonts/CrystalSansSC-Bold.ttf") format("truetype")}
+:root{color-scheme:light;--bg:#f0f5fc;--paper:#fff;--ink:#132748;--muted:#425878;--line:#d9e3f1;--accent:#1758d1;--pale:#e5efff;--font:"Crystal Sans SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei UI","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.55 var(--font)}
 button,input,select{font:inherit;color:inherit}
@@ -7,8 +10,8 @@ button{cursor:pointer}
 button:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
 button:disabled{opacity:.55;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:white}
-button.primary:hover:not(:disabled){background:#084b43;color:white}
-:focus-visible{outline:2px solid #098e79;outline-offset:2px}
+button.primary:hover:not(:disabled){background:#17499d;color:white}
+:focus-visible{outline:2px solid #2166d8;outline-offset:2px}
 [hidden]{display:none!important}
 h1,h2,h3,p{margin:0}
 h1{font-size:20px;font-weight:650;letter-spacing:.025em}
@@ -19,7 +22,7 @@ p{color:var(--muted)}
 .top h1{margin-right:auto}
 .top select{max-width:230px}
 .layout{display:grid;grid-template-columns:265px minmax(0,1fr);min-height:calc(100vh - 66px)}
-.sidebar{border-right:1px solid var(--line);background:#f8fbf9;padding:16px;min-width:0}
+.sidebar{border-right:1px solid var(--line);background:#f8fbff;padding:16px;min-width:0}
 .side-heading,.workspace-header,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .side-heading{margin:5px 0 10px}
 .side-heading button{font-size:12px;min-height:31px;padding:4px 8px}
@@ -30,9 +33,9 @@ nav{display:grid;gap:5px;margin-bottom:18px;max-height:36vh;overflow:auto}
 nav:empty{display:none}
 nav button{text-align:left;width:100%;min-width:0;overflow-wrap:anywhere}
 nav button small{display:block;color:var(--muted)}
-nav button[aria-current=true]{background:var(--pale);border-color:#83b6aa}
+nav button[aria-current=true]{background:var(--pale);border-color:#9bbbf2}
 .workspace{padding:20px clamp(14px,3vw,36px);min-width:0}
-#status{background:#e1efe9;border:1px solid #b8d5ca;border-radius:7px;padding:10px 14px;margin-bottom:14px;white-space:pre-wrap}
+#status{background:#eef5ff;border:1px solid #c9daf6;border-radius:7px;padding:10px 14px;margin-bottom:14px;white-space:pre-wrap}
 #status[data-error=true]{background:#fff2e6;border-color:#e5b28c;color:#713514}
 .empty{padding:clamp(25px,7vw,85px) 24px;text-align:center;background:var(--paper);border:1px solid var(--line);border-radius:8px;margin-top:20px}
 .empty h2{font-size:25px;margin-bottom:8px}
@@ -50,11 +53,11 @@ iframe{display:block;width:100%;height:clamp(320px,58vh,650px);border:0;border-r
 .table-wrap{overflow:auto;max-height:420px;margin-top:10px}
 table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{padding:7px 9px;text-align:left;border-bottom:1px solid var(--line);overflow-wrap:anywhere;max-width:440px}
-th{position:sticky;top:0;background:#eaf3ee}
+th{position:sticky;top:0;background:#eaf2ff}
 .params{margin:12px 0;color:var(--muted)}
 .params pre{white-space:pre-wrap;overflow-wrap:anywhere}
 dialog{border:1px solid var(--line);border-radius:10px;width:min(390px,90vw);padding:22px;color:var(--ink)}
-dialog::backdrop{background:#132a2877}
+dialog::backdrop{background:#13274877}
 dialog form{display:grid;gap:12px}
 dialog .actions{justify-content:flex-end}
 @media(max-width:760px){

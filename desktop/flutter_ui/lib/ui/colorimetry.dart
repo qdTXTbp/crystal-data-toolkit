@@ -1,10 +1,48 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'scientific_labels.dart';
 import 'sample_browser.dart';
 
 const colorOp = 'colorimetry';
 const colorPath = '/api/desktop/gemology/colorimetry';
+
+/// Keep the two XYZ triples, chromaticity and Lab values in the same order
+/// in the preview and the archived result. Full precision is selectable.
+class ColorCoordinates extends StatelessWidget {
+  const ColorCoordinates({super.key, required this.rows});
+  final List rows;
+  static const _keys = ['X', 'Y', 'Z', 'x', 'y', 'L*', 'a*', 'b*'];
+
+  @override
+  Widget build(BuildContext context) {
+    if (rows.isEmpty || rows.any((r) =>
+        r is! Map || r['对象']==null || !_keys.every(r.containsKey))) {
+      return RecordTable(rows: rows);
+    }
+    final c = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment:CrossAxisAlignment.stretch, children:[
+      for(final r in rows)
+        Container(
+          margin:const EdgeInsets.only(top:6),
+          padding:const EdgeInsets.all(10),
+          decoration:BoxDecoration(border:Border.all(color:c.outlineVariant),
+              borderRadius: BorderRadius.circular(8)),
+          child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+            Text(r['对象'].toString(),style:Theme.of(context).textTheme.titleSmall),
+            Wrap(spacing:16,runSpacing:6,children:[
+              for(final k in _keys)
+                Tooltip(message:r[k]?.toString()??'—', child:
+                  SelectableText('$k  ${r[k] is num ? r[k].toStringAsPrecision(6) : r[k]??'—'}')),
+            ]),
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero, dense:true, title:const Text('完整数值'),
+              children:[SelectableText(_keys.map((k)=>'$k\t${r[k]??'—'}').join('\n'))]),
+          ]),
+        )
+    ]);
+  }
+}
 
 class ColorimetryDialog extends StatefulWidget {
   const ColorimetryDialog(
@@ -67,6 +105,8 @@ class _ColorimetryState extends State<ColorimetryDialog> {
         Wrap(spacing: 20, runSpacing: 4, children: [
           SelectableText('样品 Y = ${show(sample?["Y"])}'),
           SelectableText('白点 Yₙ = ${show(white?["Y"])}'),
+          if(sample?['x']!=null&&sample?['y']!=null)
+            SelectableText('色度坐标　x ${show(sample?["x"])}　y ${show(sample?["y"])}'),
         ]),
         SelectableText(
             'CIE Lab · 光源 ${params["illuminant"]} · 观察者 ${params["observer"]}°'
@@ -179,6 +219,8 @@ class _ColorimetryState extends State<ColorimetryDialog> {
                               style: Theme.of(context).textTheme.titleMedium),
                           const Text(
                               '使用原始透过率。参比白取同一光源下的完全透射体，光程按本次测量记录，不换算厚度。'),
+                          if(meta['conditions']?['intensity_unit'] case final String u when {'fraction','percent','%t'}.contains(u.trim().toLowerCase()))
+                            Text('原件记录 · ${signalUnitLabel(u,false)}，请核对透过率单位。'),
                           const SizedBox(height: 16),
                           Wrap(spacing: 14, runSpacing: 14, children: [
                             menu(
@@ -242,8 +284,7 @@ class _ColorimetryState extends State<ColorimetryDialog> {
                           if (stale && !busy) const Text('条件已变更，请重新核对并预览色度。'),
                           if (data != null) ...[
                             _summary(data),
-                            RecordTable(
-                                key: ObjectKey(data), rows: data['rows']),
+                          ColorCoordinates(key: ObjectKey(data), rows: data['rows']),
                             if (preview!['plot'] != null)
                               Center(
                                   child: Image.memory(

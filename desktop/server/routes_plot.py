@@ -43,14 +43,14 @@ def structure(q):
                               cluster=str(q.get("cluster", [""])[0]),
                               shells=_int(q, "shells", 1),
                               yaw=_float(q, "yaw", 24.0),
-                              pitch=_float(q, "pitch", 16.0))[0]
+                              pitch=_float(q, "pitch", 16.0), query=q)[0]
     view = {}
     for k in ("yaw", "pitch", "zoom", "pan_x", "pan_y"):
         v = _float(q, k)
         if v is not None:
             view[k] = v
     out = structure_png(_int(q, "w", 900), _int(q, "h", 700), meta=meta,
-                        view=view or None)
+                        view=view or None, query=q)
     if meta:
         return out
     data, _name = out

@@ -1,4 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+
+/// Windows may be using another CJK locale. Match the user's application
+/// language in every isolate, including Material, Cupertino and text editing.
+abstract final class DesktopLocale {
+  static const chinese = Locale('zh', 'CN');
+  static const english = Locale('en', 'US');
+  static const supported = [chinese, english];
+  static const delegates = GlobalMaterialLocalizations.delegates;
+  static Locale resolve(bool en) => en ? english : chinese;
+}
 
 /// Desktop surfaces and controls. Publication palettes are configured separately.
 class Tok {
@@ -61,7 +72,11 @@ class Dim {
   static const double right = 314;
   static const double bottom = 168;
   static const double status = 22;
-  static const String font = 'Microsoft YaHei UI';
+  static const String font = 'Crystal Sans SC';
+  static const String printFont = 'Crystal Serif SC';
+  static const fallback = [
+    'Microsoft YaHei UI', 'Cambria Math', 'Segoe UI Symbol', 'Segoe UI'
+  ];
 }
 
 ThemeData buildTheme(Tok t, Brightness b) {
@@ -100,7 +115,7 @@ ThemeData buildTheme(Tok t, Brightness b) {
   );
   final base =
       ThemeData(useMaterial3: true, colorScheme: scheme, fontFamily: Dim.font,
-        fontFamilyFallback: const ['Segoe UI', 'Segoe UI Symbol', 'Cambria Math']);
+        fontFamilyFallback: Dim.fallback);
   final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(8));
   OutlineInputBorder border(Color color, [double width = 1]) =>
       OutlineInputBorder(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 import '../api.dart';
 import 'tool_drafts.dart';
 
@@ -715,6 +716,108 @@ class _MicroscopyState extends State<MicroscopyDialog> {
   }
 }
 
+/// Geometry shared by the main canvas and the separate measurement window.
+/// All offsets are in display pixels. Measurement data remain in source pixels.
+class MicroAnnotations {
+  MicroAnnotations(this.size);
+  final Size size;
+  final _marks = <(Offset, String, Color, Offset)>[];
+  final _angles = <Offset>[];
+
+  void add(Path path, List<Offset> points, String title, Color color,
+      {required String kind}) {
+    final angle = kind == 'angle';
+    var vertex = angle && points.length >= 2 ? points[1] : points.first;
+    var side = const Offset(1, -1);
+    if (kind == 'length' && points.length == 2) {
+      // Endpoints often also carry angle markers. Label the middle of the line.
+      final delta = points.last - points.first;
+      final middle = points.first + delta / 2;
+      if (size.contains(middle)) vertex = middle;
+      if (delta.dx * delta.dy < 0) side = const Offset(1, 1);
+    }
+    if (angle && points.length == 3) {
+      final a = points.first - vertex;
+      final b = points.last - vertex;
+      final start = a.direction;
+      final sweep = (b.direction - start + math.pi) % (2 * math.pi) - math.pi;
+      final rank = _angles.where((v) => (v - vertex).distance < 3).length;
+      _angles.add(vertex);
+      final radius = math.min(15.0, .27 * math.min(a.distance, b.distance)) *
+          (1 + .45 * math.min(rank, 3));
+      if (radius > 1) {
+        path.addArc(
+            Rect.fromCircle(center: vertex, radius: radius), start, sweep);
+      }
+      // Put the label on the outside of the smaller angle.
+      side = -Offset.fromDirection(start + sweep / 2);
+    }
+    if (title.isNotEmpty && size.contains(vertex)) {
+      _marks.add((vertex, title, color, side));
+    }
+  }
+
+  Rect _place(Offset point, Size label, Offset side, List<Rect> used) {
+    final x = side.dx < 0 ? -1.0 : 1.0;
+    final y = side.dy < 0 ? -1.0 : 1.0;
+    final frame = (Offset.zero & size).deflate(4);
+    final first = point + Offset(7, -label.height - 7);
+    final fallback = Offset(
+        first.dx
+            .clamp(4.0, math.max(4.0, frame.right - label.width))
+            .toDouble(),
+        first.dy
+            .clamp(4.0, math.max(4.0, frame.bottom - label.height))
+            .toDouble());
+    for (var row = 0; row <= used.length; row++) {
+      for (final sx in [x, -x]) {
+        for (final sy in [y, -y]) {
+          final box = Rect.fromLTWH(
+              point.dx + sx * 7 - (sx < 0 ? label.width : 0),
+              point.dy +
+                  sy * (7 + row * (label.height + 8)) -
+                  (sy < 0 ? label.height : 0),
+              label.width,
+              label.height);
+          if (frame.contains(box.topLeft) &&
+              frame.contains(box.bottomRight) &&
+              !used.any(box.inflate(7).overlaps)) {
+            return box;
+          }
+        }
+      }
+    }
+    return fallback & label;
+  }
+
+  // Paint labels after all outlines so later traces cannot obscure the text.
+  void paint(Canvas canvas) {
+    final used = <Rect>[];
+    for (final (point, title, color, side) in _marks) {
+      final label = TextPainter(
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+          ellipsis: '…',
+          text: TextSpan(
+              text: title,
+              style: TextStyle(
+                  fontFamily: Dim.font,
+                  fontFamilyFallback: Dim.fallback,
+                  fontSize: 12,
+                  color: color,
+                  fontWeight: FontWeight.w600)));
+      label.layout(maxWidth: math.max(10, math.min(190, size.width - 20)));
+      final box = _place(point, label.size, side, used);
+      used.add(box);
+      canvas.drawRRect(
+          RRect.fromRectAndRadius(box.inflate(3), const Radius.circular(3)),
+          Paint()..color = const Color(0xd30c1525));
+      label.paint(canvas, box.topLeft);
+      label.dispose();
+    }
+  }
+}
+
 class _Overlay extends CustomPainter {
   _Overlay(this.scale, this.zoom, this.bar, this.objects, this.pending,
       this.tool, this.editing, this.names);
@@ -727,11 +830,14 @@ class _Overlay extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
+    canvas.save();
     canvas.scale(1 / zoom);
-    void show(List<Offset> points, String title, Color color, bool closed) {
+    final annotations = MicroAnnotations(size * zoom);
+    void show(List<Offset> points, String title, Color color, String kind) {
       if (points.isEmpty) return;
       final ps = points.map((p) => p * (scale * zoom)).toList();
-      final path = Path()..addPolygon(ps, closed);
+      final path = Path()..addPolygon(ps, kind == 'area' && ps.length >= 3);
+      annotations.add(path, ps, title, color, kind: kind);
       final pen = Paint()
         ..style = PaintingStyle.stroke
         ..strokeCap = StrokeCap.round;
@@ -749,32 +855,18 @@ class _Overlay extends CustomPainter {
         canvas.drawCircle(p, 3.8, Paint()..color = Colors.black);
         canvas.drawCircle(p, 2.4, Paint()..color = color);
       }
-      final tp = TextPainter(
-          text: TextSpan(
-              text: title,
-              style: TextStyle(
-                  fontSize: 13,
-                  color: color,
-                  fontWeight: FontWeight.bold,
-                  backgroundColor: Colors.black87)),
-          textDirection: TextDirection.ltr)
-        ..layout();
-      tp.paint(
-          canvas,
-          ps.first +
-              Offset(ps.first.dx > size.width * zoom / 2 ? -tp.width - 6 : 6,
-                  ps.first.dy > size.height * zoom / 2 ? -tp.height - 4 : 4));
-      tp.dispose();
     }
 
-    show(bar, ' ${names['scale']} ', Colors.white, false);
+    show(bar, names['scale']!, Colors.white, 'scale');
     for (final pair in objects.asMap().entries) {
-      if (pair.key != editing)
-        show(_MicroscopyState.decode(pair.value['points']), ' ${pair.key + 1} ',
-            const Color(0xff65D9FF), pair.value['kind'] == 'area');
+      if (pair.key != editing) {
+        show(_MicroscopyState.decode(pair.value['points']), '${pair.key + 1}',
+            const Color(0xff65D9FF), pair.value['kind'] as String);
+      }
     }
-    show(pending, ' ${names[tool]} ', const Color(0xffffdf75),
-        tool == 'area' && pending.length >= 3);
+    show(pending, names[tool]!, const Color(0xffffdf75), tool);
+    annotations.paint(canvas);
+    canvas.restore();
   }
 
   @override

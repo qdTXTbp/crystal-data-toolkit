@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../api.dart';
+import 'command_icons.dart';
+import 'coordination_centre.dart';
 import 'crystal_snapshot.dart';
 import 'crystal_measure.dart';
 import 'crystalwalk_view.dart';
@@ -17,17 +19,25 @@ String _fixed(Object? n, int decimals) =>
     n is num && n.isFinite ? n.toStringAsFixed(decimals) : '—';
 
 String _element(StructGeometry model, int i) =>
-    '${model.atoms[i].element} #${i + 1}';
+    model.isImage(i) ? model.imageAt(i).label : '${model.atoms[i].element} #${i + 1}';
 
 class CrystalParameters extends StatelessWidget {
-  const CrystalParameters({super.key, required this.model, required this.tok});
+  const CrystalParameters(
+      {super.key,
+      required this.model,
+      required this.tok,
+      this.english = false});
   final StructGeometry model;
   final Tok tok;
+  final bool english;
+  String tr(String zh, String en) => english ? en : zh;
 
   @override
   Widget build(BuildContext context) {
     final cell = model.cell;
-    if (cell == null) return Text('当前模型没有有效的晶胞参数。', style: _ink(tok.dim));
+    if (cell == null)
+      return Text(tr('当前模型没有有效的晶胞参数。', 'No valid unit cell data.'),
+          style: _ink(tok.dim));
     final data = cell.summary;
     final parameters = cell.parameters;
     final sg = data['symmetry']?['sg']?.toString().trim() ?? '';
@@ -38,7 +48,8 @@ class CrystalParameters extends StatelessWidget {
     Widget line(String key, String value) => Padding(
         padding: const EdgeInsets.only(top: 5),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          SizedBox(width: 80, child: Text(key, style: _ink(tok.dim))),
+          SizedBox(
+              width: english ? 88 : 76, child: Text(key, style: _ink(tok.dim))),
           Expanded(
               child: SelectableText(value, style: _ink(tok.text, bold: true))),
         ]));
@@ -77,25 +88,35 @@ class CrystalParameters extends StatelessWidget {
                       ])),
               ])
           ])),
-      if (volume is num && volume > 0) line('晶胞体积', '${_fixed(volume, 3)} Å³'),
-      if (repeats is List) line('超胞倍率', repeats.join(' × ')),
+      if (volume is num && volume > 0)
+        line(tr('晶胞体积', 'Volume'), '${_fixed(volume, 3)} Å³'),
+      if (repeats is List) line(tr('超胞倍率', 'Repeats'), repeats.join(' × ')),
       line(
-          '源空间群',
+          tr('源空间群', 'Space group'),
           [
             if (sg.isNotEmpty) sg,
             if (it != null && it != 0) 'No. $it',
-            if (sg.isEmpty && (it == null || it == 0)) '未提供'
+            if (sg.isEmpty && (it == null || it == 0)) tr('未提供', 'Unknown')
           ].join('  ')),
-      if (formula.isNotEmpty) line('源化学式', formula),
-      line('当前模型', '${model.atoms.length} 原子 · ${model.bonds.length} 条胞内键'),
+      if (formula.isNotEmpty) line(tr('源化学式', 'Formula'), formula),
+      line(
+          tr('当前模型', 'Model'),
+          tr('${model.atoms.length} 原子 · ${model.bonds.length} 条胞内键',
+              '${model.atoms.length} atoms · ${model.bonds.length} in-cell bonds')),
       if ((data['mixed_count'] ?? 0) > 0)
-        line('混占位点', '${data["mixed_count"]} 个，显示代表原子'),
+        line(
+            tr('混占位点', 'Mixed sites'),
+            tr('${data["mixed_count"]} 个，显示代表原子',
+                '${data["mixed_count"]} · Representative atoms shown')),
     ]);
   }
 }
 
 class _PickedSites extends StatelessWidget {
-  const _PickedSites(this.tok, this.model, this.sites, this.measure);
+  const _PickedSites(
+      this.tok, this.model, this.sites, this.measure, this.english);
+  final bool english;
+  String tr(String zh, String en) => english ? en : zh;
   final Tok tok;
   final StructGeometry model;
   final List<Map<String, dynamic>> sites;
@@ -105,14 +126,21 @@ class _PickedSites extends StatelessWidget {
   Widget build(BuildContext context) {
     final order = measure.order;
     final result = measure.result;
-    final current = order.isEmpty ? null : sites[order.last];
-    final frac = current?['frac'];
+    final image = order.isNotEmpty && model.isImage(order.last)
+        ? model.imageAt(order.last) : null;
+    final index = image?.source ?? order.lastOrNull;
+    final current = index == null || index >= sites.length ? null : sites[index];
+    final frac = image?.fraction ?? current?['frac'];
     final alts = current?['alternatives'];
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text('点选测量', style: _ink(tok.text, bold: true, size: 14)),
+      Text(tr('点选测量', 'Measurements'),
+          style: _ink(tok.text, bold: true, size: 14)),
       const SizedBox(height: 7),
       if (order.isEmpty)
-        Text('在图上依次点击原子。第二点是夹角的顶点，再次点击已选原子可移除。', style: _ink(tok.dim)),
+        Text(
+            tr('按顺序点选原子。夹角顶点为 2，有向二面角绕 2–3 轴。再点已选原子可移除。',
+                'Click atoms in order. The angle is at 2 and the signed dihedral is about 2–3. Click a selected atom to remove it.'),
+            style: _ink(tok.dim)),
       if (order.isNotEmpty)
         SelectableText(
             [
@@ -120,13 +148,23 @@ class _PickedSites extends StatelessWidget {
                 '${i + 1}  ${_element(model, order[i])}'
             ].join('   →   '),
             style: _ink(tok.accent, bold: true)),
-      if (order.length == 1) Text('再选一个原子测距', style: _ink(tok.dim)),
+      if (order.length == 1)
+        Text(tr('选择终点 2 测距', 'Pick endpoint 2 for distance'),
+            style: _ink(tok.dim)),
       if (order.length >= 2) ...[
         const SizedBox(height: 6),
-        SelectableText(measure.message.replaceAll('    ', '\n'),
+        SelectableText(measure.describe(english).replaceAll('    ', '\n'),
             style: _ink(tok.text, bold: true, size: 13)),
-        if (order.length == 2)
-          Text('点第三个原子，测量以 2 为顶点的夹角', style: _ink(tok.dim)),
+        if (result != null)
+          Text(
+              switch (order.length) {
+                2 => tr('选第 3 点，测量以 2 为顶点的夹角', 'Pick 3 for the angle at 2'),
+                3 => tr('选第 4 点，测量绕 2–3 轴的有向二面角',
+                    'Pick 4 for the signed dihedral about 2–3'),
+                _ => tr('选新原子开始下一组，再点已选原子可移除。',
+                    'Pick a new atom to restart or click a selected atom to remove it.'),
+              },
+              style: _ink(tok.dim)),
         if (order.length >= 3 && result != null)
           SelectableText(
               [
@@ -137,23 +175,32 @@ class _PickedSites extends StatelessWidget {
               style: _ink(tok.dim)),
       ],
       const SizedBox(height: 6),
-      Text('测量当前显示的位点，不自动换成相邻晶胞的最近原子。', style: _ink(tok.dim2, size: 11)),
+      Text(
+          model.periodic.isNotEmpty
+              ? tr('多面体中的白环为周期像，可直接测量。方括号内为相对原位点的晶胞平移量。',
+                  'White rings mark measurable periodic images. Brackets give translations in unit cells.')
+              : tr('按所选位点的三维坐标计算，跨边界测量请先扩胞。',
+                  'Uses the selected 3D positions. Expand the cell to measure across boundaries.'),
+          style: _ink(tok.dim2, size: 11)),
       if (current != null) ...[
         const SizedBox(height: 12),
-        Text('位点 · ${_element(model, order.last)}   ${current["label"] ?? ""}',
+        Text(
+            '${tr("位点", "Site")} · ${_element(model, order.last)}   ${current["label"] ?? ""}',
             style: _ink(tok.text, bold: true)),
         if (frac is List)
-          SelectableText('分数坐标  ${frac.map((x) => _fixed(x, 5)).join("   ")}',
+          SelectableText(
+              '${tr("分数坐标", "Fractional")}  ${frac.map((x) => _fixed(x, 5)).join("   ")}',
               style: _ink(tok.dim)),
         if (current['occupancy'] != null)
-          SelectableText('占位度  ${current["occupancy"]}', style: _ink(tok.dim)),
+          SelectableText('${tr("占位率", "Occupancy")}  ${current["occupancy"]}',
+              style: _ink(tok.dim)),
         if (current['symmetry_op'] != null)
           SelectableText(
-              '源位点  ${current["source_site"] ?? "—"}    对称操作  ${current["symmetry_op"]}',
+              '${tr("源位点", "Source site")}  ${current["source_site"] ?? "—"}    ${tr("对称操作", "Symmetry")}  ${current["symmetry_op"]}',
               style: _ink(tok.dim)),
         if (alts is List && alts.isNotEmpty)
           SelectableText(
-              '其他组分及占位度  ${alts.map((e) => e is List && e.length == 2 ? "${e[0]} ${e[1]}" : e).join(" · ")}',
+              '${tr("其他组分及占位率", "Other species and occupancies")}  ${alts.map((e) => e is List && e.length == 2 ? "${e[0]} ${e[1]}" : e).join(" · ")}',
               style: _ink(tok.dim)),
       ],
     ]);
@@ -173,7 +220,11 @@ class CrystalViewer extends StatefulWidget {
       required this.onPick,
       required this.onClear,
       required this.exeDir,
+      this.onExportPanels,
+      this.markImageExport = true,
+      this.english = false,
       this.error});
+  final bool english;
   final Tok tok;
   final String? name;
   final StructGeometry? model;
@@ -182,6 +233,8 @@ class CrystalViewer extends StatefulWidget {
   final ValueChanged<int> onPick;
   final VoidCallback onClear;
   final String exeDir;
+  final Future<String> Function(int centre)? onExportPanels;
+  final bool markImageExport;
   final String? error;
 
   @override
@@ -189,22 +242,44 @@ class CrystalViewer extends StatefulWidget {
 }
 
 class _CrystalViewerState extends State<CrystalViewer> {
-  final Camera3 camera = Camera3();
+  final camera = InteractiveCamera3();
+  String tr(String zh, String en) => widget.english ? en : zh;
   StructStyle style = StructStyle.ballStick;
-  final _viewport=GlobalKey();
-  bool _saving=false;
-  Future<void> _saveView()async{
-    if(_saving)return;
-    _saving=true;
+  final _viewport = GlobalKey();
+  bool _saving = false;
+  Future<void> _saveView({bool panels = false}) async {
+    if (_saving) return;
+    setState(() => _saving = true);
     String message;
-    try{
-      final path=await ToolDraftScope.whileBusy(context,()=>saveCrystalSnapshot(_viewport));
-      message='当前视角已保存 · $path';
-    }catch(e){
-      message=exportFailure(e,'导出失败，请重新选位置 · ');
-    }finally{_saving=false;}
-    if(mounted)ScaffoldMessenger.of(context)..hideCurrentSnackBar()..showSnackBar(SnackBar(content:Text(message)));
+    try {
+      final path = await ToolDraftScope.whileBusy<String?>(context, () async {
+        if (!panels) return saveCrystalSnapshot(_viewport);
+        final model = widget.model!;
+        final target = await chooseCoordinationCentre(
+            context, model, widget.sites, ruler.order, tr);
+        if (!mounted || target == null) return null;
+        if (!identical(widget.model, model)) {
+          throw FormatException(tr('结构已更改，请重新选择配位中心。',
+              'Structure changed. Choose a centre again.'));
+        }
+        return widget.onExportPanels!(target.centre);
+      });
+      if (path == null) return;
+      final label = panels
+          ? tr('配位对照图已保存', 'Coordination panels saved')
+          : tr('当前视角已保存', 'View saved');
+      message = '$label · $path';
+    } catch (e) {
+      message = exportFailure(e, tr('导出失败 · ', 'Export failed · '));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    if (mounted)
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(content: Text(message)));
   }
+
   bool cell = true, axes = true, compactDetails = false;
   Tok get t => widget.tok;
   CrystalMeasure get ruler => widget.measure;
@@ -229,6 +304,11 @@ class _CrystalViewerState extends State<CrystalViewer> {
         data['viewId'] != model.viewId ||
         data['atomCount'] != model.atoms.length) return;
     final yaw = data['yaw'], pitch = data['pitch'], zoom = data['zoom'];
+    // Older v1 drafts have no pan state. A malformed offset must not move
+    // the model off-screen or turn into a non-finite coordinate.
+    final roll = data.containsKey('roll') ? data['roll'] : 0;
+    final panX = data.containsKey('panX') ? data['panX'] : 0;
+    final panY = data.containsKey('panY') ? data['panY'] : 0;
     final order = data['order'];
     final mode = StructStyle.values.asNameMap()[data['style']];
     if (yaw is! num ||
@@ -236,28 +316,44 @@ class _CrystalViewerState extends State<CrystalViewer> {
         pitch is! num ||
         !pitch.isFinite ||
         pitch.abs() > 1.570796327 ||
+        roll is! num || !roll.isFinite || roll.abs() > 3.141592654 ||
         zoom is! num ||
         !zoom.isFinite ||
         zoom < .25 ||
         zoom > 6 ||
+        panX is! num ||
+        !panX.isFinite ||
+        panX.abs() > 1 ||
+        panY is! num ||
+        !panY.isFinite ||
+        panY.abs() > 1 ||
+        (data.containsKey('panMode') && data['panMode'] is! bool) ||
         mode == null ||
         (mode == StructStyle.polyhedra && model.polys.isEmpty) ||
         data['cell'] is! bool ||
         data['axes'] is! bool ||
         data['compactDetails'] is! bool ||
+        (data.containsKey('perspective') && data['perspective'] is! bool) ||
         order is! List ||
         order.length > 4 ||
         order.any((i) =>
             i is! int ||
             i < 0 ||
-            i >= model.atoms.length ||
-            i >= widget.sites.length) ||
+            i >= model.pointCount ||
+            (model.isImage(i)
+                ? mode != StructStyle.polyhedra || model.imageAt(i).source >= widget.sites.length
+                : i >= widget.sites.length)) ||
         order.toSet().length != order.length) return;
 
     camera
       ..yaw = yaw.toDouble()
       ..pitch = pitch.toDouble()
-      ..zoom = zoom.toDouble();
+      ..roll = roll.toDouble()
+      ..zoom = zoom.toDouble()
+      ..panX = panX.toDouble()
+      ..panY = panY.toDouble()
+      ..panMode = data['panMode'] == true
+      ..perspective = data['perspective'] == true;
     style = mode;
     cell = data['cell'];
     axes = data['axes'];
@@ -285,7 +381,12 @@ class _CrystalViewerState extends State<CrystalViewer> {
       'atomCount': model.atoms.length,
       'yaw': camera.yaw,
       'pitch': camera.pitch,
+      if (camera.roll != 0) 'roll': camera.roll,
       'zoom': camera.zoom,
+      'panX': camera.panX,
+      'panY': camera.panY,
+      'panMode': camera.panMode,
+      'perspective': camera.perspective,
       'style': style.name,
       'cell': cell,
       'axes': axes,
@@ -319,69 +420,162 @@ class _CrystalViewerState extends State<CrystalViewer> {
                       padding: const EdgeInsets.only(left: 14),
                       child: Row(children: [
                         Expanded(
-                            child: Text('CrystalWalk · 空白晶格设计（不载入当前 CIF）',
+                            child: Text(
+                                tr('CrystalWalk · 空白晶格设计（不载入当前 CIF）',
+                                    'CrystalWalk · Blank lattice (current CIF excluded)'),
                                 style: _ink(t.text, bold: true))),
                         IconButton(
                             onPressed: () => Navigator.pop(c),
-                            tooltip: '关闭设计器',
+                            tooltip: tr('关闭设计器', 'Close designer'),
                             icon: const Icon(Icons.close, size: 19)),
                       ])),
                   Expanded(child: CrystalWalkView(exeDir: widget.exeDir)),
                 ]))));
   }
 
-  Widget _toggle(String text, bool active, VoidCallback action, {String? tip}) {
+  Widget _panels(StructGeometry model, bool compact) {
+    final centres = model.polys.any((p) => p.centre >= 0 &&
+        p.centre < model.atoms.length && p.faces.isNotEmpty);
+    final label = tr('配位对照 A/B', 'A/B panels');
+    final mark = model.periodic.isEmpty ? '' : widget.markImageExport
+        ? tr(' · 标示周期像', ' · Periodic images marked')
+        : tr(' · 不标示周期像', ' · No periodic markers');
+    final tip = !centres
+        ? tr('没有配位多面体。请核对成键或另存当前视角。',
+            'No polyhedra. Check bonds or save the current view.')
+        : tr('正交出图 · A 局部配位 · B 整体结构$mark',
+            'Orthographic output · A Local coordination · B Full structure$mark');
+    final action = !centres || _saving ? null : () => _saveView(panels: true);
+    final icon = commandIcon('quick.panels');
+    const key = Key('viewer-coordination');
+    return compact
+        ? IconButton(key: key, onPressed: action, tooltip: '$label · $tip',
+            icon: Icon(icon, size: 19))
+        : _toggle(label, false, action, icon: icon, tip: tip, key: key);
+  }
+
+  Widget _toggle(String text, bool active, VoidCallback? action,
+      {String? tip, IconData? icon, Key? key}) {
     final button = TextButton(
+        key: key,
         style: TextButton.styleFrom(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            minimumSize: const Size(32, 31),
+            padding: const EdgeInsets.symmetric(horizontal: 7),
+            minimumSize: const Size(32, 32),
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             foregroundColor: active ? t.accent : t.dim,
             backgroundColor: active ? t.accentBg : null,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
         onPressed: action,
-        child: Text(text,
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)));
-    return tip == null ? button : Tooltip(message: tip, child: button);
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (icon != null) ...[Icon(icon, size: 17), const SizedBox(width: 5)],
+          Flexible(
+              child: Text(text,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600))),
+        ]));
+    return Semantics(
+        selected: active,
+        child: tip == null ? button : Tooltip(message: tip, child: button));
   }
 
   Widget _tools(StructGeometry model, bool compact) {
     final lattice = model.cell;
     final hasAxes = lattice != null && lattice.corners.isNotEmpty;
+    final details = compact && compactDetails;
     return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 7),
+        alignment: details ? Alignment.centerRight : Alignment.centerLeft,
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
         decoration: BoxDecoration(
             color: t.panel, border: Border(bottom: BorderSide(color: t.line))),
-        child: Row(children: [
-          Expanded(
-              child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(children: [
-                    for (final s in StructStyle.values)
-                      if (s != StructStyle.polyhedra || model.polys.isNotEmpty)
-                        _toggle(
-                            s.label, style == s, () => _edit(() => style = s)),
-                    if (hasAxes) ...[
-                      const SizedBox(width: 10),
-                      _toggle('晶胞', cell, () => _edit(() => cell = !cell),
-                          tip: '显示或隐藏晶胞边框'),
-                      const SizedBox(width: 3),
-                      _toggle('晶轴', axes, () => _edit(() => axes = !axes),
-                          tip: '显示或隐藏 a、b、c 轴'),
-                      const SizedBox(width: 12),
-                      Text('沿轴看', style: _ink(t.dim2, size: 11)),
-                      for (int i = 0; i < 3; i++)
-                        _toggle(CrystalCell.labels[i], false,
-                            () => _edit(() => camera.along(lattice.vector(i))),
-                            tip: '沿 ${CrystalCell.labels[i]} 轴观察'),
-                    ],
-                  ]))),
-          _toggle('复位', false, () => _edit(camera.reset), tip: '恢复视角及缩放'),
-          if (compact)
-            _toggle(compactDetails ? '返回模型' : '参数', compactDetails,
-                () => _edit(() => compactDetails = !compactDetails)),
-        ]));
+        child: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 6,
+            runSpacing: 3,
+            children: [
+              if (!details) ...[
+                Wrap(spacing: 2, runSpacing: 3, children: [
+                  for (final (s, icon, label) in [
+                    (
+                      StructStyle.ballStick,
+                      scienceAtomicStyle,
+                      tr('球棍', 'Ball and stick')
+                    ),
+                    (
+                      StructStyle.spaceFill,
+                      Icons.bubble_chart_outlined,
+                      tr('空间填充', 'Space fill')
+                    ),
+                    (
+                      StructStyle.wireframe,
+                      Icons.polyline_outlined,
+                      tr('线框', 'Wireframe')
+                    ),
+                    if (model.polys.isNotEmpty)
+                      (
+                        StructStyle.polyhedra,
+                        Icons.change_history_outlined,
+                        tr('多面体', 'Polyhedra')
+                      ),
+                  ])
+                    _toggle(label, style == s, () {
+                        if (s != StructStyle.polyhedra && ruler.order.any(model.isImage)) {
+                          widget.onClear();
+                        }
+                        _edit(() => style = s);
+                      },
+                        icon: icon),
+                ]),
+                if (hasAxes) ...[
+                  Wrap(spacing: 2, children: [
+                    _toggle(
+                        tr('晶胞', 'Cell'), cell, () => _edit(() => cell = !cell),
+                        tip: tr('显示或隐藏晶胞边框', 'Show or hide cell edges'),
+                        icon: commandIcon('crystal_view')),
+                    _toggle(
+                        tr('晶轴', 'Axes'), axes, () => _edit(() => axes = !axes),
+                        tip: tr('显示或隐藏 a、b、c 轴',
+                            'Show or hide the a, b and c axes'),
+                        icon: Icons.control_camera),
+                  ]),
+                  Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text(tr('沿轴看', 'Axis'), style: _ink(t.dim2, size: 11)),
+                    for (int i = 0; i < 3; i++)
+                      _toggle(CrystalCell.labels[i], false,
+                          () => _edit(() => camera.alignAxis(lattice, i)),
+                          key: ValueKey('viewer-axis-$i'),
+                          tip: tr('从 +${CrystalCell.labels[i]} 轴正交观察晶胞中心',
+                              'Orthographic view along ${CrystalCell.labels[i]}')),
+                  ]),
+                ],
+                Wrap(spacing: 2, children: [
+                  CameraPanButton(
+                      key: const Key('viewer-pan'),
+                      camera: camera,
+                      tok: t,
+                      english: widget.english,
+                      toggle: () => _edit(camera.togglePan)),
+                  PerspectiveButton(
+                      key: const Key('viewer-perspective'),
+                      active: camera.perspective,
+                      tok: t,
+                      english: widget.english,
+                      toggle: () => _edit(
+                          () => camera.perspective = !camera.perspective)),
+                  _toggle(tr('复位', 'Reset'), false, () => _edit(camera.reset),
+                      icon: Icons.center_focus_strong,
+                      key: const Key('viewer-reset'),
+                      tip: tr('居中并恢复正交视角及缩放，保留选点',
+                          'Recenter in orthographic view and keep picks')),
+                ]),
+              ],
+              if (compact)
+                _toggle(
+                    details ? tr('返回模型', 'Back to model') : tr('参数', 'Details'),
+                    details,
+                    () => _edit(() => compactDetails = !compactDetails),
+                    icon: details ? Icons.arrow_back : Icons.info_outline),
+            ]));
   }
 
   Widget _details(StructGeometry model) {
@@ -392,6 +586,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
       colors[atom.element] = atom.color;
     }
     final warnings = model.cell?.summary['warnings'];
+    final picked = _PickedSites(t, model, widget.sites, ruler, widget.english);
     return Container(
         color: t.panel,
         child: SingleChildScrollView(
@@ -400,9 +595,15 @@ class _CrystalViewerState extends State<CrystalViewer> {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('晶胞参数', style: _ink(t.text, bold: true, size: 14)),
+                  if (ruler.order.isNotEmpty) ...[
+                    picked,
+                    Divider(height: 22, color: t.line),
+                  ],
+                  Text(tr('晶胞参数', 'Unit cell'),
+                      style: _ink(t.text, bold: true, size: 14)),
                   const SizedBox(height: 9),
-                  CrystalParameters(model: model, tok: t),
+                  CrystalParameters(
+                      model: model, tok: t, english: widget.english),
                   const SizedBox(height: 10),
                   Wrap(spacing: 12, runSpacing: 5, children: [
                     for (final s in counts.keys)
@@ -419,35 +620,43 @@ class _CrystalViewerState extends State<CrystalViewer> {
                         Text('$s  ${counts[s]}', style: _ink(t.dim)),
                       ])
                   ]),
-                  Divider(height: 28, color: t.line),
-                  _PickedSites(t, model, widget.sites, ruler),
+                  if (ruler.order.isEmpty) ...[
+                    Divider(height: 22, color: t.line),
+                    picked,
+                  ],
                   if (warnings is List && warnings.isNotEmpty) ...[
                     Divider(height: 24, color: t.line),
-                    Text('结构提示', style: _ink(t.text, bold: true)),
+                    Text(tr('结构提示', 'Structure notes'),
+                        style: _ink(t.text, bold: true)),
                     SelectableText(warnings.join('\n'), style: _ink(t.dim)),
                   ],
                 ])));
   }
 
-  Widget _canvas(StructGeometry model) => RepaintBoundary(key:_viewport,
+  Widget _canvas(StructGeometry model) => RepaintBoundary(
+      key: _viewport,
       child: ColoredBox(
           color: t.canvas,
-          child: StatefulBuilder(
-              builder: (context, redraw) => Struct3View(
-                    key: const Key('current-crystal-canvas'),
-                    geometry: model,
-                    camera: camera,
-                    style: style,
-                    showCell: cell,
-                    showAxes: axes,
-                    order: ruler.order,
-                    selected: ruler.order.toSet(),
-                    onPick: _pick,
-                    onDrag: (dx, dy) =>
-                        _edit(() => camera.drag(dx, dy), redraw),
-                    onWheel: (dy) => _edit(() => camera.wheel(dy), redraw),
-                    onReset: () => _edit(camera.reset, redraw),
-                  ))));
+          child: MouseRegion(
+              cursor:
+                  camera.panMode ? SystemMouseCursors.move : MouseCursor.defer,
+              child: StatefulBuilder(
+                  builder: (context, redraw) => Struct3View(
+                        key: const Key('current-crystal-canvas'),
+                        geometry: model,
+                        camera: camera,
+                        style: style,
+                        showCell: cell,
+                        showAxes: axes,
+                        order: ruler.order,
+                        selected: ruler.order.toSet(),
+                        onPick: _pick,
+                        onDrag: (dx, dy) => _edit(
+                            () => camera.dragViewport(context.size, dx, dy),
+                            redraw),
+                        onWheel: (dy) => _edit(() => camera.wheel(dy), redraw),
+                        onReset: () => _edit(camera.reset),
+                      )))));
 
   Widget _empty() {
     final missing = widget.name == null;
@@ -456,9 +665,13 @@ class _CrystalViewerState extends State<CrystalViewer> {
             child: Padding(
                 padding: const EdgeInsets.all(20),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.view_in_ar_outlined, size: 42, color: t.accent),
+                  Icon(commandIcon('crystal'), size: 42, color: t.accent),
                   const SizedBox(height: 14),
-                  Text(missing ? '导入 CIF 后即可查看当前晶体' : '当前晶体未能加载',
+                  Text(
+                      missing
+                          ? tr('导入 CIF 后即可查看当前晶体',
+                              'Import a CIF to view the structure')
+                          : tr('当前晶体未能加载', 'Unable to load the structure'),
                       style: _ink(t.text, bold: true, size: 16)),
                   if (widget.error != null)
                     SelectableText(widget.error!, style: _ink(t.dim)),
@@ -471,7 +684,9 @@ class _CrystalViewerState extends State<CrystalViewer> {
                           Navigator.pop(context, true);
                         }
                       },
-                      label: Text(missing ? '导入 CIF…' : '重新载入结构')),
+                      label: Text(missing
+                          ? tr('导入 CIF…', 'Import CIF…')
+                          : tr('重新载入结构', 'Reload structure'))),
                 ]))));
   }
 
@@ -488,6 +703,11 @@ class _CrystalViewerState extends State<CrystalViewer> {
             height: 780,
             child: LayoutBuilder(builder: (context, box) {
               final compact = box.maxWidth < 730;
+              final showingModel =
+                  model != null && (!compact || !compactDetails);
+              final projection = camera.perspective
+                  ? tr('透视投影', 'Perspective')
+                  : tr('正交投影', 'Orthographic');
               return Column(children: [
                 Container(
                     padding: const EdgeInsets.only(left: 14, right: 4),
@@ -495,14 +715,16 @@ class _CrystalViewerState extends State<CrystalViewer> {
                         color: t.panel2,
                         border: Border(bottom: BorderSide(color: t.line))),
                     child: Row(children: [
-                      Icon(Icons.view_in_ar_outlined,
-                          size: 20, color: t.accent),
+                      Icon(commandIcon('crystal'), size: 20, color: t.accent),
                       const SizedBox(width: 9),
                       Expanded(
                           child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                            Text('CrystalWalk · 当前晶体',
+                            Text(
+                                showingModel
+                                    ? '${tr('当前晶体', 'Crystal')} · $projection'
+                                    : tr('当前晶体', 'Crystal'),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: _ink(t.text, bold: true, size: 14)),
@@ -514,27 +736,53 @@ class _CrystalViewerState extends State<CrystalViewer> {
                                       overflow: TextOverflow.ellipsis,
                                       style: _ink(t.dim2, size: 11))),
                           ])),
-                      if (box.maxWidth > 880)
-                        Text('拖动旋转 · 滚轮缩放 · 双击空白处复位    ',
-                            style: _ink(t.dim2, size: 11)),
-                      if(widget.model!=null)IconButton(tooltip:'另存当前视角 · PNG，长边 2400 px',
-                        onPressed:_saveView,icon:const Icon(Icons.add_photo_alternate_outlined)),
-                      _toggle('空白晶格设计', false, _designer,
-                          tip: '打开独立的 CrystalWalk 离线设计器，不载入 CIF'),
-                      IconButton(
-                          tooltip: '关闭',
-                          onPressed: () {
-                            if (!ToolDraftScope.requestClose(context)) {
-                              Navigator.pop(context);
-                            }
-                          },
-                          color: t.dim,
-                          icon: const Icon(Icons.close, size: 19)),
+                      if (box.maxWidth > 880 && showingModel)
+                        Flexible(
+                            flex: 2,
+                            child: Text(
+                                camera.panMode
+                                    ? tr('拖动平移 · 滚轮缩放 · 双击空白处复位',
+                                        'Drag to pan · Scroll to zoom · Double-click empty space to reset')
+                                    : tr('拖动旋转 · Shift 拖动平移 · 滚轮缩放 · 双击空白处复位',
+                                        'Drag to rotate · Shift-drag to pan · Scroll to zoom · Double-click empty space to reset'),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: _ink(t.dim2, size: 11))),
+                      if (showingModel && widget.onExportPanels != null)
+                        _panels(model, box.maxWidth < 600),
+                      if (showingModel)
+                        IconButton(
+                            tooltip: tr('另存当前视角 · PNG，长边 2400 px',
+                                'Save current view · PNG, 2400 px on the long side'),
+                            onPressed: _saving ? null : _saveView,
+                            icon:
+                                Icon(commandIcon('quick.snapshot'), size: 19)),
+                      if (box.maxWidth < 475)
+                        IconButton(
+                            onPressed: _designer,
+                            tooltip: tr('空白晶格设计（不载入当前 CIF）',
+                                'Blank lattice (current CIF excluded)'),
+                            icon: const Icon(Icons.draw_outlined, size: 19))
+                      else
+                        _toggle(tr('空白晶格设计', 'Blank lattice'), false, _designer,
+                            icon: Icons.draw_outlined,
+                            tip: tr('打开独立的 CrystalWalk 离线设计器，不载入 CIF',
+                                'Open the offline CrystalWalk designer without the CIF')),
+                      if (ToolDraftScope.read(context) == null)
+                        IconButton(
+                            tooltip: tr('关闭', 'Close'),
+                            onPressed: () => Navigator.pop(context),
+                            color: t.dim,
+                            icon: const Icon(Icons.close, size: 19)),
                     ])),
                 if (model == null)
                   Expanded(child: _empty())
                 else ...[
-                  _tools(model, compact),
+                  ConstrainedBox(
+                      constraints:
+                          BoxConstraints(maxHeight: box.maxHeight * .38),
+                      child: SingleChildScrollView(
+                          primary: false, child: _tools(model, compact))),
                   Expanded(
                       child: ListenableBuilder(
                           listenable: ruler,
@@ -560,6 +808,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
                                 CrystalMeasureBar(
                                     measure: ruler,
                                     tok: t,
+                                    english: widget.english,
                                     onClear: () {
                                       widget.onClear();
                                       _publish();

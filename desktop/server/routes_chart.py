@@ -50,53 +50,22 @@ def _peaks(trace, style, limit=8):
     return found[:limit]
 
 
-def _ternary(q, path):
-    """把一张三列（A,B,C）成分表画成三元相图。
-
-    每行会被归一到和为 1；行内不是三个数字的跳过。
-    少于 3 个有效点就报错——只画两三个点的三角图没有意义。
-    """
-    from pathlib import Path
-    from core.curve_import import records
-
+def _ternary(q, path, preview=None):
+    from .ternary_table import read_components
+    pts, labs, groups = read_components(path, q.get("labels", [""])[0])
     title = str(q.get("title", [""])[0])
-    labels = q.get("labels", [""])[0]
-    if labels:
-        labs = tuple(x.strip() for x in labels.split(","))
-        if len(labs) != 3 or not all(labs):
-            raise ValueError("请提供三个独立的组分标签。")
-    else:
-        labs = ("A", "B", "C")
-
-    if not path.lower().endswith((".csv", ".txt", ".dat", ".tsv")):
-        raise ValueError("三元图需要一张三列成分表（CSV/TXT），当前文件不是")
-    import os as _os
-    if not _os.path.isfile(path):
-        raise ValueError("三元图需要一张三列成分表（CSV/TXT），这个文件不存在：%s"
-                         % _os.path.basename(path))
-
-    pts = []
-    for line, row in records(Path(path).read_bytes(), detect_instrument=False):
-        try:
-            nums = [float(v) for v in row[:3]]
-        except ValueError:
-            if not pts:  # header
-                continue
-            raise ValueError(f"第 {line} 行成分不是有效数值。") from None
-        total = sum(nums)
-        if len(nums) != 3 or any(v < 0 for v in nums) or not math.isfinite(total) or total <= 0:
-            raise ValueError(f"第 {line} 行需要三个非负成分，且总和大于零。")
-        pts.append(tuple(v / total for v in nums))
-
-    if len(pts) < 3:
-        raise ValueError("有效成分行不足 3 行（每行需要前三个数是数字）")
-
-    svg = charts.ternary_svg(pts, labels=labs, title=title or "三元相图")
+    svg = charts.ternary_svg(pts, labels=labs, title=title or "三元成分图", groups=groups)
+    if preview is not None:
+        preview["composition"] = {
+            "labels": labs, "count": len(pts), "rows": pts[:80],
+            "groups": groups[:80] if groups is not None else None,
+            "group_count": len(set(groups)) if groups else 0,
+        }
     return svg, len(pts)
 
 
 @charts.native_svg()
-def chart(q):
+def chart(q, *, output_dpi=None):
     """把"数据 → 图形参数"翻译成 charts.* 的调用。
 
     三元图读的是三列成分表（path 指定），其它图型读当前光谱。
@@ -111,11 +80,11 @@ def chart(q):
     limits, style = window(q), options(q)
     metadata = q.get("fmt") == ["png"] and q.get("meta") == ["1"]
     scope = export_scope(q, chart=True) if metadata else None
-    ternary_pts = None
+    ternary_pts, extra = None, {}
     if kind == "ternary":
         if limits or "paths" in q:
             raise ValueError("三元图使用整张成分表，请清除区间和多文件选择。")
-        svg, ternary_pts = _ternary(q, path)
+        svg, ternary_pts = _ternary(q, path, extra if metadata else None)
         xlabel = ""
     else:
         xlabel, ser = _spectra(q, kind, path, limits)
@@ -203,14 +172,17 @@ def chart(q):
 
         with tempfile.TemporaryDirectory(prefix="crystal-chart-") as directory:
             tmp = os.path.join(directory, "chart.png")
-            svgpreview.render(svg, tmp, scale=2)
+            if output_dpi is None:
+                svgpreview.render(svg, tmp, scale=2)
+            else:
+                svgpreview.render(svg, tmp, dpi=output_dpi)
             with open(tmp, "rb") as fh:
                 png = fh.read()
             if scope is None:
                 return png
             check_export({**q, "confirmation": [scope["confirmation"]]}, chart=True)
             return {"png": base64.b64encode(png).decode("ascii"),
-                    "chart_preview": scope["chart_preview"], **describe(xlabel, limits, style)}
+                    "chart_preview": scope["chart_preview"], **extra, **describe(xlabel, limits, style)}
     out = {"type": kind, "svg": svg, "window": list(limits) if limits else None}
     if ternary_pts is not None:
         out["points"] = ternary_pts
@@ -232,7 +204,8 @@ def chart_export(q):
     if fmt not in ("png", "svg", "pdf"):
         raise ValueError("只支持 png / svg / pdf")
     check_export(q, chart=True)
-    out = chart(dict(q, fmt=["svg" if fmt == "pdf" else fmt], meta=["0"]))
+    out = chart(dict(q, fmt=["svg" if fmt == "pdf" else fmt], meta=["0"]),
+                output_dpi=300 if fmt == "png" else None)
     kind = out.get("type", "chart") if isinstance(out, dict) else str(q.get("type", ["chart"])[0])
     try:
         import jws2csv as _J

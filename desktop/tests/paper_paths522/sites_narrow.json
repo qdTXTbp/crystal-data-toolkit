@@ -1,0 +1,21 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","硅晶体示例"]},
+  {"action":["tap","新建样品"],"pumps":35,"expect":"晶体结构"},
+  {"action":["contains","晶体结构"],"files":["silicon.cif"],"pumps":45,"expect":"正交投影"},
+  {"action":["tap","原子表"]},
+  {"action":["tap","生成位点表"],"expect":"出版排版"},
+  {"action":["tap","出版排版"],"expect":"选择位置并导出"},
+  {"action":["input","版宽","70"]},
+  {"action":["tap","8 pt"]},
+  {"action":["tap","10 pt"]},
+  {"action":["tap","4"]},
+  {"action":["tap","6"],"expect":"实际字号为 6.0 pt"},
+  {"action":["tap","输出与保真度"]},
+  {"action":["tap","TIFF"]},
+  {"action":["tap","EPS"]},
+  {"action":["contains","Word 三线表"]},
+  {"action":["tap","选择位置并导出"]},
+  {"action":["tap","确认保存"],"expect":"图表包已保存到"}
+]

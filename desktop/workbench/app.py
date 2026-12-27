@@ -12,7 +12,7 @@ import secrets
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from . import analysis
+from . import analysis, sc_fonts
 from .store import Projects, pack
 from .result_tables import report_tables
 from .spectrum_output import desktop_view
@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
-LABELS = {"series_trend":"序列趋势（实验性）","beam_correction":"样品与参考校正（实验性）","vendor_comparison":"厂商结果对照（实验性）","instrument_method":"仪器方法记录","pls":"PLS1 光谱定量（实验性）","quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标及占位表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
+LABELS = {"series_trend":"序列趋势（实验性）","beam_correction":"样品与参考校正（实验性）","vendor_comparison":"厂商结果对照（实验性）","instrument_method":"仪器方法记录","pls":"PLS1 光谱定量（实验性）","quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标与占位率表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
 
 
 def csv_result(data):
@@ -187,7 +187,9 @@ def report_has_figure(result, *, archived):
     specialist = ("microscopy", "absorption_bands", "colorimetry", "gem_report", "quantitation",
                   "pls", "vendor_comparison", "beam_correction", "series_trend")
     return any(data.get(k) for k in specialist) or (archived and any(data.get(k)
-               for k in ("series", "paper_table", "projection", "grid_plot", "section", "gsas_profile")))
+               for k in ("series", "paper_table", "projection", "grid_plot", "section", "gsas_profile",
+                  "spectral_stats", "cell_refinement", "line_width", "joint_fit", "multiphase",
+                  "evidence", "preprocessing")))
 
 
 def result_report(store, project, overview=None, *, proof=None):
@@ -263,7 +265,7 @@ def result_report(store, project, overview=None, *, proof=None):
         )
     return ("<!doctype html><html lang='zh-CN'><meta charset='utf-8'>"
             f"<title>{heading}</title>"
-            "<style>body{font:16px system-ui;max-width:960px;margin:40px auto;padding:0 20px;color:#132748}"
+            "<style>body{font:16px/1.5 " + sc_fonts.PAPER_STACK + ";max-width:960px;margin:40px auto;padding:0 20px;color:#132748}"
             "h1,h2{color:#1758d1}th{background:#e5efff}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #d9e3f1;padding:6px;text-align:left}"
             "code,pre{overflow-wrap:anywhere}pre{white-space:pre-wrap}section{margin:32px 0}table{overflow-wrap:anywhere}"
             "article,figure{margin:1em 0;break-inside:avoid}td,th{text-align:left}a{color:#174d9e}tr{break-inside:avoid}"
@@ -292,7 +294,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_payload(pack(obj).encode("utf-8"), "application/json; charset=utf-8", code)
 
     def do_GET(self):
-        target = STATIC.get(urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        font = sc_fonts.ui_font_asset(path)
+        if font:
+            return self.send_payload(font.read_bytes(), "font/ttf")
+        target = STATIC.get(path)
         if target is None:
             return self.send_json({"error": "页面不存在。"}, 404)
         source, mime = target

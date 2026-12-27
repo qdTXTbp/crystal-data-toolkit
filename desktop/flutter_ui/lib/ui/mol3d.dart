@@ -44,16 +44,32 @@ class Bond3 {
 
 /// 一个配位多面体：中心原子 + 一组三角面（每个面 3 个顶点）
 class MolPoly {
-  MolPoly(this.element, this.centre, this.color, this.faces);
+  MolPoly(this.element, this.centre, this.color, this.faces, [this.edgeMasks = const []]);
+  final List<int> edgeMasks;
   final String element;
   final int centre;
   final int color;
   final List<List<List<double>>> faces;
 }
 
+/// A translated ligand is a display and measurement point, never an editable site.
+class PeriodicSite {
+  const PeriodicSite(this.source, this.shift, this.fraction, this.atom);
+  final int source;
+  final List<int> shift;
+  final List<double> fraction;
+  final Atom3 atom;
+  String get label => '${atom.element} #${source + 1} · [${shift.join(" ")}]';
+}
+
 class StructGeometry {
   StructGeometry(this.atoms, this.bonds,
-      [this.polys = const [], this.cell, this.viewId]);
+      [this.polys = const [], this.cell, this.viewId, this.periodic = const []]);
+  final List<PeriodicSite> periodic;
+  int get pointCount => atoms.length + periodic.length;
+  bool isImage(int i) => i >= atoms.length && i < pointCount;
+  PeriodicSite imageAt(int i) => periodic[i-atoms.length];
+  Atom3 pointAt(int i) => isImage(i) ? imageAt(i).atom : atoms[i];
   final CrystalCell? cell;
   final String? viewId;
 
@@ -74,6 +90,9 @@ class StructGeometry {
           (row['index'] != null && row['index'] != atoms.length)) {
         throw const FormatException('原子索引与当前模型不匹配');
       }
+      if (['x', 'y', 'z'].any((k) => row[k] is! num)) {
+        throw const FormatException('缺少有效的原子坐标，请核对结构文件');
+      }
       final a = Atom3.fromJson(row.cast<String, dynamic>());
       if (![a.x, a.y, a.z, a.radius].every((v) => v.isFinite) ||
           a.radius <= 0) {
@@ -93,7 +112,10 @@ class StructGeometry {
       final m = raw.cast<String, dynamic>();
       final faces = <List<List<double>>>[];
       for (final f in ((m['faces'] as List?) ?? <dynamic>[])) {
-        if (f is! List || f.length < 3) continue;
+        if (f is! List || f.length != 3 || f.any((v) =>
+            v is! List || v.length != 3 || v.any((x) => x is! num || !x.isFinite))) {
+          throw const FormatException('多面体顶点坐标无效，请核对结构文件');
+        }
         faces.add([
           for (final v in f.take(3))
             [
@@ -104,15 +126,58 @@ class StructGeometry {
         ]);
       }
       if (faces.isEmpty) continue;
+      final masks = m['edge_masks'];
+      if (masks != null && (masks is! List || masks.length != faces.length ||
+          masks.any((v) => v is! int || v < 0 || v > 7))) {
+        throw const FormatException('多面体棱线数据无效，请核对结构文件');
+      }
       polys.add(MolPoly(
         (m['element'] ?? '?').toString(),
         (m['centre'] as num?)?.toInt() ?? -1,
         _parseColor((m['color'] ?? '#888888').toString()),
         faces,
+        masks == null ? const [] : (masks as List).cast<int>(),
       ));
     }
-    return StructGeometry(
-        atoms, bonds, polys, CrystalCell.fromJson(j), j['view_id'] as String?);
+    final cell = CrystalCell.fromJson(j);
+    final images = <PeriodicSite>[];
+    final keys = <(int, int, int, int)>{};
+    for (final data in (j['periodic_sites'] as List? ?? const [])) {
+      if (data is! Map || data['index'] != atoms.length + images.length ||
+          cell == null || cell.corners.length != 8 || j['view_id'] == null) {
+        throw const FormatException('周期像与当前晶胞不匹配');
+      }
+      final source = data['source_index'], shift = data['shift'], frac = data['frac'];
+      if (source is! int || source < 0 || source >= atoms.length ||
+          shift is! List || shift.length != 3 || shift.any((v) => v is! int) ||
+          shift.every((v) => v == 0) || !keys.add((source, shift[0], shift[1], shift[2])) ||
+          frac is! List || frac.length != 3 || frac.any((v) => v is! num || !v.isFinite)) {
+        throw const FormatException('周期像来源或平移向量无效');
+      }
+      final base = atoms[source];
+      final xyz = [base.x, base.y, base.z];
+      final delta = shift.cast<int>();
+      for (var i = 0; i < 3; i++) {
+        final axis = cell.vector(i);
+        for (var k = 0; k < 3; k++) {
+          xyz[k] += delta[i] * axis[k];
+        }
+      }
+      final translated = frac.cast<num>().map((v) => v.toDouble()).toList();
+      final before = j['atoms'][source]['frac'];
+      for (var i = 0; i < 3; i++) {
+        final value = data['xyz'[i]];
+        if (value is! num || !value.isFinite || !xyz[i].isFinite ||
+            (xyz[i]-value).abs() > 1e-6 || before is! List || before.length != 3 ||
+            before[i] is! num || !(before[i] as num).isFinite ||
+            (translated[i]-(before[i] as num)-delta[i]).abs() > 1e-6) {
+          throw const FormatException('周期像坐标与晶胞平移不一致');
+        }
+      }
+      images.add(PeriodicSite(source, delta, translated,
+          Atom3(base.element, xyz[0], xyz[1], xyz[2], base.radius, base.color)));
+    }
+    return StructGeometry(atoms, bonds, polys, cell, j['view_id'] as String?, images);
   }
 }
 
@@ -125,26 +190,34 @@ int _parseColor(String s) {
 
 /// 相机：绕 y 轴偏航、绕 x 轴俯仰、整体缩放。
 class Camera3 {
-  Camera3({this.yaw = 0.6, this.pitch = 0.35, this.zoom = 1.0,
-      this.panX = 0, this.panY = 0});
-  double yaw, pitch, zoom;
+  Camera3({this.yaw = 0.6, this.pitch = 0.35, this.roll = 0, this.zoom = 1.0,
+      this.panX = 0, this.panY = 0, this.perspective = false});
+  // Preserve parallel projection for measurement and axis comparisons.
+  bool perspective;
+  double yaw, pitch, roll, zoom;
   // Fractions of the current viewport. A pan moves every layer and pick target.
   double panX, panY;
 
   static const double maxPitch = 1.5533; // 89°
 
   void drag(double dx, double dy) {
-    yaw += dx * 0.010;
-    pitch = (pitch + dy * 0.010).clamp(-maxPitch, maxPitch);
+    if (!dx.isFinite || !dy.isFinite) return;
+    // Interpret drag in screen coordinates even after aligning a lattice axis.
+    final c = math.cos(roll), s = math.sin(roll);
+    yaw += (c * dx - s * dy) * .010;
+    pitch = (pitch + (s * dx + c * dy) * .010).clamp(-maxPitch, maxPitch);
   }
 
   void wheel(double deltaY) {
+    if (deltaY == 0 || !deltaY.isFinite) return;
     final step = deltaY > 0 ? -1 : 1;
     zoom = (zoom * math.pow(1.12, step).toDouble()).clamp(0.25, 6.0);
   }
 
   /// Look along a direct lattice vector (not the normal to a Miller plane).
   void along(List<double> vector) {
+    perspective = false;
+    roll = 0;
     final horizontal = math.sqrt(vector[0] * vector[0] + vector[2] * vector[2]);
     yaw = horizontal < 1e-12 ? 0 : math.atan2(-vector[0], vector[2]);
     pitch = math.atan2(vector[1], horizontal);
@@ -152,7 +225,20 @@ class Camera3 {
     panX = panY = 0;
   }
 
+  /// The publication camera in workbench/crystal_views.py observes the
+  /// centre from +[uvw]. Its up vector is projected c, or b for [001].
+  void alignAxis(CrystalCell cell, int axis) {
+    along(cell.vector(axis));
+    final up = cell.vector(axis == 2 ? 1 : 2);
+    final x = math.cos(yaw) * up[0] + math.sin(yaw) * up[2];
+    final z = -math.sin(yaw) * up[0] + math.cos(yaw) * up[2];
+    final y = math.cos(pitch) * up[1] - math.sin(pitch) * z;
+    if (x.abs() + y.abs() > 1e-12) roll = math.atan2(x, y);
+  }
+
   void reset() {
+    perspective = false;
+    roll = 0;
     yaw = 0.6;
     pitch = 0.35;
     zoom = 1.0;
@@ -165,9 +251,15 @@ class Projected {
   const Projected(this.index, this.x, this.y, this.r, this.depth);
   final int index;
   final double x, y, r, depth;
+
+  bool intersects(Size size) {
+    final dx = x - x.clamp(0.0, size.width);
+    final dy = y - y.clamp(0.0, size.height);
+    return dx * dx + dy * dy < r * r;
+  }
 }
 
-/// A single orthographic transform for all layers. The server translates the
+/// One camera transform for drawing, depth clipping and picking. The server translates the
 /// atoms, polyhedra and eight corners by the SAME centroid, not the cell centre.
 class Projection3 {
   Projection3(StructGeometry g, Camera3 camera, double width, double height,
@@ -175,25 +267,15 @@ class Projection3 {
       : cy = math.cos(camera.yaw),
         sy = math.sin(camera.yaw),
         cp = math.cos(camera.pitch),
-        sp = math.sin(camera.pitch) {
+        sp = math.sin(camera.pitch),
+        cr = math.cos(camera.roll),
+        sr = math.sin(camera.roll) {
     final corners = g.cell?.corners ?? const <List<double>>[];
     final available = math.max(1.0, math.min(width, height) - 2 * padding);
-    if (corners.isEmpty) {
-      ox = width * (.5 + camera.panX);
-      oy = height * (.5 + camera.panY);
-      var extent = 1e-9;
-      for (final a in g.atoms) {
-        final u = cy * a.x + sy * a.z;
-        final v = cp * a.y - sp * (-sy * a.x + cy * a.z);
-        extent = math.max(extent, math.max(u.abs(), v.abs()) + a.radius);
-      }
-      scale = available * camera.zoom / (2 * extent);
-      return;
-    }
-
-    // The opposite corners define the same fixed pivot in both the
-    // centroid-relative legacy API and the absolute supercell API.
-    final centre = [
+    // Use a fixed 3D bounding sphere even without cell metadata. Fitting
+    // the projected bounding box on each frame causes a rotating molecule
+    // to grow as it turns edge-on. Molecule coordinates are origin-relative.
+    final centre = corners.isEmpty ? const [0.0, 0.0, 0.0] : [
       for (var k = 0; k < 3; k++) (corners.first[k] + corners.last[k]) / 2
     ];
     var radius = 1e-9;
@@ -205,7 +287,12 @@ class Projection3 {
       include(p[0], p[1], p[2], 0);
     }
     for (final a in g.atoms) {
-      include(a.x, a.y, a.z, a.radius * math.max(1, radiusScale));
+      include(a.x, a.y, a.z, a.radius * math.max(
+          corners.isEmpty ? StructStyle.spaceFill.radiusScale : 1.0, radiusScale));
+    }
+    for (final site in g.periodic) {
+      final a = site.atom;
+      include(a.x, a.y, a.z, a.radius * StructStyle.polyhedra.radiusScale);
     }
     for (final poly in g.polys) {
       for (final face in poly.faces) {
@@ -214,33 +301,50 @@ class Projection3 {
         }
       }
     }
-    scale = available * camera.zoom / (2 * radius);
-    final pivot = rotate(centre);
-    ox = width * (.5 + camera.panX) - pivot[0] * scale;
-    oy = height * (.5 + camera.panY) + pivot[1] * scale;
+    pivot = rotate(centre);
+    // The eye is four bounding radii from the pivot; at every rotation all
+    // vertices stay in front of the near plane. Fit the tangent cone once so
+    // the visible extent never pumps as the molecule turns.
+    inverseDistance = camera.perspective ? .25 / radius : 0;
+    final fit = camera.perspective ? math.sqrt(15 / 16) : 1.0;
+    scale = available * camera.zoom * fit / (2 * radius);
+    ox = width * (.5 + camera.panX);
+    oy = height * (.5 + camera.panY);
   }
-  final double cy, sy, cp, sp;
-  late final double scale, ox, oy;
+  final double cy, sy, cp, sp, cr, sr;
+  late final double scale, ox, oy, inverseDistance;
+  late final List<double> pivot;
 
   List<double> rotate(List<double> p) {
     final z = -sy * p[0] + cy * p[2];
-    return [cy * p[0] + sy * p[2], cp * p[1] - sp * z, sp * p[1] + cp * z];
+    final x = cy * p[0] + sy * p[2], y = cp * p[1] - sp * z;
+    return [cr * x - sr * y, sr * x + cr * y, sp * p[1] + cp * z];
   }
 
-  Offset screen(List<double> rotated) =>
-      Offset(ox + rotated[0] * scale, oy - rotated[1] * scale);
+  // Right-handed basis: +X right, +Y up, +Z toward the observer, as in
+  // crystal3d.Camera and CrystalPose. Use the same homogeneous divide for
+  // screen x, y and depth. Linear interpolation along projected edges and
+  // triangle planes is then valid even for foreshortened geometry.
+  double _magnification(double z) => 1 / (1 - (z - pivot[2]) * inverseDistance);
+  double depth(List<double> rotated) =>
+      (rotated[2] - pivot[2]) * _magnification(rotated[2]);
+  double pixelDepth(List<double> rotated) => depth(rotated) * scale;
 
-  List<Projected> atoms(StructGeometry g, double radiusScale) {
-    final out = List<Projected>.generate(g.atoms.length, (i) {
-      final a = g.atoms[i];
-      final z = -sy * a.x + cy * a.z;
-      // Match the exported view: negative camera Z faces the viewer.
-      return Projected(
-          i,
-          ox + (cy * a.x + sy * a.z) * scale,
-          oy - (cp * a.y - sp * z) * scale,
-          math.max(1.6, a.radius * scale * radiusScale),
-          -(sp * a.y + cp * z));
+  Offset screen(List<double> rotated) {
+    final s = scale * _magnification(rotated[2]);
+    return Offset(ox + (rotated[0] - pivot[0]) * s,
+                  oy - (rotated[1] - pivot[1]) * s);
+  }
+
+  List<Projected> atoms(StructGeometry g, double radiusScale, {bool images = false}) {
+    final out = List<Projected>.generate(images ? g.pointCount : g.atoms.length, (i) {
+      final a = g.pointAt(i);
+      final rotated = rotate([a.x, a.y, a.z]);
+      final at = screen(rotated);
+      // Sites remain round markers centred on their actual projected
+      // coordinates. No atom radius is used to calculate a measurement.
+      final r = a.radius * scale * radiusScale * _magnification(rotated[2]);
+      return Projected(i, at.dx, at.dy, math.max(1.6, r), depth(rotated));
     }, growable: false);
     out.sort((a, b) {
       final order = a.depth.compareTo(b.depth);
@@ -264,12 +368,16 @@ List<Projected> projectGeometry(
 
 /// 投影后的一个多面体三角面（供画家算法使用）
 class FaceProj {
-  FaceProj(this.depth, this.pts, this.nz, this.color, [this.z = const []]);
+  FaceProj(this.depth, this.pts, this.facesViewer, this.color,
+      [this.z = const [], this.edgeMask = 7]);
+  final int edgeMask;
   final List<double> z;
   late final Rect bounds = Rect.fromPoints(pts[0],pts[1]).expandToInclude(Rect.fromPoints(pts[1],pts[2]));
   final double depth;
   final List<Offset> pts;
-  final double nz;
+  // Outward triangles facing a +Z viewer have a negative signed area in screen space
+  // (Y points down). Projected winding also works for off-axis perspective.
+  final bool facesViewer;
   final int color;
 }
 
@@ -288,21 +396,20 @@ List<FaceProj> projectPolyFaces(
   final rot = frame.rotate;
   final out = <FaceProj>[];
   for (final poly in g.polys) {
-    for (final f in poly.faces) {
+    for (final (index, f) in poly.faces.indexed) {
       final r0 = rot(f[0]), r1 = rot(f[1]), r2 = rot(f[2]);
-      final ux = r1[0] - r0[0], uy = r1[1] - r0[1], uz = r1[2] - r0[2];
-      final vx = r2[0] - r0[0], vy = r2[1] - r0[1], vz = r2[2] - r0[2];
-      final nx = uy * vz - uz * vy;
-      final ny = uz * vx - ux * vz;
-      final nz = ux * vy - uy * vx;
-      if (nz.abs() < 1e-12) continue;
-      final nlen = math.sqrt(nx * nx + ny * ny + nz * nz) + 1e-9;
+      // A face parallel to the optical axis can still be visible off-axis.
+      final points = [frame.screen(r0), frame.screen(r1), frame.screen(r2)];
+      final u = points[1] - points[0], v = points[2] - points[0];
+      final det = u.dx * v.dy - u.dy * v.dx;
+      if (det.abs() < 1e-6) continue;
       out.add(FaceProj(
-        -(r0[2] + r1[2] + r2[2]) / 3.0,
-        [frame.screen(r0), frame.screen(r1), frame.screen(r2)],
-        nz / nlen,
+        (frame.depth(r0) + frame.depth(r1) + frame.depth(r2)) / 3.0,
+        points,
+        det < 0,
         poly.color,
-        [-r0[2] * frame.scale, -r1[2] * frame.scale, -r2[2] * frame.scale],
+        [frame.pixelDepth(r0), frame.pixelDepth(r1), frame.pixelDepth(r2)],
+        poly.edgeMasks.isEmpty ? 7 : poly.edgeMasks[index],
       ));
     }
   }
@@ -313,18 +420,23 @@ List<FaceProj> projectPolyFaces(
 /// Prefer a painted circle over the hit slop of its neighbour. Points are in
 /// painter's order, so occluded atoms must not win by being nearer the centre.
 int? pickProjected(List<Projected> pts, double x, double y,
-    {double slack = 1.3}) {
+    {double slack = 1.3, Size? viewport}) {
+  if (viewport != null && !(Offset.zero & viewport).contains(Offset(x, y))) return null;
   int? best;
-  var bestD = double.infinity;
+  var nearest = double.infinity;
   for (final p in pts.reversed) {
+    if (viewport != null && !p.intersects(viewport)) continue;
     final dx = p.x - x, dy = p.y - y;
     final d2 = dx * dx + dy * dy;
     if (d2 <= p.r * p.r) return p.index;
-    final limit = math.max(p.r * slack, 5.0);
-    if (d2 < bestD && d2 <= limit * limit) {
-      bestD = d2;
-      best = p.index;
-    }
+    // Compare distances to the disk, not the centre. A fully occluded
+    // smaller site must never win, even if it has a larger hit margin.
+    if (d2 > (p.r + 5) * (p.r + 5)) continue;
+    final gap = math.sqrt(d2) - p.r;
+    if (gap >= nearest - 1e-8) continue;
+    nearest = gap;
+    final limit = math.max(math.min(p.r * slack, p.r + 3), 5.0);
+    best = d2 <= limit * limit ? p.index : null;
   }
   return best;
 }
@@ -379,12 +491,17 @@ class _Struct3ViewState extends State<Struct3View> {
       final h = cons.maxHeight.isFinite ? cons.maxHeight : 480.0;
       final frame =
           Projection3(geometry, camera, w, h, radiusScale: style.radiusScale);
-      final pts = frame.atoms(geometry, style.radiusScale);
+      final pts = frame.atoms(geometry, style.radiusScale,
+          images: style == StructStyle.polyhedra);
+      final size = Size(w, h);
+      final inFrame = pts.any((p) => p.intersects(size));
+      final english = Localizations.maybeLocaleOf(context)?.languageCode == 'en';
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
-          final hit =
-              pickProjected(pts, d.localPosition.dx, d.localPosition.dy);
+          final hit = inFrame
+              ? pickProjected(pts, d.localPosition.dx, d.localPosition.dy, viewport: size)
+              : null;
           // Flutter's double tap recognizer also consumes two fast clicks on
           // adjacent sites. Only two clicks on empty canvas should reset.
           if (hit != null) {
@@ -410,10 +527,15 @@ class _Struct3ViewState extends State<Struct3View> {
         onPanEnd: (_) => widget.onPanEnd?.call(),
         child: Listener(
           onPointerSignal: (e) {
-            if (e is PointerScrollEvent) widget.onWheel?.call(e.scrollDelta.dy);
+            if (e is PointerScrollEvent && e.scrollDelta.dy != 0 && widget.onWheel != null) {
+              GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+                if (mounted) widget.onWheel?.call(e.scrollDelta.dy);
+              });
+            }
           },
           child: ClipRect(
-              child: CustomPaint(
+              child: Stack(fit: StackFit.expand, alignment: Alignment.center, children: [
+            CustomPaint(
             size: Size(w, h),
             // The unchanged structure may sit behind a rotating dialog.
             isComplex: geometry.atoms.length >= 128,
@@ -423,12 +545,28 @@ class _Struct3ViewState extends State<Struct3View> {
                 widget.selected.isEmpty ? const <int>{} : Set.unmodifiable(widget.selected),
                 widget.highlight?.isNotEmpty == true ? Set.unmodifiable(widget.highlight!) : const <int>{},
                 style,
-                Camera3(yaw:camera.yaw,pitch:camera.pitch,zoom:camera.zoom,panX:camera.panX,panY:camera.panY),
+                Camera3(yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll,zoom:camera.zoom,panX:camera.panX,panY:camera.panY,perspective:camera.perspective),
                 frame,
                 widget.showCell,
                 widget.showAxes,
                 widget.order.isEmpty ? const <int>[] : List.unmodifiable(widget.order)),
-          )),
+          ),
+          if (!inFrame)
+            Center(
+              child: Material(
+                color: Colors.transparent,
+                child: geometry.isEmpty
+                    ? Text(english ? 'No atomic sites to display' : '没有可显示的原子位点')
+                    : widget.onReset == null
+                        ? Text(english ? 'No atoms in view' : '当前视野内没有原子')
+                        : FilledButton.icon(
+                            key: const Key('restore-structure-view'),
+                            onPressed: widget.onReset,
+                            icon: const Icon(Icons.center_focus_strong),
+                            label: Text(english ? 'Show all atoms' : '复位并显示全部原子')),
+              ),
+            ),
+          ])),
         ),
       );
     });
@@ -457,7 +595,7 @@ class _Struct3Painter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
     for (final p in pts) {
-      final atom = g.atoms[p.index];
+      final atom = g.pointAt(p.index);
       // Keep small centre markers in polyhedra too, so every hit is visible.
       final c = Offset(p.x, p.y);
       final base = Color(atom.color);
@@ -481,6 +619,12 @@ class _Struct3Painter extends CustomPainter {
       }
       canvas.drawCircle(c, p.r, fill);
       canvas.drawCircle(c, p.r, outline);
+      if (g.isImage(p.index)) {
+        canvas.drawCircle(c, p.r * .7, Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = math.max(.8, p.r * .13)
+          ..color = Colors.white);
+      }
       if (selected.contains(p.index) || highlight.contains(p.index)) {
         canvas.drawCircle(
             c,
@@ -513,13 +657,14 @@ class _Struct3Painter extends CustomPainter {
       if (showCell) _drawAxisLabels(canvas, frame, cell, depth);
       _drawCompass(canvas, size, frame, cell, depth);
     }
-    if (order.isNotEmpty) _drawMeasurement(canvas, pts, order);
+    if (order.isNotEmpty) _drawMeasurement(canvas, pts, order, depth);
   }
 
   @override
   bool shouldRepaint(covariant _Struct3Painter old) =>
       g != old.g ||
       cam.yaw != old.cam.yaw || cam.pitch != old.cam.pitch ||
+      cam.perspective != old.cam.perspective || cam.roll != old.cam.roll ||
       cam.zoom != old.cam.zoom || cam.panX != old.cam.panX || cam.panY != old.cam.panY ||
       style != old.style || showCell != old.showCell || showAxes != old.showAxes ||
       !setEquals(selected, old.selected) || !setEquals(highlight, old.highlight) ||

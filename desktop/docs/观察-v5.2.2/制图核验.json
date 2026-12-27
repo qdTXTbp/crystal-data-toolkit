@@ -1,0 +1,826 @@
+{
+  "cases": 26,
+  "steps": 595,
+  "save_prompts": 29,
+  "cancelled": 1,
+  "verified": [
+    {
+      "case": "calibration",
+      "steps": 59,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          1589
+        ],
+        "margins_ltrb_px": [
+          12,
+          15,
+          10,
+          46
+        ],
+        "standards": 5,
+        "r2": 0.9987772169624242,
+        "qc_recovery_pct": 99.97235387045814,
+        "prediction": 4.9973143759873615,
+        "estimate_se": 0.09440930256506584,
+        "unit": "mg/L",
+        "verified_files": 11
+      },
+      "sha256": {
+        "外标定量演示_光谱定量（实验性）_v1_出版图表_cc89bcfb.zip": "b7e188eb61e98e0b921563f1f783b2eafeeee9d42877e88a0d8df517e950245a"
+      },
+      "path": "tests/paper_paths522/calibration.json"
+    },
+    {
+      "case": "cell",
+      "steps": 13,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "crystal_view",
+        "version": 1,
+        "width_mm": 180,
+        "pixels": [
+          2125,
+          2246
+        ],
+        "rows": 1,
+        "verified_files": 11,
+        "sites": 8,
+        "rotation_yx_deg": [
+          35.75,
+          -25.3
+        ],
+        "scale_angstrom": 2
+      },
+      "sha256": {
+        "硅晶体示例_晶胞视角_v1_出版图表_dbad2c87.zip": "6c831b0d14c1788c82684bd8006431a0e897fc0fd40fdd9064db9d01b018ca2b"
+      },
+      "path": "tests/paper_paths522/cell.json"
+    },
+    {
+      "case": "cie",
+      "steps": 25,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pdf_mm": [
+          85.0,
+          147.0
+        ],
+        "pixels": [
+          1003,
+          1736
+        ],
+        "verified_files": 13,
+        "samples": 471,
+        "white_xy": [
+          0.31272687102656477,
+          0.329023206641284
+        ],
+        "sample_lab": [
+          71.93247890308331,
+          42.48249648953395,
+          -32.71421738031475
+        ]
+      },
+      "sha256": {
+        "色度验证_CIE 透射色度_v1_出版图表_57fa2fed.zip": "3e5673ff0cd480efb041a741c888b4da1b34c0e1286e4a72d31e618487d7e6ba"
+      },
+      "path": "tests/paper_paths522/cie.json"
+    },
+    {
+      "case": "composition",
+      "steps": 16,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pdf_mm": [
+          90.001,
+          83.989
+        ]
+      },
+      "sha256": {
+        "三元成分图.pdf": "54bd099cb928f40dd947d2284d6326e0f2b2a4a8066e3b140beda7bb662fb212"
+      },
+      "path": "tests/paper_paths522/composition.json"
+    },
+    {
+      "case": "contour",
+      "steps": 16,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          885
+        ],
+        "margins_ltrb_px": [
+          13,
+          13,
+          11,
+          20
+        ],
+        "mode": "contour",
+        "grid": [
+          17,
+          13
+        ],
+        "missing": 0,
+        "labels": [
+          "C1 x",
+          "C2 y",
+          "C3 signal"
+        ],
+        "verified_files": 10
+      },
+      "sha256": {
+        "网格扫描示例_网格制图_v1_出版图表_2815c40b.zip": "5ae0d23299e02f0ba19cfd96bc2da2bf80053521b27a393abfb002ebba7f39e8"
+      },
+      "path": "tests/paper_paths522/contour.json"
+    },
+    {
+      "case": "coordination",
+      "steps": 5,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pixels": [
+          1600,
+          800
+        ],
+        "panels": [
+          {
+            "ring_scanlines": 28,
+            "blue_pixels": 98553
+          },
+          {
+            "ring_scanlines": 38,
+            "blue_pixels": 38180
+          }
+        ],
+        "verified_files": 1,
+        "sha256": "bcfa722e439631d1c97e5c93332f63a8597cf9827588a81081bce1c6ee4ff1e4"
+      },
+      "sha256": {
+        "多面板.png": "bcfa722e439631d1c97e5c93332f63a8597cf9827588a81081bce1c6ee4ff1e4"
+      },
+      "path": "tests/paper_paths522/coordination.json"
+    },
+    {
+      "case": "fit",
+      "steps": 31,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pdf_mm": [
+          85.0,
+          90.0
+        ],
+        "pixels": [
+          1003,
+          1062
+        ],
+        "verified_files": 13,
+        "fit_cm-1": [
+          449.99998247687637,
+          689.9999860465872
+        ],
+        "residual_points": 600
+      },
+      "sha256": {
+        "教学样品 · 拉曼_分峰拟合_v1_出版图表_0300c0a2.zip": "54667651c49eda532070dcd8b362bebe4a11afe5f9b90c8c24a8b50ffb3b7eba"
+      },
+      "path": "tests/paper_paths522/fit.json"
+    },
+    {
+      "case": "heatmap",
+      "steps": 15,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          885
+        ],
+        "margins_ltrb_px": [
+          13,
+          12,
+          11,
+          20
+        ],
+        "mode": "heatmap",
+        "grid": [
+          17,
+          13
+        ],
+        "missing": 0,
+        "labels": [
+          "C1 x",
+          "C2 y",
+          "C3 signal"
+        ],
+        "verified_files": 10
+      },
+      "sha256": {
+        "网格扫描示例_网格制图_v1_出版图表_26f7f4a7.zip": "046c647587ab2802b0c9f241beb92af86bf56ad4a52222eee2a728b731422741"
+      },
+      "path": "tests/paper_paths522/heatmap.json"
+    },
+    {
+      "case": "mapping",
+      "steps": 20,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          1039
+        ],
+        "margins_ltrb_px": [
+          13,
+          11,
+          14,
+          38
+        ],
+        "mode": "heatmap",
+        "grid": [
+          3,
+          2
+        ],
+        "missing": 1,
+        "labels": [
+          "X (μm)",
+          "Y (μm)",
+          "积分面积 (counts · cm⁻¹)"
+        ],
+        "verified_files": 10,
+        "readings": 45,
+        "measured": 5,
+        "window_cm-1": [
+          100,
+          108
+        ],
+        "areas": [
+          8.0,
+          12.0,
+          16.0,
+          12.0,
+          20.0
+        ]
+      },
+      "sha256": {
+        "拉曼面扫描演示_光谱面扫描_v1_出版图表_31ea1f07.zip": "615140187faaeb03d180dae74a6ac16fd87f72dc8eeb66320a358498bd27e2cb"
+      },
+      "path": "tests/paper_paths522/mapping.json"
+    },
+    {
+      "case": "micro",
+      "steps": 52,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          809
+        ],
+        "margins_ltrb_px": [
+          13,
+          48,
+          12,
+          33
+        ],
+        "scale_um_per_px": 0.5,
+        "max_coordinate_error_px": 0.0,
+        "measurements": {
+          "长边": {
+            "value": 200.0,
+            "unit": "μm"
+          },
+          "短边": {
+            "value": 100.0,
+            "unit": "μm"
+          },
+          "右上角": {
+            "value": 90.0,
+            "unit": "°"
+          },
+          "矩形": {
+            "value": 20000.0,
+            "unit": "μm²"
+          }
+        },
+        "verified_files": 14
+      },
+      "sha256": {
+        "显微校准示例_显微照片测量_v1_出版图表_3e1fd02c.zip": "7051f5a2e72809008f8877d89c1aaa6036005ccd567ff9ee4202b45acb1284b5"
+      },
+      "path": "tests/paper_paths522/micro.json"
+    },
+    {
+      "case": "panels",
+      "steps": 27,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pdf_mm": [
+          180.0,
+          150.0
+        ],
+        "pixels": [
+          2125,
+          1771
+        ],
+        "verified_files": 14,
+        "A": {
+          "fit_cm-1": [
+            449.99998247687637,
+            689.9999860465872
+          ],
+          "residual_points": 600
+        },
+        "B": {
+          "picked_cm-1": [
+            449.0,
+            692.0
+          ]
+        }
+      },
+      "sha256": {
+        "教学样品 · 拉曼_多子图_9c6492af.zip": "7add898ae8eaecb742f0ef8b61760d3e796184cdefdedbacc7f46e635835e125"
+      },
+      "path": "tests/paper_paths522/panels.json"
+    },
+    {
+      "case": "pca",
+      "steps": 24,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          2220
+        ],
+        "margins_ltrb_px": [
+          12,
+          23,
+          21,
+          42
+        ],
+        "spectra": 12,
+        "grid": 101,
+        "clusters": 2,
+        "variance_pct": [
+          74.79185395568337,
+          21.171404361167944,
+          4.036741683148655
+        ],
+        "verified_files": 17
+      },
+      "sha256": {
+        "拉曼光谱 PCA 演示_光谱统计_v1_出版图表_8f8aef34.zip": "49c9a16881dac977290204bdd1a084f802132ec003cc4b71036e020b76812f33"
+      },
+      "path": "tests/paper_paths522/pca.json"
+    },
+    {
+      "case": "pca_report",
+      "steps": 26,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "report_figures": 1,
+        "panel_count": 3,
+        "sample_spectra": 12,
+        "embedded_pixels": [
+          501,
+          1033
+        ],
+        "embedded_sha256": "308a97e53f487a555e368342ee962da9bdc16b8952e5e63511da9acf272184bb"
+      },
+      "sha256": {
+        "拉曼光谱 PCA 演示_样品报告_9d8df767.html": "f1d192183600ba9e8ff05dfc1c1eedfec2d8660d54ca5da89a1c2b6259e29228"
+      },
+      "path": "tests/paper_paths522/pca_report.json"
+    },
+    {
+      "case": "peaks",
+      "steps": 15,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "pdf_mm": [
+          85.0,
+          66.0
+        ],
+        "pixels": [
+          1003,
+          779
+        ],
+        "verified_files": 10,
+        "picked_cm-1": [
+          449.0,
+          692.0
+        ]
+      },
+      "sha256": {
+        "教学样品 · 拉曼_找峰_v1_出版图表_b41b6ed0.zip": "31c322cf25832c61d5018b9a8cf4e947aedca110b6f14aa580f6cdecc9abc394"
+      },
+      "path": "tests/paper_paths522/peaks.json"
+    },
+    {
+      "case": "polar",
+      "steps": 32,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          1240
+        ],
+        "margins_ltrb_px": [
+          16,
+          21,
+          15,
+          42
+        ],
+        "directions": 12,
+        "step_deg": 30,
+        "window_cm-1": [
+          445.0,
+          482.0
+        ],
+        "metric": "height",
+        "unit": "counts",
+        "verified_files": 12
+      },
+      "sha256": {
+        "偏振拉曼演示_光谱统计_v1_出版图表_6ec7201c.zip": "c815ab07b0dc8d80ecd0cd8c8b8c60a5a8af10167415f512fa00f0565cd99a93"
+      },
+      "path": "tests/paper_paths522/polar.json"
+    },
+    {
+      "case": "simulate",
+      "steps": 12,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "simulate",
+        "version": 1,
+        "width_mm": 85,
+        "pixels": [
+          1003,
+          779
+        ],
+        "rows": 206,
+        "verified_files": 10,
+        "native_points": 4251,
+        "preview_points": 1712,
+        "reflections": 206,
+        "step_deg": 0.02,
+        "maximum_2theta_deg": 28.44
+      },
+      "sha256": {
+        "硅晶体示例_粉末 XRD 模拟_v1_出版图表_8eeacf6e.zip": "0b09c9983b260eb87ce907f771c388b47b652b09795416dc58f145fd610b3330"
+      },
+      "path": "tests/paper_paths522/simulate.json"
+    },
+    {
+      "case": "sites",
+      "steps": 10,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "sites",
+        "version": 1,
+        "width_mm": 85,
+        "pixels": [
+          1003,
+          762
+        ],
+        "rows": 8,
+        "verified_files": 10,
+        "sites": 8,
+        "default_occupancies": 8,
+        "fraction_digits": 4,
+        "axis_centers_px": [
+          438.5,
+          587.0,
+          736.0
+        ],
+        "actual_font_pt": 8.0
+      },
+      "sha256": {
+        "硅晶体示例_分数坐标与占位率表_v1_出版图表_d601d396.zip": "1dbcc0a5c35c5e1c9fcc75dff43373511c54a3036f45ddac6600040777836277"
+      },
+      "path": "tests/paper_paths522/sites.json"
+    },
+    {
+      "case": "sites_narrow",
+      "steps": 19,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "sites",
+        "version": 1,
+        "width_mm": 70,
+        "pixels": [
+          826,
+          641
+        ],
+        "rows": 8,
+        "verified_files": 13,
+        "sites": 8,
+        "default_occupancies": 8,
+        "fraction_digits": 6,
+        "axis_centers_px": [
+          324.0,
+          466.0,
+          608.0
+        ],
+        "actual_font_pt": 6
+      },
+      "sha256": {
+        "硅晶体示例_分数坐标与占位率表_v1_出版图表_a95e5bd4.zip": "5de6ae913d4036795e3e6fbd39e6ccb2556491ce279b2468fe35fc04b427452e"
+      },
+      "path": "tests/paper_paths522/sites_narrow.json"
+    },
+    {
+      "case": "sites_wide",
+      "steps": 13,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "sites",
+        "version": 1,
+        "width_mm": 180,
+        "pixels": [
+          4251,
+          1644
+        ],
+        "rows": 8,
+        "verified_files": 10,
+        "sites": 8,
+        "default_occupancies": 8,
+        "fraction_digits": 4,
+        "axis_centers_px": [
+          1986.5,
+          2605.5,
+          3224.5
+        ],
+        "actual_font_pt": 9.0
+      },
+      "sha256": {
+        "硅晶体示例_分数坐标与占位率表_v1_出版图表_6d09abe4.zip": "224d368a54673d1e029fbac3672c457063aa2309eb64effdc728495a78a1d4f7"
+      },
+      "path": "tests/paper_paths522/sites_wide.json"
+    },
+    {
+      "case": "stack",
+      "steps": 25,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          1391
+        ],
+        "margins_ltrb_px": [
+          12,
+          24,
+          13,
+          48
+        ],
+        "curves": 6,
+        "points_per_curve": 101,
+        "offsets": [
+          0.0,
+          1.1,
+          2.2,
+          3.3,
+          4.4,
+          5.5
+        ],
+        "raw_peak_mean": 9.533333465,
+        "axis": "拉曼位移 (cm⁻¹)",
+        "verified_files": 12
+      },
+      "sha256": {
+        "拉曼堆叠演示_样品对照与统计_v1_出版图表_137e9dd2.zip": "ad2eeb7b1790c76d6cc93b4002baf5fbd5e911e976c34d6438ebab0a97fa6450"
+      },
+      "path": "tests/paper_paths522/stack.json"
+    },
+    {
+      "case": "surface",
+      "steps": 16,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          885
+        ],
+        "margins_ltrb_px": [
+          60,
+          78,
+          30,
+          18
+        ],
+        "mode": "surface",
+        "grid": [
+          17,
+          13
+        ],
+        "missing": 0,
+        "labels": [
+          "C1 x",
+          "C2 y",
+          "C3 signal"
+        ],
+        "azimuth": -60,
+        "elevation": 30,
+        "reverse_x": false,
+        "verified_files": 10
+      },
+      "sha256": {
+        "网格扫描示例_网格制图_v1_出版图表_3350bc07.zip": "ca2d33e64f0b138b28d7b1bf375c48edd95cb0841c6035d8b551fa8f25a89b24"
+      },
+      "path": "tests/paper_paths522/surface.json"
+    },
+    {
+      "case": "surface_view",
+      "steps": 19,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 85.0,
+        "pixels": [
+          1003,
+          885
+        ],
+        "margins_ltrb_px": [
+          154,
+          39,
+          85,
+          23
+        ],
+        "mode": "surface",
+        "grid": [
+          17,
+          13
+        ],
+        "missing": 0,
+        "labels": [
+          "C1 x",
+          "C2 y",
+          "C3 signal"
+        ],
+        "azimuth": 104,
+        "elevation": 54,
+        "reverse_x": true,
+        "verified_files": 10
+      },
+      "sha256": {
+        "网格扫描示例_网格制图_v1_出版图表_735948b7.zip": "2cb382ccf42e3f7ff5f95490b42f6f29f3b7061cf1f65e889caea7dd76a9ad7a"
+      },
+      "path": "tests/paper_paths522/surface_view.json"
+    },
+    {
+      "case": "surface_wide",
+      "steps": 17,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 180.0,
+        "pixels": [
+          2125,
+          1785
+        ],
+        "margins_ltrb_px": [
+          244,
+          149,
+          152,
+          47
+        ],
+        "mode": "surface",
+        "grid": [
+          17,
+          13
+        ],
+        "missing": 0,
+        "labels": [
+          "C1 x",
+          "C2 y",
+          "C3 signal"
+        ],
+        "azimuth": -60,
+        "elevation": 30,
+        "reverse_x": false,
+        "verified_files": 10
+      },
+      "sha256": {
+        "网格扫描示例_网格制图_v1_出版图表_ae7f8418.zip": "036994db614470462c52ac1d040870d6d3229011edd31cd6f4ac4b21b6bdbc14"
+      },
+      "path": "tests/paper_paths522/surface_wide.json"
+    },
+    {
+      "case": "table",
+      "steps": 47,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "width_mm": 180.0,
+        "pixels": [
+          2125,
+          527
+        ],
+        "margins_ltrb_px": [
+          35,
+          29,
+          34,
+          43
+        ],
+        "samples": 2,
+        "rows": 4,
+        "signals": [
+          "2.2340(50)",
+          "3.318(12)",
+          "1.2340(50)",
+          "2.318(12)"
+        ],
+        "source_rows_verified": true,
+        "word_rules": 3,
+        "verified_files": 13
+      },
+      "sha256": {
+        "样品乙_论文三线表_v1_出版图表_e0cafe45.zip": "a632f504868093a2fa23e8ff872db0d44928b08603f76b8cf19d036bc171dc20"
+      },
+      "path": "tests/paper_paths522/table.json"
+    },
+    {
+      "case": "ternary",
+      "steps": 12,
+      "save_prompts": 4,
+      "cancelled": 1,
+      "facts": {
+        "pdf_mm": [
+          90.001,
+          83.989
+        ],
+        "pixels": [
+          1063,
+          992
+        ],
+        "points": 5,
+        "groups": 3
+      },
+      "sha256": {
+        "三元成分图.pdf": "5d2fc54ef6844fbc394f3b7585b0c38ea3e1833317129c7145fe8fedad7ea4b4",
+        "三元成分图.png": "e848b378564f2aac923eede95ea1c4db0345a6d0eae5301481ec1e4fed4bc8b4",
+        "三元成分图.svg": "53f8294498621fbf94ba6df42dcad4647dd5dc3dc239cc534b18c8b21f9f9840"
+      },
+      "path": "tests/paper_paths522/ternary.json"
+    },
+    {
+      "case": "xrd",
+      "steps": 29,
+      "save_prompts": 1,
+      "cancelled": 0,
+      "facts": {
+        "method": "multiphase",
+        "version": 2,
+        "width_mm": 180,
+        "pixels": [
+          2125,
+          2034
+        ],
+        "rows": 40,
+        "verified_files": 12,
+        "phases": 2,
+        "points": 3101,
+        "peaks": 4,
+        "unexplained_deg": 13.5,
+        "ambiguous_deg": 22.29,
+        "zero_shift_deg": 0.08,
+        "labelled_reflections_deg": [
+          22.2862,
+          17.8046
+        ]
+      },
+      "sha256": {
+        "两相粉末示例_XRD 多相对照_v2_出版图表_0c176c3b.zip": "2fc3f0295cc83c636741acc9c8c65f6b83ea780d55942c0d889cdc2099b5a2e2"
+      },
+      "path": "tests/paper_paths522/xrd.json"
+    }
+  ]
+}

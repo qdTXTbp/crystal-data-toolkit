@@ -100,10 +100,13 @@ class DesktopTaskBar extends StatelessWidget {
         child:LayoutBuilder(builder:(context,box) {
           double measure(DesktopAction a)=>studioBarSpace(context,[tr(a.label)]);
           final all=english?'All actions':'全部操作';
+          final more=english?'More actions':'更多操作';
           var occupied=0.0;
           final widths=actions.map(measure).toList();
           final overflow=widths.fold(0.0,(n,v)=>n+v)>box.maxWidth;
-          final rest=overflow?studioBarSpace(context,[all])+6:0.0;
+          final menuWidth=overflow?studioBarSpace(context,[more])+6:0.0;
+          final showMenuLabel=box.maxWidth>210 && menuWidth<=box.maxWidth;
+          final rest=overflow?(showMenuLabel?menuWidth:34.0):0.0;
           final count=actions.length.clamp(0,3);
           final small=overflow && widths.take(count).fold(0.0,(a,b)=>a+b)+rest>box.maxWidth;
           final visible=<DesktopAction>[];
@@ -113,6 +116,9 @@ class DesktopTaskBar extends StatelessWidget {
             occupied+=w;
             visible.add(action);
           }
+          // Keep labels accessible when the compact bar shows glyphs alone.
+          final menuLabel=small?all:more;
+          final menuActions=small?actions:actions.skip(visible.length);
           return Row(children:[
             for(final (index,a) in visible.indexed)StudioAction(tr(a.label),a.icon,
               a.blocked==null?a.run:null,iconOnly:small&&index<4,
@@ -120,9 +126,10 @@ class DesktopTaskBar extends StatelessWidget {
               tip:a.blocked??a.hint??tr(a.label)),
             if(actions.length>visible.length)...[
               const Spacer(),
-              PopupMenuButton<DesktopAction>(tooltip:all,
+              PopupMenuButton<DesktopAction>(tooltip:menuLabel,
                 onSelected:(a)=>a.run(),itemBuilder:(_)=>[
-                  for(final a in actions)PopupMenuItem(value:a,enabled:a.blocked==null,
+                  for(final a in menuActions)PopupMenuItem(value:a,enabled:a.blocked==null,
+                    key:a.id==null?null:ValueKey('quick-overflow-${a.id}'),
                     child:Row(children:[Icon(a.icon,size:17),const SizedBox(width:8),
                       Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
                         Text(tr(a.label)),
@@ -130,8 +137,8 @@ class DesktopTaskBar extends StatelessWidget {
                       ]))
                     ])),
                 ],child:Padding(padding:const EdgeInsets.symmetric(horizontal:8),
-                  child:Row(children:[const Icon(Icons.grid_view_rounded,size:17),
-                    if(box.maxWidth>210)...[const SizedBox(width:6),Text(all,style:const TextStyle(fontSize:13))]])))
+                  child:Row(mainAxisSize:MainAxisSize.min,children:[const Icon(Icons.more_horiz,size:17),
+                    if(showMenuLabel)...[const SizedBox(width:6),Text(menuLabel,style:studioActionText)]])))
             ]
           ]);
         }))));

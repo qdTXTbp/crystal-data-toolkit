@@ -36,7 +36,18 @@ class _Session {
                         onBusy: busy.add,
                         onChanged: (next) =>
                             draft = jsonDecode(jsonEncode(next)),
-                        child: child,
+                        child: child is CrystalViewer
+                            ? Stack(children: [
+                                Positioned.fill(child: child),
+                                Positioned(right: 0, top: 0, child: Builder(
+                                  builder: (host) => IconButton(
+                                    tooltip: '关闭窗口',
+                                    icon: const Icon(Icons.close),
+                                    onPressed: () => ToolDraftScope.requestClose(host),
+                                  ),
+                                )),
+                              ])
+                            : child,
                       ),
                     ),
                     child: const Text('open'),
@@ -84,7 +95,8 @@ void main() {
     canvas().onDrag!(18, 10);
     await t.pumpAndSettle();
     final yaw = canvas().camera.yaw;
-    await _click(t, find.byTooltip('关闭'));
+    expect(find.byTooltip('关闭'), findsNothing);
+    await _click(t, find.byTooltip('关闭窗口'));
     expect(session.closes, 1);
     expect(find.byType(CrystalViewer), findsOneWidget);
     expect(session.draft!['order'], [1, 0]);

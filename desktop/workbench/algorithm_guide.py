@@ -1,17 +1,21 @@
 """Offline, versioned notes on the implementation. No project data are read."""
 from html import escape
+from .sc_fonts import guide_css
 
 TITLE = "科研算法说明"
-VERSION = "v5.2.0"
+VERSION = "v5.2.2"
 INTRO = ("本说明记录当前程序的计算口径。实验性结果须以独立标准和实测样品复核。"
          "复算时保留原件 SHA-256、通道、单位、区间、参数、来源版本、引擎版本和警告。"
          "下列算例只检验计算步骤，不能代替仪器校准和专业鉴定。")
 
 # title, implementation modules, corresponding test modules, notes, hand check
 SECTIONS = (
-    ("光谱坐标、缺测和大文件", "analysis intake spectrum_workspace spectrum_workspace_source spectrum_workspace_export figure_proof large_spectrum spectrum_jobs spectrum_worker spectrum_output excel_tables jws_metadata beam_correction", "studio_intake spectrum_workspace spectrum_workspace_formats figure_proof large_spectrum spectrum_jobs spectrum_output excel_tables jasco jasco_beam_roles", (
+    ("光谱坐标、缺测和大文件", "analysis intake spectrum_workspace spectrum_workspace_source spectrum_workspace_export figure_proof large_spectrum spectrum_jobs spectrum_worker spectrum_output excel_tables jws_metadata beam_correction formula_engine grid_plots", "studio_intake spectrum_workspace spectrum_workspace_formats figure_proof large_spectrum spectrum_jobs spectrum_output excel_tables jasco jasco_beam_roles desktop_documents grid_plots sheet_uncertainty charts_tables", (
         "工作台按样品、原件摘要、通道、单位、区间、处理来源和参数核对预览。显示简化不更改计算点。选区导出使用闭区间中的实测点，预处理后的结果须按其自身网格、单位和父记录解释。应用只更新草稿，归档时校验预览摘要。图层样式及界面主题不修改源数组。",
         "XLSX 科研表按原件摘要与工作表名定位。显式选择的工作表按底层值读取，隐藏行列照录，内部空行和空单元格不补零。日期时间转 ISO 文本，百分数 25% 保存为 0.25。曲线入口保持单表、严格数值要求。",
+        "公式列的 C1、C2 从第一列起计数，勾选表头时不将第一行纳入计算。sd 为样本标准差，分母为 n − 1。若 C2 为 1、2、3，则 (C2-mean(C2))/sd(C2) 得 −1、0、1。常数列不能除以零标准差。绝对不确定度随显示位数对齐，2.318(12) 对应 2.318 ± 0.012，导出前须注明不确定度的来源。",
+        "XYZ 网格按 X、Y 的不同坐标排序，每对坐标只允许一条记录。热力图内边界在相邻坐标中点，外边界向外延半个相邻间距。空读数和未采样位置不补零。曲面须有完整的 2 × 2 区域，等高线还要求区内读数有起伏。展开最多 30 万格，曲面最多 5 万个面片。",
+        "三元图按行归一。server/ternary_table.py 将三个同单位的非负数除以正的行和，得到 a、b、c。charts.py 按左下、右下、上顶点作重心投影。以左下为原点、边长为 1、向上为正，位置为 (b + c/2, √3 c/2)。例如 5、3、2 的位置约为 (0.4, 0.1732)。第四列分组仅决定标记。",
         "普通曲线接受 3–150,000 个采样点、1–32 个强度通道。横坐标严格单调，降序数据连同强度一起反转计算。非有限值、重复或折返坐标会被拒绝。离散索引峰表请按普通表格导入。",
         "拉曼位移及红外波数用 cm⁻¹，UV–Vis–NIR 波长用正值 nm，粉末 XRD 横坐标用 0–180° 的 2θ。反向显示不会把波数换成波长。",
         "JASCO 原始网格　复合文档有 X-Data 时逐点读取，核对长度、首末值、方向和单调性。保留坐标流摘要，不以平均步长推断峰位。JWS、JRS 的 SPECMAN 与 SPECIRM R2.0.0 单谱按 xᵢ = x₀ + iΔx 读出，起止坐标与步长矛盾时暂停。输出按采集方向排列。",
@@ -30,16 +34,16 @@ SECTIONS = (
     ), "等距 X = 0、1、2，扣底后 Y = −1、1、−1。面积归一化的除数为 2，同窗有符号梯形积分为 0。"),
     ("峰表、吸收窗口和面扫描", "analysis spectral_bands spectral_map gem_windows absorption_bands reference raman_references", "raman_reference_scope peak_quality spectral_statistics gem_windows absorption_workflow", (
         "吸光度换算使用原值 A 或 A = −log₁₀(T)，百分数先除以 100。工作流从同一通道换算结果读取吸收窗。自动候选按原吸光度突出度筛查，积分可按端点直线扣底。候选与指定窗口可能重叠，不可重复合计。",
-        "宝石联合对照按原始通道在窗口两端连线扣底，负谷翻转后按梯形积分，保留异号贡献。各组限同技术单谱配对。条件缺失、峰归属未确认或读数有风险时，位置和半高宽差值留空。",
+        "宝石联合对照按原始通道在窗口两端连线扣底，负谷翻转后按梯形积分，保留异号贡献。各组限同技术单谱配对。条件缺失、峰归属未确认或读数有风险时，位置和半高全宽的差值留空。",
         "本机拉曼库按经校验的轴单位及原始或处理状态读取扫描，在参考谱与所选实测谱的共同范围内核对峰位。原谱浏览仅展示参考峰。配对使用已归档峰表或拟合结果，区间外参考峰单列。容差、仪器分辨率及光源会影响命中，不可据此单独鉴定。",
         "峰表按横坐标升序编号。自动找峰按点数平滑，按突出度排序筛选，保留相隔至少三个采样序号且实际横坐标差达到最小峰距的峰。对不等距采样须核对局部峰形。峰高阈值用百分数。原始读数与扣底后读数分别保留。单点尖峰的宽度分辨率有限。出版图密集处可省略编号，完整记录以峰表为准。",
         "指定窗口必须在实测范围内且至少含 3 个实测点。仅在边界需要时线性插值。可先扣两端直线，负向吸收选择负峰后翻转符号，再对全窗做有符号梯形积分。一个窗口含多峰时不能把面积归给某单峰。比值分母缺失或为零时应留空。",
-        "面扫描按测点坐标分组，分别映射空间 X、Y、谱轴及强度列。每个测点内不得有重复的谱轴值。核查逐点状态和窗口覆盖，缺测位置不得解释为零强度。",
+        "面扫描按测点坐标分组，分别映射空间 X、Y、谱轴及强度列。每个测点内不得有重复的谱轴值。先逐点计算窗内峰位、峰强、半高全宽或积分面积，再按坐标放入网格。核查逐点状态和窗口覆盖，缺测位置不得解释为零强度。",
     ), "波长 500、510、520 nm，透过率 80、60、80 %。选择端点直线和负向吸收，峰高为 20 个百分点，窗口面积为 200 %·nm。"),
-    ("峰型、半高宽和拟合面积", "fit_profiles bounded_fit joint_fit", "bounded_fit joint_fit nist_gauss", (
-        "从已审阅峰表启动拟合时，初始中心取原峰位，高度取突出度，宽度取半高宽。共享宽度取所选半高宽中位数。初值不等于最终测量值。按原件摘要、峰表版本、通道、处理版本和选定峰号追溯。",
+    ("峰型、半高全宽和拟合面积", "fit_profiles bounded_fit joint_fit", "bounded_fit joint_fit nist_gauss", (
+        "从已审阅峰表启动拟合时，初始中心取原峰位，高度取突出度，宽度取实测半高全宽。共享宽度取所选峰实测半高全宽的中位数。初值不等于最终测量值。按原件摘要、峰表版本、通道、处理版本和选定峰号追溯。",
         "单指数背景为 A exp[−k(x−x₀)]，x₀ 是区间最小实测坐标，A、k 均非负，不另加常数。若 k 的局部 95% 区间含零，暂停报告不确定度。自动补入的残差候选峰须独立复核。",
-        "以中心 c、峰高 H、全半高宽 w 和 z = (x−c)/w 表示。Gaussian 为 H exp(−4 ln(2) z²)，Lorentzian 为 H/(1+4z²)。整轴面积分别为 H w √(π/(4 ln 2)) 和 H w π/2。",
+        "设中心为 c，峰高为 H，半高全宽（FWHM）为 w，z = (x−c)/w。对称峰的半高半宽（HWHM）为 w/2。Gaussian 为 H exp(−4 ln(2) z²)，Lorentzian 为 H/(1+4z²)。整轴面积分别为 H w √(π/(4 ln 2)) 和 H w π/2。",
         "伪 Voigt 用 η 混合等高等宽的两种峰型，η 是洛伦兹项系数。Voigt 使用卷积，输入占比是洛伦兹分量宽度除以两分量宽度之和，再求真实半高点并缩放。两种占比不能互换。非对称高斯左右尺度分别乘 1−s 和 1+s。",
         "报告的拟合面积是峰型模型在整轴上的面积，包含实测区间外的模型尾部。调整窗口或基线可能改变拟合面积。复核固定项、共享项、参数上下界和每段残差，边界命中或峰重叠时检查可辨识性。",
     ), "H = 2，w = 4 的洛伦兹峰在 c ± 2 时高为 1，整轴面积为 4π。"),
@@ -49,12 +53,15 @@ SECTIONS = (
         "RSS 为零或 n ≤ p 时不报告信息准则。风险检查已有警告或协方差不合格时可停报区间。空值不表示零误差，局部区间也未覆盖仪器系统误差。",
     ), "n = 20，p = 3，RSS = 5。RMSE 为 0.5，k 为 4，AICc 比 AIC 高 40/15。"),
     ("多谱相似度、聚类和 PCA", "spectral_statistics spectral_noise", "spectral_statistics spectral_noise", (
+        "偏振拉曼按采集记录关联每条谱与角度。等步长填角度仅用于已核对排序的文件。0° 与 360° 为同一方向，筛查后至少保留三个方向。极径按所选窗口的峰高、面积或比值解释，不能把未采角度当成零值。",
         "积分和偏振分析可选原谱 S/N 筛查。无峰窗至少 8 个实测点，拟合带截距直线，以 √(RSS/(n−2)) 估计噪声。先去除导入补点，原谱端点扣底峰高除以该噪声。任一窗口未达阈值或无法估算时排除并保留原记录。结果仅作探索性筛查。",
         "先求共同覆盖范围，每谱至少保留 3 个实测点。用各谱实测坐标和窗口边界的并集作为公共网格，上限 30 万个位置，逐谱线性插值。各网格位置等权，非均匀网格会强调密集区。",
         "默认逐谱除以最大绝对读数。关闭归一化须统一强度单位。余弦相似度使用向量夹角，Pearson 先减去各谱均值再算余弦。恒定信号无法计算相关性。层次聚类使用 1−Pearson 和平均连接。",
         "PCA 先按变量减去样品均值，再对样品 Gram 矩阵特征分解。最多报告三个可辨识主成分，最大绝对载荷定为正。解释率按全部特征值之和归一。分组受区间与归一化影响，不能自动用于产地或处理方式判断。",
     ), "两谱 (1,2,3) 与 (3,4,5) 的 Pearson 为 1，但余弦小于 1。两者相差恒定背景。"),
-    ("晶胞、晶面与配位几何", "lattice coordination crystal_section crystal_views site_differences crystal_workspace", "lattice crystal_section site_differences crystal_workspace", (
+    ("晶胞、晶面与配位几何", "lattice coordination crystal_section crystal_views site_differences crystal_workspace analysis result_tables", "lattice crystal_section site_differences crystal_workspace crystal_tables crystal_views crystal_exports522", (
+        "位点表从 CIF 独立位点逐行读取，按原顺序编号。分数坐标 x、y、z 是三个基矢的系数，位置向量为 x a + y b + z c。出版表头将三列归在「分数坐标」下，原始字段分开保存。缺少占位率列时标示 1 (默认)，不可把 ? 或 . 当作已测得的满占位。",
+        "正交投影以晶胞中心为原点，初始深度轴朝向观察者所在的正晶向。上方取 c 轴投影，平行时改用 b 轴。依次绕视图固定轴 Y、X、Z 旋转后，projected-sites.csv 记录以 Å 表示的视图 X、Y 与深度。多面体白环标出周期像，晶胞平移量可参与测量，但不增加晶胞内的原子数。",
         "三维测量按所点原子的周期平移和三维坐标计算，不取最短像。A–B–C 的顶点是 B，A–B–C–D 的有向二面角沿 B–C。旧切片和三维测量采用相反的有向角符号约定。复核时保留工具、点序与平移，共线或重合导致的未定义角不能记为零。",
         "独立位点按显式标签和元素匹配，需人工确认设置、晶轴和原点。以首图晶胞度量对照图减首图的分数坐标差。先用逐分量取整得到距离上界 R，再按 (100)、(010)、(001) 面间距 d 枚举满足 |Δi+nᵢ| ≤ R/d 的整数平移并取最短距离。等距时仅报长度。RMS 为匹配位点距离平方均值的平方根，无占位加权。占位差仅取两份均明确给出的合法值。不展开对称等价点，不拟合结构或传播精修误差。",
         "以基矢为行组成矩阵 A。晶胞体积取 |det A|，晶向向量为 [u v w] A，晶面法向解 A n = (h,k,l)ᵀ，晶面间距为 1/‖n‖。长度用 Å，体积用 Å³，角度用度。晶面夹角报告 0–90° 的较小夹角。",
@@ -78,10 +85,10 @@ SECTIONS = (
         "将校正宽度 β 转为弧度，θ 取衍射角的一半。λ 用 Å 时，Scherrer D = Kλ/(10 β cos θ)，输出 nm。该模型估计相干衍射尺寸，不能直接等同显微颗粒直径。",
         "W–H 至少需要三个有效且角度不同的峰。线性模型取 m = 1，平方模型取 m = 2。对 x = (4 sin θ)ᵐ 和 y = (β cos θ)ᵐ 作普通最小二乘。截距和斜率通过误差判据后分别取 m 次根用于尺寸和微应变。明显负斜率停报联合尺寸与应变，不能解释为压应变。",
     ), "观测宽度 0.5°、仪器宽度 0.3°。高斯修正为 0.4°，洛伦兹修正为 0.2°。先核对峰型再计算尺寸。"),
-    ("显微照片标尺、长度和面积", "microscopy", "microscopy", (
-        "在原图像素坐标上确定标尺两端，跨度至少 2 像素。用已知长度除以跨度得到尺度 s。记录标尺来源、成像条件和长度单位。要求目标与标尺同平面、像素等距、图像未发生非等比变形。",
+    ("显微照片标尺、长度和面积", "microscopy", "microscopy micro_studio", (
+        "以方向校正后原图左上边缘为原点，向右、向下为正。标尺两端跨度至少 2 像素。缩放视图不改变测点坐标。用已知长度除以跨度得到尺度 s。记录标尺来源、成像条件和长度单位。要求目标与标尺同平面、像素等距、图像未发生非等比变形。",
         "线段欧氏长度乘 s，投影面积乘 s²。三点角度以第二点为顶点，用叉积绝对值与点积的 atan2 求角度。面积轮廓自动闭合，不重复起点。拒绝自交、接触、重叠边及不足一平方像素的面积。",
-    ), "标尺 100 像素对应 50 μm。20 像素线段为 10 μm，20 × 10 像素矩形为 50 μm²。"),
+    ), "合成标尺.png 中白线 200 像素对应 100 μm，黄色线 240 像素对应 120 μm。另一个示例 micro.png 的标尺比例相同，矩形 400 × 200 像素，面积为 400 × 200 × 0.5² = 20 000 μm²。"),
     ("透射色 XYZ、xy 与 Lab", "colorimetry", "colorimetry", (
         "指定光源 A、D50 或 D65，2° 或 10° 观察者，光程 mm，透过率比例或百分数。光谱应覆盖 360–830 nm，截断模式覆盖 380–780 nm。积分区间内采样间距超过 5 nm 时停止，不外推。参考表校验失败时停算。",
         "按 1 nm 网格线性插值。光源功率与配色函数逐点相乘，按完全透射时 Yₙ = 100 归一，再与透过率相乘累加为 XYZ。x = X/(X+Y+Z)，y = Y/(X+Y+Z)。Lab 以同条件完全透射体为白点。",
@@ -130,8 +137,9 @@ _PAGE = """<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>科研算法说明 · 晶体数据处理工具</title>
 <style>
+""" + guide_css() + """
 *{box-sizing:border-box}
-body{margin:0;background:#f3f7fd;color:#132d51;font:16px/1.85 "Microsoft YaHei",sans-serif}
+body{margin:0;background:#f3f7fd;color:#132d51;font:16px/1.85 "Crystal Sans SC","Source Han Sans SC","Noto Sans SC","Microsoft YaHei",sans-serif}
 header{background:white;border-bottom:1px solid #d3e1f4}
 header div,main{max-width:1120px;margin:auto;padding:28px}
 small,output{color:#305074;font-size:14px}
@@ -152,6 +160,7 @@ footer{word-break:break-word;color:#435b79;font-size:13px}
 @media(max-width:820px){main{display:block}aside{position:static;max-height:none;margin-bottom:16px}section,main,header div{padding:16px}}
 @media print{@page{size:A4;margin:17mm}body{background:white;font-size:11pt}main{display:block;padding:0}aside{display:none}
 header div,section{padding:0;border:0}section,section[hidden]{display:block;break-before:page}section:first-child{break-before:auto}}
+@media print{body{font-family:"Crystal Serif SC","Source Han Serif SC","Noto Serif SC","SimSun",serif}}
 </style>
 <body>
 """

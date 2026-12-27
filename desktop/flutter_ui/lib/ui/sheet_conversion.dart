@@ -33,7 +33,7 @@ String _convert(String raw, SheetType target, String prefix, bool removeZeros) {
         return '${m[1]}-${m[3]!.padLeft(2, "0")}-${m[4]!.padLeft(2, "0")}';
       }
     }
-    throw const FormatException('日期无效，请使用四位年、月、日。');
+    throw const FormatException('日期无效。请按年、月、日的顺序输入，年份须为四位数，例如 2024-02-09。');
   }
   if (target == SheetType.flag) {
     return switch (raw.toLowerCase()) {

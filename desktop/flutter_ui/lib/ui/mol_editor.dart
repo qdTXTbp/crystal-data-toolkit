@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../theme.dart' show Dim;
 
 import 'mol_graph.dart';
 import 'periodic_table.dart';
@@ -435,7 +436,7 @@ class _MolPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
             text: a.element,
-            style: const TextStyle(fontSize: 11, color: Color(0xFF17212E))),
+            style: const TextStyle(fontFamily: Dim.font, fontFamilyFallback: Dim.fallback, fontSize: 11, color: Color(0xFF17212E))),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, c - Offset(tp.width / 2, tp.height / 2));

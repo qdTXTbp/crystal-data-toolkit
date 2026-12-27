@@ -33,9 +33,9 @@ def validate_source(record, asset, op, channel):
 def eligible(row, xs, ys, lo, hi):
     x, height, width = (row.get(k) for k in ("x", "prominence", "fwhm"))
     if not all(type(v) in (int, float) and math.isfinite(v) for v in (x, height, width)):
-        return "峰位、突出度或半高宽缺失"
+        return "峰位、突出度或半高全宽缺失"
     if not lo < x < hi or height <= 0 or not 1e-9 < width <= hi-lo:
-        return "峰位不在区间内部或突出度、半高宽无效"
+        return "峰位不在区间内部或突出度、半高全宽无效"
     pos = bisect_left(xs, x)
     pos = min(range(max(0, pos-1), min(len(xs), pos+1)), key=lambda j: abs(xs[j]-x))
     if not 0 < pos < len(xs)-1 or not lo <= xs[pos-1] < xs[pos+1] <= hi:
@@ -83,7 +83,7 @@ def prepare(store, asset, parent, run, options):
         item["reason"] = eligible(row, xs, ys, lo, hi)
         rows.append(item)
     if not any(not r["reason"] for r in rows):
-        raise ValueError("拟合区间没有可用的峰位、正突出度和可分辨半高宽。请核对峰表、平顶与采样间隔。")
+        raise ValueError("拟合区间没有可用的峰位、正突出度和可分辨半高全宽。请核对峰表、平顶与采样间隔。")
     review = dict(result=parent, version=proof["version"], output_sha256=proof["output_sha256"],
                   source_sha256=asset["sha256"], channel=channel, preparation=upstream,
                   limit=options.get("max_peaks", 4), share_width=options.get("share_width", False),

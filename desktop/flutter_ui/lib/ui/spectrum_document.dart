@@ -893,9 +893,13 @@ class SpectrumDocument extends ChangeNotifier {
   /// A reference is an overlay only. Never align by index, silently rescale
   /// intensity, or let an overlay add inputs to the current computation.
   Future<void> overlay(String sample, Map other, String label,
-      {int otherChannel = 0}) async {
+      {int otherChannel = 0, bool english = false}) async {
+    String t(String zh, String en) => english ? en : zh;
     if (_closed || original == null || running) return;
+    final target = original;
+    final currentInput = input;
     final generation = ++_referenceGeneration;
+    bool stale() => _closed || generation != _referenceGeneration || target != original || currentInput != input;
     final request = _next();
     try {
       final reply = await api.postJson(path, {
@@ -905,30 +909,49 @@ class SpectrumDocument extends ChangeNotifier {
         'request_id': request,
         'channel': otherChannel,
       });
-      if (_closed || generation != _referenceGeneration) return;
+      if (stale()) return;
       final candidate = SpectrumPacket(JsonMap.from(reply));
       if (reply['request_id'] != request ||
           reply['project'] != sample ||
           reply['asset'] != other['id'] ||
           candidate.source['sha256'] != other['sha256'] ||
-          candidate.source['channel'] != otherChannel ||
-          candidate.source['kind'] != kind ||
-          candidate.xUnit != xUnit ||
-          candidate.yUnit != input.unit ||
-          xUnit.isEmpty ||
-          input.unit.isEmpty ||
-          candidate.input.range.$2 <= full.$1 ||
-          candidate.input.range.$1 >= full.$2) {
-        throw const FormatException('请选择技术、横纵单位一致且有交集的谱线。未确认的强度单位不能叠加。');
+          candidate.source['channel'] != otherChannel) {
+        throw FormatException(t('对照谱的来源或通道已变，请重新选择。', 'Source or channel changed. Select the reference again.'));
+      }
+      if (candidate.source['kind'] != kind) {
+        throw FormatException(t('测量技术不同。请选择同一技术的对照谱。', 'Choose a reference measured with the same technique.'));
+      }
+      if (candidate.xUnit.trim().isEmpty || xUnit.trim().isEmpty) {
+        throw FormatException(t('横轴单位未确认。请核对两条谱的测量技术和单位。', 'Check the technique and X units of both spectra.'));
+      }
+      if (candidate.xUnit != xUnit) {
+        throw FormatException(t('横轴单位不一致（$xUnit 和 ${candidate.xUnit}）。请核对横坐标。', 'X units differ ($xUnit and ${candidate.xUnit}). Check the X axes.'));
+      }
+      final missing = input.unit.trim().isEmpty;
+      final refMissing = candidate.yUnit.trim().isEmpty;
+      if (missing || refMissing) {
+        final which = missing && refMissing ? t('两条谱', 'Both spectra')
+            : missing ? t('当前谱', 'Current spectrum') : t('对照谱', 'Reference spectrum');
+        throw FormatException(t('${which}的强度单位未确认。请核对原件，重新导入时填写“强度单位”。',
+            '$which · unknown intensity unit. Check the source and specify the intensity unit on import.'));
+      }
+      if (candidate.yUnit != input.unit) {
+        throw FormatException(t('强度单位不一致（${input.unit} 和 ${candidate.yUnit}）。请选择相同单位的对照谱。',
+            'Intensity units differ (${input.unit} and ${candidate.yUnit}). Choose matching units.'));
+      }
+      if (candidate.input.range.$2 <= full.$1 || candidate.input.range.$1 >= full.$2) {
+        throw FormatException(t('两条谱没有重叠区间。请选择横轴范围有交集的对照谱。',
+            'No overlapping interval. Choose a reference with a shared X range.'));
       }
       reference = candidate.input;
       referenceId =
           jsonEncode([sample, other['id'], other['sha256'], otherChannel]);
       referenceName = label;
       error = null;
-      notice = '仅叠加显示 · 各自原始网格，不插值、不合并、不参与计算。';
+      notice = t('仅叠加显示，保留原始采样点。对照谱不参与计算。', 'Display only. Original sampling retained. The reference is excluded from analysis.');
     } catch (e) {
-      if (generation == _referenceGeneration) error = '$e';
+      if (stale()) return;
+      error = e is FormatException ? e.message : e.toString();
     }
     update();
   }
@@ -985,7 +1008,7 @@ class SpectrumDocument extends ChangeNotifier {
       notice = '操作已取消。';
       _finish(a, 'cancelled', notice!);
     } else {
-      error = e.toString();
+      error = e is FormatException ? e.message : e.toString();
       _finish(a, 'failed', error!);
     }
   }

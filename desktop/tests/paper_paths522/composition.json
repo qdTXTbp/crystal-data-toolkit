@@ -1,0 +1,18 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"]},
+  {"action":["type","电气石组分示例"]},
+  {"action":["tap","新建样品"]},
+  {"action":["contains","普通表格"],"files":["ternary.csv"]},
+  {"action":["tap","首条记录是表头"]},
+  {"action":["tap","按此定义导入"]},
+  {"action":["tap","制图与制表"]},
+  {"action":["tap","三元图"]},
+  {"action":["tap","核对组分"]},
+  {"action":["tap","返回图表"]},
+  {"action":["tap","导出 PDF"]},
+  {"action":["tap","选择保存位置"]},
+  {"action":["tap","绘图工作台"],"expect":"三元成分图 · 图题与导出"},
+  {"action":["tap","关闭"]},
+  {"action":["tap","返回样品表"],"expect":"制图与制表"}
+]

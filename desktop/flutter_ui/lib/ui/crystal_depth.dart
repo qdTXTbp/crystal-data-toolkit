@@ -53,8 +53,14 @@ class _CrystalDepth {
     yield* large;
   }
 
+  // Kept in logical pixels, just like the projected atom disks. Reserve
+  // label and compass space across passes, not only within one layer.
+  final annotations = <(Offset, double)>[];
   bool clear(Offset at, double radius) {
     if (!(Offset.zero & size).deflate(radius).contains(at)) return false;
+    for (final (center, r) in annotations) {
+      if ((center - at).distanceSquared < (radius + r) * (radius + r)) return false;
+    }
     for (final p in near(Rect.fromCircle(center: at, radius: radius))) {
       final dx = at.dx - p.x, dy = at.dy - p.y, r = p.r + radius;
       if (dx * dx + dy * dy < r * r) return false;
@@ -249,9 +255,17 @@ class _CrystalDepth {
     }
     final c = Color(f.color);
     canvas.drawPath(
-        path, Paint()..color = c.withValues(alpha: f.nz < 0 ? .44 : .13));
+        path, Paint()..color = c.withValues(alpha: f.facesViewer ? .44 : .13));
+    final edges = f.edgeMask == 7 ? path : Path();
+    if (f.edgeMask != 7) {
+      for (int i = 0; i < 3; i++) {
+        if ((f.edgeMask & (1 << i)) == 0) continue;
+        final p = f.pts[i], q = f.pts[(i + 1) % 3];
+        edges..moveTo(p.dx, p.dy)..lineTo(q.dx, q.dy);
+      }
+    }
     canvas.drawPath(
-        path,
+        edges,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = .9

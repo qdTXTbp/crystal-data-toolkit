@@ -4,7 +4,8 @@ from io import BytesIO
 import re
 from zipfile import ZipFile, ZIP_DEFLATED
 
-from .result_tables import display
+from . import sc_fonts
+from .result_tables import coordinate_columns, display
 
 _TYPES = """<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
 <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
@@ -15,12 +16,19 @@ _RELS = """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/
 </Relationships>"""
 
 
-def paragraph(value, bold=False):
-    text = escape(re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", str(value)))
-    text = text.replace("\n", '</w:t><w:br/><w:t xml:space="preserve">')
+def paragraph(value, bold=False, *, center=False):
+    text = re.sub(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ufffe\uffff]", "", str(value))
     weight = "<w:b/>" if bold else ""
-    return (f'<w:p><w:r><w:rPr>{weight}<w:sz w:val="18"/></w:rPr>'
-            f'<w:t xml:space="preserve">{text}</w:t></w:r></w:p>')
+    runs = []
+    for part, override in sc_fonts.office_runs(text):
+        western = override or "Times New Roman"
+        eastern = override or sc_fonts.OFFICE_SERIF
+        content = escape(part).replace("\n", '</w:t><w:br/><w:t xml:space="preserve">')
+        runs.append(f'<w:r><w:rPr><w:rFonts w:ascii="{western}" w:hAnsi="{western}" w:eastAsia="{eastern}"/>'
+                    f'{weight}<w:sz w:val="18"/><w:lang w:eastAsia="zh-CN"/></w:rPr>'
+                    f'<w:t xml:space="preserve">{content}</w:t></w:r>')
+    alignment = '<w:pPr><w:jc w:val="center"/></w:pPr>' if center else ""
+    return "<w:p>" + alignment + "".join(runs) + "</w:p>"
 
 
 def document(title, tables, caption, cfg):
@@ -39,6 +47,22 @@ def document(title, tables, caption, cfg):
                     '<w:tblBorders><w:top w:val="single" w:sz="12"/>'
                     '<w:bottom w:val="single" w:sz="12"/></w:tblBorders></w:tblPr>'
                     '<w:tblGrid>' + f'<w:gridCol w:w="{width//len(head)}"/>'*len(head) + '</w:tblGrid>')
+        coord = coordinate_columns(head)
+        if coord is not None:
+            head = list(head)
+            head[coord:coord+3] = list("xyz")
+            body.append('<w:tr><w:trPr><w:cantSplit/><w:tblHeader/></w:trPr>')
+            for j in range(len(head)):
+                if coord < j < coord+3:
+                    continue
+                if j == coord:
+                    body.append('<w:tc><w:tcPr><w:gridSpan w:val="3"/><w:tcBorders>'
+                                '<w:bottom w:val="single" w:sz="4"/></w:tcBorders></w:tcPr>')
+                    body.append(paragraph("分数坐标", True, center=True))
+                    body.append('</w:tc>')
+                else:
+                    body.append('<w:tc><w:p/></w:tc>')
+            body.append('</w:tr>')
         for i, row in enumerate([head, *rows]):
             body.append('<w:tr>')
             if i == 0:
@@ -47,7 +71,7 @@ def document(title, tables, caption, cfg):
                 body.append('<w:tc>')
                 if i == 0:
                     body.append('<w:tcPr><w:tcBorders><w:bottom w:val="single" w:sz="6"/></w:tcBorders></w:tcPr>')
-                body.append(paragraph(display(value, cfg["decimals"]), i == 0))
+                body.append(paragraph(display(value, cfg["decimals"]), i == 0, center=coord is not None))
                 body.append('</w:tc>')
             body.append('</w:tr>')
         body.append('</w:tbl><w:p/>')

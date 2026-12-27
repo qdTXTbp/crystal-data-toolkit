@@ -32,7 +32,7 @@ def routes(workflow):
         baseline = workflow(1366,768)
         out[prefix+"Raman"] = [*home,*baseline[1:]]
         out[prefix+"Guide"] = [*home,baseline[1],
-                               *[dict(step, action=["key","example-next"]) for step in baseline[2:9]]]
+                               dict(baseline[2], action=["key","example-next"]), *baseline[3:9]]
         sample = [*home, curve("example", ["key","start-demo"], "合成拉曼.csv", pumps=23)]
         raw = [*sample,curve("intake", "导入数据", "导入到 ·"),
                curve("checked", "拉曼 · cm⁻¹", "600 点", fixture=CSV, pumps=15),
@@ -105,16 +105,24 @@ def routes(workflow):
             curve("workflow", ["key","cmd-workflow"], "自由画布", pumps=20),
             curve("back", "关闭", "合成拉曼.csv", pumps=17),
             curve("tools", ["key","area-tools"]),
-            curve("xrd", ["scopeInput","directory-search","XRD"], "CIF 与实测 XRD 比对"),
+            curve("xrd", ["scopeInput","directory-search","XRD"], "XRD 比对"),
+            curve("global-xrd", ["key","directory-toggle-scope"], "CIF 与实测 XRD 比对"),
+            curve("scoped-xrd", ["key","directory-toggle-scope"], "XRD 比对"),
             curve("phases", ["scopeInput","directory-search","物相对照"], "多相 XRD")]
         out[prefix+"Photo"] = [*home,
             micro("lessons","学习中心","搜索任务或知识点"),
             micro("search", ["input", "搜索任务或知识点", "显微"]),
             micro("lesson", "在显微图上量出真实长度"),
             micro("instructions", ["drag", 926, 620, 0, -300]),
-            micro("practice", "进入实操",pumps=18),*BASE["micro"][7:13],
-            micro("confirmed", ["point",1294,431],"199.58"),*BASE["micro"][14:16],
-            micro("scroll", ["drag",1261,561,0,-162]),*BASE["micro"][16:25]]
+            micro("practice", "进入实操",pumps=18),BASE["micro"][7],
+            micro("bar-start", ["point",272,606]),
+            micro("bar-end", ["point",497,606]),*BASE["micro"][10:13],
+            micro("confirmed", ["point",1294,452],"200.00"),
+            micro("a", ["point",328,370]),micro("b", ["point",598,370]),
+            micro("scroll", ["drag",1261,561,0,-162]),*BASE["micro"][16:18],
+            micro("vertex-a", ["point",328,370]),micro("vertex-b", ["point",598,370]),
+            micro("vertex-c", ["point",598,505]),micro("vertex-d", ["point",328,505]),
+            *BASE["micro"][22:25]]
     return out
 
 
@@ -256,7 +264,11 @@ def validate_session(folder, db, events, report):
     elif name.endswith("Guide"):
         from observe52_native import inspect_peaks
         report["peaks"]=inspect_peaks(folder / "store")
-        forward=[e for e in events if e.get("action")==["key","example-next"]]
+        forward=[e for e in events if e.get("action") in (["key","example-next"], ["key","run-spectrum.preview"],
+                 ["key","run-spectrum.apply"], ["key","run-peaks"], ["key","run-spectrum.archive"])]
+        check([e["action"][1] for e in forward] == ["example-next", "run-spectrum.preview", "run-spectrum.apply",
+              "run-peaks", "run-spectrum.preview", "run-spectrum.apply", "run-spectrum.archive"],
+              "Guide did not follow actual controls")
         result,=db.execute("SELECT * FROM results WHERE id=?",(report["peaks"]["peaks"],))
         lineage=json.loads(result["params"])["provenance"]
         check(len(forward)==7 and lineage["version"]==2 and
@@ -303,6 +315,9 @@ def validate_session(folder, db, events, report):
         seen = {(e["source"]["sha256"],e["points"]) for e in reads}
         labels=next(folder.glob("*-source.txt")).read_text("utf8")
         shown="教学示例 · 拉曼峰表 / 合成拉曼.csv #1" in labels
+        if not accepted:
+            check("当前谱的强度单位未确认" in labels and "FormatException" not in labels,
+                  "Overlay should say which unit is missing and how to supply it")
         check(demo["project"]!=ref["project"] and
               {(demo["sha256"],600),(ref["sha256"],801)}.issubset(seen)
               and shown==accepted and (unit=="a.u." if accepted else not unit),

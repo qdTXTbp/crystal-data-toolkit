@@ -110,14 +110,19 @@ class _ProcessingCompareState extends State<ProcessingCompareDialog> {
       'haar': 'Haar'
     };
     const baseline = {
-      'none': '不扣底',
-      'linear': '端点线',
+      'none': '不扣背景',
+      'linear': '端点连线',
       'poly': '多项式',
       'adaptive': '自适应',
       'asls': 'AsLS',
       'snip': 'SNIP'
     };
-    const norm = {'none': '不归一', 'max': '最大值归一', 'area': '面积归一', 'l2': 'L2 归一'};
+    const norm = {
+      'none': '不归一化',
+      'max': '按最大绝对值归一化',
+      'area': '按绝对强度梯形积分归一化',
+      'l2': '按 L₂ 范数归一化'
+    };
     const spike = {'none': '不查尖峰', 'mark': '仅标记尖峰', 'repair': '自动去尖峰'};
     return CheckboxListTile(
         key: ValueKey(row['id']),

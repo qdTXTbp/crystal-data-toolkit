@@ -547,7 +547,7 @@ class LearningWelcome extends StatelessWidget {
                           ('光谱', Icons.show_chart, '光谱 · 基线与拟合'),
                           ('晶体与衍射', Icons.view_in_ar_outlined, '晶体 · 读懂 CIF'),
                           ('宝石与报告', Icons.diamond_outlined, '宝石 · 记录与统计'),
-                          ('工作流', Icons.account_tree_outlined, '工作流 · 连接扣底与寻峰')
+                          ('工作流', Icons.account_tree_outlined, '工作流 · 连接基线校正与寻峰')
                         ])
                           OutlinedButton.icon(
                               onPressed: () => open(track),

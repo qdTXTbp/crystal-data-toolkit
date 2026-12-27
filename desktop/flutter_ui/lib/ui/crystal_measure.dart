@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard;
 import '../theme.dart';
+import 'command_icons.dart';
 import 'mol3d.dart';
 
 /// The preview and its enlarged viewer share a selection. The validated
@@ -28,7 +30,7 @@ class CrystalMeasure extends ChangeNotifier {
   }
 
   Future<void> pick(int index, StructGeometry? model) async {
-    if (index < 0 || (model != null && index >= model.atoms.length)) return;
+    if (index < 0 || (model != null && index >= model.pointCount)) return;
     final next = order.toList();
     if (!next.remove(index)) {
       if (next.length == 4) next.clear();
@@ -44,8 +46,8 @@ class CrystalMeasure extends ChangeNotifier {
     final q = [for (var i = 0; i < next.length; i++) '${keys[i]}=${next[i]}']
         .join('&');
     try {
-      final response =
-          await read('/api/structure/measure?$q${model?.viewQuery ?? ""}');
+      final images = model != null && next.any(model.isImage) ? '&images=1' : '';
+      final response = await read('/api/structure/measure?$q${model?.viewQuery ?? ""}$images');
       if (request != _revision) return;
       final values = (response as Map).cast<String, dynamic>();
       if (values['d12'] is! num ||
@@ -61,53 +63,203 @@ class CrystalMeasure extends ChangeNotifier {
     notifyListeners();
   }
 
-  String get message {
-    if (problem != null) return problem!;
-    if (order.isEmpty) return '依次点选原子 · 两点测距，三点测角，四点测二面角';
-    if (order.length == 1) return '已选 1 个原子 · 再选一个测距离';
-    if (pending) return '正在计算…';
+  String get message => describe(false);
+  String describe(bool english) {
+    String t(String zh, String en) => english ? en : zh;
+    if (problem != null)
+      return t(problem!,
+          'Measurement failed. Clear the picks and try again or reload the structure.');
+    if (order.isEmpty)
+      return t('依次点选原子 · 两点测距，三点测夹角，四点测有向二面角',
+          'Click atoms in order · 2 for distance, 3 for angle, 4 for signed dihedral');
+    if (order.length == 1)
+      return t('已选起点 1 · 选另一原子测距（Å）',
+          'Point 1 selected · Pick another atom for distance (Å)');
+    if (pending) return t('正在计算…', 'Calculating…');
     String value(String key, int digits, String unit) {
       final v = result?[key];
       return v is num && v.isFinite
           ? '${v.toStringAsFixed(digits)}$unit'
-          : '未定义';
+          : t('未定义', 'Undefined');
     }
 
     return [
-      '距离 1–2  ${value("d12", 3, " Å")}',
-      if (order.length >= 3) '夹角 1–2–3  ${value("angle", 2, "°")}',
-      if (order.length == 4) '二面角  ${value("torsion", 2, "°")}',
+      '${t("距离", "Distance")} 1–2  ${value("d12", 3, " Å")}',
+      if (order.length >= 3)
+        '${t("三点夹角", "3-point angle")} 1–2–3  ${value("angle", 2, "°")}',
+      if (order.length == 4)
+        '${t("有向二面角", "Signed dihedral")} 1–2–3–4  ${value("torsion", 2, "°")}',
     ].join('    ');
   }
 }
+
+IconData measurementIcon(int points) => switch (points) {
+      3 => scienceAngle,
+      4 => scienceTorsion,
+      _ => scienceDistance,
+    };
+
+/// Non-studio viewers use the same screen-space pan as the crystal studio.
+/// Shift only affects the current drag and never changes the toolbar selection.
+class InteractiveCamera3 extends Camera3 {
+  bool panMode = false;
+
+  void togglePan() => panMode = !panMode;
+
+  String panTip(bool english) => panMode
+      ? (english ? 'Pan is on. Click to rotate by dragging.' : '正在平移，点击切回拖动旋转')
+      : (english
+          ? 'Pan by dragging, or hold Shift and drag.'
+          : '切换到拖动平移，或按住 Shift 拖动');
+
+  void dragViewport(Size? viewport, double dx, double dy) {
+    if (!dx.isFinite || !dy.isFinite) return;
+    if (!panMode && !HardwareKeyboard.instance.isShiftPressed) {
+      drag(dx, dy);
+      return;
+    }
+    if (viewport == null || !viewport.isFinite || viewport.isEmpty) return;
+    panX = (panX + dx / viewport.width).clamp(-1.0, 1.0);
+    panY = (panY + dy / viewport.height).clamp(-1.0, 1.0);
+  }
+
+  @override
+  void reset() {
+    super.reset();
+    panMode = false;
+  }
+
+  @override
+  void along(List<double> vector) {
+    super.along(vector);
+    panMode = false;
+  }
+}
+
+class CameraPanButton extends StatelessWidget {
+  const CameraPanButton({
+    super.key,
+    required this.camera,
+    required this.toggle,
+    required this.tok,
+    this.english = false,
+    this.iconOnly = false,
+  });
+
+  final InteractiveCamera3 camera;
+  final bool english, iconOnly;
+  final VoidCallback toggle;
+  final Tok tok;
+
+  @override
+  Widget build(BuildContext context) => _cameraToggle(
+      tok: tok,
+      active: camera.panMode,
+      toggle: toggle,
+      icon: Icons.pan_tool_outlined,
+      label: iconOnly ? null : (english ? 'Pan' : '平移'),
+      tip: camera.panTip(english));
+}
+
+/// Shared by the crystal and molecule viewers. Switching the camera never
+/// changes the Cartesian coordinates used by either measurement routine.
+class PerspectiveButton extends StatelessWidget {
+  const PerspectiveButton(
+      {super.key,
+      required this.active,
+      required this.toggle,
+      required this.tok,
+      this.english = false,
+      this.iconOnly = false});
+  final bool active, english, iconOnly;
+  final VoidCallback toggle;
+  final Tok tok;
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String zh, String en) => english ? en : zh;
+    return _cameraToggle(
+        tok: tok,
+        active: active,
+        toggle: toggle,
+        icon: sciencePerspective,
+        label: iconOnly ? null : t('透视', 'Perspective'),
+        tip: active
+            ? t('切回正交投影，保留测量',
+                'Return to orthographic view and keep measurements')
+            : t('开启透视，测量仍使用三维坐标',
+                'Enable perspective. Measurements use 3D coordinates.'));
+  }
+}
+
+Widget _cameraToggle({
+  required Tok tok,
+  required bool active,
+  required VoidCallback toggle,
+  required IconData icon,
+  required String? label,
+  required String tip,
+}) =>
+    Semantics(
+        toggled: active,
+        child: Tooltip(
+          message: tip,
+          child: TextButton(
+              style: TextButton.styleFrom(
+                  minimumSize: const Size(32, 32),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  foregroundColor: active ? tok.accent : tok.dim,
+                  backgroundColor: active ? tok.accentBg : null,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(6))),
+              onPressed: toggle,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icon, size: 17),
+                if (label != null) ...[
+                  const SizedBox(width: 5),
+                  Flexible(
+                      child: Text(label,
+                          style: const TextStyle(
+                              fontSize: 12, fontWeight: FontWeight.w600))),
+                ],
+              ])),
+        ));
 
 class CrystalMeasureBar extends StatelessWidget {
   const CrystalMeasureBar(
       {super.key,
       required this.measure,
       required this.tok,
+      this.english = false,
       required this.onClear,
       required this.onUndo});
   final CrystalMeasure measure;
+  final bool english;
   final Tok tok;
   final VoidCallback onClear, onUndo;
 
   @override
   Widget build(BuildContext context) {
     final active = measure.order.isNotEmpty;
+    String t(String zh, String en) => english ? en : zh;
+    final result = measure.describe(english);
     return Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
         decoration: BoxDecoration(
             color: active ? tok.accentBg : tok.panel2,
             border: Border(top: BorderSide(color: tok.line))),
         child: Row(children: [
-          Icon(Icons.straighten_outlined, size: 18, color: tok.accent),
+          Icon(measurementIcon(measure.order.length),
+              size: 18, color: tok.accent),
           const SizedBox(width: 8),
           Expanded(
               child: Tooltip(
-                  message: measure.problem ??
-                      '按当前位点的三维坐标测量直线距离，第二点是夹角顶点。再次点击已选原子可取消。',
-                  child: Text(measure.message,
+                  message: measure.problem != null || measure.order.length >= 2
+                      ? result.replaceAll('    ', '\n')
+                      : t('按三维坐标测量，三点夹角以 2 为顶点，有向二面角绕 2–3 轴。再次点击已选原子可取消。',
+                          '3D coordinates · Angle at 2, signed dihedral about 2–3. Click a selected atom to remove it.'),
+                  child: Text(result,
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
@@ -123,18 +275,20 @@ class CrystalMeasureBar extends StatelessWidget {
           if (active) ...[
             IconButton(
                 onPressed: onUndo,
-                tooltip: '撤回最后一个测量点',
-                icon: const Icon(Icons.undo, size: 17),
+                tooltip: t('撤回最后一个测量点', 'Undo last pick'),
+                icon: const Icon(Icons.backspace_outlined, size: 17),
                 color: tok.accent,
                 constraints:
                     const BoxConstraints.tightFor(width: 32, height: 32),
                 padding: EdgeInsets.zero),
-            TextButton(
+            TextButton.icon(
+                icon: const Icon(Icons.deselect, size: 17),
                 onPressed: onClear,
                 style: TextButton.styleFrom(
                     minimumSize: const Size(40, 32),
                     padding: const EdgeInsets.symmetric(horizontal: 5)),
-                child: const Text('清空', style: TextStyle(fontSize: 12))),
+                label: Text(t('清空', 'Clear'),
+                    style: const TextStyle(fontSize: 12))),
           ],
         ]));
   }

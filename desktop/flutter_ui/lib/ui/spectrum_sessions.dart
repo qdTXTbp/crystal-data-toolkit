@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'spectrum_document.dart';
 import 'studio_controls.dart';
+import 'batch_review.dart' show batchOperation;
 import 'tool_session.dart';
 
 class SpectrumSessions extends ChangeNotifier {
@@ -127,7 +128,7 @@ Future<void> chooseSpectrumExport(BuildContext context, SpectrumDocument d,
                         StudioValue(
                             t('版本', 'Version'),
                             d.frozen
-                                ? '${p.operation} v${p.raw['version']}'
+                                ? '${batchOperation(p.operation, english)} v${p.raw['version']}'
                                 : t('原件', 'Source')),
                         StudioValue(t('通道', 'Channel'),
                             '#${d.channel + 1} · ${p.source['channel_name']}'),
@@ -154,7 +155,7 @@ Future<void> chooseSpectrumExport(BuildContext context, SpectrumDocument d,
                           Text('• $line', style: const TextStyle(fontSize: 12)),
                         const SizedBox(height: 12),
                         StudioNotice(t(
-                            '导出使用完整采样。显示缩放与对照图层不参与。选择格式后，在系统保存窗口确认文件名和目标文件夹。',
+                            '导出选区内全部采样点，不含叠加谱。缩放不影响导出。选好格式后指定文件名和保存位置。',
                             'Exports use all samples within the range. Zoom and overlays are excluded. Choose the filename and destination in the next dialog.')),
                       ])),
               actions: [
@@ -224,7 +225,7 @@ Future<(Map, Map)?> chooseCompanion(BuildContext context, Api api, List samples,
                             Text(method
                                 ? t('仅复制方法，使用目标原件重新计算。',
                                     'Copy settings and recompute on the target.')
-                                : t('按原采样网格叠加。实际技术、单位及交集将在读取后核对。',
+                                : t('按原始采样点叠加。测量技术和单位须一致，横轴须有重叠区间。',
                                     'Original grids. Technique, units and overlap are checked on load.')),
                             const Divider(),
                             Expanded(
@@ -233,7 +234,7 @@ Future<(Map, Map)?> chooseCompanion(BuildContext context, Api api, List samples,
                                     future: request,
                                     builder: (context, snap) {
                                       if (snap.hasError)
-                                        return StudioNotice('${snap.error}',
+                                        return StudioNotice(snap.error is FormatException ? (snap.error as FormatException).message : '${snap.error}',
                                             error: true);
                                       if (!snap.hasData)
                                         return const Center(
@@ -271,7 +272,7 @@ Future<(Map, Map)?> chooseCompanion(BuildContext context, Api api, List samples,
                                             title: Text(
                                                 '${file['name']} · ${_short(file['id'])}'),
                                             subtitle: Text(method
-                                                ? '${item['operation']} v${item['params']?['provenance']?['version']} · ${_short(item['id'])}'
+                                                ? '${batchOperation(item['operation'], english)} v${item['params']?['provenance']?['version']} · ${_short(item['id'])}'
                                                 : '#${i + 1}  ${channels.isEmpty ? '' : channels[i]}  ${file['metadata']?['axis'] ?? ''}'),
                                             trailing: version != null &&
                                                     item['id'] == version['id']
@@ -290,8 +291,10 @@ Future<(Map, Map)?> chooseCompanion(BuildContext context, Api api, List samples,
                                       }
                                       if (candidates.isEmpty)
                                         return Center(
-                                            child: Text(t('本样品暂无同技术的可用来源。',
-                                                'No compatible sources here.')));
+                                            child: SingleChildScrollView(child: Text(samples.length > 1
+                                              ? t('本样品没有可用来源。请在上方切换样品。', 'No compatible sources here. Select another sample above.')
+                                              : method ? t('请先归档同一测量技术的分析结果。', 'Archive an analysis using the same technique first.')
+                                              : t('请先导入另一条同一测量技术的谱线。', 'Import another spectrum measured with the same technique.'), textAlign: TextAlign.center)));
                                       return ListView(children: candidates);
                                     }))
                           ])),

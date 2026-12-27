@@ -3,6 +3,107 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../api.dart' show exportFailure;
 import 'api_payloads.dart';
+import 'command_icons.dart';
+
+String chartMessage(String text) => text
+    .replaceFirst(RegExp(r'^HTTP \d+:\s*'), '')
+    .replaceFirst(RegExp(r'^(?:CurveError|ValueError|RuntimeError):\s*'), '')
+    .replaceFirst(RegExp(r'^\[[a-z_]+\]\s*'), '');
+
+class CurvePreviewProblem extends StatelessWidget {
+  const CurvePreviewProblem({super.key, required this.message, required this.canPlot,
+    required this.table, required this.ternary});
+  final String message;
+  final bool canPlot;
+  final VoidCallback table, ternary;
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    padding: const EdgeInsets.all(18),
+    child: Column(mainAxisSize: MainAxisSize.min, children: [
+      Text('无法按光谱预览', style: Theme.of(context).textTheme.titleSmall),
+      const SizedBox(height: 8),
+      Text(chartMessage(message), textAlign: TextAlign.center),
+      if (canPlot) ...[
+        const SizedBox(height: 12),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          OutlinedButton.icon(onPressed: table, icon: Icon(commandIcon('quick.sheet')),
+            label: const Text('打开工作表')),
+          OutlinedButton.icon(onPressed: ternary, icon: Icon(commandIcon('quick.ternary')),
+            label: const Text('三元成分图')),
+        ]),
+      ]
+    ]),
+  );
+}
+
+class CompositionInspector extends StatelessWidget {
+  const CompositionInspector({super.key, required this.source, required this.english,
+      this.asSpectrum, this.backToSample, required this.composition, required this.openAnother});
+  final String source;
+  final bool english;
+  final Map? composition;
+  final VoidCallback? asSpectrum, backToSample;
+  final VoidCallback openAnother;
+  void _details(BuildContext context) {
+    final data = composition!;
+    final labels = (data['labels'] as List).cast<String>();
+    final rows = data['rows'] as List;
+    final groups = data['groups'] as List?;
+    String pct(num n) => n > 0 && n * 100 < .00005 ? '<0.0001%' : n < 1 && n * 100 > 99.99995 ? '>99.9999%' : '${(100 * n).toStringAsFixed(4)}%';
+    showDialog<void>(context: context, builder: (c) => AlertDialog(
+      title: Text(english ? 'Composition · ${rows.length} / ${data["count"]}' : '归一化组分 · 前 ${rows.length} / ${data["count"]} 行'),
+      content: SingleChildScrollView(child: SingleChildScrollView(scrollDirection: Axis.horizontal,
+        child: DataTable(columnSpacing: 22, columns: [
+          const DataColumn(label: Text('#')),
+          for (final label in labels) DataColumn(label: Text(label), numeric: true),
+          if (groups != null) DataColumn(label: Text(english ? 'Group' : '分组')),
+        ], rows: [
+          for (var i = 0; i < rows.length; ++i)
+            DataRow(cells: [
+              DataCell(Text('${i+1}')),
+              for (final value in rows[i] as List) DataCell(Text(pct(value))),
+              if (groups != null) DataCell(Text(groups[i])),
+            ])
+        ]))),
+      actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(english ? 'Back to plot' : '返回图表'))],
+    ));
+  }
+  @override
+  Widget build(BuildContext context) {
+    String t(String zh, String en) => english ? en : zh;
+    final theme = Theme.of(context);
+    return Material(color: theme.colorScheme.surface,
+      child: ListView(padding: const EdgeInsets.all(14), children: [
+        Text(t('检查器 · 三元成分图','Inspector · Ternary'),style:theme.textTheme.titleSmall),
+        const Divider(height: 24),
+        Text(leafName(source), style: theme.textTheme.labelLarge),
+        const SizedBox(height: 12),
+        Text(t('第 1、2、3 列分别对应左下、右下和上顶点。','Columns 1–3 correspond to the lower left, lower right and top vertices.')),
+        const SizedBox(height: 10),
+        Text(t('每行归一化至 100%。请确保三列计量基准相同。','Each row is normalized to 100%. Use the same basis for all three columns.')),
+        const SizedBox(height: 10),
+        Text(t('可选第 4 列“分组”，最多 8 组。','Column 4 can be named Group, up to 8 groups.')),
+        const SizedBox(height: 18),
+        if (composition != null) ...[
+          Text(t('${composition!["count"]} 个点', '${composition!["count"]} points') +
+            (composition!['groups'] == null ? '' : t(' · ${composition!["group_count"]} 组',' · ${composition!["group_count"]} groups'))),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(onPressed: () => _details(context), icon: Icon(commandIcon('quick.sheet')),
+            label: Text(t('核对组分','Check composition'))),
+          const SizedBox(height: 8),
+        ],
+        OutlinedButton.icon(onPressed: openAnother, icon: Icon(commandIcon('quick.add')),
+          label: Text(t('另选成分表','Choose another table'))),
+        const SizedBox(height: 8),
+        if(backToSample != null)
+          TextButton.icon(onPressed: backToSample, icon:const Icon(Icons.arrow_back),
+            label:Text(t('返回样品表','Back to sample table')))
+        else if(asSpectrum != null)
+          TextButton.icon(onPressed: asSpectrum, icon:const Icon(Icons.arrow_back),
+            label:Text(t('返回光谱','Back to spectrum'))),
+      ]));
+  }
+}
 
 /// 绘图工作台：左边选图型，中间看预览，右边改标题，底部导出。
 ///
@@ -33,10 +134,12 @@ class WorkbenchDialog extends StatefulWidget {
       'heatmap': '强度热图',
       'ternary': '三元图',
     },
+    this.onlyComposition = false,
     this.initialType = 'stem',
   }) : assert(onExport != null || onExportUrl != null);
 
   final Map<String, String> types;
+  final bool onlyComposition;
   final String initialType;
   final Future<Uint8List> Function(String url) loader;
   final String source, initialTitle, axisUnit;
@@ -65,7 +168,7 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
   String get _requirements => switch (type) {
         'mirror' => '镜像图取两条同轴光谱，第一条在上，第二条在下。',
         'waterfall' => '瀑布图至少需要两条横轴和单位一致的光谱。',
-        'ternary' => '请使用 CSV/TXT。至少 3 行，每行前三列为非负组分且总和大于零。',
+        'ternary' => '前三列为非负组分，逐行之和须大于零。可选第四列“分组”。',
         'heatmap' => '将单条光谱分段折叠，至少需要 4 点。多测点空间分布请用分析页的二维成像热图。',
         'polar' => '按角度（°）和非负半径绘制，请核对横轴角度和强度。',
         'diffraction' => '显示实测衍射谱。请核对横轴 2θ（°）。',
@@ -155,12 +258,12 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
       setState(() {
         _image = data;
         _applied = query;
-        if (!_dirty) _note = '预览和导出使用相同的图型和范围。';
+        if (!_dirty) _note = '预览与导出的图表类型、范围一致。';
       });
     } catch (e) {
       if (!mounted || request != _request) return;
       setState(() {
-        _error = e is FormatException ? e.message : '预览失败 · $e';
+        _error = e is FormatException ? e.message : '预览失败 · ${chartMessage(e.toString())}';
         _note = '请调整设置后重新应用。';
       });
     }
@@ -179,8 +282,8 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
               height: 34,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               alignment: Alignment.centerLeft,
-              child: const Text('绘图工作台',
-                  style:
+              child: Text(widget.onlyComposition?'三元成分图 · 图题与导出':'绘图工作台',
+                    style:
                       TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
             ),
             const Divider(height: 1),
@@ -189,7 +292,8 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   // 左：对象（图型）
-                  SizedBox(
+                    if (!widget.onlyComposition) ...[
+                    SizedBox(
                     width: 132,
                     child: ListView(
                       children: [
@@ -222,7 +326,8 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                     ),
                   ),
                   const VerticalDivider(width: 1),
-                  // 中：预览
+                    ],
+                    // 中：预览
                   Expanded(
                     child: Container(
                       color: Theme.of(context).colorScheme.surfaceContainer,
@@ -264,7 +369,7 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis)),
                           if (type == 'ternary')
-                            const Text('需要三列非负组分，不使用横轴范围。')
+                            const Text('前三列分别对应左下、右下、上顶点。按行归一化至 100%。')
                           else if (widget.axisUnit.isNotEmpty &&
                               (!_multispectrum ||
                                   _currentChannels ||
@@ -283,12 +388,12 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                             onSubmitted: (_) => _reload(),
                           ),
                           const SizedBox(height: 8),
-                          Row(children: [
+                          if (type != 'ternary') Row(children: [
                             Expanded(
                               child: TextField(
                                 controller: _loCtrl,
                                 onChanged: _edited,
-                                enabled: !_exporting && type != 'ternary',
+                                enabled: !_exporting,
                                 style: const TextStyle(fontSize: 11.5),
                                 decoration: const InputDecoration(
                                     isDense: true,
@@ -301,7 +406,7 @@ class _WorkbenchDialogState extends State<WorkbenchDialog> {
                               child: TextField(
                                 controller: _hiCtrl,
                                 onChanged: _edited,
-                                enabled: !_exporting && type != 'ternary',
+                                enabled: !_exporting,
                                 style: const TextStyle(fontSize: 11.5),
                                 decoration: const InputDecoration(
                                     isDense: true,

@@ -64,7 +64,7 @@ class PresetButtons extends StatelessWidget {
         await showDialog<void>(
             context: context,
             builder: (ctx) => AlertDialog(
-                    title: const Text('预设未应用'),
+                    title: Text(save ? '预设保存失败' : '预设未应用'),
                     content: Text(e.toString()),
                     actions: [
                       TextButton(

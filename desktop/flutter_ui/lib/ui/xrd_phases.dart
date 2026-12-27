@@ -155,7 +155,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
   Map<String, String> get keys => {
         'wavelength': 'λ (Å)',
         'zero': tr('零点偏移 (°)', 'Zero shift (°)'),
-        'fwhm': tr('固定半高宽 (°)', 'FWHM (°)'),
+        'fwhm': tr('固定半高全宽 (°)', 'FWHM (°)'),
         'eta': tr('洛伦兹比例', 'Lorentz fraction')
       };
   Map<String, String> get analysis => {
@@ -199,7 +199,7 @@ class _PhasesDialogState extends State<PhasesDialog> {
   }
 
   Widget field(String key, String title) => SizedBox(
-      width: 144,
+      width: key == 'radiation' ? 180 : 168,
       child: TextFormField(
           key: ValueKey((key, revision)),
           focusNode: focus.putIfAbsent(key, FocusNode.new),
@@ -337,160 +337,200 @@ class _PhasesDialogState extends State<PhasesDialog> {
                     .contains(query) ||
                 picked.containsKey(a['id'])))
         .toList();
+    final independent = ToolDraftScope.read(context) != null;
+    final controls = <Widget>[
+      Wrap(
+          spacing: 12,
+          runSpacing: 10,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            field('name', tr('仪器方案', 'Profile')),
+            field('radiation', tr('辐射源（可选）', 'Radiation (optional)')),
+            PresetButtons(
+                domain: 'xrd',
+                api: widget.api,
+                value: preset(),
+                apply: (p) => _edit(() {
+                      revision++;
+                      fields['radiation'] = '';
+                      fields.addAll(Map<String, dynamic>.from(p));
+                      variable = p['caglioti'] != null;
+                      for (int i = 0; i < 3; i++) {
+                        fields['uvw'[i]] = p['caglioti']?[i] ?? '';
+                      }
+                    })),
+            FilterChip(
+                label: Text(tr('Caglioti 展宽', 'Caglioti broadening')),
+                selected: variable,
+                onSelected: (v) => _edit(() => variable = v))
+          ]),
+      const SizedBox(height: 12),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final e in keys.entries)
+          if (e.key != 'fwhm' || !variable) field(e.key, e.value),
+        if (variable)
+          for (final k in ['u', 'v', 'w']) field(k, '${k.toUpperCase()} (°²)')
+      ]),
+      const SizedBox(height: 6),
+      Text(tr('预测 2θ = 理论值 + 零点偏移。各相模拟强度归一后叠加，显示权重不能用于物相定量。',
+          'Predicted 2θ = theoretical angle + zero shift. Display weights apply to normalized patterns and do not give phase fractions.')),
+      if (variable)
+        Text(tr('FWHM² = U tan²θ + V tanθ + W，按未偏移角计算。',
+            'FWHM² = U tan²θ + V tanθ + W at unshifted angles.')),
+      Wrap(spacing: 12, children: [
+        SizedBox(
+            width: 220,
+            child: DropdownButton<int>(
+                isExpanded: true,
+                value: channel,
+                items: [
+                  for (int i = 0; i < meta['channels'].length; i++)
+                    DropdownMenuItem(
+                        value: i,
+                        child: Text(
+                            '${tr("实测", "Measured")} · ${meta["channels"][i]}'))
+                ],
+                onChanged: (i) => _edit(() => channel = i!))),
+        DropdownButton<String>(
+            value: background,
+            items: [
+              for (final e in {
+                'none': tr('不扣背景', 'No subtraction'),
+                'linear': tr('两端点背景', 'Linear endpoints'),
+                'snip': tr('SNIP 背景', 'SNIP background')
+              }.entries)
+                DropdownMenuItem(value: e.key, child: Text(e.value))
+            ],
+            onChanged: (v) => _edit(() => background = v!))
+      ]),
+      const SizedBox(height: 8),
+      Wrap(spacing: 12, runSpacing: 12, children: [
+        for (final e in analysis.entries) field(e.key, e.value),
+        if (widget.catalog
+            .any((a) => a['kind'] == 'xrd' && a['id'] != widget.asset['id']))
+          TextButton.icon(
+              onPressed: preflight,
+              icon: const Icon(Icons.checklist),
+              label: Text(tr('批量范围预检', 'Batch range check')))
+      ]),
+    ];
+    final search = TextField(
+        decoration: InputDecoration(
+            labelText: independent
+                ? tr('搜索参考 CIF · 已选 ${picked.length}/6',
+                    'Filter CIFs · ${picked.length}/6 selected')
+                : tr('搜索参考 CIF · 已选 ${picked.length}/6 · 选中项始终显示',
+                    'Filter CIFs by name, ID or digest · ${picked.length}/6 selected'),
+            helperText: independent
+                ? tr('按样品、文件名或编号筛选，保留已选项',
+                    'Filter by sample, file or ID. Selections stay visible.')
+                : null,
+            helperMaxLines: 2),
+        onChanged: (v) => setState(() => query = v.trim().toLowerCase()));
+    final references = items.isEmpty
+        ? Text(tr('请先导入参考 CIF，或检查检索条件。', 'Import a CIF or change the filter.'))
+        : ListView.builder(
+            primary: false,
+            itemCount: items.length,
+            itemBuilder: (_, i) {
+              final a = items[i], id = a['id'], p = picked[id];
+              final duplicate = _duplicate(a);
+              return Row(key: ValueKey(id), children: [
+                Expanded(
+                    child: CheckboxListTile(
+                        title: Text('${a["sample"]} · ${a["name"]}'),
+                        subtitle: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(phaseIdentity(a),
+                                  style: const TextStyle(fontSize: 12)),
+                              if (duplicate != null)
+                                Text(duplicate,
+                                    style: TextStyle(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .error)),
+                            ]),
+                        value: p != null,
+                        onChanged: p == null &&
+                                (picked.length >= 6 || duplicate != null)
+                            ? null
+                            : (checked) => _edit(() {
+                                  error = null;
+                                  if (checked == true) {
+                                    picked[id] = {
+                                      'project': a['project'],
+                                      'id': id,
+                                      'weight': 1.0
+                                    };
+                                  } else {
+                                    picked.remove(id);
+                                  }
+                                }))),
+                if (p != null)
+                  SizedBox(
+                      width: 120,
+                      child: TextFormField(
+                          key: ValueKey('weight-$id'),
+                          focusNode:
+                              focus.putIfAbsent('weight-$id', FocusNode.new),
+                          initialValue: p['weight'].toString(),
+                          decoration: InputDecoration(
+                              labelText: tr(
+                                  '相 ${picked.keys.toList().indexOf(id) + 1} 权重',
+                                  'Weight #${picked.keys.toList().indexOf(id) + 1}')),
+                          onChanged: (v) => _edit(() {
+                                p['weight'] = v;
+                                error = null;
+                              })))
+              ]);
+            });
+    Widget scroll(List<Widget> children) => SingleChildScrollView(
+        primary: false,
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children));
+    Widget stacked() {
+      final choose = [
+        search,
+        SizedBox(height: items.isEmpty ? null : 210, child: references)
+      ];
+      return scroll([
+        if (independent) ...choose else ...controls,
+        const SizedBox(height: 12),
+        if (independent) ...controls else ...choose,
+      ]);
+    }
+
     return AlertDialog(
         title: Text(tr('XRD 多相对照 · 实验性', 'Multiphase XRD · Experimental')),
         content: SizedBox(
-            width: 765,
+            width: independent ? 1020 : 765,
             height: 610,
-            child: SingleChildScrollView(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                  Wrap(
-                      spacing: 12,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        field('name', tr('仪器方案', 'Profile')),
-                        field(
-                            'radiation', tr('辐射源（可选）', 'Radiation (optional)')),
-                        PresetButtons(
-                            domain: 'xrd',
-                            api: widget.api,
-                            value: preset(),
-                            apply: (p) => _edit(() {
-                                  revision++;
-                                  fields['radiation'] = '';
-                                  fields.addAll(Map<String, dynamic>.from(p));
-                                  variable = p['caglioti'] != null;
-                                  for (int i = 0; i < 3; i++) {
-                                    fields['uvw'[i]] = p['caglioti']?[i] ?? '';
-                                  }
-                                })),
-                        FilterChip(
-                            label:
-                                Text(tr('Caglioti 展宽', 'Caglioti broadening')),
-                            selected: variable,
-                            onSelected: (v) => _edit(() => variable = v))
-                      ]),
-                  Wrap(spacing: 12, children: [
-                    for (final e in keys.entries)
-                      if (e.key != 'fwhm' || !variable) field(e.key, e.value),
-                    if (variable)
-                      for (final k in ['u', 'v', 'w'])
-                        field(k, '${k.toUpperCase()} (°²)')
-                  ]),
-                  Text(tr('预测 2θ = 理论值 + 零点偏移。各相模拟强度归一后叠加，显示权重不能用于物相定量。',
-                      'Predicted 2θ = theoretical angle + zero shift. Display weights apply to normalized patterns and do not give phase fractions.')),
-                  if (variable)
-                    Text(tr('FWHM² = U tan²θ + V tanθ + W，按未偏移角计算。',
-                        'FWHM² = U tan²θ + V tanθ + W at unshifted angles.')),
-                  Wrap(spacing: 12, children: [
-                    SizedBox(
-                        width: 220,
-                        child: DropdownButton<int>(
-                            isExpanded: true,
-                            value: channel,
-                            items: [
-                              for (int i = 0; i < meta['channels'].length; i++)
-                                DropdownMenuItem(
-                                    value: i,
-                                    child: Text(
-                                        '${tr("实测", "Measured")} · ${meta["channels"][i]}'))
-                            ],
-                            onChanged: (i) => _edit(() => channel = i!))),
-                    DropdownButton<String>(
-                        value: background,
-                        items: [
-                          for (final e in {
-                            'none': tr('不扣背景', 'No subtraction'),
-                            'linear': tr('两端点背景', 'Linear endpoints'),
-                            'snip': tr('SNIP 背景', 'SNIP background')
-                          }.entries)
-                            DropdownMenuItem(value: e.key, child: Text(e.value))
-                        ],
-                        onChanged: (v) => _edit(() => background = v!))
-                  ]),
-                  Wrap(spacing: 12, children: [
-                    for (final e in analysis.entries) field(e.key, e.value),
-                    if (widget.catalog.any((a) =>
-                        a['kind'] == 'xrd' && a['id'] != widget.asset['id']))
-                      TextButton.icon(
-                          onPressed: preflight,
-                          icon: const Icon(Icons.checklist),
-                          label: Text(tr('批量范围预检', 'Batch range check')))
-                  ]),
-                  TextField(
-                      decoration: InputDecoration(
-                          labelText: tr(
-                              '搜索参考 CIF · 已选 ${picked.length}/6 · 选中项始终显示',
-                              'Filter CIFs by name, ID or digest · ${picked.length}/6 selected')),
-                      onChanged: (v) =>
-                          setState(() => query = v.trim().toLowerCase())),
-                  if (items.isEmpty)
-                    Text(tr('请先导入参考 CIF，或检查检索条件。',
-                        'Import a CIF or change the filter.')),
-                  SizedBox(
-                      height: 210,
-                      child: ListView.builder(
-                          itemCount: items.length,
-                          itemBuilder: (_, i) {
-                            final a = items[i], id = a['id'], p = picked[id];
-                            final duplicate = _duplicate(a);
-                            return Row(key: ValueKey(id), children: [
-                              Expanded(
-                                  child: CheckboxListTile(
-                                      title:
-                                          Text('${a["sample"]} · ${a["name"]}'),
-                                      subtitle: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(phaseIdentity(a),
-                                                style: const TextStyle(
-                                                    fontSize: 12)),
-                                            if (duplicate != null)
-                                              Text(duplicate,
-                                                  style: TextStyle(
-                                                      color: Theme.of(context)
-                                                          .colorScheme
-                                                          .error)),
-                                          ]),
-                                      value: p != null,
-                                      onChanged: p == null &&
-                                              (picked.length >= 6 ||
-                                                  duplicate != null)
-                                          ? null
-                                          : (checked) => _edit(() {
-                                                error = null;
-                                                if (checked == true) {
-                                                  picked[id] = {
-                                                    'project': a['project'],
-                                                    'id': id,
-                                                    'weight': 1.0
-                                                  };
-                                                } else {
-                                                  picked.remove(id);
-                                                }
-                                              }))),
-                              if (p != null)
-                                SizedBox(
-                                    width: 120,
-                                    child: TextFormField(
-                                        key: ValueKey('weight-$id'),
-                                        focusNode: focus.putIfAbsent(
-                                            'weight-$id', FocusNode.new),
-                                        initialValue: p['weight'].toString(),
-                                        decoration: InputDecoration(
-                                            labelText: tr(
-                                                '相 ${picked.keys.toList().indexOf(id) + 1} 权重',
-                                                'Weight #${picked.keys.toList().indexOf(id) + 1}')),
-                                        onChanged: (v) => _edit(() {
-                                              p['weight'] = v;
-                                              error = null;
-                                            })))
-                            ]);
-                          }))
-                ]))),
+            child: independent
+                ? LayoutBuilder(builder: (context, box) {
+                    // The tool title bar reduces the available height. Keep
+                    // reference selection visible while scrolling parameters.
+                    if (box.maxWidth < 856 || box.maxHeight < 235)
+                      return stacked();
+                    return Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: scroll(controls)),
+                          const VerticalDivider(width: 24),
+                          SizedBox(
+                              width: (box.maxWidth * .41).clamp(344.0, 420.0),
+                              child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    search,
+                                    const SizedBox(height: 5),
+                                    Expanded(child: references)
+                                  ])),
+                        ]);
+                  })
+                : stacked()),
         actions: [
           if (picked.values.any((p) => _source(p) == null))
             TextButton(
@@ -502,9 +542,12 @@ class _PhasesDialogState extends State<PhasesDialog> {
           if ((_phaseIssue ?? error) case final String issue)
             Text(issue,
                 style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: Text(tr('取消', 'Cancel'))),
+          if (!independent)
+            TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(tr('取消', 'Cancel')))
+          else if (picked.isEmpty && error == null)
+            Text(tr('请选择至少一个参考相', 'Select at least one reference phase')),
           FilledButton(
               onPressed: picked.isEmpty || _phaseIssue != null ? null : save,
               child: Text(tr('计算并归档', 'Calculate and archive')))
@@ -528,6 +571,7 @@ class _TickSelectorState extends State<TickSelector> {
         {
           ...g,
           'phase': p['name'],
+          'angle': '${g["x"].toStringAsFixed(4)}°',
           'hkl': (g['hkl'] as List).map((v) => v.join(' ')).join(' / ')
         }
   ];
@@ -538,7 +582,9 @@ class _TickSelectorState extends State<TickSelector> {
     final filtered = items
         .where((r) =>
             (!selected || chosen.contains(r['id'])) &&
-            '${r["phase"]} ${r["x"]} ${r["hkl"]}'.toLowerCase().contains(term))
+            '${r["phase"]} ${r["angle"]} ${r["x"]} ${r["hkl"]}'
+                .toLowerCase()
+                .contains(term))
         .toList();
     return AlertDialog(
         title: Text('标注 hkl · ${chosen.length}/12'),
@@ -552,30 +598,37 @@ class _TickSelectorState extends State<TickSelector> {
                   onChanged: (v) =>
                       setState(() => term = v.trim().toLowerCase())),
               CheckboxListTile(
-                  title: const Text('仅显示已标注 · 重合反射显示首个指数，完整列表保留在表格中'),
+                  title: const Text('仅显示已标注'),
+                  subtitle: const Text('图中 +N 表示另有 N 组重合指数，完整列表见表格。'),
                   value: selected,
                   onChanged: (v) => setState(() => selected = v!)),
-              Expanded(
-                  child: ListView.builder(
-                      itemCount: filtered.length,
-                      itemBuilder: (_, i) {
-                        final r = filtered[i], id = r['id'];
-                        return CheckboxListTile(
-                            title: Text(
-                                '${r["phase"]} · ${r["x"].toStringAsFixed(4)}°'),
-                            subtitle: Text(r['hkl']),
-                            value: chosen.contains(id),
-                            onChanged:
-                                chosen.length == 12 && !chosen.contains(id)
-                                    ? null
-                                    : (v) => setState(() {
-                                          if (v == true) {
-                                            chosen.add(id);
-                                          } else {
-                                            chosen.remove(id);
-                                          }
-                                        }));
-                      }))
+              if (filtered.isEmpty)
+                Expanded(
+                    child: Center(
+                        child: Text(selected && chosen.isEmpty
+                            ? '尚未标注反射，取消“仅显示已标注”可查看全部。'
+                            : '没有匹配的反射，请检查筛选条件。')))
+              else
+                Expanded(
+                    child: ListView.builder(
+                        itemCount: filtered.length,
+                        itemBuilder: (_, i) {
+                          final r = filtered[i], id = r['id'];
+                          return CheckboxListTile(
+                              title: Text('${r["phase"]} · ${r["angle"]}'),
+                              subtitle: Text(r['hkl']),
+                              value: chosen.contains(id),
+                              onChanged:
+                                  chosen.length == 12 && !chosen.contains(id)
+                                      ? null
+                                      : (v) => setState(() {
+                                            if (v == true) {
+                                              chosen.add(id);
+                                            } else {
+                                              chosen.remove(id);
+                                            }
+                                          }));
+                        }))
             ])),
         actions: [
           TextButton(

@@ -60,7 +60,13 @@ void main() {
     expect(t.takeException(), isNull);
   });
   testWidgets('window is applied only after valid refresh', (t) async {
-    final data = {'operation': 'peaks', 'axis': 'nm', 'rows': []};
+    final data = {
+      'operation': 'peaks',
+      'axis': 'nm',
+      'rows': [
+        {'文件': 'sample.csv', '状态': '完成', '半高宽': 3.5}
+      ]
+    };
     await t.pumpWidget(MaterialApp(
         home: Scaffold(
             body: BatchSummary(
@@ -77,6 +83,11 @@ void main() {
     await t.tap(find.text('更新统计'));
     await t.pumpAndSettle();
     expect(find.textContaining('峰位均值 18'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+          (w) => w is SelectableText && w.data == '半高全宽 3.5'),
+      findsOneWidget,
+    );
     expect(t.takeException(), isNull);
   });
 }

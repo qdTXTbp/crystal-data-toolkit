@@ -1,0 +1,16 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","快速打开文件"],"files":["堇青石.cif"],"pumps":35,"expect":"配位对照 A/B"},
+  {"action":["tap","配位对照 A/B"],"expect":"选择配位中心"},
+  {"action":["input","元素、标签或序号","#70"],"expect":"Si #70 · Si2"},
+  {"action":["tap","取消"],"expect":"配位对照 A/B"},
+  {"action":["point",439,281],"expect":"Si #70"},
+  {"action":["tap","配位对照 A/B"],"cancelSave":true,"pumps":14,"expect":"已取消导出"},
+  {"action":["tap","配位对照 A/B"],"pumps":33,"expect":"配位对照图已保存"},
+  {"action":["wait",26],"expect":"Si #70"},
+  {"action":["tip","关闭窗口"],"expect":"保留未归档的更改"},
+  {"action":["tap","保留草稿"],"pumps":20,"expect":"结构预览"},
+  {"action":["tap","三维测量"],"pumps":36,"expect":"Si #70"},
+  {"action":["tip","关闭窗口"],"expect":"保留未归档的更改"},
+  {"action":["tap","放弃更改"],"pumps":20,"expect":"结构预览"}
+]

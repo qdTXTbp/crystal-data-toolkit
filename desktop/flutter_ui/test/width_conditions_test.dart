@@ -81,7 +81,7 @@ void main() {
     final target = find.descendant(
         of: _field('instrument'), matching: find.byType(EditableText));
     expect(t.widget<EditableText>(target).focusNode.hasFocus, isTrue);
-    await _tap(t, find.textContaining('已核对同一'));
+    await _tap(t, find.textContaining('已确认测量条件一致'));
     expect(_issue('confirmed'), findsNothing);
     expect(_canPreview(t), isFalse);
     expect(_canSave(t), isFalse);
@@ -100,7 +100,7 @@ void main() {
     await t.enterText(_field('columns'), '1 2 2');
     await t.pumpAndSettle();
     expect(find.textContaining('三个不同列号'), findsOneWidget);
-    await _tap(t, find.textContaining('已核对同一'));
+    await _tap(t, find.textContaining('已确认测量条件一致'));
     expect(_canPreview(t), isFalse);
     expect(api.calls, isEmpty);
   });
@@ -119,7 +119,7 @@ void main() {
     await t.enterText(_field('hi'), '100');
     await t.pumpAndSettle();
     expect(_canPreview(t), isFalse);
-    await _tap(t, find.textContaining('已核对同一'));
+    await _tap(t, find.textContaining('已确认测量条件一致'));
     expect(_canPreview(t), isTrue);
     await _tap(t, find.text('预览结果'));
     expect(api.calls.single['options']['hi'], 100);
@@ -156,7 +156,7 @@ void main() {
       }
     ]);
     expect(find.textContaining('请选择仪器及光路一致的标准样'), findsOneWidget);
-    await _tap(t, find.textContaining('已核对同一'));
+    await _tap(t, find.textContaining('已确认测量条件一致'));
     expect(_canPreview(t), isFalse);
     expect(api.calls, isEmpty);
   });

@@ -12,6 +12,16 @@ from workbench import figures, grid_plots, publication, tables
 from workbench.store import Projects
 
 
+class SparseLabels(unittest.TestCase):
+    def test_close_centres_do_not_hide_the_outer_coordinates(self):
+        from matplotlib.transforms import Bbox
+        boxes = [Bbox.from_bounds(x, 0, 8, 6) for x in (0, 2, 18, 38, 40)]
+        self.assertEqual(grid_plots._spaced_labels(boxes), {0, 2, 4})
+        self.assertEqual(grid_plots._spaced_labels(boxes[::-1]), {0, 2, 4})
+        vertical = [Bbox.from_bounds(0, y, 20, 8) for y in (0, 17, 34)]
+        self.assertEqual(grid_plots._spaced_labels(vertical), {0, 1, 2})
+
+
 class GridPlots(unittest.TestCase):
     def setUp(self):
         tmp=tempfile.TemporaryDirectory(dir=Path(__file__).parent)

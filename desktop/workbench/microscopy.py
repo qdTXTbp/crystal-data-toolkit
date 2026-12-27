@@ -209,27 +209,102 @@ def calculate(asset,options):
         warnings=warnings,microscopy=view)
 
 
-def draw(fig,data,cfg):
+def draw(fig, data, cfg):
+    from matplotlib.artist import Artist
     import matplotlib.patheffects as pe
-    view=data["microscopy"]
-    w,h=view["width"],view["height"]
-    ax=fig.add_subplot(111)
+    from matplotlib.patches import Arc
+    from matplotlib.transforms import Bbox
+
+    view = data["microscopy"]
+    w, h = view["width"], view["height"]
+    ax = fig.add_subplot(111)
     with Image.open(BytesIO(base64.b64decode(view["image"]))) as im:
-        ax.imshow(im.convert("L" if cfg["mono"] else "RGB"),extent=(0,w,h,0),
-                  cmap="gray",vmin=0,vmax=255)
-    ax.set_xlim(0,w)
-    ax.set_ylim(h,0)
+        ax.imshow(im.convert("L" if cfg["mono"] else "RGB"), extent=(0, w, h, 0),
+                  cmap="gray", vmin=0, vmax=255)
+    ax.set_xlim(0, w)
+    ax.set_ylim(h, 0)
     ax.set_axis_off()
-    cal=view["calibration"]
-    for i,item in enumerate([cal,*view["items"]]):
-        pts=item["points"]
-        if item.get("kind")=="area":
-            pts=pts+[pts[0]]
-        color="white" if cfg["mono"] or not i else "#65D9FF"
-        line,=ax.plot(*zip(*pts),color=color,lw=cfg["line"],marker="o",markersize=2)
-        line.set_path_effects([pe.Stroke(linewidth=cfg["line"]+1.25,foreground="black"),pe.Normal()])
-        x,y=pts[0]
-        title=str(i) if i else f"{cal['length']:g} {cal['unit']}"
-        ax.annotate(title,(x,y),xytext=(3 if x<w/2 else -3,3 if y>h/2 else -3),
-            textcoords="offset points",ha="left" if x<w/2 else "right",va="bottom" if y>h/2 else "top",
-            color=color,fontsize=cfg["font"],bbox=dict(facecolor="black",alpha=.75,pad=1,edgecolor="none"))
+    cal = view["calibration"]
+    labels, vertices = [], []
+    effects = [pe.Stroke(linewidth=cfg["line"] + 1.25, foreground="black"), pe.Normal()]
+    for i, item in enumerate([cal, *view["items"]]):
+        pts = item["points"]
+        kind = item.get("kind")
+        if kind == "area":
+            pts = pts + [pts[0]]
+        color = "white" if cfg["mono"] or not i else "#65D9FF"
+        line, = ax.plot(*zip(*pts), color=color, lw=cfg["line"], marker="o", markersize=2)
+        line.set_path_effects(effects)
+        x, y = pts[1] if kind == "angle" else pts[0]
+        dx, dy = (1 if x < w / 2 else -1), (1 if y > h / 2 else -1)
+        if kind == "length":
+            # Keep length numbers clear of angle arcs at shared endpoints.
+            (x1, y1), (x2, y2) = pts
+            x, y = (x1 + x2) / 2, (y1 + y2) / 2
+            dx, dy = 1, (-1 if (x2 - x1) * (y2 - y1) < 0 else 1)
+        if kind == "angle":
+            start = math.atan2(pts[0][1] - y, pts[0][0] - x)
+            end = math.atan2(pts[2][1] - y, pts[2][0] - x)
+            sweep = (end - start + math.pi) % math.tau - math.pi
+            # Stagger concentric arcs. Positive image y points down, whereas
+            # annotation offsets use a positive y pointing up.
+            rank = sum(math.dist(v, pts[1]) < 3 for v in vertices)
+            vertices.append(pts[1])
+            arm = min(math.dist(pts[1], p) for p in (pts[0], pts[2]))
+            radius = min(.04 * min(w, h), .27 * arm) * (1 + .45 * min(rank, 3))
+            if abs(sweep) > 1e-10:
+                a, b = sorted(map(math.degrees, (start, start + sweep)))
+                arc = Arc((x, y), radius * 2, radius * 2, theta1=a, theta2=b,
+                          lw=cfg["line"], color=color, zorder=2.5)
+                arc.set_path_effects(effects)
+                arc.set_gid(f"micro-angle-{i}")
+                ax.add_patch(arc)
+            dx = -1 if math.cos(start + sweep / 2) > 0 else 1
+            dy = 1 if math.sin(start + sweep / 2) > 0 else -1
+        title = str(i) if i else f"{cal['length']:g} {cal['unit']}"
+        label = ax.annotate(title, (x, y), xytext=(0, 0), textcoords="offset points",
+                            ha="left", va="bottom", color=color, fontsize=cfg["font"],
+                            zorder=4, annotation_clip=False,
+                            bbox=dict(facecolor="black", alpha=.75, pad=1, edgecolor="none"))
+        label.set_gid(f"micro-label-{i}")
+        label.set_in_layout(False)
+        labels.append((label, dx, dy))
+
+    class PlaceLabels(Artist):
+        """Use the final viewport and actual output font metrics for each format."""
+        def draw(self, renderer):
+            point = renderer.points_to_pixels(1)
+            frame = ax.get_window_extent(renderer)
+            used = []
+            for label, dx, dy in labels:
+                x, y = ax.transData.transform(label.xy)
+                width, height = label.get_window_extent(renderer).size
+                def candidates():
+                    for rank in range(len(used) + 1):
+                        for sx in (dx, -dx):
+                            for sy in (dy, -dy):
+                                left = x + sx * 3 * point - (width if sx < 0 else 0)
+                                bottom = y + sy * (3 * point + rank * (height + 4 * point))
+                                bottom -= height if sy < 0 else 0
+                                box = Bbox.from_bounds(left, bottom, width, height).padded(1.5 * point)
+                                if frame.contains(*box.min) and frame.contains(*box.max):
+                                    yield box
+
+                # Try all quadrants before moving to the next row. A densely
+                # labelled image can exhaust the space near a vertex.
+                fallback = None
+                for box in candidates():
+                    if fallback is None:
+                        fallback = box
+                    if not any(box.overlaps(other) for other in used):
+                        break
+                else:
+                    box = fallback
+                if box is not None:
+                    used.append(box)
+                    label.set_position(((box.x0 - x) / point + 1.5, (box.y0 - y) / point + 1.5))
+
+    layout = PlaceLabels()
+    layout.set_zorder(3)
+    layout.set_in_layout(False)
+    ax.add_artist(layout)

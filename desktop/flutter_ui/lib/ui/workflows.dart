@@ -34,7 +34,7 @@ const _names = {
   'peaks': '寻峰',
   'fit': '峰型拟合',
   'cell': '晶胞参数',
-  'sites': '分数坐标及占位',
+  'sites': '分数坐标与占位率',
   'simulate': '模拟衍射',
   'gem': '宝石观察',
   'sheet_table': '派生三线表',
@@ -92,11 +92,11 @@ const _labels = {
   'step':'重采样步长（0 保留原网格）',
   'derivative':'导数阶数（0、1 或 2）',
   'background':'拟合背景',
-  'share_width':'共享半高宽',
+  'share_width':'共享半高全宽',
   'share_eta':'共享伪 Voigt 混合系数',
   'initial_peaks':'手动初始峰',
   'wavelength': '波长 Å',
-  'fwhm': '半高宽 °'
+  'fwhm': '半高全宽 °'
 };
 const _choices = {
   'unit': ['absorbance', 'fraction', 'percent'],
@@ -133,12 +133,12 @@ const _translations = {
   'snip': 'SNIP',
   'poly': '多项式',
   'adaptive': '自适应',
-  'max': '最大值',
-  'area': '面积',
-  'l2': 'L2 范数',
+  'max': '最大绝对值',
+  'area': '绝对强度梯形积分',
+  'l2': 'L₂ 范数',
   'pseudo_voigt': '伪 Voigt',
-  'gaussian': '高斯',
-  'lorentzian': '洛伦兹',
+  'gaussian': '高斯峰',
+  'lorentzian': '洛伦兹峰',
   'const':'常数',
   'exponential':'指数衰减（实验性）',
   'off':'关闭',
@@ -711,7 +711,7 @@ class _FlowState extends State<WorkflowDialog> {
     }
     if(from=='preprocess'&&op=='peaks'&&(nodes[op]?['options']?['baseline']??'none')!='none'){
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t(
-        '请先关闭寻峰背景，避免与上游预处理重复扣底。','Remove the peaks baseline before connecting preprocessing.'))));
+        '请先将寻峰节点的「基线」设为「无」，再连接预处理节点，以免重复校正基线。','Remove the peaks baseline before connecting preprocessing.'))));
       return;
     }
     change(() {
@@ -1247,7 +1247,7 @@ class _FlowState extends State<WorkflowDialog> {
                                   label: Text(t('改用吸光度与吸收带流程','Switch to absorbance and bands'))),
                               Text(asset['kind']=='table'
                                   ? t('派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。','Saved roles and units are used. Paper tables connect to derived tables. Changing data versions requires a new task.')
-                                  : t('实验性功能。点击添加节点，或将「质量检查」「预处理」「寻峰」拖到目标节点。卡片下方标明上游来源。','Experimental. Click to add a node or drag Quality check, Preprocess or Peaks onto a target.')),
+                                  : t('实验性功能。点击卡片添加节点，或将已添加的上游节点拖到可连接的目标节点上。卡片下方标明上游来源。','Experimental. Click a card to add a node, or drag an existing node onto a compatible target.')),
                               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
                                     TextButton.icon(
@@ -1395,7 +1395,7 @@ class _SettingsState extends State<_Settings> {
         setState(()=>error=t('峰位最小的初始峰是面积基准，不能设置面积比。','The lowest initial peak is the area reference. Leave its ratio empty.'));return;
       }
       if(shared['share_width']==true && peaks.map((p)=>p['fwhm']).toSet().length>1){
-        setState(()=>error=t('共享半高宽时各初始峰宽度须一致。','Shared widths require equal initial FWHM.'));return;
+        setState(()=>error=t('共享半高全宽时各初始峰宽度须一致。','Shared widths require equal initial FWHM.'));return;
       }
       if(peaks.isNotEmpty)options['initial_peaks']=peaks;
       for(final key in shared.keys){

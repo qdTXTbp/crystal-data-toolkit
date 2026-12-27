@@ -68,7 +68,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
       ..addAll(extras.keys.where((key) => saved[key] == true));
   }
 
-  bool serif = false;
+  bool serif = true;
   late final records = ToolDraftScope.read(context)==null ? publicationRecords(widget.records) : const [];
   late Map<String, dynamic> record = widget.record;
   late PublicationControls? plot = PublicationControls.forData(record['data']);

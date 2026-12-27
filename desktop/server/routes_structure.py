@@ -8,7 +8,7 @@ import threading
 
 import jws2csv as J
 
-from .core import STATE, active_spectrum, cif_path
+from .core import STATE, active_spectrum, cif_path, structure_locked
 from .curve_query import axis_unit, clip, number, window
 
 try:
@@ -35,9 +35,11 @@ def _model():
 def get_cif(_q):
     p = _cif_path()
     return {"path": p, "name": os.path.basename(p) if p else None,
+            "selected": bool(p and p == STATE.get("cif")),
             "count": len(STATE["files"])}
 
 
+@structure_locked
 def post_cif(body):
     p = str(body.get("path") or "").strip()
     if not p or not os.path.isfile(p):
@@ -62,10 +64,14 @@ def _powder_input(model, hi):
     return model
 
 
+@structure_locked
 def _active_model(q):
     path, model = _model()
     if "expected_cif" in q and path != q["expected_cif"][0]:
         raise ValueError("当前晶体结构已切换，请重新选择 CIF。")
+    if "view" in q:
+        from .structure_display import check_view
+        check_view(model, {"view": q["view"]}, action="继续操作")
     return path, model
 
 
@@ -79,9 +85,9 @@ def _xrd_limits(q, fallback):
 def xrd(q):
     p, model = _active_model(q)
     lo, hi = _xrd_limits(q, (5.0, 90.0))
-    fwhm = number(q, "fwhm", "半高宽", 0.12)
+    fwhm = number(q, "fwhm", "半高全宽", 0.12)
     if fwhm <= 0:
-        raise ValueError("半高宽必须大于零。")
+        raise ValueError("半高全宽必须大于零。")
     res = structurelib.powder_pattern(_powder_input(model, hi), two_theta=(lo, hi), fwhm=fwhm)
     def _hkl(r):
         try:
@@ -247,11 +253,13 @@ def _element_color(el):
     return table.get(el, "#c8c8c8")
 
 
+@structure_locked
 def geometry(_q):
     """本地渲染所需的完整几何（一次取回，之后拖动不再请求）。"""
     from .structure_display import view_geometry
-    path, model = _model()
-    return {**view_geometry(model, os.path.basename(path)), "source_path": path}
+    path, model = _active_model(_q or {})
+    return {**view_geometry(model, os.path.basename(path)), "source_path": path,
+            "can_undo": bool(STATE.get("edit_undo")), "can_redo": bool(STATE.get("edit_redo"))}
 
 
 def view_export(body):
@@ -260,7 +268,7 @@ def view_export(body):
     from uuid import uuid4
     from .export_destination import export_target
 
-    path, model = _model()
+    path, model = _active_model({k: [body[k]] for k in ("view", "expected_cif") if k in body})
     style = {"ballStick": "ball", "spaceFill": "space", "wireframe": "wire",
              "polyhedra": "poly"}.get(body.get("style"), "ball")
     three = body.get("three") is True
@@ -291,6 +299,13 @@ def view_export(body):
     return {"path": str(final)}
 
 
+def _periodic_key(q):
+    key = q.get("periodic", [""])[0]
+    if key not in ("", "zh", "en"):
+        raise ValueError("周期像图例仅支持中文或英文。")
+    return key
+
+
 def figure(q):
     """导出论文级多面体图（白底、晶胞框、坐标轴三角）。"""
     import time
@@ -298,9 +313,7 @@ def figure(q):
     import polyrender
     from .export_destination import export_target
 
-    p = cif_path()
-    if not p:
-        raise ValueError("还没有导入 CIF")
+    p, model = _active_model(q)
     w = int(float(q.get("w", ["2400"])[0]))
     h = int(float(q.get("h", ["1800"])[0]))
     w = max(400, min(6000, w))
@@ -314,12 +327,12 @@ def figure(q):
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     with export_target(out_dir, "%s_多面体_%s.png" % (base, stamp)) as (temporary, final):
         polyrender.render_poly(
-            p, str(temporary), width=w, height=h,
+            model, str(temporary), width=w, height=h,
             yaw_deg=float(q.get("yaw", ["24"])[0]),
             pitch_deg=float(q.get("pitch", ["16"])[0]),
             show_cell=q.get("cell", ["1"])[0] in ("1", "true", "yes"),
             show_axes=q.get("axes", ["1"])[0] in ("1", "true", "yes"),
-            cluster=cl,
+            cluster=cl, periodic=_periodic_key(q),
             supersample=int(float(q.get("ss", ["2"])[0]) or 1),
         )
     return {"path": str(final), "width": w, "height": h,
@@ -334,9 +347,7 @@ def anim(q):
     import polyrender
     from .export_destination import export_target
 
-    p = cif_path()
-    if not p:
-        raise ValueError("还没有导入 CIF")
+    p, model = _active_model(q)
     w = max(320, min(1600, int(float(q.get("w", ["800"])[0]))))
     h = max(260, min(1600, int(float(q.get("h", ["680"])[0]))))
     frames = max(6, min(90, int(float(q.get("frames", ["36"])[0]))))
@@ -349,10 +360,10 @@ def anim(q):
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     with export_target(out_dir, "%s_旋转图_%s.gif" % (base, stamp)) as (temporary, final):
         polyrender.render_anim(
-            p, str(temporary), frames=frames, width=w, height=h,
+            model, str(temporary), frames=frames, width=w, height=h,
             pitch_deg=float(q.get("pitch", ["16"])[0]),
             duration_ms=int(float(q.get("ms", ["90"])[0])),
-            cluster=cl,
+            cluster=cl, periodic=_periodic_key(q),
             supersample=int(float(q.get("ss", ["1"])[0]) or 1),
         )
     return {"path": str(final), "frames": frames, "width": w, "height": h,
@@ -367,45 +378,64 @@ def panels(q):
     from .export_destination import export_target
 
     raw = str(q.get("cifs", [""])[0]).strip()
-    cifs = [c for c in raw.split("|") if c and os.path.isfile(c)]
-    if not cifs:
-        p0 = cif_path()
-        if not p0:
-            raise ValueError("还没有导入 CIF")
-        cifs = [p0]
+    explicit = [p for p in raw.split("|") if p]
+    context = q.get("context", [""])[0]
+    element = str(q.get("element", [""])[0]).strip()
+    centre = None
+    if explicit:
+        # Explicit multi-file comparison is separate from the editable model.
+        if ("view" in q or "expected_cif" in q or context or len(explicit) > 4
+                or not all(os.path.isfile(p) for p in explicit)):
+            raise ValueError("请选择 1 至 4 份有效 CIF，不可混用当前编辑视图。")
+        sources = [{"src": p} for p in explicit]
+        names = [os.path.splitext(os.path.basename(p))[0].split("_")[0] for p in explicit]
+    else:
+        path, model = _active_model(q)
+        sources = [{"model": model}]
+        names = [os.path.splitext(os.path.basename(path))[0]]
+        if "centre" in q:
+            centre = int(q["centre"][0])
+            if not 0 <= centre < len(model["atoms"]):
+                raise ValueError("配位中心已改变，请重新选择。")
+            selected = model["atoms"][centre]["element"]
+            if element and selected != element:
+                raise ValueError("选中的中心元素与当前结构不符。")
+            element = selected
 
     shells = int(float(q.get("shells", ["2"])[0]))
-    element = str(q.get("element", ["Si"])[0])
-    cols = int(float(q.get("cols", [str(len(cifs))])[0]))
-    w = int(float(q.get("w", ["2000"])[0]))
-    h = int(float(q.get("h", ["900"])[0]))
-
-    labels = "ABCDEFGH"
+    periodic = _periodic_key(q)
+    zh = q.get("language", [""])[0] == "zh"
+    cols = 2 if context == "cell" else int(float(q.get("cols", [str(len(sources))])[0]))
+    w = max(400, min(6000, int(float(q.get("w", ["2000"])[0]))))
+    h = max(300, min(6000, int(float(q.get("h", ["900"])[0]))))
     panels = []
-    col_titles = []
-    use = cifs[:4]
-    for cif in use:
-        name = os.path.splitext(os.path.basename(cif))[0]
-        col_titles.append(name.split("_")[0])
-    # 行优先排布：第一行全是小簇，第二行全是大簇 —— 这样每列才是同一种矿物
-    for level, (cap, sh) in enumerate((("Small cluster", 1),
-                                       ("Large cluster", max(2, shells)))):
-        for cif in use:
-            panels.append({
-                "src": cif, "label": "(%s)" % labels[len(panels)],
-                "caption": cap,
-                "opts": {"cluster": {"element": element, "shells": sh},
-                         "show_cell": False},
-            })
+    # The desktop compares a selected centre and the full working model.
+    # The original explicit-CIF interface retains its two cluster levels.
+    for level, sh in enumerate((1, max(2, shells))):
+        for source in sources:
+            if context == "cell" and level:
+                caption, opts = ("整体结构" if zh else "Full model"), {"show_cell": True}
+            else:
+                cluster = {"element": element, "shells": sh}
+                if centre is not None:
+                    cluster["centre"] = centre
+                caption = (f"{element} #{centre+1}" if centre is not None else "Local environment") if context == "cell" else (
+                    "Small cluster" if not level else "Large cluster")
+                opts = {"cluster": cluster, "show_cell": False}
+            if context == "cell" and not level and zh:
+                caption = (caption + " · " if centre is not None else "") + "局部配位"
+            if periodic:
+                opts["periodic"] = periodic
+            panels.append({**source, "label": f"({chr(65+len(panels))})", "caption": caption, "opts": opts})
 
     out_dir = os.path.join(J.data_root(create=False), "导出")
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
     with export_target(out_dir, "多面板_%s.png" % stamp) as (temporary, final):
         polyrender.render_panels(str(temporary), panels, width=w, height=h, cols=cols,
                                  supersample=int(float(q.get("ss", ["2"])[0]) or 1),
-                                 col_titles=col_titles if len(cifs) > 1 else None,
+                                 col_titles=names if len(names) > 1 else None,
                                  title=str(q.get("title", [""])[0] or ""))
-    return {"path": str(final), "panels": len(panels), "cifs": len(cifs)}
+    return {"path": str(final), "panels": len(panels), "cifs": len(sources), "centre": centre, "element": element or None}
 
 
 ROUTES = {

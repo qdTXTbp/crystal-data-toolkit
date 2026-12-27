@@ -30,7 +30,9 @@ class _StructureApi extends BootApi {
               'element': imports == 1 ? 'Si' : 'O',
               'label': 'site$i',
               'frac': [0, 0, 0],
-              'x': i.toDouble()
+              'x': i.toDouble(),
+              'y': 0.0,
+              'z': 0.0,
             }
         ]
       };
