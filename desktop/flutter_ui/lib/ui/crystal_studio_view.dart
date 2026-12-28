@@ -264,6 +264,12 @@ class CrystalStudioView extends StatelessWidget {
                 final wide = b.maxWidth >= 980, compact = b.maxWidth < 625;
                 final c = Theme.of(context).colorScheme;
                 final tree = b.maxWidth >= 735 && d.mode != 'atoms';
+                // Reserve the pick and readout rows before the first click.
+                // Changing the canvas size also changes projection and hit tests.
+                final showWarning = d.issues.isNotEmpty &&
+                    StudioDock.of(context)?.inspectorVisible != true;
+                final line = MediaQuery.textScalerOf(context).scale(13) * 1.6;
+                final footer = 12 + line * (showWarning ? 4 : 3);
                 return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -306,12 +312,14 @@ class CrystalStudioView extends StatelessWidget {
                                         ? _AtomTable(p)
                                         : _Canvas(p))),
                           ])),
-                      if (d.loading || d.saving)
-                        const LinearProgressIndicator(minHeight: 2),
+                      SizedBox(
+                          height: 2,
+                          child: d.loading || d.saving
+                              ? const LinearProgressIndicator(minHeight: 2)
+                              : null),
                       const Divider(height: 1),
-                      ConstrainedBox(
-                          constraints:
-                              BoxConstraints(maxHeight: b.maxHeight * .3),
+                      SizedBox(
+                          height: math.min(footer, b.maxHeight * .3),
                           child: SingleChildScrollView(
                               primary: false, child: _Footer(p))),
                     ]);
@@ -608,20 +616,31 @@ class _Footer extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: _mono)),
-                  Wrap(spacing: 12, children: [
+                  Row(children: [
                     if (d.metrics.isNotEmpty)
-                      SelectableText(_mainMetric(d.metrics),
-                          style: _mono.copyWith(
-                              color: c.primary, fontWeight: FontWeight.w700)),
-                    Semantics(
-                        liveRegion: true,
-                        child: Text(p.guide,
-                            style: _mono.copyWith(
-                                color: d.repeatedPoint != null
-                                    ? c.error
-                                    : d.guided
-                                        ? c.primary
-                                        : null))),
+                      Flexible(
+                          fit: FlexFit.loose,
+                          child: Padding(
+                              padding: const EdgeInsets.only(right: 12),
+                              child: SelectableText(_mainMetric(d.metrics),
+                                  maxLines: 1,
+                                  style: _mono.copyWith(
+                                      color: c.primary,
+                                      fontWeight: FontWeight.w700)))),
+                    Expanded(
+                        child: Semantics(
+                            liveRegion: true,
+                            child: Tooltip(
+                                message: p.guide,
+                                child: Text(p.guide,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _mono.copyWith(
+                                        color: d.repeatedPoint != null
+                                            ? c.error
+                                            : d.guided
+                                                ? c.primary
+                                                : null))))),
                   ]),
                 ])),
             if (d.paths.isNotEmpty) StudioAction('${t('已保留', 'Pinned')} ${d.paths.length}',

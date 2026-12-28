@@ -248,9 +248,11 @@ void main() {
       expect(t.takeException(), isNull);
     }
     await press('tool-dihedral');
+    final before = List<double>.of(d.viewport!);
     for (final i in [0, 1, 2, 3]) {
       d.pick(i);
       await t.pumpAndSettle();
+      expect(d.viewport, before, reason: '选取第 ${i + 1} 个原子后视口应保持不变');
     }
     expect(d.perspective, isTrue);
     await press('perspective');

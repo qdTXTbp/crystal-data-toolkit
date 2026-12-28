@@ -3,6 +3,8 @@
 Archives are data. Never execute an installer, pip, a wheel entry point, a post-install
 script or a command supplied by the network. Keep the transfer independent of projects.
 """
+from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import hashlib
 from http.client import HTTPException
@@ -19,6 +21,7 @@ import zipfile
 
 from . import components523_manifest as manifest
 from . import windows_release
+from .rruff_transfer523 import _STRONG, _header, _length
 
 MIB = 1024 ** 2
 SOURCE_LIMIT = 32 * MIB
@@ -83,7 +86,117 @@ def _open(package, cancel):
     return build_opener(_OnlyCDN()).open(request, timeout=15)
 
 
+# Only the reviewed PyPI wheels can use ranges. GitHub's expiring redirects
+# and archives without an exact size stay on the normal download path.
+_WHEEL_MIN = 8 * MIB
+_PART = 512 * 1024
+_WORKERS = 4
+
+
+class _NoRanges(Exception):
+    pass
+
+
+def _segment(package, pos, tag, cancel, stop):
+    end = min(pos + _PART, package.size)
+    data = bytearray()
+    for attempt in range(3):
+        checkpoint(cancel)
+        if stop.is_set():
+            raise _NoRanges
+        start = pos + len(data)
+        headers = {"Accept-Encoding": "identity", "User-Agent": "CrystalDataToolkit-Desktop",
+                   "Range": f"bytes={start}-{end - 1}"}
+        if tag:
+            headers["If-Range"] = tag
+        try:
+            req = Request(package.url, headers=headers)
+            with build_opener(_OnlyCDN()).open(req, timeout=15) as response:
+                # An If-Range miss must never be appended as a partial response.
+                if response.status != 206:
+                    raise _NoRanges
+                current = _header(response, "ETag")
+                if not _STRONG.fullmatch(current) or (tag and tag != current):
+                    raise _NoRanges
+                # A proxy may legally deliver 206 as chunked (no length).
+                # Do not join such chunks. Reopen a normal, fully hashed GET.
+                length = _length(response, end - start)
+                if not length:
+                    raise _NoRanges
+                if (response.geturl() != package.url or length != end - start
+                        or _header(response, "Content-Range") != f"bytes {start}-{end - 1}/{package.size}"):
+                    raise ValueError("专业组件分段响应不一致，已停止。")
+                tag = current
+                while len(data) < end - pos:
+                    checkpoint(cancel)
+                    if stop.is_set():
+                        raise _NoRanges
+                    block = response.read1(min(65536, end - pos - len(data)))
+                    if not block:
+                        break
+                    data.extend(block)
+                if len(data) == end - pos:
+                    return bytes(data), tag
+        except (OSError, HTTPException) as exc:
+            checkpoint(cancel)
+            if attempt == 2:
+                raise _NoRanges from exc
+        # An interrupted read is retried only from the first missing byte,
+        # guarded by the same strong ETag.
+    raise _NoRanges
+
+
+def _wheel_ranges(package, target, cancel, report):
+    if (package.kind != "wheel" or package.size < _WHEEL_MIN
+            or not package.url.startswith("https://files.pythonhosted.org/")):
+        return False
+    if package not in manifest.PACKAGES:
+        raise ValueError("组件来源未登记。")
+    stop = Event()
+    digest = hashlib.sha256()
+    size = 0
+
+    def append(block):
+        nonlocal size
+        checkpoint(cancel)
+        if target.write(block) != len(block):
+            raise OSError("专业组件写入失败。")
+        digest.update(block)
+        size += len(block)
+        report(size)
+
+    try:
+        first, tag = _segment(package, 0, "", cancel, stop)
+        target.seek(0)
+        target.truncate()
+        append(first)
+        # Maintain a bounded lookahead and write on one thread in byte order.
+        queue = deque()
+        with ThreadPoolExecutor(_WORKERS, thread_name_prefix="gsas-wheel") as pool:
+            try:
+                for pos in range(_PART, package.size, _PART):
+                    checkpoint(cancel)
+                    queue.append(pool.submit(_segment, package, pos, tag, cancel, stop))
+                    if len(queue) == _WORKERS:
+                        append(queue.popleft().result()[0])
+                while queue:
+                    append(queue.popleft().result()[0])
+            finally:
+                stop.set()
+    except _NoRanges:
+        checkpoint(cancel)
+        # The caller truncates staging before a normal, independently hashed GET.
+        return False
+    checkpoint(cancel)
+    if size != package.size or digest.hexdigest() != package.sha256:
+        raise ValueError(f"{package.name} 的 SHA-256 不符，未安装。请检查组件清单更新。")
+    target.seek(0)
+    return True
+
+
 def _download(package, target, cancel, report):
+    if _wheel_ranges(package, target, cancel, report):
+        return
     limit = package.size or SOURCE_LIMIT
     for attempt in range(2):
         checkpoint(cancel)

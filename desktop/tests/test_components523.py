@@ -501,6 +501,103 @@ except ValueError as exc:
         self.assertFalse(other.run("unlink")["linked"])
 
 
+class WheelRanges(TestCase):
+    """Exercise the production path using only the synthetic registered wheel."""
+
+    def setUp(self):
+        self.raw = bytes(range(233))
+        self.p = kit.Package("synthetic", "wheel", "https://files.pythonhosted.org/unit.whl",
+                             sha256(self.raw).hexdigest(), len(self.raw))
+        self.calls = []
+        self.stop = Event()
+        self.out = BytesIO(b"must be truncated")
+        self.changes = []
+        self.effect = lambda r, a, b: None
+        for owner, name, value in ((kit, "PACKAGES", (self.p,)), (fetch, "_WHEEL_MIN", 128),
+                                   (fetch, "_PART", 64), (fetch, "build_opener", lambda _: self)):
+            handle = patch.object(owner, name, value)
+            handle.start()
+            self.addCleanup(handle.stop)
+
+    def open(self, request, *, timeout):
+        self.assertEqual(request.full_url, self.p.url)
+        a, b = map(int, request.get_header("Range")[6:].split("-"))
+        self.calls.append((a, b, request.get_header("If-range")))
+        r = BytesIO(self.raw[a:b+1])
+        r.status = 206
+        r.geturl = lambda: self.p.url
+        r.headers = {"Content-Length": str(b+1-a), "Content-Range": f"bytes {a}-{b}/{len(self.raw)}",
+                     "ETag": '"fixed"'}
+        self.effect(r, a, b)
+        return r
+
+    def run_case(self):
+        fetch._download(self.p, self.out, self.stop, self.changes.append)
+        self.assertEqual(self.out.tell(), 0)
+        self.assertEqual(self.out.read(), self.raw)
+
+    def test_order_hash_progress_and_final_short_part(self):
+        self.run_case()
+        self.assertEqual(sorted(self.calls), [(0,63,None),(64,127,'"fixed"'),
+                                              (128,191,'"fixed"'),(192,232,'"fixed"')])
+        self.assertEqual(self.changes, [64,128,192,233])
+
+    def test_resume_at_next_byte(self):
+        def short(r, a, b):
+            if a in (0, 128):
+                r.truncate(17)
+        self.effect = short
+        self.run_case()
+        self.assertIn((17,63,'"fixed"'), self.calls)
+        self.assertIn((145,191,'"fixed"'), self.calls)
+
+    def test_unsupported_or_changed_falls_back_without_mixing(self):
+        for status, etag, pos in [(200, '"fixed"', 0), (206, 'W/"weak"', 0), (206, '"changed"', 64)]:
+            def unsupported(r, a, b):
+                if a == pos:
+                    r.status = status
+                    r.headers["ETag"] = etag
+            self.effect = unsupported
+            with patch.object(fetch, "_open", return_value=BytesIO(self.raw)) as normal:
+                self.run_case()
+                normal.assert_called_once_with(self.p, self.stop)
+
+    def test_chunked_without_length_restarts_from_zero(self):
+        def chunked(r, a, b):
+            if a == 64:
+                del r.headers["Content-Length"]
+                r.headers["Transfer-Encoding"] = "chunked"
+        self.effect = chunked
+        with patch.object(fetch, "_open", return_value=BytesIO(self.raw)) as normal:
+            self.run_case()
+            normal.assert_called_once_with(self.p, self.stop)
+        self.assertEqual(self.changes, [64, len(self.raw)])
+
+    def test_bad_headers_wrong_content_and_source(self):
+        with patch.object(fetch, "_open", side_effect=AssertionError("no bypass")):
+            for name, value in (("Content-Range","bytes 0-64/233"),("Content-Encoding","gzip"),
+                                ("Content-Length","63"),("Transfer-Encoding","chunked")):
+                self.effect = lambda r,a,b: r.headers.update({name:value})
+                with self.assertRaises(ValueError):
+                    self.run_case()
+            def corrupt(r,a,b):
+                if a == 128:
+                    r.write(b"XX")
+                    r.seek(0)
+            self.effect = corrupt
+            with self.assertRaisesRegex(ValueError, "SHA-256"):
+                self.run_case()
+            with self.assertRaisesRegex(ValueError, "未登记"):
+                fetch._download(self.p._replace(url=self.p.url+"2"), self.out, self.stop, self.changes.append)
+
+    def test_cancel_does_not_retry(self):
+        self.effect = lambda r,a,b: self.stop.set()
+        with patch.object(fetch, "_open", side_effect=AssertionError("no fallback")):
+            with self.assertRaises(InterruptedError):
+                self.run_case()
+        self.assertEqual(len(self.calls), 1)
+
+
 class Manifest(TestCase):
     def test_status_contains_per_package_license_and_destination(self):
         with tempfile.TemporaryDirectory(dir=Path(__file__).parent) as temp:

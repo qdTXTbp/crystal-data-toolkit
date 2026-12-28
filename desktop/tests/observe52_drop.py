@@ -104,7 +104,10 @@ def exercise(win, main, reader, guard, data, trace, elapsed, click):
     expected = ["核对拖入的文件", FIXTURE, "选择测量技术与实际单位", "原始文件预览", "取消"]
     if len(files) > 1:
         expected.append("完整文件清单")
-    nodes = poll(reader, guard, expected)
+    # SelectableText exposes the single filename as a value on Windows.
+    # Accept only our known synthetic name, including on the return check.
+    names = (FIXTURE,) if len(files) == 1 else ()
+    nodes = poll(reader, guard, expected, paths=names)
     trace.update(review_ms=elapsed(), review=[n[0] for n in nodes if any(k in n[0] for k in expected)])
     if len(files) > 1:
         expand = next(n for n in nodes if "完整文件清单" in n[0])
@@ -114,7 +117,7 @@ def exercise(win, main, reader, guard, data, trace, elapsed, click):
         trace.update(list_ms=elapsed(), list_checked=[p.name for p in files])
     cancel, = (n for n in nodes if n[0].splitlines()[0].split(". ")[0] == "取消")
     click(cancel)
-    poll(reader, guard, ["打开拉曼示例"], ["核对拖入的文件", *[p.name for p in files]])
+    poll(reader, guard, ["打开拉曼示例"], ["核对拖入的文件", *[p.name for p in files]], paths=names)
     trace.update(back_ms=elapsed(), cancelled=True)
 
 

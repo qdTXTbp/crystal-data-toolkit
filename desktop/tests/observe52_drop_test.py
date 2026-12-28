@@ -43,6 +43,9 @@ class DropExercise(unittest.TestCase):
                 drop.exercise(None, None, reader, guard, folder/"store", trace,
                               iter(range(20)).__next__, click)
             deliver.assert_called_once_with(None, None, guard, *files)
+            reads = [call.kwargs["allowed_values"] for call in reader.read.call_args_list]
+            self.assertEqual(reads, [(), (drop.FIXTURE,), (drop.FIXTURE,)] if len(files) == 1
+                             else [(), (), tuple(map(str, files)), ()])
             self.assertTrue(trace["cancelled"])
             self.assertEqual(click.call_count,len(files))
             self.assertEqual(click.call_args.args[0][0],"取消")
