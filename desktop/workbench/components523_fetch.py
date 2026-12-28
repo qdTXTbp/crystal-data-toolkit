@@ -145,6 +145,10 @@ def _path(kind, name):
             return None  # Skip docs and their upstream symlinks.
         return ["engine", *parts[1:]]
     if kind == "binary":
+        # The pinned upstream Win64 archive also carries two standalone
+        # lattice utilities. The refinement worker needs neither executable.
+        if name in {"convcell.exe", "LATTIC.exe"}:
+            return None
         if len(parts) != 1 or not name.lower().endswith((".dll", ".pyd", ".txt")):
             raise ValueError("GSAS-II 计算库文件异常。")
         return ["engine", "GSASII", *parts]
@@ -219,6 +223,8 @@ class _Extract:
                 if not entry.isfile():
                     raise ValueError("组件包不允许链接或特殊文件。")
                 dest = _path(kind, entry.name)
+                if dest is None:
+                    continue
                 with archive.extractfile(entry) as source:
                     self._copy(dest, entry.size, source)
 

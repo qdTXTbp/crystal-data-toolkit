@@ -12,6 +12,32 @@ from test_workflows import node, spec
 
 
 class Protection(TestCase):
+    def test_first_open_waits_for_the_project_schema_and_still_detects_damage(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from contextlib import closing
+        import sqlite3
+        from threading import Event
+        from workbench.store import _schema_lock
+        path = self.root / "首次启动.sqlite3"
+        opened = Event()
+
+        def read():
+            opened.set()
+            return protection.current_hint(path)
+
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            with _schema_lock, closing(sqlite3.connect(path)) as db:
+                db.execute("BEGIN IMMEDIATE")
+                future = pool.submit(read)
+                self.assertTrue(opened.wait(3))
+                with self.assertRaises(TimeoutError):
+                    future.result(timeout=0.2)
+                db.execute("CREATE TABLE projects (id TEXT PRIMARY KEY)")
+                db.commit()
+            self.assertFalse(future.result(timeout=5)["unreadable"])
+        path.write_bytes(b"invalid SQLite header")
+        self.assertTrue(protection.current_hint(path)["unreadable"])
+
     def setUp(self):
         temp=tempfile.TemporaryDirectory(dir=Path(__file__).parent)
         self.addCleanup(temp.cleanup)

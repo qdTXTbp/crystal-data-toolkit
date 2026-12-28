@@ -13,7 +13,7 @@ import zlib
 from . import project_package as package
 from .outputs import valid_filename
 from .project_package import require
-from .store import now,pack,Projects
+from .store import now,pack,Projects,_schema_lock
 
 _busy=Lock()
 KEEP=12
@@ -98,7 +98,9 @@ def current_hint(path):
     if not path.is_file():
         return info
     try:
-        with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
+        # A new SQLite file exists between connect() and the schema commit.
+        # Wait for that transaction before declaring the project damaged.
+        with _schema_lock, closing(sqlite3.connect(path.resolve().as_uri()+"?mode=ro",uri=True,timeout=2)) as db:
             db.execute("SELECT id FROM projects LIMIT 1").fetchone()
             for alias,suffix,table in (("layouts",".layout","layouts"),("drafts",".drafts","sheets")):
                 aux=Path(str(path)+suffix)

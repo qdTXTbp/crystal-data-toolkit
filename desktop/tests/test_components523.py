@@ -291,6 +291,17 @@ class Offline(TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
         self.assertFalse((self.root.parent / "escaped").exists())
 
+    def test_pinned_binary_omits_unused_utilities_without_allowing_other_executables(self):
+        self.root.mkdir()
+        sample = tar_bytes({"convcell.exe": b"unused", "LATTIC.exe": b"unused",
+                            "pyspg.cp312-win_amd64.pyd": b"needed"})
+        fetch._Extract(self.root, None).unpack("binary", BytesIO(sample))
+        files = [p.relative_to(self.root).as_posix() for p in self.root.rglob("*") if p.is_file()]
+        self.assertEqual(files, ["engine/GSASII/pyspg.cp312-win_amd64.pyd"])
+        for entry in ({"other.exe": b"bad"}, {"sub/convcell.exe": b"bad"}, {"LATTIC.exe": None}):
+            with self.subTest(entry=entry), self.assertRaises(ValueError):
+                fetch._Extract(self.root, None).unpack("binary", BytesIO(tar_bytes(entry)))
+
     def test_no_startup_hooks_size_limit_or_cdn_escape(self):
         self.root.mkdir()
         with self.assertRaisesRegex(ValueError, "启动项"):
