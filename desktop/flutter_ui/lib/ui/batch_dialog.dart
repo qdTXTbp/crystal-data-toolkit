@@ -253,6 +253,7 @@ class _BatchDialogState extends State<BatchDialog> {
         ? files.where((f) => selected.contains(f['id'])).toList()
         : subset ?? (intent == 'resume' ? matches('pending') : items);
     final proofs = <String, String>{};
+    final conditions = <String, String>{};
     if (chosen.isEmpty ||
         (intent == 'new' && chosen.length != selected.length)) {
       throw FormatException(t('请重新勾选原件。', 'Check your selection.'));
@@ -293,8 +294,16 @@ class _BatchDialogState extends State<BatchDialog> {
           barrierDismissible: false,
           builder: (_) => BatchReview(plan: plan, english: en));
       if (!mounted || confirm != true) return;
-      final submitted = await call(
-          'submit', {...request, 'review_sha256': plan['review_sha256']});
+      for (final row in rows) {
+        if (row['condition_review'] case final Map review) {
+          conditions[row['id']] = review['sha256'] as String;
+        }
+      }
+      final submitted = await call('submit', {
+        ...request,
+        'review_sha256': plan['review_sha256'],
+        if (conditions.isNotEmpty) 'condition_reviews': conditions
+      });
       _verifyJob(submitted, id: intent == 'resume' ? source : null);
       final pending = (submitted['items'] as List)
           .where((v) => v['status'] == 'pending')
@@ -348,7 +357,11 @@ class _BatchDialogState extends State<BatchDialog> {
         if (reviewed) ...{
           'intent': intent,
           if (intent != 'new') 'from_job': source,
-          'reviewed_item': {'id': key, 'proof_sha256': proofs[key]},
+          'reviewed_item': {
+            'id': key,
+            'proof_sha256': proofs[key],
+            if (conditions.containsKey(key)) 'condition_sha256': conditions[key]
+          },
         }
       });
       if (reviewed) {

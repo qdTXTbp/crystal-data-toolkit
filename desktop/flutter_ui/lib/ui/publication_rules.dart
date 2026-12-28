@@ -27,6 +27,22 @@ class PublicationControls {
 
   static PublicationControls? forData(Map data) {
     if (data['paper_table'] != null) return null;
+    if (data['research'] case final Map info) {
+      if (info['figure'] != true) return null;
+      final method = info['operation'];
+      final line = const {
+        'emission_cie', 'mossbauer', 'tw_concordia', 'luhf_isochron',
+        'eos_fit', 'tilt_modes', 'spectral_volume',
+      }.contains(method);
+      final legend = const {
+        'phosphorescence', 'element_screen', 'lab_pairs', 'tas',
+        'libs_pca', 'emission_cie', 'mossbauer', 'tw_concordia',
+        'luhf_isochron', 'eos_fit', 'strain_tensor', 'reciprocal_volume',
+        'spectral_volume',
+      }.contains(method);
+      if (!line && !legend) return null;
+      return PublicationControls(line: line, reverse: false, legend: legend);
+    }
     if (data['grid_plot'] case final Map grid) {
       return PublicationControls(
           line: grid['mode'] == 'waterfall', legend: false);

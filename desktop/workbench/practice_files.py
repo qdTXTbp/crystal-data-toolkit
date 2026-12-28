@@ -26,9 +26,24 @@ FILES = (
     "外标复用/qc_A.csv", "外标复用/qc_B.csv", "外标复用/qc_edge.csv", "外标复用/u_A.csv",
     "外标复用/u_B.csv", "外标复用/u_high.csv", "整批定量/QC2.csv", "整批定量/QC5.csv",
     "整批定量/U35.csv", "整批定量/QC2_fail.csv", "整批定量/U425.csv",
+    *("科研制图/精修/"+name for name in ("Al.cif", "Ni.cif", "raw.csv", "README.txt")),
+    *("科研制图/光谱/"+n for n in ("发射光谱.csv","LIBS光谱.csv","穆斯堡尔双峰.csv")),
+    "科研制图/高压/README.txt", "科研制图/高压/pressure-volume.csv", "科研制图/高压/strain-cells.csv",
+    "科研制图/同位素/README.txt", "科研制图/同位素/tw-zirconolite.csv", "科研制图/同位素/luhf-garnet.csv",
+    "科研制图/采样底图.csv", "科研制图/TAS-主量氧化物.csv",
+    "科研制图/体数据/倒易强度.csv", "科研制图/体数据/光谱体.csv", "科研制图/体数据/光谱体参考谱.csv",
+    "科研制图/分层采样.csv", "科研制图/颜色配对.csv",
+    "科研制图/配位与位移椭球.cif",
+    *("科研制图/模式/"+n for n in ("01-母相-I4mmm.cif","02-室温-Pc.cif","03-中间相-P4mbm.cif")),
+    "科研制图/钻石磷光.csv", "科研制图/微量元素筛选.csv",
+    "科研制图/影像/珍珠观察.csv", "科研制图/影像/参考显微图.png", "科研制图/影像/README.txt",
+    *(f"科研制图/影像/P{id:02d}-{point}.png" for id in range(1,5) for point in "AB"),
+    *(f"科研制图/影像/{key}-{suffix}.png" for key in ("P01-A","P02-B") for suffix in ("XR","CT")),
     *("论文制图/"+name for name in PAPER_INPUTS))
 
 TASKS = (
+    ("research", "从钻石磷光.csv 开始，按体色与磷光统计有效观测。精修练习请先读对应说明。",
+     "Start with the phosphorescence table. Read the calibration notes before running refinement."),
     ("paper", "按《论文制图实操》从硅晶体位点表起步。堇青石为公开结构 COD 1527410，其余为教学文件。",
      "Follow the publication walkthrough, starting with silicon sites. Cordierite is COD 1527410. Other files are teaching examples."),
     ("xlsx", "按普通表格导入两张工作表，按同一编号核对折射率与相对密度。",
@@ -64,7 +79,7 @@ def install(folder, check):
     target.mkdir()
     lines = ["教学练习 · Practice examples", "仅供学习。请在副本中练习。Use a copy for practice.", ""]
     for index, (key, cn, en) in enumerate(TASKS, 1):
-        prefix = {"paper":"论文制图/", "xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
+        prefix = {"research":"科研制图/", "paper":"论文制图/", "xlsx":"宝石双表", "qc":"整批定量/", "gsas":"GSAS-", "spc":"SPC-",
                   "opus":"OPUS-", "jcamp":"JCAMP-", "jasco":"JASCO-"}[key]
         lines.extend([f"{index}. {cn}", en, *["    "+n for n in FILES if n.startswith(prefix)], ""])
     lines.append("文件摘要 · SHA-256")

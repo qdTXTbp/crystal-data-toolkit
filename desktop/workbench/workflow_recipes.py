@@ -4,7 +4,7 @@ import json
 import math
 import shutil
 
-from . import analysis, batches
+from . import analysis, batches, research, workflow_nodes as ids
 from .store import input_record, now, pack
 
 
@@ -66,7 +66,7 @@ def describe(store, asset, spec):
 
     with store.connect() as db:
         row = metadata(db, asset["project"], asset["id"])
-    info, signature = describe_source(row, {"spec": spec})
+        info, signature = describe_source(row, {"spec": spec}, db=db)
     if info["reason"]:
         raise ValueError(info["reason"])
     meta = json.loads(asset["metadata"])
@@ -108,13 +108,13 @@ def preview(store, asset, spec):
     for node in spec["nodes"]:
         op, parent, opts = node["op"], node["from"], node["options"]
         xs = grids.get(parent)
-        row = dict(op=op, parent=parent)
+        row = dict(op=ids.key(node), parent=parent)
         if xs is not None and op != "series_trend":
             if op == "preprocess":
                 xs = _grid(xs, opts)
             row["points"] = _check_size(xs, op, opts)
             row["limits"] = [opts.get("lo", xs[0]), opts.get("hi", xs[-1])]
-            grids[op] = xs
+            grids[ids.key(node)] = xs
         nodes.append(row)
     try:
         free = shutil.disk_usage(store.path.parent).free
@@ -138,6 +138,8 @@ def catalog(store, body):
 
 def _node(op, parent, options):
     from .workflows import FIELDS
+    if op in research.TEMPLATES:
+        return {"op":op,"from":parent,"options":research.options_for(op,options)}
     extra = sorted(set(options) - set(FIELDS.get(op, ())))
     if extra:
         raise ValueError(f"{op} 的参数无法完整转换：{'、'.join(extra)}。请在原工具中复用方法。")
@@ -291,7 +293,7 @@ def verify_failures(db, run, *, restoring=False):
             raise ValueError("工作流失败记录修订号或来源无效。")
         previous = item["revision"]
         spec = historical(item["template"])
-        parents = {n["op"]: n["from"] for n in spec["nodes"]}
+        parents = {ids.key(n): n["from"] for n in spec["nodes"]}
         if (item["op"] not in parents or item["op"] in item["upstream"] or
                 set(item["upstream"]) - (parents.keys() - {"quality"}) or
                 any(spec.get(k) != current.get(k) for k in ("kind", "channel", "basis"))):
@@ -306,11 +308,8 @@ def verify_failures(db, run, *, restoring=False):
             if not isinstance(key, str):
                 raise ValueError("工作流上游版本标识无效。")
             if (op, key) not in proofs:
-                row = db.execute("SELECT params FROM results WHERE id=? AND project=? AND asset=? AND operation=?",
-                                 (key, run["project"], run["asset"], op)).fetchone()
-                if not row:
-                    raise ValueError("失败节点的上游归档版本不存在。")
-                proof = json.loads(row["params"])["provenance"]
+                params = ids.saved_parameters(db, run, op, key, "失败节点的上游归档版本不存在。")
+                proof = params["provenance"]
                 # verify_state also checks every currently active result.
                 active = run["state"]["done"].get(op)
                 if restoring and (not isinstance(active, dict) or active.get("id") != key):
@@ -322,7 +321,6 @@ def verify_failures(db, run, *, restoring=False):
             origin = proof.get("workflow", {})
             if (origin.get("run") != run["id"] or origin.get("node") != op or
                     proof.get("parent") != item["upstream"].get(parents[op]) or
-                    proof["inputs"][0]["sha256"] != run["state"]["sha256"] or
                     op in affected(historical(origin.get("template")), spec)):
                 raise ValueError("失败节点与当时的上游结果不一致。")
 
@@ -331,7 +329,8 @@ def check_retry(db, run, body):
     """A retry targets exactly one failed node and revalidates its inputs."""
     from .workflows import verify_state
     state = run["state"]
-    pending = next((n["op"] for n in run["flow"]["spec"]["nodes"] if n["op"] not in state["done"]), None)
+    node = ids.pending(run)
+    pending = ids.key(node) if node else None
     if (not pending or state.get("error", {}).get("op") != pending or body.get("node") != pending or
             body.get("asset_sha256") != state["sha256"] or body.get("asset") != run["asset"] or
             state.get("paused") or state.get("group")):
@@ -370,12 +369,12 @@ def inspect_runs(store, body):
             attempts = []
             for failure in state.get("failures", []):
                 flow = spec_for(db, failure["template"])
-                node = next(n for n in flow["spec"]["nodes"] if n["op"] == failure["op"])
+                node = next(n for n in flow["spec"]["nodes"] if ids.key(n) == failure["op"])
                 attempts.append(dict(failure, options=node["options"], title=flow["title"], version=flow["version"]))
             # Reuse the source checks from preflight for channel-specific
             # units. Do not apply today's admission rules to past runs.
             row = metadata(db, run["project"], run["asset"])
-            info, _ = describe_source(row, run["flow"], archived=True)
+            info, _ = describe_source(row, run["flow"], archived=True, db=db)
             records.append(dict(run=run, attempts=attempts, versions=versions, name=asset["name"],
                                 axis=info["axis"], unit=info["unit"], channel_name=info["channel"],
                                 limits=info["limits"], conditions=info["conditions"], points=meta.get("points")))

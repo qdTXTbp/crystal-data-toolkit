@@ -48,10 +48,16 @@ def eligible(row, xs, ys, lo, hi):
 
 
 def prepare(store, asset, parent, run, options):
+    from .workflow_nodes import key, pending, operation
+    node=pending(run)
+    if not node or node["op"]!="fit" or operation(node["from"])!="peaks":
+        raise ValueError("当前拟合节点没有可复核的上游峰表。")
+    source=next(n for n in run["flow"]["spec"]["nodes"] if key(n)==node["from"])
     channel = run["flow"]["spec"]["channel"]
     peak = store.result(run["project"], parent)
     proof = validate_source(peak, asset, "peaks", channel)
-    if (parent != run["state"]["done"]["peaks"]["id"]
+    if (parent != run["state"]["done"][node["from"]]["id"]
+            or proof.get("workflow",{}).get("node")!=node["from"]
             or proof.get("workflow", {}).get("run") != run["id"]
             or peak["params"].get("baseline", "none") != "none"):
         raise ValueError("请使用本次工作流的同源寻峰结果。")
@@ -61,7 +67,8 @@ def prepare(store, asset, parent, run, options):
         prepared = store.result(run["project"], upstream)
         prior = validate_source(prepared, asset, "preprocess", channel)
         if (prior.get("workflow", {}).get("run") != run["id"]
-                or upstream != run["state"]["done"].get("preprocess", {}).get("id")
+                or prior.get("workflow",{}).get("node")!=source["from"]
+                or upstream != run["state"]["done"].get(source["from"], {}).get("id")
                 or peak["params"].get("preparation") != {
                     k: v for k, v in prepared["params"].items() if k != "provenance"}):
             raise ValueError("寻峰所用的预处理版本不一致。")

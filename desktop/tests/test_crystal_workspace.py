@@ -174,6 +174,7 @@ class CrystalWorkspace(TestCase):
 
     def test_perspective_is_a_view_setting_only_and_legacy_poses_round_trip(self):
         scene = self.run_route()
+        self.assertIs(scene["state"]["camera"]["perspective"], True)
         old = dict(scene["state"], picks=[0, 1, 2, 3])
         old["camera"] = {k: v for k, v in old["camera"].items() if k != "perspective"}
         saved = self.run_route(**grid(scene), state=old)

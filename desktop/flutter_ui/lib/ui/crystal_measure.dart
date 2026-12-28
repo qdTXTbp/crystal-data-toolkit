@@ -102,6 +102,8 @@ IconData measurementIcon(int points) => switch (points) {
 /// Non-studio viewers use the same screen-space pan as the crystal studio.
 /// Shift only affects the current drag and never changes the toolbar selection.
 class InteractiveCamera3 extends Camera3 {
+  InteractiveCamera3() : super.interactive();
+
   bool panMode = false;
 
   void togglePan() => panMode = !panMode;
@@ -134,6 +136,32 @@ class InteractiveCamera3 extends Camera3 {
     super.along(vector);
     panMode = false;
   }
+}
+
+class CrystalAxisControls extends StatelessWidget {
+  const CrystalAxisControls({super.key, required this.scope, required this.english, required this.onAlign});
+  final String scope;
+  final bool english;
+  final ValueChanged<int> onAlign;
+
+  @override
+  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
+    Text(english ? 'Axis' : '沿轴看', style: const TextStyle(fontSize: 12)),
+    for (final (i, label) in CrystalCell.labels.indexed)
+      Tooltip(
+        message: english ? 'Orthographic view from +$label toward the cell centre'
+            : '从 +$label 轴正交观察晶胞中心',
+        child: TextButton(
+          key: ValueKey('$scope-axis-$i'),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(32, 32), padding: const EdgeInsets.symmetric(horizontal: 7),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            foregroundColor: Theme.of(context).brightness == Brightness.dark
+                ? Color.lerp(CrystalCell.colors[i], Colors.white, .38) : CrystalCell.colors[i]),
+          onPressed: () => onAlign(i),
+          child: Text(label, style: const TextStyle(fontSize: 16,
+              fontStyle: FontStyle.italic, fontWeight: FontWeight.w700)))),
+  ]);
 }
 
 class CameraPanButton extends StatelessWidget {

@@ -127,7 +127,7 @@ class Projects:
         self.path = path
         with _schema_lock, self.connect() as db:
             from .archive import TABLES
-            required = {*TABLES,"cif_index"}
+            required = {*TABLES,"cif_index","local_research_jobs"}
             tables_sql = "SELECT name FROM sqlite_master WHERE type='table'"
             tables = {r[0] for r in db.execute(tables_sql)}
             if not required <= tables:
@@ -135,7 +135,8 @@ class Projects:
                 db.execute("BEGIN IMMEDIATE")
                 tables = {r[0] for r in db.execute(tables_sql)}
                 if "projects" in tables and not required <= tables:
-                    target = path.with_name(f"{path.name}.pre-v44-{uuid4().hex[:12]}.bak")
+                    era = "v523" if required - tables == {"local_research_jobs"} else "v44"
+                    target = path.with_name(f"{path.name}.pre-{era}-{uuid4().hex[:12]}.bak")
                     pending = target.with_suffix(".partial")
                     pending.touch(exist_ok=False)
                     try:
@@ -192,7 +193,8 @@ class Projects:
             """)
 
             db.execute("CREATE INDEX IF NOT EXISTS assets_hash ON assets(sha256,suffix)")
-            from . import batches, outputs, workflows
+            from . import batches, outputs, workflows, research_jobs
+            research_jobs.init(db)
             workflows.init(db)
             batches.init(db)
             outputs.init(db)
@@ -388,7 +390,7 @@ class Projects:
             previous = self.result(project, parent)
             derived = ((operation=="vendor_comparison" and previous["operation"] in ("pls", "quantitation")) or
                        (workflow and previous["operation"]=="peaks" and operation=="fit"
-                        and workflow["state"]["done"].get("peaks",{}).get("id")==parent
+                        and workflow["state"]["done"].get(workflow.get("parent_node_id","peaks"),{}).get("id")==parent
                         and workflow["state"].get("peak_review") is not None) or
                        (workflow and operation=="paper_table" and previous["operation"]=="sheet_table"
                         and options.get("sources")==[previous["id"]]) or
@@ -410,7 +412,14 @@ class Projects:
             if ({"workspace", "workspace_method", "range"}.intersection(options or {}) or
                     from_workspace and not reads_frozen):
                 raise ValueError("光谱工作区记录带有选区和输入版本，请在工作区恢复并预览后另存。")
-        if operation == "vendor_comparison":
+        from . import research
+        if operation in research.METHODS:
+            if (batch or workflow) and operation not in research.TEMPLATES:
+                raise ValueError("该操作需要当前样品中的关联数据，请单独复核。")
+            params, data = research.prepare(self, project, asset, operation, options, inputs)
+            if review_sha256 is not None and review_sha256 != research.digest(operation, inputs, params, data):
+                raise ValueError("参数、来源或计算结果与预览不一致，请重新预览。")
+        elif operation == "vendor_comparison":
             if (instrument_record is None or not parent or workflow or batch
                     or previous["operation"] not in ("quantitation", "pls")):
                 raise ValueError("请从已有定量结果预览并保存厂商对照。")
@@ -649,7 +658,9 @@ class Projects:
                                 if old.get(k) != params.get(k)}
         if workflow:
             params["provenance"]["workflow"] = dict(run=workflow["id"], template=workflow["template"],
-                version=workflow["flow"]["version"], node=operation, revision=workflow["revision"])
+                version=workflow["flow"]["version"], node=workflow.get("node_id",operation), revision=workflow["revision"])
+            if workflow.get("condition_review"):
+                params["provenance"]["workflow"]["condition_review"] = workflow["condition_review"]
         if batch:
             params["provenance"]["batch"] = batch
             if asset["kind"] in ("raman","ir","uvvis"):
@@ -683,6 +694,9 @@ class Projects:
                 from .calibration_reuse import check_batch
                 check_batch(db, project, operation, params, data, inputs)
             self.insert_result(db, result, params)
+            if operation in ("reciprocal_volume", "spectral_volume"):
+                from . import research_runs
+                research_runs.seal()
             if workflow:
                 from .workflows import checkpoint
                 checkpoint(db,workflow,result)
@@ -700,12 +714,22 @@ class Projects:
         params["provenance"]["version"] = 1 + db.execute(
             "SELECT COUNT(*) FROM results WHERE project=? AND asset=? AND operation=?",
             (result["project"], result["asset"], result["operation"])).fetchone()[0]
+        from .research import METHODS
+        if result["operation"] in METHODS or result["operation"] == "gsas_refine":
+            from .research_records import before_insert
+            before_insert(db, result, params)
         result["params"] = pack(params)
         db.execute("INSERT INTO results VALUES (:id, :project, :asset, :operation, :params, :data, :engine, :created)", result)
 
     @staticmethod
     def unpack_result(result):
+        from .research import METHODS
         result["params"] = json.loads(result["params"])
+        if result["operation"] in METHODS or result["operation"] == "gsas_refine":
+            from .research_records import verify_identity
+            verify_identity(result, result["params"])
+            if hashlib.sha256(result["data"].encode()).hexdigest() != result["params"]["provenance"]["output_sha256"]:
+                raise ValueError("科研结果内容与归档摘要不一致，请核对原件与备份。")
         result["data"] = json.loads(result["data"])
         return result
 

@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'report_dialog.dart';
+import 'workflow_nodes.dart';
 import 'report_frame.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
+import 'workflow_conditions.dart';
 import 'workflow_series.dart';
 import 'workflow_quantitation.dart';
 import 'series_trend.dart';
@@ -110,9 +112,9 @@ class _GroupState extends State<WorkflowGroupsDialog> {
     }
   }
 
-  String _name(String op)=>widget.english?op:
+  String _name(String op)=>widget.english?reportOperation(op,true):
        (_titles[op]??const {'source':'原件','quality':'质量检查','layout':'排版','statistics':'统计',
-        'report':'报告','export':'导出'}[op]??op);
+        'report':'报告','export':'导出'}[op]??reportOperation(op,false));
   Future<bool> confirmSources(List<Map> picked)async{
     final flow=widget.flow!,spec=flow['spec'];
     final nodes=spec['nodes'] as List;
@@ -128,7 +130,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
             Text('${flow['title']} · v${flow['version']}',
               style:Theme.of(ctx).textTheme.titleMedium),
             for(final n in [...nodes,...output])
-              Text('${_name(n['from'])} → ${_name(n['op'])}  ${n['options']??''}'),
+              Text('${_name(n['from'])} → ${_name(workflowNodeId(n))}  ${n['options']??''}'),
             Text(t('预计最多归档 $expected 个结果版本。建立任务后按需执行，报告导出另选位置。',
               'Up to $expected archived results. Run steps after creation. Choose a destination separately for reports.')),
             Text(t('样品库可用空间 $available。请预留计算和导出空间。','Available sample storage $available. Allow space for results and exports.')),
@@ -194,7 +196,18 @@ class _GroupState extends State<WorkflowGroupsDialog> {
   Future<void> advance(int i, String action) async {
     final selected = items[i];
     final args = target(selected);
-    if (action == 'review' && selected['status'] == 'review' &&
+    if (action == 'review' && selected['status']=='review' && selected['research_review'] is Map) {
+      final pending=selected['research_review'];
+      setState(()=>reviewingSample=true);
+      final decision=await confirmResearchConditions(context,pending,
+        sample:'${selected["sample"]} · ${selected["name"]}',node:_name(pending['node_id']),
+        sourceHash:selected['sha256'],english:widget.english);
+      if(mounted)setState(()=>reviewingSample=false);
+      if(decision==null||!mounted||items[i]['run']!=args['run']||items[i]['revision']!=args['revision'])return;
+      args['research_confirmation']=decision;
+      args['node']=pending['node_id'];
+      action='step';
+    } else if (action == 'review' && selected['status'] == 'review' &&
         selected['trend_review'] is Map) {
       final preview = await call('trend_preview', args);
       if (!mounted) return;
@@ -358,8 +371,8 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                 label: Text(t('返回科研工作流设置模板','Configure a workflow template'))),
             ],
           ])));
-    final trend = (widget.flow!['spec']?['nodes'] as List? ?? const [])
-        .where((n) => n['op'] == seriesTrendOp).firstOrNull;
+    final trends = (widget.flow!['spec']?['nodes'] as List? ?? const [])
+        .where((n) => n['op'] == seriesTrendOp);
     final visible = catalog
         .where((v) => '${v['sample']} ${v['name']} ${v['point']}'
             .toLowerCase()
@@ -369,9 +382,9 @@ class _GroupState extends State<WorkflowGroupsDialog> {
       Text(
           t('${widget.flow!['title']} v${widget.flow!['version']} · 已选 ${chosen.length}/100 份。当前原件为基准。「选中可用项」会追加筛选结果中的可用原件。实验性功能，请核对通道、单位和实验条件。',
             '${widget.flow!['title']} v${widget.flow!['version']} · ${chosen.length}/100 selected. The current source is the reference. “Select eligible” adds matching sources to your current selection. Check units, channels and acquisition conditions.')),
-      if (trend != null)
-        Text(t('序列趋势 · ${trendConditions(trend["options"])}。按原始帧序处理，逐样品复核，质检通道不限制帧范围。',
-           'Series trend · ${trend['options']}. Review frame order and range separately for each sample.')),
+      for (final trend in trends)
+        Text(t('${_name(workflowNodeId(trend))} · ${trendConditions(trend["options"])}。按原始帧序处理，逐样品复核，质检通道不限制帧范围。',
+           '${_name(workflowNodeId(trend))} · ${trend['options']}. Review frame order and range separately for each sample.')),
       Row(children: [
         Expanded(
             child: TextField(
@@ -446,7 +459,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                       ExpansionTile(title:Text(t('失败记录与保留版本','Failures and retained versions')),
                         tilePadding:EdgeInsets.zero,children:[
                           for(final entry in row['failures'])
-                            ListTile(title:Text('r${entry['revision']} · ${entry['op']} · ${entry['message']}'),
+                            ListTile(title:Text('r${entry['revision']} · ${_name(entry['op'])} · ${entry['message']}'),
                               subtitle:SelectableText('${entry['updated']} · ${entry['upstream']}')),
                         ]),
                     if ((row['replaced'] as List).isNotEmpty)
@@ -458,14 +471,16 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                       OutlinedButton(
                           onPressed: () =>
                               work(() => advance(i, 'review')),
-                          child: Text(row['trend_review'] is Map
+                          child: Text(row['research_review'] is Map
+                              ? t('复核样品条件','Review sample conditions')+' · '+_name(row['research_review']['node_id'])
+                              : row['trend_review'] is Map
                               ? t('预览并复核此样品趋势','Review series trend')
                               : row['color_review'] is Map
                               ? t('复核此样品色度','Review color')
                               : row['needs_peaks'] == true ? t('复核此样品峰表并拟合','Review peaks and fit') : t('已核对此样品，允许继续','Confirm this sample'))),
                     if (status == 'failed') ...[
                       Text(
-                          '${widget.english?row['error']['op']:_titles[row['error']['op']]} · ${row['error']['message']}',
+                          '${_name(row['error']['op'])} · ${row['error']['message']}',
                           style: TextStyle(
                               color: Theme.of(context)
                                   .colorScheme
@@ -587,7 +602,7 @@ class _GroupState extends State<WorkflowGroupsDialog> {
                         : () => Navigator.pop(
                             context,
                             items.first['results']
-                                [group!['flow']['spec']['nodes'].last['op']]),
+                                [workflowNodeId(group!['flow']['spec']['nodes'].last)]),
                     child: Text(t('打开基准末步结果','Open reference output'))),
               if (canQuantify)
                 OutlinedButton.icon(

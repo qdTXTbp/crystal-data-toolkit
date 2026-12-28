@@ -58,16 +58,15 @@ BATCH = {"skip": False, "running": False, "cancel": False, "total": 0, "done": 0
          "log": [], "results": [], "out": ""}
 
 
-def _snapshot():
-    with LOCK:
-        snap = {"running": BATCH["running"], "total": BATCH["total"],
-                "done": BATCH["done"], "failed": BATCH["failed"],
-                "current": BATCH["current"], "out": BATCH["out"],
-                "elapsed": round((BATCH["finished"] or time.time()) - BATCH["started"], 2)
-                if BATCH["started"] else 0.0,
-                "log": list(BATCH["log"][-80:]),
-                "results": list(BATCH["results"][-200:])}
-    return snap
+def _snapshot_locked():
+    """While running, cancel means stop requested. At rest it means work was left."""
+    return {"running": BATCH["running"], "cancel": BATCH["cancel"], "total": BATCH["total"],
+            "done": BATCH["done"], "failed": BATCH["failed"],
+            "current": BATCH["current"], "out": BATCH["out"],
+            "elapsed": round((BATCH["finished"] or time.time()) - BATCH["started"], 2)
+            if BATCH["started"] else 0.0,
+            "log": list(BATCH["log"][-80:]),
+            "results": list(BATCH["results"][-200:])}
 
 
 def _worker(paths, formats, out, fresh=False):
@@ -82,8 +81,6 @@ def _worker(paths, formats, out, fresh=False):
     for index, p in enumerate(paths, 1):
         with LOCK:
             if BATCH["cancel"]:
-                BATCH["log"].append("已取消，剩余 %d 个未处理" %
-                                    (len(paths) - BATCH["done"] - BATCH["failed"]))
                 break
             BATCH["current"] = os.path.basename(p)
         try:
@@ -101,6 +98,7 @@ def _worker(paths, formats, out, fresh=False):
                 target = out
             dest, skipped = _export_any(p, target, formats, skip_existing=BATCH["skip"])
             with LOCK:
+                BATCH["current"] = ""
                 BATCH["done"] += 1
                 BATCH["results"].append({"path": p, "out": dest, "ok": True,
                                          "skipped": bool(skipped)})
@@ -112,15 +110,22 @@ def _worker(paths, formats, out, fresh=False):
                         BATCH["log"].append(f"{os.path.basename(p)} 不支持 {', '.join(missing)}，仅写出支持的格式。")
         except Exception as exc:      # noqa: BLE001
             with LOCK:
+                BATCH["current"] = ""
                 BATCH["failed"] += 1
                 BATCH["results"].append({"path": p, "ok": False,
                                          "error": "%s: %s" % (type(exc).__name__, exc)})
                 BATCH["log"].append("失败 %s：%s" % (os.path.basename(p), exc))
     with LOCK:
+        remaining = len(paths) - BATCH["done"] - BATCH["failed"]
+        BATCH["cancel"] = BATCH["cancel"] and remaining > 0
         BATCH["running"] = False
         BATCH["current"] = ""
         BATCH["finished"] = time.time()
-        BATCH["log"].append("批次结束：成功 %d，失败 %d" % (BATCH["done"], BATCH["failed"]))
+        if BATCH["cancel"]:
+            BATCH["log"].append("批次已停止，成功 %d 份，失败 %d 份，未处理 %d 份" %
+                                (BATCH["done"], BATCH["failed"], remaining))
+        else:
+            BATCH["log"].append("批次已完成，成功 %d 份，失败 %d 份" % (BATCH["done"], BATCH["failed"]))
 
 
 def batch_start(body):
@@ -152,7 +157,7 @@ def batch_start(body):
                       "done": 0, "failed": 0, "current": "", "started": time.time(),
                       "finished": 0.0, "log": ["开始：%d 个文件 → %s" % (len(paths), out)],
                       "results": [], "out": out})
-    started = _snapshot()
+        started = _snapshot_locked()
     try:
         threading.Thread(target=_worker, args=(paths, formats, out, folder is not None), daemon=True).start()
     except RuntimeError:
@@ -163,15 +168,23 @@ def batch_start(body):
 
 
 def batch_status(_q):
-    return _snapshot()
+    with LOCK:
+        return _snapshot_locked()
 
 
 def batch_cancel(_body):
     with LOCK:
-        if BATCH["running"]:
+        remaining = BATCH["total"] - BATCH["done"] - BATCH["failed"]
+        if BATCH["running"] and not BATCH["cancel"] and remaining > 0:
             BATCH["cancel"] = True
-            BATCH["log"].append("收到取消请求，正在收尾…")
-    return _snapshot()
+            if not BATCH["current"]:
+                message = "正在停止，不再处理下一份"
+            elif remaining == 1:
+                message = "已在处理最后一份，当前文件完成后结束"
+            else:
+                message = "当前文件完成后停止，保留已导出的文件"
+            BATCH["log"].append(message)
+        return _snapshot_locked()
 
 
 ROUTES = {

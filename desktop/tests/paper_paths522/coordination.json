@@ -3,5 +3,8 @@
   {"action":["tap","快速打开文件"],"files":["堇青石.cif"],"pumps":55,"expect":"结构预览"},
   {"action":["wheel",1185,482,540],"expect":"配位对照 A/B"},
   {"action":["tap","配位对照 A/B"],"expect":"选择配位中心"},
-  {"action":["tap","Si #2 · Si3"],"pumps":65,"expect":"配位对照图已保存"}
+  {"action":["tap","Si #2 · Si3"],"pumps":25,"expect":"配位对照 · Si #2"},
+  {"action":["tap","当前方向"],"expect":"预设斜视"},
+  {"action":["tap","预设斜视"],"pumps":25,"expect":"选择位置并保存"},
+  {"action":["tap","选择位置并保存"],"pumps":25,"expect":"配位对照图已保存"}
 ]

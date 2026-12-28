@@ -22,18 +22,45 @@ def cross(a, b):
     return tuple(a[i-2]*b[i-1] - a[i-1]*b[i-2] for i in range(3))
 
 
-def projector(cell, direction):
+def _frame(cell, direction):
     # Observer on +[uvw], looking at the cell centre. Vertical = projected c (b for [001]).
     uvw = camera.direction(direction)
     z = unit(sl.to_cart(cell, tuple(uvw)))
     up = sl.to_cart(cell, (0, 1, 0) if not any(uvw[:2]) else (0, 0, 1))
     x = unit(cross(up, z))
     y = unit(cross(z, x))
+    return x, y, z
+
+
+def projector(cell, direction):
+    x, y, z = _frame(cell, direction)
 
     def project(frac):
         p = sl.to_cart(cell, frac)
         return [sum(a*b for a, b in zip(p, axis)) for axis in (x, y, z)]
     return project
+
+
+def workspace_pose(cell, view):
+    """Compose the [uvw] basis and relative camera into the 3D studio frame.
+
+    The publication editor reopens the projection itself (fixed Å span). For
+    legacy studio clients retain the same orientation, including exact axial
+    views, and carry the zoom factor into the studio's bounding-sphere framing.
+    """
+    basis = _frame(cell, view["direction"])
+    pose = camera.validate(view.get("camera", {}))
+    rotate = camera.rotation(pose)
+    rows = list(zip(*(rotate(col) for col in zip(*basis))))
+    cp = math.hypot(rows[2][0], rows[2][2])
+    pitch = math.atan2(rows[2][1], cp)
+    if cp < 1e-12:
+        yaw = 0.
+        roll = math.atan2(rows[1][0], rows[0][0])
+    else:
+        yaw = math.atan2(-rows[2][0], rows[2][2])
+        roll = math.atan2(-rows[0][1], rows[1][1])
+    return dict(yaw=yaw, pitch=pitch, roll=roll, zoom=max(.25, pose["zoom"]), pan_x=0., pan_y=0.)
 
 
 def compare(db, primary, options, inputs, record_input, *, single=False):
@@ -114,7 +141,10 @@ def compare(db, primary, options, inputs, record_input, *, single=False):
         raise ValueError("无法确定晶胞尺寸。")
     step = 10**math.floor(math.log10(span/4))
     bar = max(v * step for v in (1, 2, 5) if v * step <= span/4)
-    view = dict(panels=panels, legend=legend, span=span, bar=bar, direction=direction)
+    # Equal-depth markers retain their original panel order, as in the
+    # stable sort in camera.orient. Old saved previews keep their renderer.
+    view = dict(panels=panels, legend=legend, span=span, bar=bar, direction=direction,
+                depth_order="panel-index")
     params = dict(direction=direction, palette=palette)
     if not single:
         params["items"] = sources

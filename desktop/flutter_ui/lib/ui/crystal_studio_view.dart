@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 
 import 'command_icons.dart';
+import 'crystal_atom_table.dart';
 import 'crystal_studio_session.dart';
 import 'mol3d.dart';
 import 'studio_controls.dart';
@@ -148,8 +149,10 @@ class CrystalPanel {
           ? t('透视投影', 'Perspective')
           : t('正交投影', 'Orthographic');
 
-  String get resetTip => t('恢复正交视角 · 也可双击画布空白处，选点和测量保持不变',
-      'Reset to orthographic view · Double-click empty space. Picks and measurements stay in place.');
+  String get resetTip => d.planar
+      ? t('居中并恢复晶面投影的缩放，保留选点', 'Recenter the plane and reset zoom. Picks stay in place.')
+      : t('恢复默认透视 · 也可双击画布空白处，选点和测量保持不变',
+          'Reset to perspective · Double-click empty space. Picks and measurements stay in place.');
 
   List<Widget> pickActions(
           {bool toolbar = false, bool compact = false, bool wide = false}) =>
@@ -524,7 +527,11 @@ class _Canvas extends StatelessWidget {
     return ListenableBuilder(
         listenable: d.motion,
         builder: (_, __) => LayoutBuilder(
-            builder: (context, b) => MouseRegion(
+            builder: (context, b) {
+              if (b.biggest.isFinite && !b.biggest.isEmpty) {
+                d.viewport = [b.maxWidth, b.maxHeight];
+              }
+              return MouseRegion(
                 cursor: d.tool == 'pan'
                     ? SystemMouseCursors.move
                     : d.guided
@@ -542,6 +549,7 @@ class _Canvas extends StatelessWidget {
                             selected: d.picks.toSet(),
                             highlight: d.highlighted,
                             order: d.picks,
+                            letteredPicks: true,
                             showCell: d.cell,
                             showAxes: d.axes,
                             onPick: p.enabled ? d.pick : null,
@@ -551,7 +559,8 @@ class _Canvas extends StatelessWidget {
                                         pan: HardwareKeyboard.instance.isShiftPressed)
                                 : null,
                             onWheel: p.enabled ? d.zoom : null,
-                            onReset: p.edit(d.reset)))))));
+                            onReset: p.edit(d.reset)))));
+            }));
   }
 }
 

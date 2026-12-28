@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'crystal_sync.dart';
 import 'crystal_window.dart';
+import 'mcp_child.dart';
 
 /// A viewer starts before any server bootstrap, file picker or preference load.
 void runCrystalWindow(List<String> args) {
@@ -31,6 +32,10 @@ class _ViewState extends State<CrystalWindowView> {
   late final Timer startup;
   Timer? tick;
   Map? local;
+  bool _ready = false;
+  late final _mcp = McpChildBridge.forWindow(
+      () => mounted && _ready,
+      (packet) => output.add(encodePacket({...packet, 'panel': widget.panel})));
 
   void send(String type, [Map? camera]) {
     output.add(encodePacket({
@@ -52,9 +57,13 @@ class _ViewState extends State<CrystalWindowView> {
   }
 
   void receive(Map packet) {
+    if (packet['panel'] != widget.panel) return;
     final next = packet['revision'];
-    if (packet['panel'] != widget.panel ||
-        next is! int ||
+    if (packet['type'] == 'mcp' || packet['type'] == 'mcpClear') {
+      unawaited(_mcp.receive(packet, validView: next == revision));
+      return;
+    }
+    if (next is! int ||
         next <= revision ||
         !validCamera(packet['camera'])) return;
     final first = data == null;
@@ -81,7 +90,9 @@ class _ViewState extends State<CrystalWindowView> {
     if (first) {
       startup.cancel();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) send('ready');
+        if (!mounted) return;
+        _ready = true;
+        send('ready');
       });
     }
   }
@@ -96,6 +107,7 @@ class _ViewState extends State<CrystalWindowView> {
 
   @override
   void dispose() {
+    _mcp.close();
     tick?.cancel();
     startup.cancel();
     remote.dispose();
@@ -122,6 +134,7 @@ class _ViewState extends State<CrystalWindowView> {
                   builder: (_, camera, __) => CrystalSync(
                       key: ObjectKey(data),
                       data: data!,
+                      english: english,
                       remoteCamera: camera,
                       onMotion: motion,
                       onClose: () => exit(0)))));

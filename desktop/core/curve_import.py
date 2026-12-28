@@ -18,6 +18,11 @@ class CurveError(ValueError):
 
 
 def decode(content):
+    if content.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return content.decode("utf-16")
+        except UnicodeError as exc:
+            raise CurveError("encoding", 1, 1, "UTF-16 文本不完整。") from exc
     for encoding in ("utf-8-sig", "gb18030"):
         try:
             return content.decode(encoding)
@@ -31,20 +36,12 @@ def decode(content):
 
 def records(content, *, details=None, detect_instrument=True):
     from . import instrument_text
+    text = decode(content)
     if detect_instrument and instrument_text.candidate(content):
-        if content.startswith((b"\xff\xfe", b"\xfe\xff")):
-            try:
-                text = content.decode("utf-16")
-            except UnicodeError as exc:
-                raise CurveError("encoding", 1, 1, "仪器 UTF-16 文本不完整。") from exc
-        else:
-            text = decode(content)
         layout = instrument_text.identify(text)
         if layout:
             yield from instrument_text.rows(text, layout, details if details is not None else {})
             return
-    else:
-        text = decode(content)
     stream = io.StringIO(text, newline="")
     separator = None
     for line in stream:

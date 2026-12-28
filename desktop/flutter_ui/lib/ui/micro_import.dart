@@ -59,7 +59,11 @@ class _MicroImportState extends State<MicroImportDialog> {
         'project': target,
         'photo': widget.path,
         'photo_sha256': hash,
-        'fields': {...fields, if (settings.isNotEmpty) '显微条件': settings},
+        'fields': {
+          ...fields,
+          if (settings.isNotEmpty) '显微条件': settings,
+          if (const {'X 射线', '微米 CT', '样照'}.contains(mode)) '影像类别': mode,
+        },
         if (related.isNotEmpty) 'related': related,
       }) as Map);
       if (!mounted) return;
@@ -150,7 +154,10 @@ class _MicroImportState extends State<MicroImportDialog> {
           '透射': 'Transmitted',
           '反射': 'Reflected',
           '偏光': 'Polarized',
-          '正交偏光': 'Crossed polars'
+          '正交偏光': 'Crossed polars',
+          'X 射线': 'X-ray',
+          '微米 CT': 'Micro-CT',
+          '样照': 'Specimen photo'
         }.entries)
           ChoiceChip(
               selected: mode == pair.key,
@@ -159,13 +166,13 @@ class _MicroImportState extends State<MicroImportDialog> {
                   ? null
                   : (v) => setState(() => mode = v ? pair.key : '')),
       ]),
-      for (final key in const ['测点', '测次', '显微条件', '测量方向', '包裹体描述'])
+      for (final key in const ['样品编号', '测点', '测次', '显微条件', '测量方向', '包裹体描述'])
         Padding(
             padding: const EdgeInsets.only(top: 9),
             child: TextField(
                 enabled: !busy,
                 key: ValueKey('micro-import-$key'),
-                maxLength: 450,
+                maxLength: key == '样品编号' ? 32 : 450,
                 decoration: InputDecoration(
                     labelText: gemLabel(key, widget.english),
                     border: const OutlineInputBorder(),

@@ -14,11 +14,11 @@ OP = "microscopy"
 LABELS = {"length": "长度", "angle": "夹角", "area": "投影面积"}
 
 
-def photo(asset, *, full=False):
+def photo(asset, *, full=False, lossless=False, maximum=None):
     if asset["kind"] != "gem":
         raise ValueError("请选择有照片的宝石观察记录。")
     input_record(asset)
-    return _display(json.loads(asset["content"]), full=full)
+    return _display(json.loads(asset["content"]), full=full, lossless=lossless, maximum=maximum)
 
 
 def inspect_photo(path):
@@ -43,7 +43,7 @@ def document(asset, expected):
     return details
 
 
-def _display(source, *, full):
+def _display(source, *, full, lossless=False, maximum=None):
     if not source.get("photo"):
         raise ValueError("该观察未保存照片。")
     raw = base64.b64decode(source["photo"], validate=True)
@@ -56,8 +56,9 @@ def _display(source, *, full):
             raise ValueError("显微测量仅接受单帧 JPEG 或 PNG，最多 4000 万像素。")
         image = ImageOps.exif_transpose(original)
         w,h = image.size
-        if not full:
-            image.thumbnail((2400,2400), Image.Resampling.LANCZOS)
+        limit = maximum if maximum is not None else (None if full else 2400)
+        if limit is not None:
+            image.thumbnail((limit, limit), Image.Resampling.LANCZOS)
         if "A" in image.getbands() or "transparency" in image.info:
             rgba = image.convert("RGBA")
             image = Image.new("RGB", image.size, "white")
@@ -66,7 +67,11 @@ def _display(source, *, full):
             image = image.convert("RGB")
         out = BytesIO()
         # Do not propagate EXIF, GPS, names or file paths into the display copy.
-        image.save(out, "JPEG", quality=96, subsampling=0, exif=b"")
+        image.info.clear()
+        if lossless:
+            image.save(out, "PNG", compress_level=3)
+        else:
+            image.save(out, "JPEG", quality=96, subsampling=0, exif=b"")
     return dict(width=w, height=h, photo_sha256=digest,
                 image=base64.b64encode(out.getvalue()).decode("ascii"))
 

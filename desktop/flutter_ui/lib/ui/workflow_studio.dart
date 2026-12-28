@@ -228,11 +228,11 @@ extension _StudioFlow on _FlowState {
                             ...?recipe['output']
                           ]) ...[
                             const Divider(),
-                            Text('${name(node['from'])} → ${name(node['op'])}',
+                            Text('${name(node['from'])} → ${name(workflowNodeId(node))}',
                                 style: Theme.of(ctx).textTheme.titleSmall),
-                            if (checkpoints[node['op']]?['limits'] != null)
+                            if (checkpoints[workflowNodeId(node)]?['limits'] != null)
                               Text(
-                                  '${_range(checkpoints[node['op']]['limits'])} · ${checkpoints[node['op']]['points']} ' +
+                                  '${_range(checkpoints[workflowNodeId(node)]['limits'])} · ${checkpoints[workflowNodeId(node)]['points']} ' +
                                       t('点', 'points')),
                             nodeDetails(node),
                           ],
@@ -271,7 +271,7 @@ extension _StudioFlow on _FlowState {
     final op = node['op'] as String;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(t('输出 · ', 'Output · ') + _outputLabel(op, en)),
-      Text(_requirements(op, options, en, parent: node['from']),
+      Text(_requirements(op, options, en, parent: workflowMethod(node['from'])),
           style:
               TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
       if (options.isNotEmpty)
@@ -378,7 +378,7 @@ extension _StudioFlow on _FlowState {
           if (run?['state']?['error'] case final Map failure)
             TextButton.icon(
                 key: const Key('workflow-failed-node'),
-                onPressed: () => _focusFailure(failure['op']),
+                onPressed: () => _focusNode(failure['op']),
                 icon: Icon(Icons.error_outline, size: 17, color: c.error),
                 label: Text(
                     '${t('定位失败节点', 'Locate failure')} · ${name(failure['op'])} · ${failure['message']}',
@@ -386,7 +386,7 @@ extension _StudioFlow on _FlowState {
         ]));
   }
 
-  void _focusFailure(String op) {
+  void _focusNode(String op) {
     if (!nodes.containsKey(op)) return;
     _update(() => selected = op);
     WidgetsBinding.instance.addPostFrameCallback((_) {

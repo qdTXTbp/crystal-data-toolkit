@@ -1,17 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/theme.dart';
 import 'package:crystal_ui/ui/crystal_studio_session.dart';
 import 'package:crystal_ui/ui/crystal_studio_view.dart';
+import 'package:crystal_ui/ui/crystal_sync.dart';
 import 'package:crystal_ui/ui/mol3d.dart';
 import 'package:crystal_ui/ui/projects.dart';
 import 'package:crystal_ui/ui/studio_hub.dart';
 import 'package:crystal_ui/ui/tool_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'crystal_camera_test.dart' show sample;
 
 typedef Json = Map<String, dynamic>;
 
@@ -132,6 +135,13 @@ class _Api extends Api {
   final files = [_asset(), _asset('b')];
   bool wrong = false, fail = false;
   Json? readState;
+  final previews = <Uri>[];
+  @override
+  Future<Uint8List> getBytes(String path) async {
+    previews.add(Uri.parse(path));
+    return base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=');
+  }
   Completer<void>? delay;
   @override
   Future<dynamic> getJson(String path) async {
@@ -715,10 +725,63 @@ void main() {
     await _tap(t, 'crystal-archive');
     expect(api.records, hasLength(1));
     final archived = t.widget<CrystalStudioView>(scene).p.d;
+    final viewport = api.calls.singleWhere((r) => r['action'] == 'archive')['viewport'];
+    expect(viewport, hasLength(2));
+    expect(viewport[0], greaterThan(100));
+    expect(viewport[1], greaterThan(100));
+    expect(t.widget<Struct3View>(find.byType(Struct3View)).letteredPicks, isTrue);
     expect(identical(original, archived), isFalse);
     expect(archived.owner['result'], api.records.single['id']);
     expect(archived.picks, [0, 1, 2, 3]);
     expect(archived.canArchive, isFalse);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Reopen saved [uvw] from the sample tree and edit the stored angles',
+      (t) async {
+    final api = _Api();
+    addTearDown(api.close);
+    api.records.add({
+      'id': 'saved-pose', 'project': 'p', 'asset': 'a',
+      'created': '2026-10-01', 'operation': 'crystal_view',
+      'params': {
+        'direction': '1 -1 0', 'palette': 'accessible',
+        'provenance': {'version': 1, 'inputs': [{'id':'a','name':'a.cif'}], 'output_sha256': 'e'*64},
+      },
+      'data': {
+        ...sample(1, direction: '1 -1 0', camera: {'yaw': 47, 'pitch': 14, 'roll': 25, 'zoom': 1.5}),
+        'summary': 'Archived direct-lattice orientation',
+      }
+    });
+    await t.binding.setSurfaceSize(const Size(1450, 910));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final key = GlobalKey<ProjectsState>();
+    final hub = StudioHub(
+        execute: (id) => key.currentState!.runStudio(id),
+        current: () => key.currentState!.commandContext, report: (_) {},
+        isEnglish: () => false, context: () => key.currentContext!);
+    addTearDown(hub.dispose);
+    await t.pumpWidget(MaterialApp(
+        theme: buildTheme(Tok.light, Brightness.light),
+        home: Scaffold(body: ProjectsDialog(key: key, api: api, studio: hub))));
+    await t.pumpAndSettle();
+    final result = find.byKey(const ValueKey('sample-result-saved-pose'));
+    await t.ensureVisible(result);
+    await t.tap(result);
+    await t.pumpAndSettle();
+    expect(find.byType(CrystalStudioView), findsNothing);
+    expect(api.previews.last.queryParameters['result'], 'saved-pose');
+    expect(api.previews.last.queryParameters['preview'], '1');
+    final edit = find.text('调整晶胞视角');
+    await t.ensureVisible(edit);
+    await t.tap(edit);
+    await t.pumpAndSettle();
+    expect(find.byType(CrystalSync), findsOneWidget);
+    expect(find.textContaining('[1 -1 0]'), findsOneWidget);
+    expect(find.textContaining('Y 47.0°'), findsOneWidget);
+    expect(find.textContaining('Z 25.0°'), findsOneWidget);
+    expect(find.textContaining('1.50×'), findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox.shrink());
   });

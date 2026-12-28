@@ -1,4 +1,6 @@
 """Declarative output branch. No file paths or execution permissions travel with a template."""
+from . import workflow_nodes as ids
+
 TYPES={"experiment":"实验记录","supplement":"论文附表","comparison":"样品对照"}
 FORMATS=("html","pdf","docx","tex")
 GEM_FIELDS=("折射率下限","折射率上限","双折射实测值","相对密度")
@@ -33,7 +35,7 @@ def layout_style(style,nodes):
             or type(raw.get("dpi",300)) is not int or raw.get("dpi",300) not in (300,600)
             or not isinstance(raw.get("panels"),list) or not 2<=len(raw["panels"])<=8):
         raise ValueError("多子图版式无效，请选择 2–8 张子图并核对样式。")
-    choices=[n["op"] for n in nodes if n["op"]!="quality"]
+    choices=[ids.key(n) for n in nodes if n["op"]!="quality"]
     seen=set()
     boxes=[]
     for i,box in enumerate(raw["panels"]):
@@ -44,9 +46,9 @@ def layout_style(style,nodes):
         seen.add((box["item"],box["op"]))
         boxes.append(dict(box,result=str(i)))
     checked=layout(dict(raw,panels=boxes))
-    if any(p["op"] == "series_trend" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
+    if any(ids.operation(p["op"]) == "series_trend" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
         raise ValueError("序列趋势使用各自的原始帧、坐标与平面，请取消共享坐标和共享图例。")
-    if any(p["op"]=="colorimetry" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
+    if any(ids.operation(p["op"])=="colorimetry" for p in raw["panels"]) and (checked["shared"] or checked["linked"]):
         raise ValueError("透射色度包含 xy 色度图和透过谱，请取消拼版共享坐标和共享图例。")
     spec={k:checked.get(k,False) for k in ("width","height","dpi","shared","linked","mono","eps","tiff")}
     spec.update(columns=raw.get("columns",2),font=int(checked["font"]),panels=raw["panels"])
@@ -56,7 +58,7 @@ def layout_style(style,nodes):
 def branch(nodes,output):
     if not isinstance(output,list) or len(output) not in (3,4):
         raise ValueError("请完整连接排版、报告和导出节点。")
-    parents=[n["op"] for n in nodes if n["op"]!="quality"]
+    parents=[ids.key(n) for n in nodes if n["op"]!="quality"]
     chain=("layout","report","export")
     grouped=len(output)==4
     if grouped:
@@ -66,11 +68,12 @@ def branch(nodes,output):
                 or n["from"] not in parents or not isinstance(n["options"],dict)):
             raise ValueError("输出节点缺少有效的上游分析或参数。")
         parents=[op]
-    op=output[0]["from"]
+    source=output[0]["from"]
+    op=ids.operation(source)
     stats=[]
     if grouped:
         from .workflow_statistics import options
-        stats=[{"op":"statistics","from":op,"options":options(op,output[0]["options"])}]
+        stats=[{"op":"statistics","from":source,"options":options(op,output[0]["options"])}]
         output=output[1:]
     style=layout_style(output[0]["options"],nodes)
     opts=output[1]["options"]
@@ -113,9 +116,10 @@ def config(group,body):
         body={**body,**fixed}
     if not stats and ("group_by" in body or "statistics_token" in body or body.get("action")=="statistics"):
         raise ValueError("请先为工作流连接多样品统计节点。")
-    op=body.get("operation")
-    if op=="quality" or op not in [v["op"] for v in spec["nodes"]]:
+    source=body.get("operation")
+    if source=="quality" or source not in [ids.key(v) for v in spec["nodes"]]:
         raise ValueError("请从该模板选择一个分析节点。")
+    op=ids.operation(source)
     if op == "series_trend" and stats:
         raise ValueError("序列趋势请使用逐件报告，不能将连续帧合并为多样品统计。")
     pair=window(op,body.get("window"))
@@ -133,4 +137,5 @@ def config(group,body):
     plate=style.pop("plate",None)
     return dict(operation=op,window=pair,measure=measure,confirmed=confirmed,kind=kind,
                 formats=formats(body.get("formats",["html"])),style=style,plate=plate,
+                **({"node_id":source} if source!=op else {}),
                 **({"group_by":stats["group_by"]} if stats else {}))

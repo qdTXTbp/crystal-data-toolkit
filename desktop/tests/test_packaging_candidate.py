@@ -61,7 +61,7 @@ class Packaging(unittest.TestCase):
             file=self.app/"docs"/key
             file.parent.mkdir(parents=True,exist_ok=True)
             file.write_bytes(candidate.distribution_docs.document(key, candidate.DOCS))
-        for key in candidate.UI_FILES:
+        for key in (*candidate.UI_FILES, candidate.GSAS_WORKER):
             shutil.copyfile(ROOT/key,self.app/candidate.INTERNAL/key)
         for source in candidate.GUIDES:
             shutil.copyfile(source,self.app/source.name)
@@ -190,6 +190,29 @@ class Packaging(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "离线核验版本"):
                 candidate.release_version()
 
+    def test_frozen_stdio_uses_both_scopes_in_independent_empty_folders(self):
+        import sys
+        spec = importlib.util.spec_from_file_location("smoke", ROOT/"packaging/smoke_frozen.py")
+        smoke = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(smoke)
+        exe = self.app/"CrystalServer/CrystalServer.exe"
+        calls = []
+
+        def transcript(command, folder, readonly, *, version):
+            self.assertEqual(command, [exe])
+            self.assertEqual(version, self.version[0])
+            self.assertEqual(folder.parent, self.out)
+            self.assertEqual(list(folder.iterdir()), [])
+            (folder/"marker").touch()
+            calls.append((readonly, folder))
+            return 10
+
+        with patch.dict(sys.modules, mcp_smoke523=SimpleNamespace(transcript=transcript)):
+            smoke.mcp_broker(exe, self.out, self.version[0])
+        self.assertEqual([k for k, _ in calls], [True, False])
+        self.assertNotEqual(calls[0][1], calls[1][1])
+        self.assertFalse(any(path.exists() for _, path in calls))
+
     def test_verification_files_are_separate_from_release_manifest(self):
         manifest = self.out/"SHA256SUMS.txt"
         original = b"first\nsecond\n"
@@ -235,6 +258,19 @@ class Packaging(unittest.TestCase):
         data = (self.app/"docs/升级进度-v5.0.md").read_text("utf8")
         self.assertIn("（源码仓库，需联网）]("+docs.SOURCE, data)
         self.assertIn("](验证报告-v5.0.md)", data)
+
+    def test_standalone_refinement_worker_exact_bytes(self):
+        path = "CrystalServer/_internal/workbench/gsas_refine_worker.py"
+        self.assertIn(path, candidate.REQUIRED)
+        worker = self.app / path
+        original = worker.read_bytes()
+        self.assertEqual(original, (ROOT/"workbench/gsas_refine_worker.py").read_bytes())
+        for stale in (original[:-1], bytes([original[0] ^ 1]) + original[1:]):
+            worker.write_bytes(stale)
+            with self.subTest(size=len(stale)), self.assertRaisesRegex(ValueError, "GSAS-II"):
+                candidate.payload_files(self.app, self.version)
+        worker.write_bytes(original)
+        self.assertIn(worker, candidate.payload_files(self.app, self.version))
 
     def test_stale_docs_and_legacy_entry(self):
         for key in ("docs/说明书与实操课程.pdf","docs/说明书与实操课程.html","docs/工具实操课程.md",

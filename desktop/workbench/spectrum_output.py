@@ -62,6 +62,20 @@ def _annotated(record):
 def desktop_view(record):
     """Only omit the native copy from transient responses, never the saved record."""
     data = _annotated(record)
+    if data.get("research"):
+        # Display labels belong to this desktop response, never the archived
+        # record: an axis title or choice translation must not change its hash.
+        from .research import METHODS
+        spec = METHODS.get(record.get("operation"))
+        if spec:
+            record = dict(record, parameter_display={
+                f["key"]: {"title": f["title"],
+                           **({"choices": f["choices"]} if f["type"] == "choice" else {})}
+                for f in spec.fields if f["key"] in record.get("params", {})})
+        # The editor rebuilds previews by ID. Keep actual images and voxel arrays
+        # in the archived record, never in a JSON list or across the UI bridge.
+        data = {k: data[k] for k in ("research", "summary", "axis", "rows", "warnings", "series",
+                                     "metrics", "table_groups") if k in data}
     curves = data.get("series") or []
     if any("native" in curve for curve in curves):
         display = [{k: v for k, v in curve.items() if k != "native"} for curve in curves]

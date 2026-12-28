@@ -53,8 +53,34 @@ Map<String, dynamic> geometry() => {
     };
 
 class _CifApi extends BootApi {
-  _CifApi(super.directory);
+  _CifApi(super.directory, {this.periodic = false});
+  final bool periodic;
   int geometries = 0;
+
+  Map<String, dynamic> _scene() {
+    final data = geometry();
+    if (!periodic) return data;
+    // The first site and its +a translation are exactly one lattice period apart.
+    data['atoms'][0]['frac'] = [1 / 6, .5, .5];
+    data['periodic_sites'] = [
+      {
+        'index': 3,
+        'source_index': 0,
+        'shift': [1, 0, 0],
+        'frac': [7 / 6, .5, .5],
+        'x': 4, 'y': 0, 'z': 0,
+      }
+    ];
+    data['polys'] = [
+      {
+        'element': 'Si', 'centre': 1,
+        'faces': [
+          [[-2, 0, 0], [0, 2, 0], [4, 0, 0]]
+        ],
+      }
+    ];
+    return data;
+  }
 
   @override
   Future<dynamic> getJson(String path) async {
@@ -64,14 +90,17 @@ class _CifApi extends BootApi {
       };
     if (path == '/api/structure/geometry') {
       geometries++;
-      return geometry();
+      return _scene();
     }
     if (path.startsWith('/api/structure/pick?')) {
       final index = int.parse(Uri.parse(path).queryParameters['index']!);
-      return geometry()['atoms'][index];
+      return _scene()['atoms'][index];
     }
     if (path.startsWith('/api/structure/measure?')) {
       calls.add(path);
+      if (periodic && path.contains('&images=1')) {
+        return <String, dynamic>{'d12': 6.0};
+      }
       return <String, dynamic>{
         'atoms': ['O', 'Si', 'O'],
         'd12': 2,
@@ -211,6 +240,64 @@ void main() {
     expect(find.byType(Struct3View), findsOneWidget);
     expect(api.geometries, 1);
     expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox());
+  });
+  testWidgets(
+      'Closing the inline viewer keeps measured periodic sites visible on the quick canvas',
+      (t) async {
+    await sizeTest(t, const Size(1440, 900));
+    final folder = Directory('build').createTempSync('cw-periodic-');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final api = _CifApi(folder.path, periodic: true);
+    await t.pumpWidget(MaterialApp(
+        theme: buildTheme(Tok.light, Brightness.light),
+        home: HomePage(tok: Tok.light, onSetTheme: (_) {}, service: api)));
+    await t.pumpAndSettle();
+    Future<void> tap(Finder target) async {
+      expect(target, findsOneWidget);
+      await t.ensureVisible(target);
+      await t.pumpAndSettle();
+      await t.tap(target);
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull);
+    }
+
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyK);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('directory-search')), '结构页');
+    await t.pumpAndSettle();
+    await tap(find.byKey(const Key('cmd-structure')));
+    await tap(find.byKey(const Key('quick-import-cif')));
+    Struct3View quick() => t.widget<Struct3View>(find.byType(Struct3View));
+    expect(quick().style, StructStyle.ballStick);
+    await tap(find.text('三维测量'));
+    final dialog = find.byType(CrystalViewer);
+    await tap(find.descendant(of: dialog, matching: find.text('多面体')));
+    await tap(find.byKey(const Key('viewer-site-table')));
+    for (final i in [0, 3]) {
+      await tap(find.descendant(
+          of: find.byKey(Key('crystal-row-$i')), matching: find.text('site1')));
+    }
+    expect(find.textContaining('#1 O  →  #4 O [1 0 0]'), findsOneWidget);
+    expect(api.calls, contains('/api/structure/measure?i=0&j=3&view=test-model&images=1'));
+    await tap(find.byKey(const Key('crystal-row-close')));
+    await tap(find.descendant(of: dialog, matching: find.byTooltip('关闭')));
+    expect(dialog, findsNothing);
+    final bar = find.byType(CrystalMeasureBar);
+    expect(quick().style, StructStyle.polyhedra);
+    expect(quick().order, [0, 3]);
+    expect(quick().geometry.imageAt(3).shift, [1, 0, 0]);
+    expect(find.descendant(of: bar, matching: find.textContaining('6.000 Å'))
+        .hitTestable(), findsOneWidget);
+    await tap(find.descendant(of: bar, matching: find.text('清空')));
+    expect(quick().order, isEmpty);
+    expect(find.textContaining('6.000 Å'), findsNothing);
+    await tap(find.text('球棍'));
+    expect(quick().style, StructStyle.ballStick);
+    expect(quick().order, isEmpty);
+    expect(api.geometries, 1);
     await t.pumpWidget(const SizedBox());
   });
   testWidgets('no CIF offers import, never a blank lattice by default',

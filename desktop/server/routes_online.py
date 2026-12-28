@@ -7,6 +7,9 @@
 """
 __all__ = ["rod_search", "rod_meta", "rod_download", "ROUTES"]
 
+from pathlib import Path
+import re
+
 import jws2csv as J
 
 
@@ -17,7 +20,7 @@ def _net(fn, *args, **kwargs):
     try:
         return fn(*args, **kwargs)
     except socket.timeout:
-        raise ValueError("联网超时：ROD 服务器没在 8 秒内响应。检查网络或改用本地 RRUFF 数据包。")
+        raise ValueError("ROD 服务器响应超时。请检查网络或改用本地 RRUFF 数据包。")
     except urllib.error.URLError as exc:
         reason = getattr(exc, "reason", exc)
         raise ValueError("连不上外网（ROD 需要联网）：%s" % reason)
@@ -27,15 +30,24 @@ def _net(fn, *args, **kwargs):
             raise ValueError("联网超时：%s" % msg)
         raise
 
+def _record_id(value):
+    """Use a spectrum number only. The engine also uses it in the CSV name."""
+    text = str(value).strip() if type(value) in (str, int) else ""
+    return text if re.fullmatch(r"[Rr]?[0-9]{1,32}", text) else ""
+
+
 def _rows(raw):
     """把 rod_search 的返回整理成前端能直接显示的形状。"""
     out = []
     for item in raw or []:
         if not isinstance(item, dict):
             continue
+        # ROD uses "file" for the JDX number. "id" may instead be a row ID.
+        rid = next((number for key in ("file", "rod_id", "id")
+                    if (number := _record_id(item.get(key)))), "")
         out.append({
-            "id": item.get("id") or item.get("rod_id") or "",
-            "name": item.get("mineral") or item.get("name") or "",
+            "id": rid,
+            "name": item.get("mineral") or item.get("name") or item.get("chemname") or "",
             "wavelength": item.get("wavelength") or "",
             "type": item.get("type") or "",
             "url": item.get("url") or "",
@@ -52,20 +64,24 @@ def rod_search(q):
 
 
 def rod_meta(q):
-    rid = str(q.get("id", [""])[0]).strip()
+    rid = _record_id(q.get("id", [""])[0])
     if not rid:
-        raise ValueError("先给一个 ROD 编号，例如 R060022")
+        raise ValueError("请填写有效的 ROD 编号。")
     return {"id": rid, "meta": _net(J.rod_meta, rid, timeout=12)}
 
 
 def rod_download(body):
     body = body or {}
-    rid = str(body.get("id") or "").strip()
+    rid = _record_id(body.get("id"))
     if not rid:
-        raise ValueError("先给一个 ROD 编号")
+        raise ValueError("请填写有效的 ROD 编号。")
     name = str(body.get("name") or "").strip()
-    saved = _net(J.db_download, rid, mineral=name or None, timeout=30)
-    return {"id": rid, "saved": saved}
+    # db_download returns (CSV path, raw JDX headers). Never send the headers
+    # as part of a path, or report a non-existent file as saved.
+    saved, _ = _net(J.db_download, rid, mineral=name or None, timeout=30)
+    if not saved or not Path(saved).is_file() or not Path(saved).stat().st_size:
+        raise ValueError("没有找到下载的 ROD 谱，请重试。")
+    return {"id": rid, "saved": str(saved)}
 
 
 ROUTES = {

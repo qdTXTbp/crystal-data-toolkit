@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
@@ -11,6 +10,7 @@ import 'crystal_viewer.dart';
 import 'fit_dialog.dart';
 import 'figure_panels.dart';
 import 'microscopy.dart';
+import 'mcp_child.dart';
 import 'mol3d.dart';
 import 'pls.dart';
 import 'publication.dart';
@@ -89,6 +89,9 @@ Future<void> runToolWindow() async {
             debugShowCheckedModeBanner: false,
             theme: buildTheme(tok, dark ? Brightness.dark : Brightness.light),
             home: ToolHost(key: state, api: api, request: m, tok: tok)));
+      case 'mcpClear':
+      case 'mcp':
+        unawaited(state.currentState?._mcp.receive(m));
       case 'reply':
         api.accept(m);
       case 'focus':
@@ -121,6 +124,7 @@ class _EditorHostState extends State<ToolHost> {
   String get tool => widget.request['tool'];
   Map<String, dynamic> get data => widget.request['data'];
   String get label => widget.request['label'];
+  String tr(String zh, String en) => data['english'] == true ? en : zh;
   late final Map<String, dynamic> initial = widget.request['initial'];
   late Map<String, dynamic>? _snapshot = initial.isEmpty ? null : initial;
   late final model = StructGeometry.fromJson(data['geometry']);
@@ -128,12 +132,17 @@ class _EditorHostState extends State<ToolHost> {
       CrystalMeasure((url) async => measureSnapshot(model, url));
   late final Widget editor = _editor();
   bool _busy = false, _closing = false, _frozen = false, _failed = false;
+  bool _ready = false;
+  late final _mcp = McpChildBridge.forWindow(
+      () => mounted && _ready && !_closing && !_frozen, api.send);
+  bool? _crystalRestored;
   int _revision = 0, _saved = 0;
   dynamic _completedResult;
   Timer? _timer;
   Future<void> _queue = Future.value();
   void _status() => api.send(
-      {'type': 'state', 'busy': _busy || _closing, 'dirty': _snapshot != null});
+      {'type': 'state', 'busy': _busy || _closing, 'closing': _closing,
+        'dirty': _snapshot != null});
   @override
   void initState() {
     super.initState();
@@ -143,6 +152,8 @@ class _EditorHostState extends State<ToolHost> {
       return false;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _ready = true;
       api.send({'type': 'ready'});
       unawaited(_channel.invokeMethod<void>('title', label));
     });
@@ -154,8 +165,35 @@ class _EditorHostState extends State<ToolHost> {
       ..showSnackBar(SnackBar(content: Text(s)));
   }
 
+  String get _windowHint {
+    if (_completedResult != null) {
+      return tr('结果已保存，清理草稿失败。请再次关闭以重试清理。',
+          'Result saved. Close again to retry removing the draft.');
+    }
+    if (_failed) return tr('草稿写入失败，请重试', 'Could not save the draft. Retry.');
+    if (_frozen) return tr('正在保存并退出…', 'Saving and closing…');
+    if (initial.isNotEmpty) {
+      if (tool != 'crystal') {
+        return tr('已恢复本机草稿 · 请复核后归档', 'Draft restored · Review your changes');
+      }
+      if (_crystalRestored == null) {
+        return tr('正在核对视图草稿…', 'Checking the draft view…');
+      }
+      if (_crystalRestored == true) {
+        return tr('已恢复晶体视图 · 可继续测量或另存图片',
+            'View restored · Continue measuring or save an image');
+      }
+      if (_revision == 0) {
+        return tr('视图草稿无法恢复 · 编辑将替换草稿',
+            'View not restored · Editing will replace the draft');
+      }
+    }
+    return tr('独立编辑 · 原件只读', 'Separate window · Read-only source');
+  }
+
   void _change(Map<String, dynamic>? next) {
     if (_frozen || _completedResult != null) return;
+    if (_crystalRestored == false && _revision == 0) setState(() {});
     _snapshot = next == null ? null : jsonDecode(jsonEncode(next));
     _revision++;
     _timer?.cancel();
@@ -197,11 +235,11 @@ class _EditorHostState extends State<ToolHost> {
 
   Future<void> _close([dynamic result]) async {
     if (_blocked) {
-      _message('请先完成当前任务或返回上一级。');
+      _message(tr('请先完成当前任务或返回上一级。', 'Finish the current task or go back first.'));
       return;
     }
     if (api.working && result == null) {
-      _message('正在处理请求，请完成后关闭。');
+      _message(tr('正在处理请求，请完成后关闭。', 'Wait for the request to finish before closing.'));
       return;
     }
     setState(() => _closing = true);
@@ -212,18 +250,20 @@ class _EditorHostState extends State<ToolHost> {
             context: context,
             barrierDismissible: false,
             builder: (c) => AlertDialog(
-                    title: const Text('保留未归档的更改？'),
+                    title: Text(tool == 'crystal'
+                        ? tr('保留晶体视图草稿？', 'Keep the crystal view draft?')
+                        : tr('保留未归档的更改？', 'Keep unarchived changes?')),
                     content: Text(label),
                     actions: [
                       TextButton(
                           onPressed: () => Navigator.pop(c),
-                          child: const Text('继续编辑')),
+                          child: Text(tr('继续编辑', 'Continue editing'))),
                       TextButton(
                           onPressed: () => Navigator.pop(c, false),
-                          child: const Text('放弃更改')),
+                          child: Text(tr('放弃更改', 'Discard changes'))),
                       FilledButton(
                           onPressed: () => Navigator.pop(c, true),
-                          child: const Text('保留草稿'))
+                          child: Text(tr('保留草稿', 'Keep draft')))
                     ]));
         if (save == null) return;
         if (!save) _change(null);
@@ -243,12 +283,13 @@ class _EditorHostState extends State<ToolHost> {
       }
       await _flush();
       if (_saved != _revision) {
-        _message('草稿写入失败，窗口已保留，请检查磁盘与草稿版本。');
+        _message(tr('草稿写入失败，窗口已保留，请检查磁盘与草稿版本。',
+            'Draft not saved. Check disk space and draft version. The window is still open.'));
         return;
       }
       await api.finish(_completedResult);
     } catch (e) {
-      if (mounted) _message('操作未完成，已保留输入。$e');
+      if (mounted) _message(tr('操作未完成，已保留输入。$e', 'Request failed. Input retained. $e'));
     } finally {
       if (mounted) setState(() => _closing = false);
       _status();
@@ -269,9 +310,13 @@ class _EditorHostState extends State<ToolHost> {
             measure: measure,
             onPick: (i) => measure.pick(i, model),
             onClear: measure.reset,
+            onDraftRestored: (ok) {
+              if (mounted) setState(() => _crystalRestored = ok);
+            },
+            initialView: (data['initialView'] as Map?)?.cast<String, dynamic>(),
             markImageExport: data['markImageExport'] != false,
-            onExportPanels: (centre) async =>
-                await api.call('coordination', '', {'centre': centre}) as String,
+            onReviewPanels: (choice) async =>
+                await api.call('coordination', '', choice) as Map,
             exeDir: File(Platform.resolvedExecutable).parent.path);
       case 'fit':
         return FitDialog(
@@ -343,17 +388,9 @@ class _EditorHostState extends State<ToolHost> {
                       leading: const Icon(Icons.open_in_new),
                       title: Text(label,
                           maxLines: 1, overflow: TextOverflow.ellipsis),
-                      subtitle: Text(_completedResult != null
-                          ? '结果已保存，清理草稿失败。请再次关闭以重试清理。'
-                          : _failed
-                              ? '草稿写入失败，请重试'
-                              : _frozen
-                                  ? '正在保存并退出…'
-                                  : initial.isNotEmpty
-                                      ? '已恢复本机草稿 · 请复核后归档'
-                                      : '独立编辑 · 原件只读'),
+                      subtitle: Text(_windowHint),
                       trailing: IconButton(
-                          tooltip: '关闭窗口',
+                          tooltip: tr('关闭窗口', 'Close window'),
                           icon: const Icon(Icons.close),
                           onPressed: _close))),
               Expanded(
@@ -389,6 +426,7 @@ class _EditorHostState extends State<ToolHost> {
 
   @override
   void dispose() {
+    _mcp.close();
     _timer?.cancel();
     _channel.setMethodCallHandler(null);
     if (tool == 'crystal') measure.dispose();

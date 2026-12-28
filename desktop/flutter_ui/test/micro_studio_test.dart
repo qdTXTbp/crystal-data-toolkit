@@ -643,14 +643,15 @@ void main() {
             body: GemDialog(
                 api: api, project: 'p', name: 'Quartz', english: true))));
     await t.pumpAndSettle();
-    final fields = find.byType(TextFormField);
-    await t.enterText(fields.at(5), '1.9');
-    await t.enterText(fields.at(6), '1.4');
+    Finder field(String name) => find.byKey(ValueKey('gem-observation-$name'));
+    await t.enterText(field('样品编号'), 'P01');
+    await t.enterText(field('折射率下限'), '1.9');
+    await t.enterText(field('折射率上限'), '1.4');
     await t.pumpAndSettle();
     expect(
         find.textContaining('lower refractive index cannot'), findsOneWidget);
-    await t.enterText(fields.at(5), '1.4');
-    await t.enterText(fields.at(8), '0');
+    await t.enterText(field('折射率下限'), '1.4');
+    await t.enterText(field('双折射实测值'), '0');
     await t.pumpAndSettle();
     expect(
         t

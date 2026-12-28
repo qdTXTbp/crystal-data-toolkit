@@ -110,6 +110,7 @@ def steps(width, height):
         step("supercell", "geometry", "晶面、超胞与切片"),
         step("repeat", ["input", "a", "2"]),
         step("expanded", "apply", "2 × 1 × 1"),
+        step("parallel", "perspective"),
         step("perspective", "perspective"),
         step("pan", "tool-pan"),
         step("moved", ["move", 33, -21]),
@@ -215,7 +216,9 @@ def verify(folder):
     check(len(snapshots) == len(cases) and all(r["ready"] for r in snapshots.values()), "Missing model")
     check(snapshots["expanded"]["sites"] == 8, "Supercell")
     check(snapshots["moved"]["camera"]["pan_x"] > 0, "Pan")
-    check(snapshots["expanded"]["camera"]["perspective"] is False, "Default orthographic")
+    check(snapshots["model"]["camera"]["perspective"] is True, "Default perspective")
+    check(snapshots["expanded"]["camera"]["perspective"] is True, "Supercell keeps perspective")
+    check(snapshots["parallel"]["camera"]["perspective"] is False, "Allow orthographic")
     check(snapshots["perspective"]["camera"]["perspective"] is True, "Perspective enabled")
     for key, perspective in (("abc", True), ("orthogonal", False), ("restored", True)):
         snap = snapshots[key]

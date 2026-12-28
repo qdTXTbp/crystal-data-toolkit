@@ -28,8 +28,23 @@ class Learning(TestCase):
 
     def test_library(self):
         data=self.act("catalog")
-        self.assertEqual(len(data["lessons"]),34)
-        self.assertEqual(len(data["chapters"]),30)
+        self.assertEqual(len(data["lessons"]),36)
+        self.assertEqual(len(data["chapters"]),39)
+        sections={v["key"]:v for v in data["chapters"]}
+        self.assertEqual(len(sections),len(data["chapters"]))
+        for key,terms in {
+            "autoIntake": ("自动识别并预览","钻石磷光.csv","7 条有效","按此定义导入"),
+            "referenceDesk": ("数据库与学习","直查 HEAS","alex:SiO2","导入 ZIP","取消收藏"),
+            "aiAccess": ("仅查公开资料","crystal_connect","仅发送这次","断开并关闭接入"),
+        }.items():
+            with self.subTest(chapter=key):
+                section=sections[key]
+                self.assertTrue(section["entry"])
+                self.assertGreaterEqual(len(section["topics"]),5)
+                self.assertTrue(all(v["title"] and v["text"] for v in section["topics"]))
+                text="\n".join([section["entry"],*(v["text"] for v in section["topics"])])
+                for term in terms:
+                    self.assertIn(term,text)
         self.assertEqual(self.db.list(),[])
         self.assertEqual(len({v["key"] for v in LABS}),len(LABS))
         for item in data["lessons"]:
@@ -39,7 +54,7 @@ class Learning(TestCase):
             path=Path(self.act("export")["path"])
             self.assertEqual(path.read_bytes(),learning_docs.html())
             self.assertNotEqual(path,Path(self.act("export")["path"]))
-            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),34)
+            self.assertEqual(path.read_text(encoding="utf8").count('data-right="1"'),36)
         docs=Path(__file__).resolve().parents[1]/"docs"
         self.assertEqual((docs/"专业使用说明书.md").read_text(encoding="utf8"),learning_docs.markdown())
         self.assertEqual((docs/"工具实操课程.md").read_text(encoding="utf8"),learning_docs.markdown(True))
@@ -63,6 +78,10 @@ class Learning(TestCase):
     def execute(self,key,method,c):
         p,a,r=c["project"],c["asset"],c["original"]
         original=self.db.result(p,r)
+        if key=="diamond_counts":
+            return self.db.calculate(p,a,method,{"group":"体色","category":"磷光"})
+        if key=="displacements":
+            return self.db.calculate(p,a,method,{"center":"Mg1","element":"O","radius":2.4})
         if key=="print":
             path=self.root/"分析结果"/"study.zip"
             path.parent.mkdir(exist_ok=True)
@@ -243,7 +262,7 @@ class Learning(TestCase):
                 parent=r if key in ("replay","baseline","residual","micrometer","optical") else None))
 
     def test_new_practice_requires_matching_saved_work(self):
-        for key in ("identifier","methods","review_fit"):
+        for key in ("identifier","methods","review_fit","diamond_counts","displacements"):
             with self.subTest(lesson=key):
                 c=self.act("start",key)
                 self.assertFalse(self.act("verify",key,result=c["original"])["ok"])

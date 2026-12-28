@@ -329,7 +329,103 @@ def compose(db, project, asset, options, inputs, *, preview=False):
                      paper_table=info,warnings=warnings)
 
 
-def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None):
+def _column_groups(head, groups):
+    """Validate opt-in bands. Each band must retain the leading row key."""
+    if groups is None:
+        # A derived paper table may prepend a sample or a source identifier.
+        # Infer only exact headings. Renamed, generic and partial tables keep
+        # the regular layout unless their producer explicitly opted in.
+        for suffix, split in (
+                (["位点", "U¹¹ (Å²)", "U²² (Å²)", "U³³ (Å²)", "U¹² (Å²)", "U¹³ (Å²)", "U²³ (Å²)"], 4),
+                (["位点", "配位数", "平均键长 (Å)", "键价和 (v.u.)", "体积 (Å³)", "体积畸变", "非球形度", "偏心率"], 5)):
+            if list(head[-len(suffix):]) == suffix:
+                first = len(head) - len(suffix)
+                return [list(range(first + split)),
+                        list(range(first + 1)) + list(range(first + split, len(head)))]
+        return None
+    if (not isinstance(groups, list) or not 1 <= len(groups) <= 8 or
+            any(not isinstance(g, list) or not 2 <= len(g) <= len(head) or
+                not all(type(k) is int and 0 <= k < len(head) for k in g) or
+                g[0] != 0 or len(g) != len(set(g)) for g in groups) or
+            set().union(*groups) != set(range(len(head)))):
+        raise ValueError("每段表格须保留首列标识，所有段合计须覆盖全部列。")
+    coord = coordinate_columns(head)
+    if coord is not None:
+        xyz = list(range(coord, coord+3))
+        for g in groups:
+            if set(g).intersection(xyz) and (coord not in g or g[g.index(coord):g.index(coord)+3] != xyz):
+                raise ValueError("同一位点的分数坐标 x、y、z 须在一段内依次列出。")
+    return groups
+
+
+def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None, groups=None):
+    """Keep complete column sets for related measurements on a narrow page.
+
+    An optional list of zero-based column groups controls the fallback. Try
+    the whole table first. If it is too wide, repeat the key next to each
+    group and display exactly the same row range in every band. The workbook
+    and machine-readable exports always retain their original full matrix.
+    """
+    groups = _column_groups(head, groups if groups is not None else paper.get("table_groups"))
+    if not groups:
+        return _single_layout(paper, head, rows, cfg, max_height, total_rows=total_rows)
+    visible = rows[:64]
+    total = len(rows) if total_rows is None else total_rows
+    if any(len(row) != len(head) for row in visible):
+        raise ValueError("表格行与表头列数不一致，请先核对来源数据。")
+
+    def make_part(indices, first, last, size):
+        info = {"title": paper["title"] if first else "", "note": paper["note"] if last else ""}
+        style = dict(cfg, font=size, footnote=cfg.get("footnote", "") if last else "")
+        return _single_layout(info, [head[i] for i in indices],
+                              [[row[i] for i in indices] for row in visible],
+                              style, 1e6, row_limit=64, keep_units=True)
+
+    whole = make_part(range(len(head)), True, True, cfg["font"])
+    if len(whole["widths"]) == len(head):
+        parts = [whole]
+    else:
+        def split(size):
+            return [make_part(g, i == 0, i == len(groups)-1, size) for i,g in enumerate(groups)]
+        parts = split(cfg["font"])
+        size = min(part["size"] for part in parts)
+        if any(part["size"] != size for part in parts):
+            parts = split(size)
+        if any(len(p["widths"]) != len(g) for p,g in zip(parts, groups)):
+            raise ValueError("分段后仍无法完整显示各列，请改用双栏或减少小数位。")
+    for part in parts:
+        if any(cell[-1:] == ["…"] for cells,_ in part["lines"] for cell in cells):
+            raise ValueError("表中有过长的标识或数值，请增大版宽或缩短标签。")
+    # All parts initially have all visible rows. Remove a row from every
+    # part together, accounting for a single continuation note on the last.
+    from matplotlib.backends.backend_agg import RendererAgg
+    from matplotlib.font_manager import FontProperties
+    from .sc_fonts import wrap_measured
+    renderer = RendererAgg(1, 1, 144)
+    font = FontProperties(size=parts[-1]["size"])
+    def measure(text):
+        return renderer.get_text_width_height_descent(text, font, False)[0]*25.4/144
+    for count in range(len(visible), 0, -1):
+        more = []
+        if count < total:
+            more = wrap_measured(f"图示前 {count}/{total} 行，完整数据见工作簿。", measure,
+                                 (cfg["width"]-6)/1.03)
+        height = sum(p["height"] for p in parts) + len(more)*parts[-1]["pitch"]
+        if height <= max_height:
+            parts[-1]["footer"].extend(more)
+            parts[-1]["height"] += len(more)*parts[-1]["pitch"]
+            break
+        for p in parts:
+            p["height"] -= p["lines"].pop()[1]
+    else:
+        raise ValueError("当前版面无法同时显示完整分组，请增大图框或改用双栏。")
+    if len(parts) == 1:
+        return parts[0]
+    return dict(parts[0], parts=parts, height=height, column_count=len(head), groups=groups)
+
+
+def _single_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None,
+                   row_limit=16, keep_units=False):
     """Size table rows and columns in mm. Keep unabridged text in the data exports."""
     from matplotlib.backends.backend_agg import RendererAgg
     from matplotlib.font_manager import FontProperties
@@ -343,7 +439,7 @@ def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None):
     labels = list(head)
     if coord is not None:
         labels[coord:coord+3] = list("xyz")
-    values=[labels,*rows[:16]]
+    values=[labels,*rows[:row_limit]]
     padding=1.4
     while True:
         font=FontProperties(size=size)
@@ -362,6 +458,12 @@ def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None):
             min_header = measure("数据列") * 1.06 + 2
             widths = [min(natural[i], max(min_header, max(measure(str(v)[:96]) for v in column)*1.06+2))
                       for i, column in enumerate(zip(*values[1:]))]
+            if keep_units:
+                # Move units to their own line before breaking scientific
+                # names or splitting an expression such as "(v.u.)".
+                for i, label in enumerate(labels):
+                    parts = re.split(r" (?=\([^()]*\)$)", str(label)[:96])
+                    widths[i] = max(widths[i], max(map(measure, parts))*1.06 + 2)
             if coord is not None:
                 widths[coord:coord+3] = [max(minimum, w) for w in widths[coord:coord+3]]
             if sum(widths) <= width:
@@ -405,6 +507,8 @@ def page_layout(paper, head, rows, cfg, max_height=350, *, total_rows=None):
         cells=[]
         for v, w in zip(row, widths):
             text = str(v)
+            if idx == 0 and keep_units and measure(text)*1.03 > w-padding:
+                text = re.sub(r" (?=\([^()]*\)$)", "\n", text)
             if idx == 0 and text in {"分数坐标 x", "分数坐标 y", "分数坐标 z"} and measure(text)*1.03 > w-1.4:
                 text = "分数坐标\n" + text[-1] if measure("分数坐标")*1.03 <= w-1.4 else "分数\n坐标 " + text[-1]
             cells.append(wrap(text,w-padding))
@@ -432,8 +536,15 @@ def draw_page(fig, layout, width, height):
     ax.set_axis_off()
     ax.set_xlim(0,width)
     ax.set_ylim(height,0)
+    top = 0.
+    for part in layout.get("parts", (layout,)):
+        _draw_part(ax, part, width, top)
+        top += part["height"]
+
+
+def _draw_part(ax, layout, width, top):
     size,pitch=layout["size"],layout["pitch"]
-    y=2
+    y=top+2
     for title in layout["title"]:
         ax.text(width/2,y+pitch*.5,title,ha="center",va="center",fontsize=size,weight="bold")
         y+=pitch

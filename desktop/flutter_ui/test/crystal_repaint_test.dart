@@ -143,6 +143,21 @@ Future<void> _compare(WidgetTester t, Map data, double dpr, String label,
 }
 
 void main() {
+  testWidgets('New panel index order preserves the last marker on exact depth ties', (t) async {
+    final data = _data(markers: true);
+    data['projection']['depth_order'] = 'panel-index';
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: CrystalSync(data: data))));
+    await t.pumpAndSettle();
+    final painter = _surface(t).painter!;
+    final pixels = await t.runAsync(() => _render(painter,
+        const Size.square(800), 1, Offset.zero));
+    final x = (400 + 2.6 * 32).floor(), y = (400 - 3.3 * 32).floor();
+    final index = (800 * y + x) * 4;
+    // Both O and Si occupy this site at depth 12.0. The last original
+    // marker is Si, RGB ee6677, the same as the stable export order.
+    expect(pixels!.sublist(index, index+3), [238,102,119]);
+  });
+
   for (final spec in [
     (2.5, const Size(3168, 1812), Brightness.light, false),
     (1.25, const Size(612, 1206), Brightness.dark, true)

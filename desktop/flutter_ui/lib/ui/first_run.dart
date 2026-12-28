@@ -3,8 +3,12 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import '../theme.dart' show DesktopLocale;
 import 'updates.dart';
+import 'professional_components.dart';
+import 'command_icons.dart';
+import 'mcp_link.dart' show McpLocalOnly;
+import 'rruff_progress.dart';
 
-const setupPath = '/api/desktop/setup';
+const setupPath = rruffSetupPath;
 
 Future<Map?> openSetup(BuildContext context, Api api,
     {required bool startup, required ValueChanged<bool> applyEnglish}) async {
@@ -84,8 +88,27 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
     load();
   }
 
+  // Only the web-download confirmation page is local-only. Keep the guard
+  // until the page has actually disappeared, even after a failed request.
+  Completer<void>? _webReview;
+
+  void _enterReview() {
+    if (page != 2 || !chosen.any((p) => online(p))) return;
+    final guard = _webReview = Completer<void>();
+    unawaited(McpLocalOnly.during(() => guard.future));
+  }
+
+  void _leaveReview() {
+    final guard = _webReview;
+    _webReview = null;
+    if (guard != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => guard.complete());
+    }
+  }
+
   @override
   void dispose() {
+    _webReview?.complete();
     timer?.cancel();
     super.dispose();
   }
@@ -115,8 +138,12 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
     timer = Timer(const Duration(milliseconds: 450), () async {
       if (!mounted) return;
       try {
-        final status = await request('status');
+        final status = await readRruffTask(widget.api);
         if (!mounted) return;
+        if (status == null) {
+          poll();
+          return;
+        }
         setState(() {
           task = status;
           error = null;
@@ -128,7 +155,13 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
           if (mounted) setState(() => info = catalog);
         }
       } catch (e) {
-        if (mounted) setState(() => error = e.toString());
+        if (!mounted) return;
+        setState(() {
+          error = running
+              ? tr('暂时无法获取进度。请重新连接以查看最新状态。',
+                  'Progress unavailable. Reconnect to check the current status.')
+              : e.toString();
+        });
       }
     });
   }
@@ -172,6 +205,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         });
         if (!mounted) return;
         task = next;
+        _leaveReview();
         page = 4;
         poll();
       });
@@ -325,8 +359,8 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
     return [
       '${p["size"]}　$status',
       if (k == 'samples' && count is int && count > 0)
-        tr('附带 $count 份文件，涵盖 XLSX、GSAS-II 和仪器光谱练习。',
-            'Includes $count files for XLSX, GSAS-II and instrument data exercises.'),
+        tr('附带 $count 份文件，可练习科研制图、XLSX、GSAS-II 和仪器光谱。',
+            '$count files for XLSX, GSAS-II, spectra and research figures.'),
     ].join('\n');
   }
 
@@ -389,6 +423,12 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
         if (canOpenStudy) studyFolder(),
         for (final p in items)
           if (p['network'] != true) package(p),
+        ListTile(
+            leading: Icon(commandIcon('components')),
+            title: Text(tr('专业组件 · GSAS-II', 'Research components · GSAS-II')),
+            subtitle: Text(tr('多相精修按需启用，可在设置中稍后安装。', 'Optional multiphase refinement. Also available in Settings.')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: blocked ? null : () => showProfessionalComponents(context,widget.api,english:en)),
         ExpansionTile(
             title: Text(tr('RRUFF 矿物参考库', 'RRUFF reference data')),
             subtitle: Text(items.any((p) => canRepair(p))
@@ -452,8 +492,8 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
   }
 
   Widget progress() {
-    final total = task['total'] ?? 0;
-    Map component(String k) => items.firstWhere((p) => p['key'] == k);
+    Map component(String k) => items.firstWhere((p) => p['key'] == k,
+        orElse: () => {'label': k, 'en': k});
     String label(String k) => title(component(k));
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
@@ -465,32 +505,9 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
           style: Theme.of(context).textTheme.titleLarge),
       if (running) ...[
         if (task['key'] != null) Text(label(task['key'])),
-        Text(tr(
-            const {
-                  'prepare': '准备',
-                  'download': '正在下载',
-                  'verify': '核对压缩包',
-                  'index': '建立索引',
-                  'copy': '复制文件'
-                }[task['stage']] ??
-                '处理中',
-            const {
-                  'prepare': 'Preparing',
-                  'download': 'Downloading',
-                  'verify': 'Verifying ZIP',
-                  'index': 'Building index',
-                  'copy': 'Copying file',
-                }[task['stage']] ??
-                'Processing')),
-        LinearProgressIndicator(
-            value: task['stage'] == 'download' && total > 0
-                ? ((task['received'] as num) / total).clamp(0, 1).toDouble()
-                : null),
-        if (total > 0)
-          Text(
-              '${(task["received"] / 1048576).toStringAsFixed(2)} / ${(total / 1048576).toStringAsFixed(2)} MiB')
+        if (error == null) RruffProgress(task: task, english: en),
       ],
-      for (final k in task['done'])
+      for (final k in task['done'] ?? const [])
         ListTile(
             leading: const Icon(Icons.check_circle_outline),
             title: Text(label(k)),
@@ -499,7 +516,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                 : component(k)['path'] is String
                     ? SelectableText(component(k)['path'])
                     : null),
-      for (final f in task['failed'])
+      for (final f in task['failed'] ?? const [])
         ListTile(
             leading: const Icon(Icons.warning_amber),
             title: Text(label(f['key'])),
@@ -641,6 +658,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                       onPressed: busy
                           ? null
                           : () => setState(() {
+                                _leaveReview();
                                 page--;
                                 error = null;
                               }),
@@ -650,6 +668,7 @@ class _FirstRunDialogState extends State<FirstRunDialog> {
                       onPressed: busy || loading || info.isEmpty
                           ? null
                           : () => setState(() {
+                                _enterReview();
                                 page++;
                                 error = null;
                               }),

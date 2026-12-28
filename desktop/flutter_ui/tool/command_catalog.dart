@@ -57,6 +57,8 @@ String _oldRoute(String id) => switch (id) {
         '结构页 › 工具',
       'quick.molecule' => '绘图页 › 分子结构图',
       'quick.peakTable' || 'quick.archive' => '快速文件 › 操作',
+      'mcp' ||
+      'components' ||
       'setup' ||
       'protect' ||
       'data.root' ||
@@ -84,7 +86,7 @@ String commandCatalog() {
   final nested = commandRegistry.expand((c) => c.steps).length;
   final out = StringBuffer();
   void line([String s = '']) => out.writeln(s);
-  line('# Crystal 5.2.2 命令目录');
+  line('# Crystal 5.2.3 命令目录');
   line();
   line(
       '由 [Dart 注册表](../flutter_ui/lib/ui/command_registry.dart) 生成。共 ${commandRegistry.length} 个主命令、$nested 项编辑器内操作。每个主命令只有一个主要归属。');
@@ -282,7 +284,7 @@ String commandCatalog() {
       '每个主命令对应 [command_registry_test.dart](../flutter_ui/test/command_registry_test.dart) 中的 `registry/<稳定 ID>`，'
       '覆盖名称、搜索、编辑器子项、快捷键、可用上下文与禁用原因。'
       '另有 5.1.0 旧任务、命令面板与常用控件的独立快照，命令目录排序、输入条件边界与文档一致性断言。'
-      '入口和补救路径可查阅[命令入口验收](命令入口验收-v5.2.2.md)。'
+      '入口和补救路径可查阅[命令入口验收](命令入口验收-v5.2.3.md)。'
       '这些检查不代表已实机操作所有按钮，亦不替代独立科学验证。');
   line();
   line(

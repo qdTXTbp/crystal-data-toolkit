@@ -1,5 +1,7 @@
 part of 'mol3d.dart';
 
+enum _SphereClip { clear, clipped, hidden }
+
 /// Screen x/y and depth all in logical pixels. Increasing z points at the
 /// viewer. Only visit atoms whose projected disks touch the current primitive.
 class _CrystalDepth {
@@ -56,6 +58,61 @@ class _CrystalDepth {
   // Kept in logical pixels, just like the projected atom disks. Reserve
   // label and compass space across passes, not only within one layer.
   final annotations = <(Offset, double)>[];
+
+  // Painter's order alone fails for intersecting spheres, e.g. space fill.
+  // Previously painted Q has a centre no closer than P. On the front of
+  // P, u = point - P, |u| = r, Q hides precisely the cap
+  //     u·(P-Q) < (R² - r² - |P-Q|²)/2.
+  // Project the visible cap as the union of a half-plane and an ellipse.
+  // Disjoint spheres do not need a clip, even when their disks overlap.
+  _SphereClip clipSphere(Canvas canvas, Projected p) {
+    var clipped = false;
+    final c = Offset(p.x, p.y), r = p.r;
+    for (final q in near(Rect.fromCircle(center: c, radius: r))) {
+      if (q.depth > p.depth || q.depth == p.depth && q.index >= p.index) continue;
+      final dz = (p.depth - q.depth) * scale;
+      if (dz >= q.r) continue;
+      final dx = p.x - q.x, dy = p.y - q.y;
+      final xy2 = dx * dx + dy * dy, d2 = xy2 + dz * dz;
+      if (d2 >= (r + q.r) * (r + q.r)) continue;
+      final plane = (q.r * q.r - r * r - d2) * .5;
+      final span = math.sqrt(xy2);
+      if (plane <= -r * span) continue;
+      final distance = math.sqrt(d2);
+      if (plane >= r * distance) {
+        if (clipped) canvas.restore();
+        return _SphereClip.hidden;
+      }
+      if (!clipped) {
+        canvas.save();
+        clipped = true;
+      }
+      final mask = Path();
+      if (span > 0 && plane < r * span) {
+        mask.addRect(Rect.fromLTRB(plane / span, -r - 1, r + 1, r + 1));
+      }
+      if (dz > 0) {
+        final b = math.sqrt(math.max(0.0, r * r - plane * plane / d2));
+        mask.addOval(Rect.fromCenter(center: Offset(span * plane / d2, 0),
+            width: 2 * b * dz / distance, height: 2 * b));
+      }
+      final m = Matrix4.translationValues(p.x, p.y, 0)
+        ..rotateZ(math.atan2(dy, dx));
+      canvas.clipPath(mask.transform(m.storage));
+    }
+    return clipped ? _SphereClip.clipped : _SphereClip.clear;
+  }
+
+  bool centreVisible(Projected p) {
+    final front = p.depth * scale + p.r;
+    for (final q in near(Rect.fromCircle(center: Offset(p.x, p.y), radius: 1))) {
+      if (q.index == p.index) continue;
+      final z = q.surface(p.x, p.y);
+      if (z != null && (z > front || z == front &&
+          (q.depth > p.depth || q.depth == p.depth && q.index > p.index))) return false;
+    }
+    return true;
+  }
   bool clear(Offset at, double radius) {
     if (!(Offset.zero & size).deflate(radius).contains(at)) return false;
     for (final (center, r) in annotations) {

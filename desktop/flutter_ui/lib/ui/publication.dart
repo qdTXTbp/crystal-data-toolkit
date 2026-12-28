@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'print_proof.dart';
+import 'volume_run.dart';
 import 'studio_controls.dart';
 import 'preset_buttons.dart';
 import 'publication_rules.dart';
@@ -41,6 +42,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
   Map<String,dynamic> _appearance={};
   final _undoStyle=<Map>[],_redoStyle=<Map>[];
   Timer? _schedule;
+  VolumeRun? _volume;
   int _revision=0,_fieldSeq=0;
   String _section='paper';
   bool _rendering=false,_queued=false,_invalidWidth=false;
@@ -51,6 +53,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
   void _paint(VoidCallback update){if(mounted)setState(update);}
   @override void dispose(){
     _schedule?.cancel();
+    unawaited(_volume?.cancel());
     _panelScroll.dispose();
     super.dispose();
   }

@@ -23,6 +23,8 @@ class _AnalysisApi extends BootApi {
   final sent = <Uri>[];
   final tables = <Completer<Map<String, dynamic>>>[];
   final batches = <Map<String, dynamic>>[];
+  Map<String, dynamic>? batchReply;
+  int batchStops = 0;
   final searches = <Completer<Map<String, dynamic>>>[];
 
   @override
@@ -30,6 +32,8 @@ class _AnalysisApi extends BootApi {
     final uri = Uri.parse(url);
     sent.add(uri);
     switch (uri.path) {
+      case '/api/batch/status':
+        return batchReply!;
       case '/api/table':
         final slot = Completer<Map<String, dynamic>>();
         tables.add(slot);
@@ -105,8 +109,13 @@ class _AnalysisApi extends BootApi {
   Future<dynamic> postJson(String url, Map<String, dynamic> body) async {
     if (url == '/api/active') return {'active': body['path']};
     if (url.endsWith('/identity')) return {'links': []};
+    if (url == '/api/batch/cancel') {
+      batchStops++;
+      return batchReply = {...batchReply!, 'cancel': true};
+    }
     if (url == '/api/batch/start') {
       batches.add(body);
+      if (batchReply != null) return batchReply;
       return <String, dynamic>{
         'running': false,
         'total': 2,
@@ -235,6 +244,45 @@ void main() {
     expect(home.tableRows, [
       ['A-current']
     ]);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('批量导出明确新建目录，停止时区分剩余任务和最后一份', (t) async {
+    final (api, home) = await _open(t);
+    home.pickedPaths = <String>{_a, _b};
+    final dismiss = home.startBatch();
+    await t.pumpAndSettle();
+    expect(find.textContaining('新建批次文件夹，不覆盖已有文件'), findsOneWidget);
+    expect(find.textContaining('跳过已有文件'), findsNothing);
+    expect(find.textContaining('允许覆盖同名文件'), findsNothing);
+    await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('取消')));
+    await t.pumpAndSettle();
+    await dismiss;
+    expect(api.batches, isEmpty);
+    for (final last in [false, true]) {
+      api.batchReply = {
+        'running': true, 'total': 2, 'done': last ? 1 : 0, 'failed': 0,
+        'current': last ? 'B 720.csv' : 'A 450.csv',
+      };
+      final begin = home.startBatch();
+      await t.pumpAndSettle();
+      await t.tap(find.text('选择保存目录'));
+      await t.pumpAndSettle();
+      await begin;
+      expect(api.batches.last.containsKey('skip_existing'), isFalse);
+      final requests = api.batchStops;
+      await home.cancelBatch();
+      await home.cancelBatch();
+      expect(api.batchStops, requests + 1);
+      expect(home.status, contains(last ? '正在处理最后一份' : '当前文件完成后停止'));
+      api.batchReply = {
+        'running': false, 'cancel': !last, 'total': 2, 'done': last ? 2 : 1, 'failed': 0,
+      };
+      await t.pump(const Duration(milliseconds: 850));
+      await t.pumpAndSettle();
+      expect(home.batching, isFalse);
+      expect(home.status, contains(last ? '批处理完成' : '批处理已停止 · 未处理 1 份'));
+    }
     expect(t.takeException(), isNull);
   });
 

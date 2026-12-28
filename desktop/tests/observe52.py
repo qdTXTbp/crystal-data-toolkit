@@ -48,8 +48,8 @@ def save(path, data):
 
 
 def studio_candidate(name):
-    """Keep the historical v5.2.0 comparison and the reviewed v5.2.2 release."""
-    return re.fullmatch(r"candidate-v5\.2\.(?:0|2)-[\w-]+", name) is not None
+    """Preserve trusted history and add v5.2.3 to the candidate checks."""
+    return re.fullmatch(r"candidate-v5\.2\.(?:0|2|3)-[\w-]+", name) is not None
 
 
 def extract(stage, candidate, sums):
@@ -235,12 +235,12 @@ def main():
     parser.add_argument("--strict", action="store_true", help="Fail for recorded alerts as well")
     parser.add_argument("--case", action="append", help="Repeat to select cases. --workspace defaults to the two Raman sizes")
     parser.add_argument("--candidate", type=Path, default=BASE,
-                        help="A v5.2.0 or v5.2.2 candidate for native, single and multi-file drop checks")
+                        help="A v5.2.0, v5.2.2 or v5.2.3 candidate for native, single and multi-file drop checks")
     parser.add_argument("--sums-sha256", help="Trusted SHA-256 of the alternate SHA256SUMS.txt")
     args = parser.parse_args()
     baseline = args.candidate == BASE
     if not baseline and (not studio_candidate(args.candidate.name) or not args.sums_sha256):
-        parser.error("A v5.2.0 or v5.2.2 comparison needs a candidate path and trusted manifest digest")
+        parser.error("A v5.2.0, v5.2.2 or v5.2.3 comparison needs a candidate path and trusted manifest digest")
     if args.workspace:
         if not baseline:
             parser.error("Use --workspace or --candidate separately")

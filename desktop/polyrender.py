@@ -6,6 +6,7 @@
 
 桌面端按像素深度合成。缺少 NumPy 时保留 Pillow 的近似分层输出。
 """
+import io
 import math
 import os
 import tempfile
@@ -58,12 +59,15 @@ def _shade(rgb, k):
     return tuple(max(0, min(255, int(c * k))) for c in rgb)
 
 
-def _rot(p, yaw, pitch):
+def _rot(p, yaw, pitch, roll=0.0):
     x, y, z = p
     cy, sy = math.cos(yaw), math.sin(yaw)
     x, z = x * cy + z * sy, -x * sy + z * cy
     cp, sp = math.cos(pitch), math.sin(pitch)
     y, z = y * cp - z * sp, y * sp + z * cp
+    if roll:
+        cr, sr = math.cos(roll), math.sin(roll)
+        x, y = x * cr - y * sr, x * sr + y * cr
     return (x, y, z)
 
 
@@ -256,7 +260,7 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
                 bg=(255, 255, 255), show_cell=True, show_axes=True, title="",
                 labels=None, alpha=205, edge_width=1.3, zoom=1.0, cell_rgb=(90, 90, 105),
                 o_radius=0.26, label_prefix="", cluster=None, supersample=1, fit_orbit=False,
-                periodic=""):
+                periodic="", roll_deg=0.0):
     """渲染一张论文级多面体图。
 
     src 可以是 CIF 路径、或已经 build 好的 model 字典。
@@ -337,6 +341,7 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
         raise ValueError("当前结构没有可绘制的配位多面体。请核对成键或另存当前视图。")
     yaw = math.radians(yaw_deg)
     pitch = math.radians(pitch_deg)
+    roll = math.radians(roll_deg)
 
     # One transform for vertices, atoms and cell. For a rotation, derive a
     # fixed centre and enclosing cylinder once in model coordinates, so the
@@ -347,13 +352,15 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     pad = max((b["r"] for b in balls), default=0.) * 1.15
     if fit_orbit:
         mid = tuple((min(v) + max(v))/2 for v in zip(*points))
-        cx, cy, z0 = _rot(mid, yaw, pitch)
+        cx, cy, z0 = _rot(mid, yaw, pitch, roll)
         radius = max(math.hypot(p[0] - mid[0], p[2] - mid[2]) for p in points)
         elevation = max(abs(p[1] - mid[1]) for p in points)
         span_x = 2 * (radius + pad)
         span_y = 2 * (elevation*abs(math.cos(pitch)) + radius*abs(math.sin(pitch)) + pad)
+        span_x, span_y = (abs(math.cos(roll))*span_x + abs(math.sin(roll))*span_y,
+                          abs(math.cos(roll))*span_y + abs(math.sin(roll))*span_x)
     else:
-        limits = [(min(axis), max(axis)) for axis in zip(*(_rot(p, yaw, pitch) for p in points))]
+        limits = [(min(axis), max(axis)) for axis in zip(*(_rot(p, yaw, pitch, roll) for p in points))]
         cx, cy, z0 = ((lo + hi)/2 for lo, hi in limits)
         span_x, span_y = (hi - lo + 2*pad for lo, hi in limits[:2])
     title_h = 0 if not title else int(height * 0.075)
@@ -364,7 +371,7 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     scale = min(usable_w / max(span_x, 1e-6), usable_h / max(span_y, 1e-6)) * zoom
 
     def proj(p):
-        x, y, z = _rot(p, yaw, pitch)
+        x, y, z = _rot(p, yaw, pitch, roll)
         return (left + usable_w / 2 + (x - cx) * scale,
                 title_h + (height - title_h) / 2 - (y - cy) * scale,
                 (z - z0) * scale)
@@ -376,7 +383,7 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     key = _norm((-0.45, 0.60, 0.72))
     fill = _norm((0.55, -0.35, 0.45))
     for face in faces:
-        n = _rot(face["normal"], yaw, pitch)
+        n = _rot(face["normal"], yaw, pitch, roll)
         pts = [proj(q) for q in face["pts"]]
         shade = max(.60, 1 - .030 * face["contact"])
         lum = (.60 + .34*max(0., _dot(n, key)) + .16*max(0., _dot(n, fill))) * shade
@@ -410,7 +417,7 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
         draw = ImageDraw.Draw(img, "RGBA")
 
     if show_axes:
-        _draw_axes(draw, model, yaw, pitch, width, height, title_h)
+        _draw_axes(draw, model, yaw, pitch, width, height, title_h, roll)
     if show_key:
         _image_key(draw, width, height, periodic, show_axes)
 
@@ -428,8 +435,11 @@ def render_poly(src, out_path, width=1400, height=1100, yaw_deg=22.0, pitch_deg=
     if _ss > 1:
         img = img.resize((out_w, out_h), Image.LANCZOS)
 
-    os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
-    img.save(out_path)
+    if isinstance(out_path, io.BytesIO):
+        img.save(out_path, format="PNG")
+    else:
+        os.makedirs(os.path.dirname(os.path.abspath(out_path)) or ".", exist_ok=True)
+        img.save(out_path)
     return out_path
 
 
@@ -484,7 +494,7 @@ def _cell_corners(model):
         yield v, tuple(sum(m[j][i]*v[j] for j in range(3)) for i in range(3))
 
 
-def _draw_axes(draw, model, yaw, pitch, width, height, title_h):
+def _draw_axes(draw, model, yaw, pitch, width, height, title_h, roll=0.0):
     """The axis directions use the very same projection as the model."""
     matrix = model.get("cell_matrix")
     if not matrix:
@@ -495,7 +505,7 @@ def _draw_axes(draw, model, yaw, pitch, width, height, title_h):
     font = _font(max(9, round(size*.025)))
     labels = []
     colours = ((198, 41, 68), (0, 126, 100), (27, 88, 207))
-    directions = [_rot(_norm(v), yaw, pitch) for v in matrix]
+    directions = [_rot(_norm(v), yaw, pitch, roll) for v in matrix]
     end_on = any(math.hypot(x, y) < .095 for x, y, _ in directions)
     for idx, (x, y, z) in enumerate(directions):
         y = -y
@@ -583,8 +593,7 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
         x0 = c * (pw + gap)
         y0 = title_h + colh + r * (ph + gap)
         inner_h = max(60, ph - caption_h)
-        with tempfile.TemporaryDirectory(prefix="crystal-panel-") as staging:
-            tmp = os.path.join(staging, "panel.png")
+        with io.BytesIO() as tmp:
             opts = dict(panel.get("opts") or {})
             src = panel["model"] if "model" in panel else panel.get("src")
             render_poly(src, tmp, width=pw, height=inner_h,
@@ -610,7 +619,7 @@ def render_panels(out_path, panels, width=1600, height=1000, cols=2, gap=18,
             raster_text(draw, (x0 + pw / 2 - tw / 2, y0 + inner_h + 6), cap, font=fc,
                       fill=(35, 35, 40))
 
-    canvas.save(out_path)
+    canvas.save(out_path, format="PNG" if isinstance(out_path, io.BytesIO) else None)
     return out_path
 
 

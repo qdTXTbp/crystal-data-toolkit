@@ -5,8 +5,10 @@ import 'package:crystal_ui/theme.dart';
 import 'package:crystal_ui/ui/mol3d.dart';
 import 'package:crystal_ui/ui/studio_controls.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'crystal_panel_fixture.dart';
 import 'research_home_test.dart' show BootApi;
 
 typedef _Json = Map<String, dynamic>;
@@ -21,6 +23,7 @@ class _StructureApi extends BootApi {
   bool changed = false, redo = false;
   int reads = 0;
   final exports = <Uri>[];
+  final previews = <Uri>[];
   final mutations = <(String, _Json)>[];
   String get view => changed ? _edited : _initial;
 
@@ -112,6 +115,13 @@ class _StructureApi extends BootApi {
       case '/api/structure/pick':
         return geometry['atoms'][int.parse(uri.queryParameters['index']!)];
       case '/api/structure/panels':
+        if (uri.queryParameters['preview'] == '1') {
+          previews.add(uri);
+        } else {
+          expect(uri.queryParameters['review_sha256'], reviewHash);
+          exports.add(uri);
+        }
+        return panelReply(uri);
       case '/api/structure/figure':
       case '/api/structure/anim':
       case '/api/structure/export':
@@ -153,6 +163,8 @@ Finder _action(String caption) =>
     find.byWidgetPredicate((w) => w is StudioAction && w.caption == caption,
         description: caption);
 final _panels = _action('配位对照 A/B');
+final _confirm = find.byKey(const Key('coordination-save'));
+final _cancel = find.byKey(const Key('coordination-cancel'));
 final _animation = _action('旋转图');
 
 Future<void> _tap(WidgetTester t, Finder button) async {
@@ -162,6 +174,16 @@ Future<void> _tap(WidgetTester t, Finder button) async {
   await t.tap(button);
   await t.pumpAndSettle();
   expect(t.takeException(), isNull);
+}
+
+Future<void> _directoryCommand(WidgetTester t, String query, String id) async {
+  await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await t.sendKeyEvent(LogicalKeyboardKey.keyK);
+  await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await t.pumpAndSettle();
+  await t.enterText(find.byKey(const Key('directory-search')), query);
+  await t.pumpAndSettle();
+  await _tap(t, find.byKey(Key('cmd-$id')));
 }
 
 Future<_StructureApi> _open(WidgetTester t,
@@ -184,11 +206,7 @@ Future<_StructureApi> _open(WidgetTester t,
   await t.pumpAndSettle();
   final dynamic home = t.state(find.byType(HomePage));
   if (throughDirectory) {
-    home.openPalette();
-    await t.pumpAndSettle();
-    await t.enterText(find.byKey(const Key('directory-search')), '结构页');
-    await t.pumpAndSettle();
-    await _tap(t, find.byKey(const Key('cmd-structure')));
+    await _directoryCommand(t, '结构页', 'structure');
     expect(api.reads, 0);
     expect(find.textContaining('first-default.cif'), findsNothing);
     expect(find.text('未导入 CIF'), findsOneWidget);
@@ -230,9 +248,108 @@ void _checkPanel(Uri request, int index, String element, String view) {
   expect(q['element'], element);
   expect(q['context'], 'cell');
   expect(q['cols'], '2');
+  expect(q.containsKey('perspective'), isFalse);
 }
 
 void main() {
+  testWidgets('Quick atom table and axial views preserve edit identity and leave the source untouched', (t) async {
+    final api = await _open(t, throughDirectory: true);
+    expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
+    await _tap(t, find.byKey(const Key('quick-site-table')));
+    await t.enterText(find.byKey(const Key('crystal-row-filter')), 'F-beta');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('crystal-row-1')), findsNothing);
+    expect(find.byKey(const Key('crystal-row-6')), findsOneWidget);
+    // F-beta is 2 Å from the display centre but 6 Å from the cell origin.
+    final row = find.byKey(const Key('crystal-row-6'));
+    expect(find.descendant(of: row, matching: find.text('6')), findsOneWidget);
+    await _tap(t, find.descendant(of: row, matching: find.text('F-beta')));
+    await _tap(t, find.byKey(const Key('crystal-row-close')));
+    final toggle = find.byKey(const Key('quick-perspective'));
+    await _tap(t, toggle);
+    expect(t.widget<Struct3View>(_canvas).camera.perspective, isFalse);
+    await _tap(t, toggle);
+    for (var i = 0; i < 3; i++) {
+      expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
+      await _tap(t, find.byKey(Key('quick-axis-$i')));
+      final view = t.widget<Struct3View>(_canvas);
+      final normal = Projection3(view.geometry, view.camera, 540, 430)
+          .rotate(view.geometry.cell!.vector(i));
+      expect(normal[0], closeTo(0,1e-8));
+      expect(normal[1], closeTo(0,1e-8));
+      expect(normal[2], closeTo(8,1e-8));
+      expect(view.camera.perspective, isFalse);
+      expect(view.order, [6]);
+      await _tap(t, find.byKey(const Key('quick-reset')));
+      final reset = t.widget<Struct3View>(_canvas);
+      expect(reset.camera.perspective, isTrue);
+      expect([reset.camera.yaw, reset.camera.pitch, reset.camera.roll], [.6, .35, 0]);
+      expect(reset.order, [6]);
+    }
+    expect(t.widget<TextField>(find.byKey(const Key('quick-element'))).controller!.text, 'Fe');
+    expect(api.reads, 1);
+    expect(api.mutations, isEmpty);
+    expect(api.exports, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+      'Quick snapshot blocks an empty viewport before the picker, then saves after reset',
+      (t) async {
+    final api = await _open(t, throughDirectory: true);
+    final file = File.fromUri(Directory(api.directory).absolute.uri.resolve('view.png'));
+    const channel = MethodChannel('crystal/workspace');
+    final messenger = t.binding.defaultBinaryMessenger;
+    var pickers = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'saveView') return null;
+      pickers++;
+      return Platform.isWindows ? file.path : null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      if (file.existsSync()) file.deleteSync();
+    });
+
+    await _tap(t, find.byKey(const Key('quick-pan')));
+    final box = t.getRect(_canvas);
+    await t.dragFrom(box.centerLeft + const Offset(20, 0), Offset(box.width - 40, 0));
+    await t.pumpAndSettle();
+    final restore = find.byKey(const Key('restore-structure-view'));
+    expect(restore.hitTestable(), findsOneWidget);
+    await _directoryCommand(t, '另存当前视角', 'quick.snapshot');
+    expect(find.textContaining('请先复位或平移，使原子回到画面内。'), findsWidgets);
+    expect(restore.hitTestable(), findsOneWidget);
+    expect(pickers, 0);
+    expect(file.existsSync(), isFalse);
+
+    await _tap(t, restore);
+    expect(restore, findsNothing);
+    expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
+    await _directoryCommand(t, '另存当前视角', 'quick.snapshot');
+    // Encoding the actual repaint boundary and writing from an isolate use
+    // engine time. Wait for the visible receipt without calling the exporter.
+    final receipt = find.textContaining(Platform.isWindows ? '当前视角已保存' : '已取消导出');
+    for (var attempt = 0; attempt < 200 && receipt.evaluate().isEmpty; attempt++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 25)));
+      await t.pump();
+    }
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(pickers, 1);
+    expect(receipt, findsWidgets);
+    if (Platform.isWindows) {
+      final png = ByteData.sublistView(file.readAsBytesSync());
+      expect(png.getUint32(0), 0x89504e47);
+      expect([png.getUint32(16), png.getUint32(20)], contains(2400));
+    } else {
+      expect(file.existsSync(), isFalse);
+    }
+    expect(api.reads, 1);
+    expect(api.exports, isEmpty);
+    await t.pumpWidget(const SizedBox());
+  });
+
   testWidgets(
       'Ignore unselected default CIF and filter centres by label or displayed number',
       (t) async {
@@ -254,6 +371,9 @@ void main() {
     await t.pumpAndSettle();
     expect(fe, findsNothing);
     await _tap(t, mg);
+    _checkPanel(api.previews.single, 1, 'Mg', _initial);
+    expect(api.exports, isEmpty);
+    await _tap(t, _confirm);
     _checkPanel(api.exports.single, 1, 'Mg', _initial);
 
     await _tap(t, _panels);
@@ -264,18 +384,32 @@ void main() {
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
     expect(_dialog, findsNothing);
+    _checkPanel(api.previews.last, 6, 'Fe', _initial);
+    await _tap(t, _confirm);
     expect(api.exports, hasLength(2));
     _checkPanel(api.exports.last, 6, 'Fe', _initial);
     await t.pumpWidget(const SizedBox());
   });
 
   testWidgets(
-      'One selected centre exports directly, other exports use the same identity',
+      'One selected centre opens proof, switching to standard pose requires the new review',
       (t) async {
     final api = await _open(t);
     await _pick(t, 6);
     await _tap(t, _panels);
     expect(_dialog, findsNothing);
+    _checkPanel(api.previews.single, 6, 'Fe', _initial);
+    expect(api.exports, isEmpty);
+    await _tap(t, _cancel);
+    expect(api.exports, isEmpty);
+    await _tap(t, _panels);
+    await _tap(t, find.byKey(const Key('coordination-direction')));
+    await _tap(t, find.text('预设斜视').last);
+    expect(api.previews.last.queryParameters['yaw'], '24');
+    expect(api.previews.last.queryParameters['pitch'], '16');
+    expect(api.previews.last.queryParameters['roll'], '0');
+    await _tap(t, _confirm);
+    expect(api.exports.single.queryParameters['yaw'], '24');
     _checkPanel(api.exports.single, 6, 'Fe', _initial);
     await _tap(t, _figure);
     await _tap(t, _animation);
@@ -349,6 +483,8 @@ void main() {
     }
     await _pick(t, 6);
     await _tap(t, _panels);
+    _checkPanel(api.previews.single, 6, 'Fe', _edited);
+    await _tap(t, _confirm);
     _checkPanel(api.exports.single, 6, 'Fe', _edited);
     await t.pumpWidget(const SizedBox());
   });

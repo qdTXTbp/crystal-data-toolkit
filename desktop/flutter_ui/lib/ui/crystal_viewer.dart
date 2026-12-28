@@ -3,6 +3,8 @@ import '../theme.dart';
 import '../api.dart';
 import 'command_icons.dart';
 import 'coordination_centre.dart';
+import 'crystal_atom_table.dart';
+import 'crystal_pair_preview.dart';
 import 'crystal_snapshot.dart';
 import 'crystal_measure.dart';
 import 'crystalwalk_view.dart';
@@ -220,7 +222,9 @@ class CrystalViewer extends StatefulWidget {
       required this.onPick,
       required this.onClear,
       required this.exeDir,
-      this.onExportPanels,
+      this.onReviewPanels,
+      this.onDraftRestored,
+      this.initialView,
       this.markImageExport = true,
       this.english = false,
       this.error});
@@ -233,7 +237,9 @@ class CrystalViewer extends StatefulWidget {
   final ValueChanged<int> onPick;
   final VoidCallback onClear;
   final String exeDir;
-  final Future<String> Function(int centre)? onExportPanels;
+  final CoordinationRequest? onReviewPanels;
+  final ValueChanged<bool>? onDraftRestored;
+  final Map<String, dynamic>? initialView;
   final bool markImageExport;
   final String? error;
 
@@ -253,8 +259,11 @@ class _CrystalViewerState extends State<CrystalViewer> {
     String message;
     try {
       final path = await ToolDraftScope.whileBusy<String?>(context, () async {
-        if (!panels) return saveCrystalSnapshot(_viewport);
         final model = widget.model!;
+        if (!panels) {
+          return saveCrystalSnapshot(_viewport,
+              scene: (model: model, camera: camera, style: style));
+        }
         final target = await chooseCoordinationCentre(
             context, model, widget.sites, ruler.order, tr);
         if (!mounted || target == null) return null;
@@ -262,13 +271,17 @@ class _CrystalViewerState extends State<CrystalViewer> {
           throw FormatException(tr('结构已更改，请重新选择配位中心。',
               'Structure changed. Choose a centre again.'));
         }
-        return widget.onExportPanels!(target.centre);
+        return reviewCoordination(context, target, camera, widget.onReviewPanels!, tr,
+            notPicked: ruler.order.isNotEmpty &&
+                !model.polys.any((p) => ruler.order.contains(p.centre)));
       });
       if (path == null) return;
       final label = panels
           ? tr('配位对照图已保存', 'Coordination panels saved')
           : tr('当前视角已保存', 'View saved');
       message = '$label · $path';
+    } on NoAtomsInView catch (e) {
+      message = e.message(widget.english);
     } catch (e) {
       message = exportFailure(e, tr('导出失败 · ', 'Export failed · '));
     } finally {
@@ -297,12 +310,29 @@ class _CrystalViewerState extends State<CrystalViewer> {
   }
 
   void _restore() {
-    final data = ToolDraftScope.restore(context, 'crystal');
+    final draft = ToolDraftScope.restore(context, 'crystal');
+    final accepted = _restoreView(draft ?? widget.initialView);
+    // A draft can exist on disk yet fail validation for this geometry. Opening
+    // a valid camera from the parent is not evidence of draft recovery.
+    final report = widget.onDraftRestored;
+    final model = widget.model;
+    if (report != null &&
+        model != null &&
+        ToolDraftScope.read(context)?.initial.isNotEmpty == true) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(widget.model, model)) {
+          report(draft != null && accepted);
+        }
+      });
+    }
+  }
+
+  bool _restoreView(Map<String, dynamic>? data) {
     final model = widget.model;
     if (model == null ||
         data == null ||
         data['viewId'] != model.viewId ||
-        data['atomCount'] != model.atoms.length) return;
+        data['atomCount'] != model.atoms.length) return false;
     final yaw = data['yaw'], pitch = data['pitch'], zoom = data['zoom'];
     // Older v1 drafts have no pan state. A malformed offset must not move
     // the model off-screen or turn into a non-finite coordinate.
@@ -343,7 +373,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
             (model.isImage(i)
                 ? mode != StructStyle.polyhedra || model.imageAt(i).source >= widget.sites.length
                 : i >= widget.sites.length)) ||
-        order.toSet().length != order.length) return;
+        order.toSet().length != order.length) return false;
 
     camera
       ..yaw = yaw.toDouble()
@@ -364,11 +394,16 @@ class _CrystalViewerState extends State<CrystalViewer> {
       if (!mounted ||
           widget.model?.viewId != model.viewId ||
           widget.model?.atoms.length != model.atoms.length) return;
+      // The in-window fallback shares the ruler. Replaying its picks would
+      // first clear a valid result and issue unnecessary measurement calls.
+      if (ruler.order.length == order.length &&
+          order.asMap().entries.every((e) => e.value == ruler.order[e.key])) return;
       if (ruler.order.isNotEmpty) widget.onClear();
       for (final index in order) {
         widget.onPick(index);
       }
     });
+    return true;
   }
 
   void _publish() {
@@ -538,15 +573,8 @@ class _CrystalViewerState extends State<CrystalViewer> {
                             'Show or hide the a, b and c axes'),
                         icon: Icons.control_camera),
                   ]),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(tr('沿轴看', 'Axis'), style: _ink(t.dim2, size: 11)),
-                    for (int i = 0; i < 3; i++)
-                      _toggle(CrystalCell.labels[i], false,
-                          () => _edit(() => camera.alignAxis(lattice, i)),
-                          key: ValueKey('viewer-axis-$i'),
-                          tip: tr('从 +${CrystalCell.labels[i]} 轴正交观察晶胞中心',
-                              'Orthographic view along ${CrystalCell.labels[i]}')),
-                  ]),
+                  CrystalAxisControls(scope: 'viewer', english: widget.english,
+                      onAlign: (i) => _edit(() => camera.alignAxis(lattice, i))),
                 ],
                 Wrap(spacing: 2, children: [
                   CameraPanButton(
@@ -565,10 +593,18 @@ class _CrystalViewerState extends State<CrystalViewer> {
                   _toggle(tr('复位', 'Reset'), false, () => _edit(camera.reset),
                       icon: Icons.center_focus_strong,
                       key: const Key('viewer-reset'),
-                      tip: tr('居中并恢复正交视角及缩放，保留选点',
-                          'Recenter in orthographic view and keep picks')),
+                      tip: tr('居中并恢复默认透视及缩放，保留选点',
+                          'Recenter in perspective view and keep picks')),
                 ]),
               ],
+              _toggle(tr('原子表', 'Atom table'), false, () =>
+                  showCrystalAtomTable(context, model: model, sites: widget.sites,
+                    english: widget.english, images: style == StructStyle.polyhedra,
+                    measure: ruler, onPick: (index) {
+                      if (mounted && identical(widget.model, model)) _pick(index);
+                    }),
+                  key: const Key('viewer-site-table'), icon: Icons.table_rows_outlined,
+                  tip: tr('按标签或编号选择被遮挡的原子', 'Select obscured atoms by label or number')),
               if (compact)
                 _toggle(
                     details ? tr('返回模型', 'Back to model') : tr('参数', 'Details'),
@@ -748,7 +784,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: _ink(t.dim2, size: 11))),
-                      if (showingModel && widget.onExportPanels != null)
+                      if (showingModel && widget.onReviewPanels != null)
                         _panels(model, box.maxWidth < 600),
                       if (showingModel)
                         IconButton(

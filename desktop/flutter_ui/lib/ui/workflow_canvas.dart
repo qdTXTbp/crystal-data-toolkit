@@ -12,8 +12,9 @@ class WorkflowCanvas extends StatefulWidget {
       required this.positions,
       required this.onMove,
       required this.tile,
-      required this.names,this.english=false,this.stale=const {},this.failed});
+      required this.names,this.english=false,this.stale=const {},this.failed,this.extended=false});
   final bool english;
+  final bool extended;
   final Set<String> stale;
   final String? failed;
   final List<String> operations;
@@ -28,7 +29,6 @@ class WorkflowCanvas extends StatefulWidget {
 }
 
 const _width = 144.0, _height = 134.0;
-const _scene = Size(1360, 950);
 const _center = Offset(_width / 2, _height / 2);
 
 // The surrounding page can scroll on small windows. A default pan waits for
@@ -54,11 +54,32 @@ class _CanvasState extends State<WorkflowCanvas> {
 
   Map<String, Offset> get locations {
     final points = <String, Offset>{};
-    for (final (index, op) in widget.operations.indexed) {
+    // Reserve explicit positions before placing defaults. A new instance can
+    // change the index of a later method, but must not hide a moved card.
+    Offset slot(int i) => Offset(14 + 170.0 * (i % 5), 18 + 163.0 * (i ~/ 5));
+    const size = Size(_width, _height);
+    bool blocked(Offset p) =>
+        points.values.any((q) => (q & size).overlaps(p & size));
+    for (final op in widget.operations) {
       final xy = widget.positions[op];
-      points[op] = xy == null
-          ? Offset(14 + 170.0 * (index % 5), 18 + 163.0 * (index ~/ 5))
-          : Offset(xy[0].toDouble(), xy[1].toDouble());
+      if (xy == null) continue;
+      final p = Offset(xy[0].toDouble(), xy[1].toDouble());
+      if (!blocked(p)) points[op] = p;
+    }
+    final displaced = <String>[];
+    for (final (index, op) in widget.operations.indexed) {
+      if (points.containsKey(op)) continue;
+      final p = slot(index);
+      if (blocked(p)) {
+        displaced.add(op);
+      } else {
+        points[op] = p;
+      }
+    }
+    var free = 0;
+    for (final op in displaced) {
+      while (blocked(slot(free))) { free++; }
+      points[op] = slot(free++);
     }
     return points;
   }
@@ -130,7 +151,7 @@ class _CanvasState extends State<WorkflowCanvas> {
                     final point = locations[op]! +
                         (d.globalPosition - start!) / view.value.entry(0, 0);
                     setState(() => pending = Offset(
-                        point.dx.clamp(0, 1200), point.dy.clamp(0, 800)));
+                        point.dx.clamp(0, 1200), point.dy.clamp(0, widget.extended ? 5000 : 800)));
                   }
                   ..onEnd = (_) { commit(op); }
                   ..onCancel = () {
@@ -156,6 +177,8 @@ class _CanvasState extends State<WorkflowCanvas> {
     final colors = Theme.of(context).colorScheme;
     final points = locations;
     if (pending != null) points[moving!] = pending!;
+    final height = points.values.fold(950.0, (h,p) =>
+        math.max(h,p.dy + _height + 16));
     final order = [...widget.operations];
     if (moving != null) {
       order.remove(moving);
@@ -182,12 +205,12 @@ class _CanvasState extends State<WorkflowCanvas> {
                         child: InteractiveViewer(
                             transformationController: view,
                             constrained: false,
-                            minScale: 0.12,
+                            minScale: math.min(0.12, c.maxHeight / (height + 20)),
                             maxScale: 2.5,
                             boundaryMargin:
                                 const EdgeInsets.all(double.infinity),
                             child: SizedBox.fromSize(
-                                size: _scene,
+                                size: Size(1360, height),
                                 child: CustomPaint(
                                     painter: _Connections(
                                         points,

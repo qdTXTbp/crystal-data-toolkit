@@ -68,6 +68,9 @@ def _item(store, db, project, key, spec, method_sha256):
     reason = mismatch(spec, row["kind"], meta)
     if reason:
         raise ValueError(f"{name} · 不兼容 · {reason}")
+    if row["kind"]=="table":
+        from .research import check_table_spec
+        check_table_spec(row,spec)
     options = spec["options"]
     channel = options.get("channel", 0)
     channels = meta.get("channels")
@@ -99,14 +102,18 @@ def _item(store, db, project, key, spec, method_sha256):
             selected = [options["lo"], options["hi"]]
         if spec["operation"] == "simulate":
             x_unit, y_unit = "2θ (°)", "%"
-        if row["kind"] != "structure" and not y_unit:
+        if row["kind"] not in ("structure","table") and not y_unit:
             warnings.append("未注明信号单位，请对照原件与模板。")
     proof = _digest([project, key, row["sha256"], name, meta, method_sha256])
+    from .research import approval_terms
+    terms = approval_terms(spec["operation"], options)
+    review = (dict(terms=terms, sha256=_digest([proof, terms])) if terms else None)
     return dict(id=key, name=name, kind=row["kind"], sha256=row["sha256"], bytes=row["size"],
                 points=meta.get("points"), channel=channel if channels else None,
                 channel_name=channels[channel] if channels else None, x_unit=x_unit, y_unit=y_unit,
                 source_range=source_range, range=selected, preparation_range=preparation,
-                conditions=meta.get("conditions", {}), warnings=warnings, proof_sha256=proof)
+                conditions=meta.get("conditions", {}), warnings=warnings, proof_sha256=proof,
+                **({"condition_review": review} if review else {}))
 
 
 def _plan(store, db, body):
@@ -156,6 +163,10 @@ def submit(store, body):
         plan = _plan(store, db, body)
         if plan["review_sha256"] != body.get("review_sha256"):
             raise ValueError("样品、原件、勾选次序、条件、模板或来源任务发生变化，请重新预检。")
+        required = {row["id"]:row["condition_review"]["sha256"] for row in plan["items"]
+                    if "condition_review" in row}
+        if required and required != body.get("condition_reviews"):
+            raise ValueError("请为当前批次的每份原件核对测量条件与筛选规则。")
         if plan["intent"] == "resume":
             key = plan["from_job"]
         else:
@@ -181,6 +192,10 @@ def validate_step(store, db, info, item, body, spec):
     if current["proof_sha256"] != checked.get("proof_sha256"):
         raise ValueError("原件、条件或模板与提交前的核对结果不同，已停止计算此项。")
     evidence = dict(method_sha256=method_sha256, proof_sha256=current["proof_sha256"])
+    if condition := current.get("condition_review"):
+        if condition["sha256"] != checked.get("condition_sha256"):
+            raise ValueError("此原件的测量条件尚未确认，请重新预检。")
+        evidence["condition_review"] = condition
     intent = body.get("intent", "new")
     if intent not in INTENTS:
         raise ValueError("批量执行方式无效。")

@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
 import 'studio_controls.dart';
+import 'import_advice.dart';
+import 'workbench.dart' show chartMessage;
+import 'research_labels.dart';
 import 'studio_sources.dart' show sourceIcon;
 
 const _previewPath = '/api/desktop/documents/inspect';
@@ -94,7 +97,12 @@ class IntakePreview extends StatelessWidget {
                   height: 1.55))));
 }
 
-typedef IntakeSelection = ({String kind, Map<String, String> reviewed});
+typedef IntakeSelection = ({
+  String kind,
+  Map<String, String> reviewed,
+  String? chart,
+  bool header,
+});
 
 class DropReview extends StatefulWidget {
   const DropReview(
@@ -102,37 +110,44 @@ class DropReview extends StatefulWidget {
       required this.api,
       required this.paths,
       required this.english,
-      required this.sample});
+      required this.sample,
+      this.expectedSha256,
+      this.automatic = false,
+      this.workflow = false});
   final Api api;
   final List<String> paths;
-  final String? sample;
+  final String? sample, expectedSha256;
+  final bool automatic, workflow;
   final bool english;
   @override
   State<DropReview> createState() => _DropReviewState();
 }
 
 class _DropReviewState extends State<DropReview> {
-  late final options =
+  late Set<String> options =
       widget.paths.map(compatibleInputs).reduce((a, b) => a.intersection(b));
-  String? kind;
+  String? kind, chart;
   bool busy = false;
   Map? data;
   String? error;
-  late final path = widget.paths
-      .where((p) => textInputs.contains(inputSuffix(p)))
-      .firstOrNull;
+  ImportAdvice? advice;
+  final reviewed = <String, String>{};
   String t(String zh, String en) => widget.english ? en : zh;
+
   @override
   void initState() {
     super.initState();
-    if (options.length == 1 && !options.contains('xrd')) kind = options.single;
-    if (options.isEmpty) {
+    if (widget.workflow) options.removeAll({'gsas_cif', 'photo'});
+    if (widget.paths.length > 500 ||
+        widget.paths.toSet().length != widget.paths.length) {
+      error = t('请选择至多 500 个不同的文件。', 'Select up to 500 distinct files.');
+    } else if (options.isEmpty) {
       error = t('格式不受支持或不同技术混在一起。请分开拖入，未知变体可先在原厂工具导出带单位的文本。',
           'Unsupported or mixed file types. Drop compatible inputs together or export a text file with units from the instrument.');
     } else if (options.contains('photo') && widget.paths.length > 1) {
       error = t('显微照片请逐张打开，分别核对标尺。',
           'Open micrographs one at a time to confirm their scales.');
-    } else if (path != null) {
+    } else {
       busy = true;
       _inspect();
     }
@@ -140,14 +155,45 @@ class _DropReviewState extends State<DropReview> {
 
   Future<void> _inspect() async {
     try {
-      final snapshot = await widget.api
-          .postJson(_previewPath, {'mode': 'text', 'path': path}) as Map;
-      if (!mounted) return;
-      if (snapshot['name'] != inputName(path!) || snapshot['sha256'] is! String)
-        throw const FormatException('预览与文件不符。');
-      data = snapshot;
+      final hints = <Map>[];
+      for (final path in widget.paths) {
+        final text = textInputs.contains(inputSuffix(path));
+        final snapshot = await widget.api.postJson(_previewPath, {
+          'mode': text && !widget.automatic ? 'text' : 'identify',
+          'path': path
+        }) as Map;
+        if (!mounted) return;
+        if (snapshot['name'] != inputName(path) ||
+            !RegExp(r'^[a-f0-9]{64}$')
+                .hasMatch(snapshot['sha256']?.toString() ?? '')) {
+          throw FormatException(
+              t('预览与文件不符。', 'This preview does not match the file.'));
+        }
+        if (widget.expectedSha256 != null &&
+            (widget.paths.length != 1 ||
+                snapshot['sha256'] != widget.expectedSha256)) {
+          throw FormatException(t('文件与参考库预览不一致。请重新核对并保存。',
+              'The file differs from the reference preview. Review and save it again.'));
+        }
+        reviewed[path] = snapshot['sha256'];
+        hints.add(snapshot['advice'] as Map? ?? const {});
+        if (text && data == null) data = snapshot;
+        if (widget.paths.length > 1) setState(() {});
+      }
+      advice = ImportAdvice.combine(options, hints);
+      options = advice!.allowed;
+      if (options.isEmpty) {
+        error = t('文件对应不同测量技术或此入口不适用。请分批导入。',
+            'Incompatible techniques or workflow. Import separately.');
+      } else {
+        kind = advice!.kind;
+        if (!widget.workflow && kind == 'table' && advice!.charts.length == 1) {
+          chart = advice!.charts.single;
+        }
+      }
     } catch (e) {
-      error = '$e';
+      if (!mounted) return;
+      error = chartMessage(e.toString());
     }
     if (mounted) setState(() => busy = false);
   }
@@ -157,18 +203,24 @@ class _DropReviewState extends State<DropReview> {
     final photo = kind == 'photo';
     final sample = widget.sample;
     final one = widget.paths.length == 1;
-    final text = path != null;
+    final hints = advice?.charts ?? const <String>[];
+    final showCharts = kind == 'table' && hints.isNotEmpty && !widget.workflow;
     return AlertDialog(
         insetPadding: const EdgeInsets.all(16),
         scrollable: true,
-        title: Text(t('核对拖入的文件', 'Review dropped files')),
+        title: Text(widget.automatic
+            ? t('文件识别与制图', 'Import and plot')
+            : t('核对拖入的文件', 'Review dropped files')),
         content: SizedBox(
             width: 590,
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (busy) const LinearProgressIndicator(),
-                  StudioValue(t('文件数', 'Files'), widget.paths.length),
+                  if (busy)
+                    LinearProgressIndicator(
+                        value:
+                            one ? null : reviewed.length / widget.paths.length),
+                  if (!one) StudioValue(t('文件数', 'Files'), widget.paths.length),
                   if (one)
                     SelectableText(inputName(widget.paths.first),
                         style: const TextStyle(fontWeight: FontWeight.w600))
@@ -180,13 +232,16 @@ class _DropReviewState extends State<DropReview> {
                           for (final p in widget.paths) SelectableText(p)
                         ]),
                   if (data != null) ...[
-                    Text(
-                        '${data!['name']}  ·  ${data!['encoding']}  ·  ${data!['size']} B'),
+                    Text(one
+                        ? '${data!['encoding']}  ·  ${data!['size']} B'
+                        : '${data!['name']}  ·  ${data!['encoding']}  ·  ${data!['size']} B'),
                     IntakePreview(data!, english: widget.english),
                   ],
                   if (error != null)
                     StudioNotice(error!, error: true)
                   else ...[
+                    if (advice != null)
+                      StudioNotice(advice!.explanation(widget.english)),
                     if (!photo)
                       StudioValue(t('导入目标', 'Destination'),
                           sample ?? t('下一步命名新样品', 'Name a new sample next')),
@@ -206,15 +261,36 @@ class _DropReviewState extends State<DropReview> {
                               avatar: Icon(sourceIcon(k), size: 18),
                               selected: kind == k,
                               label: Text(kindLabel(k, widget.english)),
-                              onSelected:
-                                  busy ? null : (_) => setState(() => kind = k))
+                              onSelected: busy
+                                  ? null
+                                  : (_) => setState(() {
+                                        if (kind != k) chart = null;
+                                        kind = k;
+                                      }))
                       ]),
                       const SizedBox(height: 8),
-                      Text(text
-                          ? t('此处仅核对测量技术与单位，不自动换算单位或填补空值。拉曼位移和红外波数均可能标为 cm⁻¹。',
-                              'Check the technique and units. This step does not convert units or fill missing values. Raman shift and IR wavenumber can both use cm⁻¹.')
-                          : t('扩展名仅用于选择读取方式。实际格式、谱块与单位仍需由读取器核对。',
-                              'File names route the inspection. The parser still checks format, blocks and units.')),
+                      if (showCharts) ...[
+                        StudioHeading(t('导入后打开', 'Open after import'),
+                            icon: Icons.insights_outlined),
+                        Wrap(spacing: 8, runSpacing: 5, children: [
+                          for (final id in hints)
+                            ChoiceChip(
+                                key: ValueKey('suggest-chart-$id'),
+                                label: Text((widget.english
+                                    ? researchLabelsEn
+                                    : researchLabels)[id]!),
+                                selected: chart == id,
+                                onSelected: (v) =>
+                                    setState(() => chart = v ? id : null)),
+                          ChoiceChip(
+                              label: Text(t('仅导入', 'Import only')),
+                              selected: chart == null,
+                              onSelected: (_) => setState(() => chart = null)),
+                        ]),
+                      ],
+                      if (advice == null || advice!.reason == 'unknown')
+                        Text(t('保留原件，不自动换算单位或填补空值。',
+                            'The source stays intact. No unit conversion or filling of missing values.')),
                     ]
                   ]
                 ])),
@@ -228,9 +304,9 @@ class _DropReviewState extends State<DropReview> {
                   ? null
                   : () => Navigator.pop<IntakeSelection>(context, (
                         kind: kind!,
-                        reviewed: <String, String>{
-                          if (data != null) path!: data!['sha256']
-                        }
+                        reviewed: Map.unmodifiable(reviewed),
+                        chart: showCharts ? chart : null,
+                        header: kind == 'table' && advice?.header == true,
                       )),
               child: Text(
                   photo ? t('预览照片', 'Preview photo') : t('继续核对', 'Continue')))
@@ -244,7 +320,8 @@ Future<Map<String, dynamic>?> chooseTableLayout(BuildContext ctx,
     required bool english,
     required int index,
     required int count,
-    String? expected}) async {
+    String? expected,
+    bool suggestHeader = false}) async {
   final data =
       await api.postJson(_previewPath, {'mode': 'table', 'path': path}) as Map;
   if (!ctx.mounted) return null;
@@ -258,7 +335,10 @@ Future<Map<String, dynamic>?> chooseTableLayout(BuildContext ctx,
   return showDialog<Map<String, dynamic>>(
       context: ctx,
       builder: (_) => TableLayoutReview(data,
-          english: english, index: index, count: count));
+          english: english,
+          index: index,
+          count: count,
+          suggestHeader: suggestHeader));
 }
 
 const tableRoles = {
@@ -282,14 +362,18 @@ const threeColumnLayouts = {
 bool canAssignThreeColumns(List<Map> columns) =>
     columns.length == 3 && columns.every((c) => c['role'] == '普通');
 
-String layoutCaption(String key, bool english) => english
-    ? (key == '设为 X、Y、Z' ? 'Set X, Y, Z' : 'Set X, Y, error')
-    : key;
+String layoutCaption(String key, bool english) =>
+    english ? (key == '设为 X、Y、Z' ? 'Set X, Y, Z' : 'Set X, Y, error') : key;
 
 class TableLayoutReview extends StatefulWidget {
   const TableLayoutReview(this.data,
-      {super.key, required this.english, this.index = 1, this.count = 1});
+      {super.key,
+      required this.english,
+      this.index = 1,
+      this.count = 1,
+      this.suggestHeader = false});
   final Map data;
+  final bool suggestHeader;
   final bool english;
   final int index, count;
   @override
@@ -297,7 +381,7 @@ class TableLayoutReview extends StatefulWidget {
 }
 
 class _TableLayoutReviewState extends State<TableLayoutReview> {
-  bool header = false;
+  late bool header = widget.suggestHeader;
   late final columns = [
     for (final _ in widget.data['columns'])
       <String, String>{'role': '普通', 'unit': ''}
@@ -358,9 +442,11 @@ class _TableLayoutReviewState extends State<TableLayoutReview> {
                                   columns[i]['role'] = role;
                                 }
                               }),
-                          icon: Icon(entry.value.last == 'Z'
-                              ? Icons.grid_on_outlined
-                              : Icons.table_rows_outlined, size: 17),
+                          icon: Icon(
+                              entry.value.last == 'Z'
+                                  ? Icons.grid_on_outlined
+                                  : Icons.table_rows_outlined,
+                              size: 17),
                           label: Text(layoutCaption(entry.key, widget.english)))
                   ])
                 else
@@ -369,9 +455,11 @@ class _TableLayoutReviewState extends State<TableLayoutReview> {
                       child: Text(
                           t('列角色已设置，可在下方逐列修改。导入后可直接保存派生版本。',
                               'Review roles below. You can save a derived version after import.'),
-                          style: TextStyle(color: Theme.of(context).colorScheme.primary))),
-                Text(t('网格图用 X、Y 坐标和 Z 读数。三线表可将 Y 与右邻误差合并。快捷设置保留原单位。',
-                    'Use X, Y, Z for grid plots or pair Y with its error for tables. Presets retain units.'),
+                          style: TextStyle(
+                              color: Theme.of(context).colorScheme.primary))),
+                Text(
+                    t('网格图用 X、Y 坐标和 Z 读数。三线表可将 Y 与右邻误差合并。快捷设置保留原单位。',
+                        'Use X, Y, Z for grid plots or pair Y with its error for tables. Presets retain units.'),
                     style: Theme.of(context).textTheme.bodySmall),
               ],
               Text(

@@ -522,7 +522,7 @@ class _ReferencePaneState extends State<ReferencePane> {
     'grid_plot', 'preprocessing', 'joint_fit', 'multiphase', 'gem_report',
     'colorimetry', 'absorption_bands', 'microscopy', 'gsas_profile',
     'line_width', 'cell_refinement', 'section', 'evidence', 'spectral_stats',
-    'paper_table', 'projection', 'spectral_view',
+    'research', 'paper_table', 'projection', 'spectral_view',
     beamCorrectionOp, quantitationOp, plsOp, vendorComparisonOp,
   };
 

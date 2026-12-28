@@ -115,6 +115,29 @@ class _PaperApi extends Api {
   }
 }
 
+class _VolumePaper extends _PaperApi {
+  final stop = Completer<void>();
+  int attempts = 0;
+  @override
+  Future<dynamic> postJson(String path, Map<String, dynamic> p) async {
+    if (p['action'] == 'reserve') {
+      calls.add(p);
+      return {'run_id': (++attempts).toString().padLeft(32,'0')};
+    }
+    if (p['action'] == 'cancel') {
+      calls.add(p);
+      stop.complete();
+      return {'status':'cancelling'};
+    }
+    if (p['action'] == 'save' && !stop.isCompleted) {
+      calls.add(p);
+      await stop.future;
+      throw ApiError('VolumeCancelled: 体数据任务已取消。');
+    }
+    return super.postJson(path,p);
+  }
+}
+
 Future<void> start(WidgetTester t, _PaperApi api, Widget child,
     {bool dark = false}) async {
   addTearDown(() async {
@@ -287,6 +310,29 @@ void main() {
     expect(api.calls.last['ticket'], 'ticket');
     expect(api.calls.last.containsKey('path'), isFalse);
     expect(find.byType(PublicationDialog), findsNothing);
+  });
+
+  testWidgets('volume export can be interrupted and retried from a verified proof', (t) async {
+    final api = _VolumePaper();
+    final item = {...record('a'), 'operation': 'reciprocal_volume'};
+    await start(t, api, PublicationDialog(api: api, studio: true, english: true,
+        project: 'p', record: item, records:[item]));
+    expect(api.calls.first['intent'], 'proof');
+    await click(t, 'print-save');
+    await click(t, 'proof-confirm', settle:false);
+    await t.pump(const Duration(milliseconds:390));
+    await t.pump();
+    expect(api.calls.last['action'], 'save');
+    final id = api.calls.last['run_id'];
+    await click(t, 'volume-stop');
+    expect(api.calls.singleWhere((p)=>p['action']=='cancel')['run_id'], id);
+    expect(find.textContaining('Export cancelled.'),findsOneWidget);
+    expect(find.byType(PublicationDialog), findsOneWidget);
+    await click(t, 'print-save');
+    await click(t, 'proof-confirm');
+    expect(api.calls.last['run_id'], isNot(id));
+    expect(find.byType(PublicationDialog), findsNothing);
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('Invalid width or unexpected version prevents export', (t) async {

@@ -32,7 +32,7 @@ class _ReportExchangeState extends State<ReportExchangeDialog> {
   bool get en => widget.english;
   String t(String cn, String english) => en ? english : cn;
   String node(String op) {
-    if (!en) return _nodeNames[op] ?? op;
+    if (!en) return _nodeNames[op] ?? reportOperation(op, false);
     return const {
           'statistics': 'Multi-sample statistics',
           'layout': 'Layout',

@@ -6,6 +6,9 @@ import 'tool_session.dart';
 import 'package:flutter/material.dart';
 import 'lesson_coach.dart';
 import 'research_start.dart';
+import 'research_labels.dart';
+import 'research_dialog.dart';
+import 'gsas_refine.dart';
 import '../api.dart';
 import 'curve_import.dart';
 import 'instrument_text.dart';
@@ -172,11 +175,12 @@ Widget _importFormatHints(bool english, bool workflow) {
     english
         ? 'GSAS .raw / .gsa / .gsas requires fixed-width integer counts in CONST STD format. Delimited column mappings do not apply. Binary vendor RAW files are unsupported. Check the radiation type and wavelength against the instrument settings.'
         : 'GSAS .raw / .gsa / .gsas 仅支持 CONST STD 定宽整数计数。$_gsasReadLimits',
-    if (!workflow) ...[xlsxHint(english), _gsasCifHint(english)],
+    xlsxHint(english),
+    if (!workflow) _gsasCifHint(english),
     if (workflow)
       english
-          ? 'Save a derived version of a general table first. Add gem observations from the sample page.'
-          : '普通表格需先保存派生版本，宝石观察请从样品页添加。'
+          ? 'Research calculations accept original tables. Save a derived version for plots that use assigned column roles.'
+          : '科研分析可使用原表。按列角色绘图时，先在表格中保存派生版本。'
   ];
   return ExpansionTile(
       key: const Key('import-format-limits'),
@@ -206,13 +210,20 @@ Widget _importKindDialog(BuildContext context, String sample,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                    child: FilledButton.icon(
+                      key: const Key('import-kind-auto'),
+                      onPressed: () => Navigator.pop(context, 'auto'),
+                      icon: const Icon(Icons.auto_awesome_outlined,size:18),
+                      label: Text(english ? 'Detect file type and preview' : '自动识别并预览'),
+                    )),
+                  Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 2, 20, 0),
                       child: Text(english
-                          ? 'Choose the measurement technique and check the horizontal axis unit.'
-                          : '请按测量技术和实际横轴单位选择。')),
+                          ? 'Or choose a technique and axis unit'
+                          : '也可手动选择测量技术和横轴单位')),
                   for (final item in _kinds.entries)
-                    if (!workflow ||
-                        (item.key != 'table' && item.key != 'gsas_cif'))
+                    if (!workflow || item.key != 'gsas_cif')
                       _importKindOption(context, item, english),
                   const Divider(height: 1),
                   _importFormatHints(english, workflow),
@@ -226,6 +237,8 @@ Widget _importKindDialog(BuildContext context, String sample,
 }
 
 const _methods = {
+  ...researchLabels,
+  'gsas_refine': 'GSAS-II 多相精修',
   'crystal_view':'晶胞视角',
   'spectrum_window':'原谱区间统计',
   'extension':'扩展分析',
@@ -438,7 +451,7 @@ class ProjectsState extends State<ProjectsDialog> {
         case 'section':
           if(kind!='structure')need('请先在样品中选择晶体结构 CIF。');
           if(action=='section')return _section(source!);
-          return _open(source!['id']);
+          return _open(source!['id'], crystalTool: true);
         case 'xrd':
           if(kind!='xrd')need('请先选择实测 XRD，再选择参考 CIF。');
           return _phases(source!);
@@ -729,6 +742,10 @@ class ProjectsState extends State<ProjectsDialog> {
         builder: (ctx) => _importKindDialog(ctx, _project!['name'],
             english: widget.english));
     if (!mounted || kind == null) return;
+    if (kind == 'auto') {
+      await _pickAutomatic();
+      return;
+    }
     setState(() => _kind = kind);
     await _import();
   });
@@ -1197,11 +1214,33 @@ class ProjectsState extends State<ProjectsDialog> {
         builder: (ctx) => _importKindDialog(ctx, _project!['name'],
             english: widget.english, workflow: true));
     if (!mounted || id != project || kind == null) return null;
+    if (kind == 'auto') return _pickAutomatic(workflow:true);
     return _importFiles(kind);
   }
 
+  Future<WorkflowImport?> _pickAutomatic({bool workflow=false}) async {
+    final project=id;
+    if (project==null) return null;
+    final picked=await api.getJson('/api/pick?kind=project_auto');
+    final paths=(picked['paths'] as List).cast<String>();
+    if (!mounted || id!=project || paths.isEmpty) return null;
+    final selected=await showDialog<IntakeSelection>(
+      context:context, builder:(_)=>DropReview(api:api, paths:paths,
+        english:widget.english, sample:sampleTitle, automatic:true,workflow:workflow));
+    if (!mounted || id!=project || selected==null) return null;
+    if (selected.kind=='photo') {
+      await _importPhoto(droppedPath: paths.single, expected:selected.reviewed[paths.single]);
+      return null;
+    }
+    return _reviewedImport(paths,selected);
+  }
+
+  Future<WorkflowImport?> _reviewedImport(List<String> paths, IntakeSelection choice) =>
+    _importFiles(choice.kind, dropped:paths, reviewed:choice.reviewed,
+      suggestHeader:choice.header, chart:choice.chart);
+
   Future<WorkflowImport?> _importFiles(String kind, {bool workspace = false, List<String>? dropped,
-      Map<String,String> reviewed=const {}}) async {
+      Map<String,String> reviewed=const {}, bool suggestHeader=false, String? chart}) async {
     final projectId = id;
     if (projectId == null) return null;
     final source = workspace ? widget.workspace : null;
@@ -1227,7 +1266,8 @@ class ProjectsState extends State<ProjectsDialog> {
       for(final (index,path) in candidates.indexed){
         if(!mounted||projectId!=id)return null;
         final layout=await chooseTableLayout(context,api:api,path:path,index:index+1,
-          count:candidates.length,english:widget.english,expected:reviewed[path]??source?['sha256']);
+          count:candidates.length,english:widget.english,suggestHeader:suggestHeader,
+          expected:reviewed[path]??source?['sha256']);
         if(!mounted||projectId!=id||layout==null)return null;
         tableSelections[path]=layout;
       }
@@ -1239,7 +1279,7 @@ class ProjectsState extends State<ProjectsDialog> {
         if (!mounted || id != projectId) return null;
         final selection = await selectWorkbookSheets(
             context: context, api: api, path: path, english: widget.english,
-            index: index + 1, count: files.length, digest: source?['sha256']);
+            index: index + 1, count: files.length, digest: reviewed[path] ?? source?['sha256']);
         if (selection == null || !mounted || id != projectId) return null;
         xlsxSelections[path] = selection;
       }
@@ -1372,6 +1412,15 @@ class ProjectsState extends State<ProjectsDialog> {
       }
       _notice = notice;
     });
+    if (chart != null && kind=='table' && added.length==1 && paths.length==1 &&
+        active!=null && researchLabels.containsKey(chart) &&
+        tableSelections.values.every((v)=>v['header']==true)) {
+      final imported=_source(active);
+      if (imported!=null && imported['sha256']==reviewed[paths.single]) {
+        await _analyze(imported,chart);
+        if (!mounted || id!=projectId) return null;
+      }
+    }
     return (assets: _project!['assets'] as List,
         added: [for (final item in added) item['id'] as String], notice: notice);
   }
@@ -1533,13 +1582,17 @@ class ProjectsState extends State<ProjectsDialog> {
         : '已导出全部 SPC 子谱 · ${reply["path"]}');
   }
 
-  Future<void> _open([String? asset, bool composition = false]) async {
+  Future<void> _open(String? asset, {bool composition = false, bool crystalTool = false}) async {
     final owner = id;
-    final reply = await api.postJson('$base/project/open', {
+    final loaded = await api.postJson('$base/project/open', {
       'project': id,
       if (asset != null) 'asset': asset
     }) as Map<String, dynamic>;
-    if (!mounted || id != owner || (composition && _assetId != asset)) return;
+    if (!mounted || id != owner || ((composition || crystalTool) && _assetId != asset)) return;
+    final reply = <String, dynamic>{
+      ...loaded,
+      if (_source(asset ?? _assetId)?['kind'] == 'structure') 'quickOnly': !crystalTool,
+    };
     if (widget.onOpenTool != null) {
       final selected=_source(asset??_assetId);
       await widget.onOpenTool!({...reply,if(composition)'composition':true,'originProject':id,'originAsset':selected?['id'],
@@ -1674,9 +1727,38 @@ class ProjectsState extends State<ProjectsDialog> {
     if (mounted && id == project) setState(() => _showResult(saved));
   }
 
+  Future<void> _openRefinement(Map asset, {Map? previous}) async {
+    final sample = id!;
+    final saved = await _toolDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => GsasRefinementDialog(
+        api: api, project: sample, asset: asset, assets: _project!['assets'],
+        english: widget.english, previous: previous,
+      ),
+    );
+    if (!mounted || saved == null || id != sample) return;
+    await _pick(sample);
+    if (mounted && id == sample) await _readResult(saved);
+  }
+
   Future<void> _analyze(Map<String, dynamic> asset, String method,
       {Map<String, dynamic>? parent, bool locked = false, Map? instrument}) async {
     final projectId = id!;
+    if (researchLabels.containsKey(method)) {
+      if (sheetActive && _sheetDock.dirty) {
+        throw FormatException(_t('请先保存派生表，再从该版本绘图。', 'Save the derived table before plotting.'));
+      }
+      final saved = await _toolDialog<Map<String,dynamic>>(
+        context: context, barrierDismissible: false,
+        builder: (_) => ResearchDialog(api: api, project: projectId, asset: asset,
+          assets: _project!['assets'], operation: method, english: widget.english, previous: parent),
+      );
+      if (!mounted || saved == null || id != projectId) return;
+      await _pick(projectId);
+      if (mounted && id == projectId) setState(() => _showResult(saved));
+      return;
+    }
     if (method == beamCorrectionOp || method == seriesTrendOp) {
       final saved = await _toolDialog<Map<String, dynamic>>(
           context: context, barrierDismissible: false,
@@ -1850,6 +1932,7 @@ class ProjectsState extends State<ProjectsDialog> {
     if (!mounted || id!=project) return;
     final saved=await _toolDialog<(Map<String,dynamic>,bool)>(
       context:context,barrierDismissible:false,builder:(_)=>CrystalSync(
+        english:widget.studio?.en ?? widget.english,
         data:initial['data'],palette:initial['params']['palette'],reload:preview,
         save:(options) async => await api.postJson('$base/project/analyze',{
           ...request(options),'operation':operation,if(parent!=null)'parent':parent['id']
@@ -1942,7 +2025,8 @@ class ProjectsState extends State<ProjectsDialog> {
   }
 
   Future<void> _repeat(Map<String, dynamic> record) async {
-    if (const {quantitationOp, plsOp}.contains(record['operation'])) {
+    if (const {quantitationOp, plsOp}.contains(record['operation']) ||
+        researchLabels.containsKey(record['operation'])) {
       // Non-button callers (e.g. guided actions) must also review a fresh preview.
       final asset = (_project!['assets'] as List).cast<Map<String, dynamic>>()
           .firstWhere((a) => a['id'] == record['asset']);
@@ -2150,9 +2234,38 @@ class ProjectsState extends State<ProjectsDialog> {
     final calibration = model ?? data[plsOp];
     final reconstruction = model?['reconstruction'];
     final versions = versionChoices(record, _project?['results'] ?? const []);
+    final savedMethod = record['operation'];
+    final refinement = savedMethod == 'gsas_refine';
+    final study = refinement || researchLabels.containsKey(savedMethod);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(data['summary'].toString(),
           style: Theme.of(context).textTheme.titleSmall),
+      if (study)
+        Wrap(spacing: 6, runSpacing: 4, children: [
+          if (widget.studio == null) FilledButton.tonalIcon(
+            key: const Key('study-publish'),
+            onPressed: _busy ? null : () => _work(() => _publish(record)),
+            icon: const Icon(Icons.print_outlined),
+            label: Text(_t('出版图表', 'Publication')),
+          ),
+          if (asset != null)
+            OutlinedButton.icon(
+              key: const Key('study-adjust'),
+              onPressed: _busy ? null : () => _work(() => refinement
+                  ? _openRefinement(asset, previous: record)
+                  : _analyze(asset, savedMethod, parent: record)),
+              icon: const Icon(Icons.tune),
+              label: Text(refinement ? _t('复核精修设置', 'Review refinement')
+                  : _t('复核参数与另存', 'Review and revise')),
+            ),
+          if (researchTemplates.contains(savedMethod))
+            TextButton.icon(
+              key: const Key('study-template'),
+              onPressed: _busy ? null : () => _work(() => _saveTemplate(record)),
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text(_t('保存模板', 'Save template')),
+            ),
+        ]),
       if (versions.isNotEmpty)
         TextButton.icon(
             onPressed: _busy ? null : () => showDialog<void>(
@@ -2255,7 +2368,9 @@ class ProjectsState extends State<ProjectsDialog> {
         SelectableText('参考来源  ${evidence["citation"]}\n参考条件  ${evidence["conditions"]}'),
       if(data['projection']!=null && asset!=null)
         TextButton.icon(onPressed:_busy?null:()=>_work(()=>_crystalView(asset,record)),
-          icon:const Icon(Icons.threed_rotation),label:Text(record['operation']=='crystal_view'?'调整晶胞视角':'结构同步旋转')),
+          icon:const Icon(Icons.threed_rotation),label:Text(record['operation']=='crystal_view'
+              ? (widget.english ? 'Adjust cell view' : '调整晶胞视角')
+              : (widget.english ? 'Rotate structures together' : '结构同步旋转'))),
       if (data['section']?['neighbors'] case final List neighbors)
         Neighbors(rows:neighbors),
       if(data['multiphase'] case final Map view)
@@ -2270,7 +2385,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (data[beamCorrectionOp] != null || data[quantitationOp] != null || data[plsOp] != null || data[vendorComparisonOp] != null ||
           data['gem_report']!=null || data['colorimetry']!=null || data['absorption_bands']!=null || data['microscopy']!=null || data['gsas_profile']!=null || data['line_width']!=null || data['cell_refinement']!=null || data['multiphase']!=null || data['section']!=null || data['evidence']!=null || data['spectral_stats']!=null || data['joint_fit']!=null || data['projection'] != null ||
           data['sheet_plot'] == true ||
-          data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
+          data['research'] != null || data['grid_plot'] != null || data['paper_table'] != null || data['preprocessing'] != null)
         ComparisonPreview(
             key: ValueKey(('figure', record['id'])),
             api: api,
@@ -2482,7 +2597,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   _busy ? null : () => _work(() => _saveTemplate(record)),
               icon: const Icon(Icons.bookmark_add_outlined),
               label: const Text('保存模板')),
-        if (canPublish(record))
+        if (!study && canPublish(record))
         FilledButton.tonalIcon(
             onPressed: _busy ? null : () => _work(() => _publish(record)),
             icon: const Icon(Icons.print_outlined),
@@ -2520,7 +2635,7 @@ class ProjectsState extends State<ProjectsDialog> {
                   ? (widget.english ? 'Edit and refit' : '调整参数并重新拟合')
                   : record['operation'] == seriesTrendOp && widget.english
                       ? 'Recalculate as a new version' : '调整参数生成新版本')),
-        if (!const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp, quantitationOp, plsOp}.contains(record['operation']))
+        if (!study && !const {'instrument_method', vendorComparisonOp, beamCorrectionOp, seriesTrendOp, quantitationOp, plsOp}.contains(record['operation']))
         TextButton.icon(
             onPressed: _busy ? null : () => _work(() => _repeat(record)),
             icon: const Icon(Icons.replay),
@@ -2745,6 +2860,7 @@ class ProjectsState extends State<ProjectsDialog> {
       if (cond.isNotEmpty || params.isNotEmpty)
         ResultProperties(conditions:cond, params:params, operation:_result?['operation'],
             sourceKind: _source(_assetId)?['kind'],
+            parameterDisplay: _result?['parameter_display'] as Map? ?? const {},
             conditionNames:conditionNames, parameterNames:parameterNames, english:widget.english),
       if (active != null) ...[
         const Divider(),

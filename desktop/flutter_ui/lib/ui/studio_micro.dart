@@ -16,7 +16,8 @@ extension StudioMicro on ProjectsState {
   bool get _microHasPhoto {
     final asset = _source(_assetId);
     if (id == null || asset?['kind'] != 'gem') return false;
-    if (_result?['data']?['photo_preview'] != null ||
+    if (asset?['metadata']?['has_photo']==true ||
+        _result?['data']?['photo_preview'] != null ||
         _result?['data']?['microscopy'] != null) return true;
     final key = MicroStudioSessions.key(id!, asset!, _microParent(asset));
     return _microSessions.items[key]?.hasPhoto ?? false;
@@ -203,7 +204,7 @@ extension StudioMicro on ProjectsState {
     });
   }
 
-  Future<void> _importPhoto({String? droppedPath}) async {
+  Future<void> _importPhoto({String? droppedPath, String? expected}) async {
     final before = id;
     String? path = droppedPath;
     if (path == null) {
@@ -216,6 +217,9 @@ extension StudioMicro on ProjectsState {
     final inspected = await api
         .postJson(microPath, {'action': 'inspect', 'photo': file}) as Map;
     if (!mounted || id != before) return;
+    if(expected!=null && expected!=inspected['photo_sha256']) {
+      throw FormatException(_t('照片已变化，请重新选择。','The photo changed. Open it again.'));
+    }
     final saved = await showDialog<Map<String, dynamic>>(
         context: context,
         barrierDismissible: false,

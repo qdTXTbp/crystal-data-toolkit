@@ -23,7 +23,7 @@ $scAssets = @('CrystalSansSC-Regular.ttf','CrystalSansSC-SemiBold.ttf','CrystalS
     ForEach-Object { $fontRoot + $_ }
 $runner = '晶体数据处理工具.exe'
 # Standalone release pin. build_windows.release_version checks it against pubspec.
-$targetVersion = [version]'5.2.2.0'
+$targetVersion = [version]'5.2.3.0'
 $targetSemVer = $targetVersion.ToString(3)
 $targetRelease = if ($targetSemVer -eq '5.0.0') { '5.0' } else { $targetSemVer }
 $targetPubspec = $targetSemVer + $(if ($targetVersion.Revision) { '+' + $targetVersion.Revision } else { '' })
@@ -231,6 +231,7 @@ function Test-Portable([IO.Compression.ZipArchive]$Zip) {
         'data/icudtl.dat','data/flutter_assets/AssetManifest.bin','data/flutter_assets/assets/logo.png',
         'CrystalServer/_internal/flutter_ui/pubspec.yaml','CrystalServer/_internal/base_library.zip',
         'CrystalServer/_internal/_sqlite3.pyd','CrystalServer/_internal/webui/index.html',
+        'CrystalServer/_internal/workbench/gsas_refine_worker.py','CrystalServer/_internal/assets/mcp_catalog.json',
         'CrystalServer/_internal/webui/app-v5-live.js','CrystalServer/_internal/assets/icon_64.b64',
         'data/flutter_assets/FontManifest.json','data/flutter_assets/fonts/MaterialIcons-Regular.otf',
         ($fontRoot+'CrystalScience.ttf')) + $scAssets

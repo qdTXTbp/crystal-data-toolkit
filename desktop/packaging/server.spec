@@ -68,7 +68,8 @@ a = Analysis(
     pathex=[ROOT, runtime],
     binaries=_mpl_bins + _wasm_bins,
     datas=_mpl_datas + _wasm_datas + runtime_data(ROOT) +
-          [(os.path.join(ROOT, "flutter_ui", "pubspec.yaml"), "flutter_ui")],
+          [(os.path.join(ROOT, "flutter_ui", "pubspec.yaml"), "flutter_ui"),
+           (os.path.join(ROOT, "workbench", "gsas_refine_worker.py"), "workbench")],
     hiddenimports=HIDDEN + _mpl_hidden + _wasm_hidden,
     hookspath=[],
     runtime_hooks=[],

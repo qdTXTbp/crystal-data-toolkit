@@ -353,6 +353,7 @@ const _always = {
   'command.search',
   'theme',
   'assistant',
+  'mcp',
   'learn',
   'terms',
   'manual'
@@ -393,8 +394,8 @@ Map<String, CommandContext> _readyTargets() {
   assign(_always.join(' '), _empty);
   assign(
       'sample.resume example.raman example.xrd example.gem data sample.new import files sample.importPhoto '
-      'quick.add quick.folder quick.recent quick.ternary structure cif lattice library index peak.library gem.library '
-      'protect sample.backup sample.restore sample.diagnostics setup data.root data.folder health updates',
+      'quick.add quick.folder quick.recent quick.ternary structure cif lattice reference.explore library index peak.library gem.library '
+      'protect sample.backup sample.restore sample.diagnostics setup components data.root data.folder health updates',
       _empty);
   assign(
       'sample.tasks doc.tree doc.info doc.swap doc.reset inbox inbox.watch inbox.profiles '
@@ -408,7 +409,12 @@ Map<String, CommandContext> _readyTargets() {
       'spectrum.preview spectrum.compare spectrum.advancedPeaks spectrum.advancedFit baselines '
       'spectrum.export spectrum.recipe beam_correction',
       _source);
-  assign('table spectral_map width_standard crystallite cell_refine',
+  assign('pearl_images lab_pairs eos_fit strain_tensor', const CommandContext(sample: true,asset: {'kind':'table'}));
+  assign('emission_cie libs_pca mossbauer', const CommandContext(sample: true,asset: {'kind':'table'}));
+  assign('sample_map kriging tas', const CommandContext(sample: true,asset: {'kind':'table'}));
+  assign('tw_concordia luhf_isochron', const CommandContext(sample: true,asset: {'kind':'table'}));
+  assign('reciprocal_volume spectral_volume', const CommandContext(sample: true,asset: {'kind':'table'}));
+  assign('table spectral_map width_standard crystallite cell_refine phosphorescence element_screen',
       const CommandContext(sample: true, asset: {'kind': 'table'}));
   assign(
       'sheet_plot sheet_grid sheet_table',
@@ -427,8 +433,10 @@ Map<String, CommandContext> _readyTargets() {
           'channels': ['%T']
         }
       }));
-  assign('xrd gsas_profile', const CommandContext(sample: true, asset: _xrd));
-  assign('crystal_view section cell sites simulate xrd.compare crystal',
+  assign('habit_sketch micro_insets', const CommandContext(sample:true,hasPhoto:true,asset:{'id':'a','kind':'gem'}));
+  assign('xrd gsas_profile gsas_refine', const CommandContext(sample: true, asset: _xrd));
+  assign('tilt_modes', const CommandContext(sample: true,asset: _cif));
+  assign('crystal_view section cell sites simulate xrd.compare crystal adp_table adp_ellipsoids coordination_ivton',
       const CommandContext(sample: true, asset: _cif));
   assign(
       'series_trend source.opus',
@@ -598,7 +606,7 @@ void main() {
             .where((c) => c.area == 'tools')
             .map((c) => c.group)
             .toSet(),
-        unorderedEquals(['spectra', 'crystal', 'xrd', 'gem', 'chemometrics']));
+        unorderedEquals(['spectra', 'crystal', 'xrd', 'gem', 'chemometrics', 'geoscience']));
     final keys =
         commandRegistry.map((c) => c.shortcut).where((k) => k.isNotEmpty);
     expect(keys.toSet(), hasLength(keys.length));
@@ -1465,7 +1473,7 @@ void main() {
 
   test('catalog stays in sync with all IDs and help anchors', () {
     final content = commandCatalog();
-    final file = File('../docs/命令目录-v5.2.2.md');
+    final file = File('../docs/命令目录-v5.2.3.md');
     if (const bool.fromEnvironment('UPDATE_COMMAND_CATALOG')) {
       file.writeAsStringSync(content);
     }
@@ -1485,12 +1493,12 @@ void main() {
 
     // The hand-audited historical labels must be checked independently of
     // regenerated catalog text. A new ID also needs an actual dispatch row.
-    final audit = File('../docs/命令入口验收-v5.2.2.md')
+    final audit = File('../docs/命令入口验收-v5.2.3.md')
         .readAsStringSync()
         .replaceAll('\r\n', '\n');
     final rows = <String, String>{};
     final entry = RegExp(
-        r'^\| \[([^\]]+)\]\(命令目录-v5\.2\.2\.md#cmd-([\w.]+)\)<br>`([\w.]+)` \| (.+) \| (.+) \|$',
+        r'^\| \[([^\]]+)\]\(命令目录-v5\.2\.3\.md#cmd-([\w.]+)\)<br>`([\w.]+)` \| (.+) \| (.+) \|$',
         multiLine: true);
     for (final match in entry.allMatches(audit)) {
       final id = match[2]!;

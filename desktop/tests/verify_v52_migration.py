@@ -577,10 +577,22 @@ def migrate(folder):
     live = folder / "升级副本 Ω"
     shutil.copytree(source, live)
     check(files(live) == immutable, "Input copy mismatch")
+    # A v5.x library may have the full exchange schema and still predate the
+    # machine-local research queue. Read the actual schema before opening it.
+    with read_db(live / DB) as conn:
+        original = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    required = {*archive.TABLES,"cif_index","local_research_jobs"}
+    missing = required - original
+    expected_backups = int(bool(missing))
     store.Projects(live / DB)
     backups = list((live / DB).parent.glob("*.bak"))
-    check(len(backups) == int(legacy), "Unexpected migration backup")
+    check(len(backups) == expected_backups, "Unexpected migration backup")
+    with read_db(live / DB) as conn:
+        check(required <= {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")},
+              "Incomplete candidate schema")
     if backups:
+        marker = ".pre-v523-" if missing=={"local_research_jobs"} else ".pre-v44-"
+        check(marker in backups[0].name, "Wrong migration era in backup name")
         compare_history(backups[0], before)
         rollback = folder / "回退预演"
         shutil.copytree(source, rollback)
@@ -601,7 +613,7 @@ def migrate(folder):
         check({k: v for k, v in stats.items() if k != "workspace"} == evidence["summary"],
               f"Historical result inventory changed on {route}")
         check(fingerprint(target / DB) == db_sha, f"Read changed {route}")
-        check(len(list((live / DB).parent.glob("*.bak"))) == int(legacy), "Repeated schema upgrade")
+        check(len(list((live / DB).parent.glob("*.bak"))) == expected_backups, "Repeated schema upgrade")
     selected = replay(store.Projects(live / DB), live, evidence)
     compare_history(live / DB, before, append=True)
     check(len(history(live / DB, ("results",))["results"]) == len(before["results"]) + 2,

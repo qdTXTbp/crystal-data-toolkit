@@ -2,14 +2,15 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'studio_controls.dart';
 import 'scientific_labels.dart';
+import 'research_terms_en.dart';
 
 /// Only the presentation is localized. Identities, units and stored conditions
 /// are kept intact for recalculation and for the expandable data record.
 class ResultProperties extends StatelessWidget {
   const ResultProperties({super.key, required this.conditions, required this.params,
       required this.conditionNames, required this.parameterNames, required this.english,
-      this.operation,this.sourceKind});
-  final Map conditions, params;
+      this.operation,this.sourceKind,this.parameterDisplay=const {}});
+  final Map conditions, params, parameterDisplay;
   final Map<String,String> conditionNames, parameterNames;
   final bool english;
   final String? operation, sourceKind;
@@ -46,7 +47,10 @@ class ResultProperties extends StatelessWidget {
     'shape':{'gaussian':'高斯峰','lorentzian':'洛伦兹峰','pseudo_voigt':'伪 Voigt','voigt':'Voigt 卷积'},
   };
   String tr(String zh, String en) => english ? en : zh;
+  String localized(String zh) => english ? researchTermsEn[zh] ?? zh : zh;
   String label(String key, bool original) {
+    final title = parameterDisplay[key]?['title'];
+    if (!original && title is String) return localized(title);
     if (english) return key.replaceAll('_',' ');
     if (original) return conditionNames[key] ?? key;
     final diffraction = const {'multiphase','simulate','compare','cell_refinement'}.contains(operation);
@@ -62,6 +66,12 @@ class ResultProperties extends StatelessWidget {
     if (x is bool) return x ? tr('是','Yes') : tr('否','No');
     if (key=='stack' && x is Map && x['step']!=null) return x['step'].toString();
     if (x is List || x is Map) return tr('${x.length} 项','${x.length} entries');
+    if (!original && parameterDisplay.containsKey(key)) {
+      final choice = parameterDisplay[key]?['choices']?[x];
+      if (choice is String) return localized(choice);
+      // Research header values are user data, including names like 'project'.
+      if (x is String) return x;
+    }
     if (key == 'channel' && x is int) return tr('第 ${x+1} 通道','Channel ${x+1}');
     if (key == 'intensity_unit' || key == 'unit' && operation != 'quantitation' || key == 'signal') {
       return signalUnitLabel(x.toString(), english);

@@ -35,20 +35,36 @@ MAX_CHANNELS = 32
 
 
 def tabular(content, suffix):
+    # Avoid materializing millions of rows just to read a header or preview.
+    # Validate the whole file before choosing the encoding, including a possible
+    # GB18030 character after the first non-ASCII segment.
+    import io
+    import codecs
+    from itertools import chain
     for encoding in ("utf-8-sig", "gb18030"):
+        decoder = codecs.getincrementaldecoder(encoding)()
         try:
-            lines = content.decode(encoding).splitlines()
+            for start in range(0, len(content), 65536):
+                decoder.decode(content[start:start+65536])
+            decoder.decode(b"", final=True)
             break
         except UnicodeDecodeError:
             continue
     else:
         raise ValueError("文本编码无法识别，请另存为 UTF-8。")
-    rows = [line for line in lines if line.strip() and not line.lstrip().startswith(("#", "//"))]
-    if not rows:
+    def lines():
+        with io.TextIOWrapper(io.BytesIO(content), encoding=encoding, newline="") as stream:
+            for line in stream:
+                if line.strip() and not line.lstrip().startswith(("#", "//")):
+                    yield line.rstrip("\r\n")
+    remainder = lines()
+    head = list(islice(remainder, 20))
+    if not head:
         raise ValueError("文件中没有数据。")
-    if any(char in rows[0] for char in ",;\t") or suffix == ".csv":
+    rows = chain(head, remainder)
+    if any(char in head[0] for char in ",;\t") or suffix == ".csv":
         try:
-            dialect = csv.Sniffer().sniff("\n".join(rows[:20]), delimiters=",;\t")
+            dialect = csv.Sniffer().sniff("\n".join(head), delimiters=",;\t")
         except csv.Error:
             dialect = csv.excel
         return csv.reader(rows, dialect, strict=True)
@@ -230,7 +246,8 @@ def inspect(asset):
     kind, suffix = asset["kind"], asset["suffix"]
     if kind == "gem" and suffix == ".json":
         import json
-        return {"observation":json.loads(asset["content"])["fields"]}
+        observation = json.loads(asset["content"])
+        return {"observation":observation["fields"], "has_photo":bool(observation.get("photo"))}
     if kind == "gsas_cif":
         if suffix != ".cif":
             raise ValueError("请导入 GSAS-II 导出的精修交换 .cif。")

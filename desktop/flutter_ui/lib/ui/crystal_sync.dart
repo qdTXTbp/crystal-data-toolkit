@@ -14,6 +14,7 @@ class CrystalSync extends StatefulWidget {
   const CrystalSync(
       {super.key,
       required this.data,
+      this.english = false,
       this.reload,
       this.save,
       this.remoteCamera,
@@ -21,6 +22,7 @@ class CrystalSync extends StatefulWidget {
       this.onClose,
       this.palette = 'accessible'});
   final Map data;
+  final bool english;
   final Map? remoteCamera;
   final ValueChanged<Map>? onMotion;
   final VoidCallback? onClose;
@@ -78,12 +80,14 @@ class _CrystalSyncState extends State<CrystalSync> {
   late final windows = CrystalWindows((failed) {
     if (!mounted) return;
     setState(() {
-      if (failed) error = '独立窗口未能连接。可继续在此对照，或重试打开。';
+      if (failed) error = tr('独立窗口未能连接。可继续在此对照，或重试打开。',
+          'Window unavailable. Continue here or try opening it again.');
     });
   }, (camera) {
     if (mounted) pose = CrystalPose.read(camera);
   });
-  bool get english => Localizations.localeOf(context).languageCode == 'en';
+  bool get english => widget.english;
+  String tr(String zh, String en) => english ? en : zh;
   bool get dark => Theme.of(context).brightness == Brightness.dark;
 
   @override
@@ -131,7 +135,9 @@ class _CrystalSyncState extends State<CrystalSync> {
             visualDensity: VisualDensity.compact,
             iconSize: 18,
             tooltip:
-                opened ? (windows.ready(i) ? '关闭独立窗口' : '取消打开窗口') : '在独立窗口同步查看',
+                opened ? (windows.ready(i) ? tr('关闭独立窗口', 'Close separate window')
+                    : tr('取消打开窗口', 'Cancel opening'))
+                    : tr('在独立窗口同步查看', 'Open in a synchronized window'),
             onPressed: busy
                 ? null
                 : () {
@@ -199,7 +205,7 @@ class _CrystalSyncState extends State<CrystalSync> {
     final request = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) => _CameraFields(
-            pose: pose, direction: view['direction'], palette: palette));
+            pose: pose, direction: view['direction'], palette: palette, english: english));
     if (!mounted || request == null) return;
     setState(() {
       busy = true;
@@ -229,13 +235,13 @@ class _CrystalSyncState extends State<CrystalSync> {
           child: Row(children: [
             TextButton(
                 onPressed: busy ? null : () => move(const CrystalPose()),
-                child: const Text('复位')),
+                child: Text(tr('复位', 'Reset'))),
             TextButton(
                 onPressed: busy
                     ? null
                     : () => move(pose.change(
                         z: (baseSpan / (2.5 * radius())).clamp(.1, 4.0))),
-                child: const Text('适配全部')),
+                child: Text(tr('适配全部', 'Fit all'))),
             ValueListenableBuilder<double>(
                 valueListenable: _zoom,
                 builder: (context, zoom, _) =>
@@ -258,7 +264,7 @@ class _CrystalSyncState extends State<CrystalSync> {
                     builder: (context, current, _) =>
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           if (radius() > baseSpan / current.zoom / 2)
-                            Text('晶胞有裁切    ',
+                            Text(tr('晶胞有裁切    ', 'Unit cell cropped    '),
                                 style: TextStyle(color: cs.error)),
                           for (final entry in current.json.entries.take(3))
                             Text('${const {
@@ -275,13 +281,24 @@ class _CrystalSyncState extends State<CrystalSync> {
         e.key: _MarkerStyle(_color(e.value[0]), e.value[1])
     };
     final sites = [for (final p in panel['atoms']) (p as List, styles[p[3]]!)];
-    return _OrbitBoundary(
+    return Listener(
+      onPointerSignal: (event) {
+        if (busy || event is! PointerScrollEvent ||
+            event.scrollDelta.dy == 0 || !event.scrollDelta.dy.isFinite) return;
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          if (!mounted || busy) return;
+          final factor = event.scrollDelta.dy < 0 ? 1.12 : 1 / 1.12;
+          move(pose.change(z: (pose.zoom * factor).clamp(.1, 4.0)));
+        });
+      },
+      child: _OrbitBoundary(
         child: ValueListenableBuilder<CrystalPose>(
             valueListenable: _motion,
             builder: (context, frame, _) => CustomPaint(
                 size: Size.infinite,
                 painter: _Orbit(panel, sites, baseSpan / frame.zoom, frame,
-                    cs.onSurface, cs.surfaceContainerLow, _bar))));
+                    cs.onSurface, cs.surfaceContainerLow, _bar,
+                    view['depth_order'] == 'panel-index')))));
   }
 
   @override
@@ -303,18 +320,18 @@ class _CrystalSyncState extends State<CrystalSync> {
                       const SizedBox(width: 8),
                       Expanded(
                           child: Text(
-                              '${panels.length == 1 ? "晶胞视角" : "同步视角"} · 起始 [${view["direction"]}]',
+                              '${panels.length == 1 ? tr("晶胞视角", "Unit cell") : tr("同步视角", "Linked views")} · ${tr("起始", "From")} [${view["direction"]}]',
                               style: Theme.of(context).textTheme.titleMedium,
                               overflow: TextOverflow.ellipsis)),
                       if (widget.reload != null)
                         TextButton(
                             onPressed: busy ? null : edit,
-                            child: const Text('晶向与角度')),
+                            child: Text(tr('晶向与角度', 'Direction and angles'))),
                       TextButton(
                           onPressed: busy
                               ? null
                               : widget.onClose ?? () => Navigator.pop(context),
-                          child: const Text('关闭'))
+                          child: Text(tr('关闭', 'Close')))
                     ]),
                     if (busy) const LinearProgressIndicator(),
                     if (error.isNotEmpty)
@@ -372,18 +389,20 @@ class _CrystalSyncState extends State<CrystalSync> {
                             Text('${e.key}   ')
                           ],
                           Text(widget.onMotion != null
-                              ? '只读窗口 · 拖动同步旋转 · 请在主视图保存'
-                              : '拖动任一晶胞同步旋转 · 标记不代表占位率')
+                              ? tr('只读窗口 · 拖动旋转，滚轮缩放 · 请在主视图保存',
+                                  'Linked view · Drag to rotate, scroll to zoom · Save in the main view')
+                              : tr('拖动同步旋转，滚轮缩放 · 标记不代表占位率',
+                                  'Drag to rotate all views, scroll to zoom · Markers do not show occupancy'))
                         ])),
                     if (widget.save != null)
                       Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
                         OutlinedButton(
                             onPressed: busy ? null : () => persist(false),
-                            child: const Text('保存视角版本')),
+                            child: Text(tr('保存视角版本', 'Save view version'))),
                         FilledButton.icon(
                             onPressed: busy ? null : () => persist(true),
                             icon: const Icon(Icons.ios_share),
-                            label: const Text('保存并出版'))
+                            label: Text(tr('保存并出版', 'Save and publish')))
                       ]),
                   ]);
             })));
@@ -392,7 +411,8 @@ class _CrystalSyncState extends State<CrystalSync> {
 
 class _CameraFields extends StatefulWidget {
   const _CameraFields(
-      {required this.pose, required this.direction, required this.palette});
+      {required this.pose, required this.direction, required this.palette, required this.english});
+  final bool english;
   final CrystalPose pose;
   final String direction, palette;
   @override
@@ -404,9 +424,10 @@ class _CameraFieldsState extends State<_CameraFields> {
   late String palette = widget.palette;
   late String direction = widget.direction;
   late final values = widget.pose.json;
+  String tr(String zh, String en) => widget.english ? en : zh;
   @override
   Widget build(BuildContext context) => AlertDialog(
-          title: const Text('晶向与角度'),
+          title: Text(tr('晶向与角度', 'Direction and angles')),
           content: SizedBox(
               width: 390,
               child: SingleChildScrollView(
@@ -416,18 +437,21 @@ class _CameraFieldsState extends State<_CameraFields> {
                           mainAxisSize: MainAxisSize.min,
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            const Text('从正晶向看向晶胞中心。先绕视图 Y 轴，再绕 X 轴，最后绕 Z 轴。'),
+                            Text(tr('从正晶向看向晶胞中心。先绕视图 Y 轴，再绕 X 轴，最后绕 Z 轴。',
+                                'Look from +[u v w] toward the cell centre. Rotate about view Y, then X, then Z.')),
                             const SizedBox(height: 12),
                             TextFormField(
                                 initialValue: direction,
                                 autovalidateMode:
                                     AutovalidateMode.onUserInteraction,
-                                decoration: const InputDecoration(
-                                    labelText: '起始晶向 [u v w]',
-                                    helperText: '例 001、1 -1 0，三个整数不能全为零'),
+                                decoration: InputDecoration(
+                                    labelText: tr('起始晶向 [u v w]', 'Initial direction [u v w]'),
+                                    helperText: tr('例 001、1 -1 0，三个整数不能全为零',
+                                        'e.g. 001 or 1 -1 0. Three integers, at least one non-zero.'),
+                                    helperMaxLines: 2),
                                 validator: (v) =>
                                     crystalIndices(v!, direction: true) == null
-                                        ? '请输入三个有效指数。'
+                                        ? tr('请输入三个有效指数。', 'Enter three valid indices.')
                                         : null,
                                 onSaved: (v) => direction =
                                     RegExp(r'^[0-9]{3}$').hasMatch(v!.trim())
@@ -437,20 +461,20 @@ class _CameraFieldsState extends State<_CameraFields> {
                             DropdownButton<String>(
                                 value: palette,
                                 items: [
-                                  for (final e in const {
-                                    'accessible': '色觉友好',
-                                    'mono': '黑白符号',
-                                    'element': '元素配色'
+                                  for (final e in {
+                                    'accessible': tr('色觉友好', 'Colour-blind friendly'),
+                                    'mono': tr('黑白符号', 'Monochrome symbols'),
+                                    'element': tr('元素配色', 'Element colours')
                                   }.entries)
                                     DropdownMenuItem(
                                         value: e.key, child: Text(e.value))
                                 ],
                                 onChanged: (v) => setState(() => palette = v!)),
-                            for (final e in const {
-                              'yaw': '绕 Y 轴 (°)',
-                              'pitch': '绕 X 轴 (°)',
-                              'roll': '绕 Z 轴 (°)',
-                              'zoom': '缩放倍率'
+                            for (final e in {
+                              'yaw': tr('绕 Y 轴 (°)', 'About Y (°)'),
+                              'pitch': tr('绕 X 轴 (°)', 'About X (°)'),
+                              'roll': tr('绕 Z 轴 (°)', 'About Z (°)'),
+                              'zoom': tr('缩放倍率', 'Zoom factor')
                             }.entries)
                               Padding(
                                   padding: const EdgeInsets.only(top: 10),
@@ -469,8 +493,8 @@ class _CameraFieldsState extends State<_CameraFields> {
                                             v < (z ? .1 : -180) ||
                                             v > (z ? 4 : 180))
                                           return z
-                                              ? '范围 0.1–4'
-                                              : '范围 −180° 至 180°';
+                                              ? tr('范围 0.1–4', 'Range 0.1–4')
+                                              : tr('范围 −180° 至 180°', 'Range −180° to 180°');
                                         return null;
                                       },
                                       onSaved: (s) => values[e.key] =
@@ -480,7 +504,7 @@ class _CameraFieldsState extends State<_CameraFields> {
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('取消')),
+                child: Text(tr('取消', 'Cancel'))),
             FilledButton(
                 onPressed: () {
                   final invalid = form.currentState!.validateGranularly();
@@ -499,7 +523,7 @@ class _CameraFieldsState extends State<_CameraFields> {
                     'camera': values
                   });
                 },
-                child: const Text('应用视角'))
+                child: Text(tr('应用视角', 'Apply view')))
           ]);
 }
 
@@ -645,7 +669,8 @@ class _ScaleBar {
 
 class _Orbit extends CustomPainter {
   _Orbit(this.panel, this.sites, this.span, this.pose, this.ink,
-      this.background, this.bar);
+      this.background, this.bar, this.stableDepth);
+  final bool stableDepth;
   final Map panel;
   final List<(List, _MarkerStyle)> sites;
   final _ScaleBar bar;
@@ -675,11 +700,15 @@ class _Orbit extends CustomPainter {
       }
     }
     final radius = (scale * .14).clamp(2.0, 10.0);
-    // Keep the full, original ordering for equal depths. Cull only after
-    // sorting, including the marker, stroke join and antialiasing fringe.
+    // The archived 5.2.2 renderer sorted by depth alone. New panel revisions
+    // match the Python publication renderer's stable depth ties. Cull only
+    // after sorting, including marker, stroke and antialiasing fringe.
     final visible = rect.inflate(radius + 4);
-    final atoms = [for (final site in sites) (project(site.$1), site.$2)]
-      ..sort((a, b) => a.$1.$2.compareTo(b.$1.$2));
+    final atoms = [for (final (i, site) in sites.indexed) (project(site.$1), site.$2, i)]
+      ..sort((a, b) {
+        final order = a.$1.$2.compareTo(b.$1.$2);
+        return order != 0 || !stableDepth ? order : a.$3.compareTo(b.$3);
+      });
     final edge = Paint()
       ..color = ink
       ..style = PaintingStyle.stroke
@@ -713,6 +742,7 @@ class _Orbit extends CustomPainter {
   @override
   bool shouldRepaint(_Orbit old) =>
       old.panel != panel ||
+      old.stableDepth != stableDepth ||
       old.pose != pose ||
       old.span != span ||
       old.ink != ink ||

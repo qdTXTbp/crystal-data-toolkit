@@ -97,7 +97,7 @@ Future<_PowderApi> openImport(WidgetTester t, List<String> paths,
       findsOneWidget);
   for (final kind in ['table', 'gsas_cif']) {
     expect(find.byKey(ValueKey('import-kind-$kind')),
-        workflow ? findsNothing : findsOneWidget);
+        workflow && kind == 'gsas_cif' ? findsNothing : findsOneWidget);
   }
   final formats = find.byKey(const Key('import-format-limits'));
   expect(
@@ -110,7 +110,7 @@ Future<_PowderApi> openImport(WidgetTester t, List<String> paths,
   expect(
       find.descendant(
           of: formats,
-          matching: find.textContaining(workflow ? '普通表格需先保存派生版本' : 'XLSX')),
+          matching: find.textContaining(workflow ? '科研分析可使用原表' : 'XLSX')),
       findsOneWidget);
   expect(api.pickers, isEmpty);
   await tap(t, '粉末 XRD · 2θ (°)');

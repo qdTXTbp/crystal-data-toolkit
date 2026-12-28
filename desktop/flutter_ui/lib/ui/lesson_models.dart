@@ -148,6 +148,20 @@ class _LessonModelState extends State<LessonModel> {
   Widget build(BuildContext context) {
     final k = math.max(0, selection);
     switch (widget.lesson) {
+      case 'diamond_counts':
+        return card(
+            '第五颗钻石该怎样计入？',
+            choices(['未测', '测得无磷光', '测得蓝色磷光'], selection),
+            selection < 0
+                ? '前三颗呈蓝色，第四颗呈橙色。'
+                : [
+                    '缺失值不入分母，3 ÷ 4 = 75%。',
+                    '新增一条有效观测，3 ÷ 5 = 60%。',
+                    '分子与分母都增加，4 ÷ 5 = 80%。'
+                  ][selection]);
+      case 'displacements':
+        return card('切换 Mg1 的位移概率水平。', choices(['50%', '99%'], k),
+            'Mg1 位置不变。长半轴为 ${k == 0 ? "0.308" : "0.674"} Å。');
       case 'jasco_beams':
         final factor = setting ?? 1.0;
         final sample = (700 * factor).round();
@@ -156,8 +170,8 @@ class _LessonModelState extends State<LessonModel> {
             '合成光谱的暗信号为零。拖动光源强度，观察 600 nm 处的两束读数。',
             slider(.5, 2, 6, factor, '光源 ${factor.toStringAsFixed(2)} 倍'),
             '样品束 $sample　参考束 $reference　'
-            'T = $sample ÷ $reference = ${(sample / reference).toStringAsFixed(2)}。'
-            '在这个线性例子中，两束读数同比例变化。');
+                'T = $sample ÷ $reference = ${(sample / reference).toStringAsFixed(2)}。'
+                '在这个线性例子中，两束读数同比例变化。');
       case 'series_flow':
         final frame = (setting ?? 4.0).round().clamp(1, 6).toInt();
         final run = const [1, 2, 3, 6, 7, 8][frame - 1];
@@ -167,9 +181,9 @@ class _LessonModelState extends State<LessonModel> {
             '拖动帧号，找出时间跳跃处，再比较最后两帧的参考面积。',
             slider(1, 6, 5, frame.toDouble(), '第 $frame 帧'),
             '测次 $run　结束时间 ${4 * run - 1} s　'
-            '面积比 ${mainArea.toStringAsFixed(1)} ÷ ${referenceArea.toStringAsFixed(1)}'
-            ' ≈ ${(mainArea / referenceArea).toStringAsFixed(3)}。'
-            '${frame == 4 ? "测次 4 和 5 未保存，这里开始新线段。" : frame == 6 ? "参考窗面积减半，面积比随之放大。" : ""}');
+                '面积比 ${mainArea.toStringAsFixed(1)} ÷ ${referenceArea.toStringAsFixed(1)}'
+                ' ≈ ${(mainArea / referenceArea).toStringAsFixed(3)}。'
+                '${frame == 4 ? "测次 4 和 5 未保存，这里开始新线段。" : frame == 6 ? "参考窗面积减半，面积比随之放大。" : ""}');
       case 'quantitation':
         final result = setting ?? 4.0;
         final recovery = (result / 4 * 100).round();
@@ -178,7 +192,7 @@ class _LessonModelState extends State<LessonModel> {
             '质控样标称 4 mg/L。拖动反算浓度，观察回收率能否通过 ±10% 容差。',
             slider(3.2, 4.8, 20, result, '${result.toStringAsFixed(2)} mg/L'),
             '反算 ${result.toStringAsFixed(2)} mg/L，回收率 $recovery%。'
-            '${pass ? "质控通过。还需确认未知样在标定范围内。" : "质控未通过，暂不报告未知样浓度。"}');
+                '${pass ? "质控通过。还需确认未知样在标定范围内。" : "质控未通过，暂不报告未知样浓度。"}');
       case 'map':
         return map();
       case 'replay':

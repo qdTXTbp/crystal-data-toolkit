@@ -25,6 +25,30 @@ const scienceObjectTree = IconData(0xe067, fontFamily: _family);
 const scienceSeedPeak = IconData(0xe068, fontFamily: _family);
 
 const commandIcons = <String, IconData>{
+  // Literal code points keep these glyphs in Flutter's release subset.
+  'pearl_images': IconData(0xe069, fontFamily: _family),
+  'lab_pairs': IconData(0xe06a, fontFamily: _family),
+  'habit_sketch': IconData(0xe06b, fontFamily: _family),
+  'micro_insets': IconData(0xe06c, fontFamily: _family),
+  'eos_fit': IconData(0xe06d, fontFamily: _family),
+  'strain_tensor': IconData(0xe06e, fontFamily: _family),
+  'emission_cie': IconData(0xe06f, fontFamily: _family),
+  'libs_pca': IconData(0xe070, fontFamily: _family),
+  'mossbauer': IconData(0xe071, fontFamily: _family),
+  'tilt_modes': IconData(0xe072, fontFamily: _family),
+  'sample_map': IconData(0xe073, fontFamily: _family),
+  'kriging': IconData(0xe074, fontFamily: _family),
+  'tas': IconData(0xe075, fontFamily: _family),
+  'tw_concordia': IconData(0xe076, fontFamily: _family),
+  'luhf_isochron': IconData(0xe077, fontFamily: _family),
+  'reciprocal_volume': IconData(0xe078, fontFamily: _family),
+  'spectral_volume': IconData(0xe079, fontFamily: _family),
+  'phosphorescence': IconData(0xe07a, fontFamily: _family),
+  'element_screen': IconData(0xe07b, fontFamily: _family),
+  'adp_table': IconData(0xe07c, fontFamily: _family),
+  'adp_ellipsoids': IconData(0xe07d, fontFamily: _family),
+  'coordination_ivton': IconData(0xe07e, fontFamily: _family),
+
   // workspace
   'home': Icons.space_dashboard_outlined,
   'command.search': Icons.search,
@@ -134,6 +158,8 @@ const commandIcons = <String, IconData>{
   'xrd': IconData(0xe02a, fontFamily: _family),
   'xrd.annotate': IconData(0xe02b, fontFamily: _family),
   'xrd.difference': IconData(0xe02c, fontFamily: _family),
+  'components': IconData(0xe080, fontFamily: _family),
+  'gsas_refine': IconData(0xe07f, fontFamily: _family),
   'gsas_profile': Icons.import_export,
   'width_standard': IconData(0xe02d, fontFamily: _family),
   'crystallite': IconData(0xe02e, fontFamily: _family),
@@ -225,6 +251,7 @@ const commandIcons = <String, IconData>{
   'quick.export.peaks': IconData(0xe04f, fontFamily: _family),
 
   // libraries
+  'reference.explore': Icons.web_stories_outlined,
   'library': Icons.manage_search,
   'index': IconData(0xe050, fontFamily: _family),
   'peak.library': IconData(0xe051, fontFamily: _family),
@@ -248,6 +275,7 @@ const commandIcons = <String, IconData>{
   'sample.diagnostics': Icons.bug_report_outlined,
 
   // preferences
+  'mcp': Icons.cable_outlined,
   'setup': Icons.language,
   'data.root': Icons.drive_file_move_outlined,
   'data.folder': Icons.folder_outlined,

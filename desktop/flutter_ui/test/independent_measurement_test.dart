@@ -46,11 +46,11 @@ Future<void> _pick(WidgetTester t, int index) async {
 InteractiveCamera3 _camera(WidgetTester t) =>
     _view(t).camera as InteractiveCamera3;
 
-void _expectCentered(WidgetTester t) {
+void _expectCentered(WidgetTester t, {bool perspective = true}) {
   final camera = _camera(t);
   expect(camera.panMode, isFalse);
   expect([camera.panX, camera.panY], [0, 0]);
-  expect(camera.perspective, isFalse);
+  expect(camera.perspective, perspective);
   expect(camera.zoom, 1);
 }
 
@@ -124,13 +124,18 @@ void main() {
     await home.importCif();
     await t.pumpAndSettle();
     _expectCentered(t);
-    await _press(t, find.byKey(const Key('quick-perspective')));
+    final toggle = find.byKey(const Key('quick-perspective'));
+    await _press(t, toggle);
+    expect(_camera(t).perspective, isFalse);
+    await _press(t, toggle);
     await _pan(t, 'quick');
     expect(_camera(t).perspective, isTrue);
     await _pick(t, 1);
     await _press(t, find.byKey(const Key('quick-pan')));
     await _shiftPan(t);
     expect(_view(t).order, [1]);
+    await _press(t, toggle);
+    expect(_camera(t).perspective, isFalse);
     await _press(t, find.byKey(const Key('quick-reset')));
     _expectCentered(t);
     expect(_view(t).order, [1]);
@@ -183,8 +188,13 @@ void main() {
     final toggle = find.byKey(const Key('viewer-perspective'));
     bool perspective() => t.widget<PerspectiveButton>(toggle).active;
     await open({});
-    expect(perspective(), isFalse);
+    _expectCentered(t);
+    expect(perspective(), isTrue);
     await _press(t, toggle);
+    expect(perspective(), isFalse);
+    expect(last?['perspective'], isFalse);
+    await _press(t, toggle);
+    expect(perspective(), isTrue);
     for (final i in [0, 1, 2, 3]) {
       await _pick(t, i);
     }
@@ -211,25 +221,31 @@ void main() {
     expect(find.byIcon(commandIcon('quick.snapshot')), findsOneWidget);
     await _press(t, find.byKey(const Key('viewer-axis-1')));
     expect(perspective(), isFalse);
-    _expectCentered(t);
+    _expectCentered(t, perspective: false);
+    expect(ruler.result?['torsion'], closeTo(-45, 1e-9));
     await _shiftPan(t);
     expect(_view(t).order, [0, 1, 2, 3]);
-    await _press(t, toggle);
     _view(t).onReset!();
     await t.pumpAndSettle();
-    expect(perspective(), isFalse);
-    expect(last?['perspective'], isFalse);
+    expect(perspective(), isTrue);
+    expect(last?['perspective'], isTrue);
+    expect(ruler.result?['torsion'], closeTo(-45, 1e-9));
     expect(last?['panX'], 0);
     expect(last?['panY'], 0);
     _expectCentered(t);
+    expect(_view(t).order, [0, 1, 2, 3]);
+    await open({...frozen, 'perspective': false});
+    expect(perspective(), isFalse);
+    expect(_camera(t).panX, frozen['panX']);
     expect(_view(t).order, [0, 1, 2, 3]);
     await open({...frozen}
       ..remove('perspective')
       ..remove('panX')
       ..remove('panY')
       ..remove('panMode'));
-    _expectCentered(t);
+    _expectCentered(t, perspective: false);
     expect(_view(t).order, [0, 1, 2, 3]);
+    expect(ruler.result?['torsion'], closeTo(-45, 1e-9));
     for (final invalid in [
       {'perspective': 'yes'},
       {'panMode': 1},
@@ -261,6 +277,9 @@ void main() {
                   geometry: StructGeometry(_atoms, const [])))));
       await t.pumpAndSettle();
       final toggle = find.byKey(const Key('molecule-perspective'));
+      _expectCentered(t);
+      await _press(t, toggle);
+      expect(_view(t).camera.perspective, isFalse);
       await _press(t, toggle);
       expect(_view(t).camera.perspective, isTrue);
       await _pick(t, 0);
@@ -275,6 +294,9 @@ void main() {
           english ? 'Signed dihedral -45.00°' : '有向二面角 -45.00°');
       expect(result, findsOneWidget);
       expect(find.byIcon(scienceTorsion), findsOneWidget);
+      await _press(t, toggle);
+      expect(_view(t).camera.perspective, isFalse);
+      expect(result, findsOneWidget);
       await _press(t, find.byKey(const Key('molecule-reset')));
       _expectCentered(t);
       await _shiftPan(t);

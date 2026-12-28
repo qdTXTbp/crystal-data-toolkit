@@ -11,7 +11,7 @@ from . import learning_docs
 ROOT = Path(__file__).resolve().parents[1]
 BOOK = "说明书与实操课程"
 RECEIPT = ROOT/"packaging"/"handbook.json"
-SOURCE = "https://github.com/qdTXTbp/crystal-data-toolkit/blob/v5.2.2/desktop/"
+SOURCE = "https://github.com/qdTXTbp/crystal-data-toolkit/blob/v5.2.3/desktop/"
 LINK = re.compile(r"\[([^\]\n]*)\]\(([^)\n]+)\)")
 
 
@@ -48,7 +48,8 @@ def target(doc, href, bundled, root=ROOT):
             dest.startswith("docs/示例工程/") and any(f.startswith(dest[5:]+"/") for f in bundled)):
         return dest[5:], None
     directory, _, leaf = dest.partition("/")
-    if (directory not in {"docs", "flutter_ui", "tests", "workbench", "server", "packaging"}
+    if ((directory not in {"docs", "flutter_ui", "tests", "workbench", "server", "packaging"}
+            and dest != "assets/cie/README.md")
             or any(part.startswith(".") for part in leaf.split("/"))
             or not dest.endswith((".py", ".dart", ".md", ".spec", ".json"))):
         raise ValueError(f"{doc} 引用了未声明的源码路径")

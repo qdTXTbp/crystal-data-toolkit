@@ -184,6 +184,7 @@ const _sheetActions = {
   '数据与编辑': 'Data and edits',
   '曲线与计算': 'Curves and formulas',
   '制图与制表': 'Plots and tables',
+  '科研图表': 'Research figures',
   '网格制图': 'Grid plot',
   '三元图': 'Ternary plot',
   '光谱面扫描': 'Spectral map',
@@ -198,6 +199,7 @@ extension StudioSheetEditor on _SheetEditorState {
       : widget.english ? (_sheetActions[key] ?? tableRoles[key] ?? key) : key;
 
   static const _figures = {
+    '科研图表': 'research-picker',
     '网格制图': 'sheet_grid',
     '三元图': 'quick.ternary',
     '光谱面扫描': 'spectral_map',
@@ -225,6 +227,7 @@ extension StudioSheetEditor on _SheetEditorState {
     if (dirty) {
       return _t('请先保存派生版本。', 'Save the draft as a new version first.');
     }
+    if (item == '科研图表') return _t('按表头推荐，查找光谱、宝石、晶体和地学方法。','Browse methods suggested by column titles and field.');
     if (item == '光谱面扫描') {
       return _t('指定测点 X、Y 和光谱列，绘制峰强、峰位或面积分布。',
           'Map peak heights, positions or areas from X, Y and spectra.');
@@ -253,7 +256,7 @@ extension StudioSheetEditor on _SheetEditorState {
         '保存派生版本' => canSaveVersion,
         '网格制图' => !dirty && isDerived && _xyz,
         '派生三线表' => !dirty && isDerived,
-        '三元图' || '光谱面扫描' => !dirty,
+        '科研图表' || '三元图' || '光谱面扫描' => !dirty,
         '设为 X、Y、Z' || '设为 X、Y、误差' =>
           marked.isEmpty && canAssignThreeColumns(columns),
         '跨表对照' => widget.references.isNotEmpty && !plotPending,
@@ -263,6 +266,12 @@ extension StudioSheetEditor on _SheetEditorState {
   Future<void> _action(String item) async {
     if (!_enabled(item)) return;
     final command = _figures[item];
+    if (command == 'research-picker') {
+      final chosen=await showDialog<String>(context:context,builder:(_)=>ResearchPicker(
+          headers:(!isDerived||header)&&rows.isNotEmpty?rows.first:const [],english:widget.english));
+      if (mounted && chosen!=null && _enabled(item)) await widget.onCommand?.call(chosen);
+      return;
+    }
     if (command != null) {
       await widget.onCommand?.call(command);
       return;
@@ -443,7 +452,7 @@ extension StudioSheetEditor on _SheetEditorState {
                         ? SizedBox(
                             width: 252,
                             child: Row(children: [
-                              Icon(commandIcon(_figures[key]!), size: 18),
+                              Icon(key=='科研图表'?Icons.science_outlined:commandIcon(_figures[key]!), size: 18),
                               const SizedBox(width: 10),
                               Expanded(
                                   child: Column(
@@ -548,6 +557,7 @@ extension StudioSheetEditor on _SheetEditorState {
                     if (canAssignThreeColumns(columns)) ...threeColumnLayouts.keys,
                     '网格制图',
                     '光谱面扫描',
+                    '科研图表',
                     if (const {'.csv', '.txt', '.tsv', '.dat'}.contains(
                         inputSuffix(widget.asset['name'] ?? ''))) '三元图',
                     '派生三线表'

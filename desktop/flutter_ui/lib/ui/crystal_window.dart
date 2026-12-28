@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'mcp_child.dart';
+
 const panelArgument = '--crystal-panel-v1';
 const _prefix = 'CRYSTALVIEW1 ';
 
@@ -28,6 +30,7 @@ Map crystalScene(Map data, int index, bool dark, {bool english = false}) {
     'projection': {
       'span': p['span'] * (p['camera']?['zoom'] ?? 1),
       'direction': p['direction'],
+      if (p['depth_order'] == 'panel-index') 'depth_order': 'panel-index',
       'legend': p['legend'],
       'panels': [
         {'atoms': panel['atoms'], 'corners': panel['corners']}
@@ -57,7 +60,47 @@ class CrystalWindows {
   final void Function(Map camera) accept;
   final Future<Process> Function(int)? launch;
   final _windows = <int, _Panel>{};
-  Map? frozen;
+  Map? _frozen;
+  Map? get frozen => _frozen;
+  set frozen(Map? value) {
+    _frozen = value;
+    if (value != null) {
+      for (final panel in _windows.values) {
+        panel.invalidate();
+      }
+    }
+  }
+
+  // A comparison dialog owns its own set of panels. The workbench only sees
+  // opaque IDs for live panels, even if two dialogs are both showing panel 1.
+  static final _panels = <String, _Panel>{};
+  static List<Map<String, dynamic>> _visible(Iterable<_Panel> panels) => [
+        for (final p in panels)
+          if (p.available) {'id': p.mcp.id, 'tool': 'crystal_panel'}
+      ];
+
+  List<Map<String, dynamic>> get mcpWindows => _visible(_windows.values);
+  static List<Map<String, dynamic>> get mcpPanels => _visible(_panels.values);
+
+  Future<Map<String, dynamic>> mcpAction(
+      String id, Map<String, dynamic> params) async {
+    final p = _panels[id];
+    if (p == null || !identical(p.owner, this)) throw mcpWindowUnavailable;
+    return p.control(params);
+  }
+
+  static void invalidateMcpPanels() {
+    for (final p in _panels.values) {
+      p.invalidate();
+    }
+  }
+
+  static Future<Map<String, dynamic>> mcpPanelAction(
+      String id, Map<String, dynamic> params) async {
+    final p = _panels[id];
+    if (p == null) throw mcpWindowUnavailable;
+    return p.control(params);
+  }
 
   bool contains(int index) => _windows.containsKey(index);
   bool ready(int index) => _windows[index]?.ready ?? false;
@@ -104,7 +147,37 @@ class _Panel {
   _Panel(this.owner, this.index);
   final CrystalWindows owner;
   final int index;
+  final mcp = McpWindowLink();
   Process? process;
+  bool get available => ready && !closed && owner.frozen == null;
+  int? _inspectionRevision;
+
+  void invalidate() {
+    _inspectionRevision = null;
+    mcp.invalidate((packet) => process?.stdin.add(
+        encodePacket({...packet, 'panel': index + 1})));
+  }
+
+  Future<Map<String, dynamic>> control(Map<String, dynamic> params) async {
+    if (!available || pending || sending) throw mcpWindowUnavailable;
+    final before = revision;
+    if (params['action'] != 'inspect' && params['action'] != 'focus' &&
+        _inspectionRevision != before) throw mcpWindowUnavailable;
+    final response = await mcp.request(params, (frame) {
+      process!.stdin.add(encodePacket({
+        ...frame,
+        'panel': index + 1,
+        'revision': revision,
+      }));
+    });
+    if (!available) throw mcpWindowUnavailable;
+    if (params['action'] == 'inspect') {
+      if (before != revision) throw mcpWindowUnavailable;
+      _inspectionRevision = before;
+    }
+    return response;
+  }
+
   Timer? startup, tick;
   Map? scene;
   late Map camera;
@@ -141,7 +214,10 @@ class _Panel {
         } else if (packet['type'] == 'ready' && connected && !ready) {
           startup?.cancel();
           ready = true;
+          CrystalWindows._panels[mcp.id] = this;
           owner.changed(false);
+        } else if (packet['type'] == 'mcpReply') {
+          mcp.accept(packet);
         } else if (packet['type'] == 'motion' &&
             ready &&
             packet['revision'] == revision &&
@@ -209,6 +285,8 @@ class _Panel {
   void close() {
     if (closed) return;
     closed = true;
+    CrystalWindows._panels.remove(mcp.id);
+    mcp.close();
     startup?.cancel();
     tick?.cancel();
     final p = process;

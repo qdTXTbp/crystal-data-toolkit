@@ -28,6 +28,9 @@ fourPanels cif html png svg csv xlsx peakCsv
 cifSearch libPeak gemLibrary refMatch refPeaks evidence unknown peakSearch
 distance angle torsion projection supercell pickAtom sectionPlane atomicStyle
 perspective ramanTrace infraredTrace visibleTrace diffractogram crystalFile refinementFile objectTree seedPeak
+pearlImages labPairs habitSketch microInsets eosFit strainTensor emissionCie libsPca
+mossbauer tiltModes sampleMap kriging tas twConcordia luhfIsochron reciprocalVolume
+spectralVolume phosphorescence elementScreen adpTable adpEllipsoids coordinationIvton gsasRefine components
 """.split()
 
 
@@ -338,6 +341,100 @@ def scientific_icons():
         stroke(6,12,13,12),dot(17.5,19,3),ring(17.5,11,2.7))
     g["seedPeak"] = together(curve(9, 19, 7, 10),
         stroke(18, 3.5, 18, 12.5, w=2), stroke(13.5, 8, 22.5, 8, w=2),dot(9,9,2.3))
+    g.update(research_icons())
+    return g
+
+
+def oval(x, y, a, b, degrees=0, w=1.8):
+    """Rotated ellipse with constant stroke width, including its short axis."""
+    angle = pi * degrees / 180
+    c, s = cos(angle), sin(angle)
+    uv = [(a*cos(i*pi/24), b*sin(i*pi/24)) for i in range(48)]
+    return stroke(*[p for u, v in [*uv, uv[0]]
+                    for p in (x + u*c - v*s, y + u*s + v*c)], w=w)
+
+
+def research_icons():
+    g = {}
+    # A pearl in its shell, paired swatches, a pointed habit and a detail box.
+    g["pearlImages"] = together(ring(12, 8, 5.5, 1.9), arc(12, 8, 2.5, 193, 254, 1.55),
+        stroke(2, 13.5, 5, 18, 9, 20.5, 12, 21, 15, 20.5, 19, 18, 22, 13.5),
+        stroke(2, 13.5, 22, 13.5))
+    g["labPairs"] = together(stroke(4, 6, 20, 6), stroke(7, 3, 4, 6, 7, 9),
+        stroke(17, 3, 20, 6, 17, 9), dot(6.25, 16.7, 4.2), ring(17.75, 16.7, 3.3))
+    g["habitSketch"] = together(stroke(3, 21, 3, 8, 8, 2.5, 13, 8, 13, 13),
+        stroke(3, 8, 13, 8), stroke(3, 21, 10, 21), stroke(8, 8, 8, 21),
+        Polygon([(12.4, 21.8), (12.8, 17.7), (19.5, 6.4), (22.7, 8.3), (16, 19.6)]))
+    g["microInsets"] = together(rect(2.5, 2.5, 9, 9), rect(11, 11, 21.5, 21.5),
+        stroke(9, 2.5, 21.5, 11, w=1.6), stroke(2.5, 9, 11, 21.5, w=1.6),
+        dot(16.25, 16.25, 2))
+
+    # A compression curve with confidence ellipse, opposing pressure arrows,
+    # a spectral locus, two score clusters and a downward resonance doublet.
+    g["eosFit"] = together(stroke(3, 3, 4, 8, 6, 12, 9.5, 16, 14, 18.5, 21, 20.5, w=2),
+        oval(14.9, 8.1, 6.5, 3.3, -37))
+    g["strainTensor"] = together(oval(12, 12, 3.7, 9.4),
+        stroke(1.7, 12, 7.8, 12), stroke(4.2, 8.5, 7.8, 12, 4.2, 15.5),
+        stroke(22.3, 12, 16.2, 12), stroke(19.8, 8.5, 16.2, 12, 19.8, 15.5))
+    g["emissionCie"] = together(stroke(6.9, 21.5, 4.9, 18.2, 3.5, 15, 2.7, 9,
+        3, 5.1, 4.6, 2.7, 6.4, 2.5, 8.7, 3.9, 12.5, 7, 21.6, 15.6, 6.9, 21.5,
+        w=1.95), dot(10.7, 13.5, 2.15))
+    g["libsPca"] = together(stroke(11, 2.5, 11, 15.5, 3, 21),
+        stroke(11, 15.5, 21.5, 19.5),
+        *(dot(x, y, 1.7) for x, y in [(3.3, 5.5), (6.7, 9.5), (3.2, 13.4), (16, 12), (20, 8)]))
+    g["mossbauer"] = together(stroke(2, 4, 4, 4.2, 5, 5.7, 6, 13, 7, 15, 8, 13, 9, 5.7,
+        10, 4.2, 12, 4, 14, 4.2, 15, 5.7, 16, 13, 17, 15, 18, 13, 19, 5.7, 20, 4.2, 22, 4),
+        stroke(3, 20, 21, 20), stroke(18.8, 17.8, 21, 20, 18.8, 22.2))
+
+    # Octahedral rotation, map pin, nested contours and TAS fields.
+    g["tiltModes"] = together(stroke(2.1, 12.1, 12, 7.5, 16.6, 17.4, 6.7, 22, 2.1, 12.1),
+        dot(9.35, 14.75, 1.9), arc(10.6, 12.4, 9.6, -118, -4),
+        stroke(16.8, 8.9, 20.2, 11.8, 22.2, 8.2))
+    g["sampleMap"] = together(arc(12, 8.3, 6.35, 143, 397),
+        stroke(6.93, 12.12, 12, 18, 17.07, 12.12), dot(12, 8.3, 2.2),
+        arc(12, 13.7, 8.5, 28, 152))
+    g["kriging"] = together(stroke(2.1, 14, 2.7, 11, 4.5, 9.2, 8.5, 7.1, 12, 3.3,
+        14.6, 2.3, 17.5, 2.6, 20.6, 4.7, 21.9, 8.5, 21.5, 11.9, 20, 14.5,
+        16, 16.8, 13, 20.3, 10, 21.7, 6.8, 21.2, 3.5, 19.2, 2.1, 16.2, 2.1, 14),
+        oval(12, 12, 5.9, 3, -43, 1.7), dot(4, 4, 1.65), dot(20, 20, 1.65))
+    g["tas"] = together(stroke(3, 3, 3, 21, 21, 21), stroke(3, 9, 20.5, 2.8),
+        stroke(3, 14.5, 10, 14.5, 21, 8.5), stroke(10, 14.5, 10, 21),
+        stroke(14.5, 12, 19, 21), stroke(9, 6.9, 12.6, 13, w=1.55))
+
+    # Concordia and the discordia intercepts, garnet and a straight isochron.
+    g["twConcordia"] = together(stroke(3, 2.3, 3.3, 9, 4.1, 14.5, 5.7, 17.6,
+        8.7, 19.6, 14.4, 20.7, 21.7, 21), stroke(3.2, 5.5, 18.5, 20.8),
+        dot(3.2, 5.5, 2.2), dot(18.5, 20.8, 2.2))
+    g["luhfIsochron"] = together(stroke(3, 5, 7.5, 2.4, 12, 5, 12, 10, 7.5, 12.6, 3, 10, 3, 5),
+        stroke(3, 21.5, 21.5, 8.5), dot(8.5, 17.6, 2), dot(17.8, 11.1, 2))
+    g["reciprocalVolume"] = together(stroke(12, 4.7, 18.6, 12, 12, 19.3, 5.4, 12, 12, 4.7),
+        stroke(5.4, 12, 18.6, 12), stroke(12, 4.7, 12, 19.3),
+        *(dot(x, y, 1.8) for x in (4, 20) for y in (4, 20)))
+    g["spectralVolume"] = together(stroke(3, 6.5, 12, 2.5, 21, 6.5, 12, 10.5, 3, 6.5),
+        stroke(3, 6.5, 3, 15.5), stroke(21, 6.5, 21, 15.5),
+        stroke(2, 20.4, 6, 20.4, 9, 13.2, 12, 20.4, 15.5, 15.5, 18, 20.4, 22, 20.4))
+    g["phosphorescence"] = together(diamond(10, 8.5, 8),
+        *(stroke(x, 21, x, y, w=2.2) for x, y in [(4, 16), (9.3, 19), (14.6, 15), (20, 10.5)]))
+    g["elementScreen"] = together(*(dot(x, 4, 1.8) for x in (5, 12, 19)),
+        stroke(3, 9, 21, 9, 14, 15.5, 14, 20, 10, 22, 10, 15.5, 3, 9))
+
+    # Six U components, a tilted ellipsoid and six projected ligand positions.
+    g["adpTable"] = together(stroke(2.2, 4, 2.2, 16.5, 3, 18.8, 5.3, 20,
+        7.6, 18.8, 8.4, 16.5, 8.4, 4, w=1.9), grid(12.6, 4, 9.2, 16, 2, 3, w=1.5))
+    g["adpEllipsoids"] = together(oval(12, 12, 10, 5.6, -40),
+        oval(12, 12, 3.2, 5.6, -40, 1.55), stroke(5.6, 4.4, 8.4, 7.7),
+        stroke(15.6, 16.3, 18.4, 19.6), dot(5.6, 4.4, 2), dot(18.4, 19.6, 2))
+    shell = [(12, 3), (20, 7.5), (20, 16.5), (12, 21), (4, 16.5), (4, 7.5)]
+    g["coordinationIvton"] = together(stroke(*[p for xy in [*shell, shell[0]] for p in xy], w=1.7),
+        dot(12, 12, 2.6), *(dot(x, y, 1.95) for x, y in shell))
+
+    # Fitted diffraction peaks and residuals, local component installation.
+    g["gsasRefine"] = together(stroke(2.4, 13.7, 12.5, 13.7),
+        stroke(3.8, 13.7, 3.8, 9), stroke(8, 13.7, 8, 2.5), stroke(12.1, 13.7, 12.1, 10.5),
+        tick(18.7, 7.5), stroke(2.3, 19.4, 6, 19.4, 8, 17.7, 10.5, 21.5, 14, 18, 17, 19.4, 21.7, 19.4))
+    g["components"] = together(stroke(3, 10.5, 3, 17, 12, 21.5, 21, 17, 21, 10.5, 12, 15, 3, 10.5),
+        stroke(3, 10.5, 5.8, 9), stroke(21, 10.5, 18.2, 9), stroke(12, 15, 12, 21.5),
+        stroke(12, 2, 12, 10.2, w=2), stroke(8.6, 6.9, 12, 10.2, 15.4, 6.9, w=2))
     return g
 
 
@@ -417,9 +514,9 @@ def main():
     fb.setupHorizontalMetrics({name: (1200, getattr(g, "xMin", 0)) for name, g in table.items()})
     fb.setupHorizontalHeader(ascent=1000, descent=-200)
     fb.setupNameTable({"familyName": "Crystal Science", "styleName": "Regular",
-                       "uniqueFontIdentifier": "Crystal Science Regular 1.1",
+                       "uniqueFontIdentifier": "Crystal Science Regular 1.2",
                        "fullName": "Crystal Science", "psName": "CrystalScience-Regular",
-                       "version": "Version 1.1", "copyright": "Crystal Data Toolkit contributors"})
+                       "version": "Version 1.2", "copyright": "Crystal Data Toolkit contributors"})
     fb.setupOS2(sTypoAscender=1000, sTypoDescender=-200, usWinAscent=1000,
                 usWinDescent=200, fsType=0)
     fb.setupPost()

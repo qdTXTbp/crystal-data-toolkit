@@ -39,7 +39,8 @@ def measure(asset, options):
 
 def verify_pending(run):
     state = run["state"]
-    node = next((n for n in run["flow"]["spec"]["nodes"] if n["op"] not in state["done"]), None)
+    from .workflow_nodes import pending
+    node = pending(run)
     p = state.get("trend_review")
     if (not node or node["op"] != trend.OP or "quality" not in state["done"]
             or not isinstance(p, dict) or set(p) != {"summary", "warnings", "valid", "total", "digest"}

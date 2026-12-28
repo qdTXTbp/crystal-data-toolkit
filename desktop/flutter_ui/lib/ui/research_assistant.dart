@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'mcp_link.dart' show McpLocalOnly;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api.dart';
@@ -61,7 +62,8 @@ class _AssistantState extends State<ResearchAssistant> {
   final question = TextEditingController();
   final model = TextEditingController();
   int? _channel;
-  List get _channels => widget.asset?['metadata']?['channels'] as List? ?? const [];
+  List get _channels =>
+      widget.asset?['metadata']?['channels'] as List? ?? const [];
   late final String? example = _examples[widget.asset?['kind']];
   late final flow = TextEditingController(text: example);
   @override
@@ -125,41 +127,44 @@ class _AssistantState extends State<ResearchAssistant> {
         final p = await widget.api.postJson(_path, req) as Map;
         if (!mounted) return null;
         setState(() => confirming = true);
-        final yes = await showDialog<bool>(
-            context: context,
-            barrierDismissible: false,
-            builder: (ctx) => AlertDialog(
-                    title: const Text('确认本次发送范围'),
-                    content: SizedBox(
-                        width: 650,
-                        child: SingleChildScrollView(
-                            child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                              Text(provider == 'deepseek'
-                                  ? '将联网发送到 DeepSeek。凭据通过认证头传递。'
-                                  : '将发送到本机 Ollama。请确认所选模型已安装并关闭云端转发。'),
-                              const SizedBox(height: 10),
-                              SelectableText(p['endpoint']),
-                              Text('模型 · ${p['model']}'),
-                              const Divider(),
-                              Text(req['include_metrics'] == true
-                                  ? '本次附加白名单参数和摘要指标。原始数据点、文件名、仪器名称和本地草稿不发送。'
-                                  : '本次不附加参数和摘要指标。原始数据点、文件名、仪器名称和本地草稿不发送。'),
-                              const Text('完整请求正文（UTF-8）'),
-                              SelectableText(p['payload']),
-                              const Divider(),
-                              SelectableText('SHA-256 · ${p['digest']}'),
-                              const Text('仅限这一次，5 分钟有效。取消后不会发给模型。')
-                            ]))),
-                    actions: [
-                      TextButton(
-                          onPressed: () => Navigator.pop(ctx, false),
-                          child: const Text('取消')),
-                      FilledButton(
-                          onPressed: () => Navigator.pop(ctx, true),
-                          child: const Text('确认并发送一次'))
-                    ]));
+        final yes = await McpLocalOnly.push(
+            Navigator.of(context, rootNavigator: true),
+            DialogRoute<bool>(
+                context: context,
+                barrierDismissible: false,
+                builder: (ctx) => AlertDialog(
+                        title: const Text('确认本次发送范围'),
+                        content: SizedBox(
+                            width: 650,
+                            child: SingleChildScrollView(
+                                child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                  Text(provider == 'deepseek'
+                                      ? '将联网发送到 DeepSeek。凭据通过认证头传递。'
+                                      : '将发送到本机 Ollama。请确认所选模型已安装并关闭云端转发。'),
+                                  const SizedBox(height: 10),
+                                  SelectableText(p['endpoint']),
+                                  Text('模型 · ${p['model']}'),
+                                  const Divider(),
+                                  Text(req['include_metrics'] == true
+                                      ? '本次附加白名单参数和摘要指标。原始数据点、文件名、仪器名称和本地草稿不发送。'
+                                      : '本次不附加参数和摘要指标。原始数据点、文件名、仪器名称和本地草稿不发送。'),
+                                  const Text('完整请求正文（UTF-8）'),
+                                  SelectableText(p['payload']),
+                                  const Divider(),
+                                  SelectableText('SHA-256 · ${p['digest']}'),
+                                  const Text('仅限这一次，5 分钟有效。取消后不会发给模型。')
+                                ]))),
+                        actions: [
+                          TextButton(
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: const Text('取消')),
+                          FilledButton(
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: const Text('确认并发送一次'))
+                        ])));
         if (!mounted) return null;
         setState(() => confirming = false);
         if (yes != true) {
@@ -245,15 +250,20 @@ class _AssistantState extends State<ResearchAssistant> {
             isExpanded: true,
             value: _channel ?? -1,
             items: [
-              const DropdownMenuItem(value: -1, child: Text('按输入的通道编号，未指定时用第 1 通道')),
+              const DropdownMenuItem(
+                  value: -1, child: Text('按输入的通道编号，未指定时用第 1 通道')),
               for (final (i, label) in _channels.indexed)
-                DropdownMenuItem(value: i,
-                  child: Text('第 ${i + 1} 通道 · $label', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem(
+                    value: i,
+                    child: Text('第 ${i + 1} 通道 · $label',
+                        overflow: TextOverflow.ellipsis)),
             ],
-            onChanged: busy ? null : (value) => setState(() {
-              _channel = value == -1 ? null : value;
-              reset();
-            }),
+            onChanged: busy
+                ? null
+                : (value) => setState(() {
+                      _channel = value == -1 ? null : value;
+                      reset();
+                    }),
           ),
         const Text('仅识别常用步骤和参数，请核对未识别的要求和默认值。'),
         field(flow, '按顺序输入处理步骤'),
@@ -272,10 +282,12 @@ class _AssistantState extends State<ResearchAssistant> {
         if (data != null) ...[
           if (data!['source'] case final Map source)
             SelectableText([
-              if (source['channel'] is int) '第 ${source["channel"] + 1} 通道 · ${source["label"]}',
+              if (source['channel'] is int)
+                '第 ${source["channel"] + 1} 通道 · ${source["label"]}',
               '原件 SHA-256 · ${source["sha256"]}',
             ].join('\n')),
-          if ((data!['spec']['nodes'] as List).any((n) => n['op'] == 'fit' && n['from'] == 'peaks'))
+          if ((data!['spec']['nodes'] as List)
+              .any((n) => n['op'] == 'fit' && n['from'] == 'peaks'))
             const Text('寻峰后将暂停，请从峰表复核并选择拟合初值。'),
           for (final n in [
             ...data!['spec']['nodes'],

@@ -87,6 +87,10 @@ def _get(path, arg):
     if path == "/api/structure/anim":
         return _named(arg, "旋转图", "gif")
     if path == "/api/structure/panels":
+        if arg.get("preview") == ["1"]:
+            # routes_structure.panels validates the complete preview contract,
+            # renders in memory and cannot reach a destination on this branch.
+            return None
         return _file("多面板", "png")
     if path == "/api/desktop/project/publication" and _value(arg, "preview") != "1":
         return _named(arg, "出版图表", "zip")
@@ -123,6 +127,13 @@ def plan_for(method, path, arg):
         return None
     route = path.removeprefix("/api/desktop/")
     action = arg.get("action")
+    if route == "references":
+        if action == "export":
+            return _file("参考库收藏", "json")
+        if action == "save" and arg.get("format") in ("cif", "json", "csv", "yml"):
+            title = _value(arg, "source") + "-" + _value(arg, "id")
+            return _file(title, arg["format"])
+        return None
     if route == "figures/proof" and action == "choose":
         tag = {"publication": "出版图表", "report": "样品报告", "panels": "多子图", "workflow": "工作流报告"}.get(_value(arg, "kind"))
         if tag:

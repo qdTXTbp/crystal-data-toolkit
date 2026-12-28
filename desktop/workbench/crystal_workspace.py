@@ -306,10 +306,28 @@ def _archive(db, asset, proof, previous, body, params, data, points, view_id, sc
     source = {k: body.get(k) for k in ("project", "asset", "sha256", "result", "output_sha256")}
     summary = scene["summary"]
     data["section"]["studio"] = dict(state=state, revision=REVISION, view_id=view_id, source=source,
-        measurements=extra, params_sha256=_digest(params), units=dict(distance="Å", angle="°", camera="rad"),
+        measurements=extra, units=dict(distance="Å", angle="°", camera="rad"),
         convention="explicit Cartesian images · structurelib.dihedral · 0-based state · 1-based report",
         summary=summary, cell=scene["cell"], cell_corners=scene["cell_corners"])
-    data["summary"] += f" · 三维视图 · {len(extra)} 条保留测量"
+    if state["mode"] != "atoms":
+        from .crystal_studio_render import freeze, frame
+        studio = data["section"]["studio"]
+        frozen = studio["render"] = freeze(scene, state, body.get("viewport"))
+        params.update(viewport=frozen["viewport"], render_revision=frozen["revision"])
+        projected = frame(data)
+        frozen.update(refit=projected["refit"], cropped=projected["cropped"])
+        if frozen["refit"]:
+            data["warnings"].append("当前视野中没有原子。出版图已保持方向并重新居中，归档视角不变。")
+        elif frozen["cropped"]:
+            data["warnings"].append("当前视野裁切了部分原子。若需完整视图，请复位后重新归档。")
+        if state["mode"] != "projection":
+            data["summary"] = data["summary"].replace("法向投影", "切片基准")
+        projection = "透视" if projected["perspective"] else "正交"
+        data["summary"] += f" · 三维视图（{projection}）"
+    else:
+        data["summary"] += " · 原子表"
+    data["section"]["studio"]["params_sha256"] = _digest(params)
+    data["summary"] += f" · {len(extra)} 条保留测量"
     data["warnings"].append("测量使用已选晶胞像的三维笛卡尔坐标。二面角按三维视图有向定义，旧切片工具的符号约定相反。")
     if summary["issues"]:
         data["warnings"].append("请复核结构提示 · " + " / ".join(summary["issues"]))
@@ -348,7 +366,7 @@ def _archive(db, asset, proof, previous, body, params, data, points, view_id, sc
     return db.unpack_result(result)
 
 
-def _restore(record, state, data, points, view_id):
+def _restore(record, state, data, points, view_id, cell):
     if record and record["operation"] == "section":
         section = record["data"]["section"]
         saved = section.get("studio")
@@ -366,7 +384,15 @@ def _restore(record, state, data, points, view_id):
         state.update(mode="slice", picks=[i-1 for i in section["selected"]])
     elif record and record["operation"] == "sites":
         state["mode"] = "atoms"
-    return _settings(state, len(points))
+    elif record and record["operation"] == "crystal_view":
+        from .crystal_views import workspace_pose
+        state["camera"] = workspace_pose(cell, record["data"]["projection"])
+    restored = _settings(state, len(points))
+    # Only a newly opened structure opts in. Explicit draft states and older
+    # archives without this field retain their original projection and hash.
+    if record is None:
+        restored["camera"]["perspective"] = True
+    return restored
 
 
 def handle(db, body):
@@ -375,7 +401,7 @@ def handle(db, body):
     action = body["action"]
     owner = {k: body.get(k) for k in ("project", "asset", "sha256", "result", "output_sha256")}
     allowed = set(owner) | {"action", "options", "request_id", "view_id"}
-    allowed.update({"read": {"state"}, "measure": {"picks"}, "archive": {"state"}}[action])
+    allowed.update({"read": {"state"}, "measure": {"picks"}, "archive": {"state", "viewport"}}[action])
     if body.keys() - allowed:
         raise ValueError("晶体工作区请求中存在无法确认的参数。")
     asset, proof, previous = _source(db, body)
@@ -401,7 +427,7 @@ def handle(db, body):
     if action == "archive":
         return _archive(db, asset, proof, previous, body, params, data, points, view_id, scene)
     state = (_settings(body["state"], len(points)) if "state" in body else
-             _restore(previous if initial else None, {}, data, points, view_id))
+             _restore(previous if initial else None, {}, data, points, view_id, scene["cell"]))
     if state["style"] == "polyhedra" and not scene["polys"]:
         state["style"] = "ballStick"
     saved = [_measure(points, path) for path in state["paths"]]

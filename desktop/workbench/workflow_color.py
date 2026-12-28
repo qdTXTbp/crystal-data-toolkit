@@ -40,7 +40,8 @@ def prepare(run, meta, options, revision, *, archived=False):
 def verify_pending(run, meta):
     state = run["state"]
     review = state["color_review"]
-    node = next((n for n in run["flow"]["spec"]["nodes"] if n["op"] not in state["done"]), None)
+    from .workflow_nodes import pending
+    node = pending(run)
     if (not isinstance(review, dict) or not node or node["op"] != cie.OP or
             state.get("peak_review") or state.get("error") or
             type(review.get("revision")) is not int or not 1 <= review["revision"] < run["revision"] or

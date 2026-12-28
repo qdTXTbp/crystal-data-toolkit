@@ -6,6 +6,7 @@ from uuid import uuid4
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from . import analysis, batches, batch_summary, workflows as wf
+from . import research, workflow_nodes as ids
 from .store import input_record, now, pack
 from .report_nodes import config as settings
 
@@ -14,6 +15,7 @@ LABELS = {"series_trend":"序列特征窗趋势","colorimetry":"CIE 透射色度
           "preprocess":"预处理","peaks":"寻峰","fit":"峰型拟合","cell":"晶胞参数","sites":"分数坐标及占位",
           "simulate":"模拟衍射","gem":"宝石观察","sheet_table":"派生三线表",
           "sheet_plot":"数据表联动图","sheet_grid":"网格制图","paper_table":"论文三线表"}
+LABELS.update({key:research.LABELS[key] for key in research.TEMPLATES})
 
 
 
@@ -38,7 +40,7 @@ def conditions(meta):
     return " · ".join(entries)
 
 
-def describe(asset, flow, reference=None, *, archived=False):
+def describe(asset, flow, reference=None, *, archived=False, db=None):
     """Compare the actual imported columns, never the file name or display curve."""
     meta=json.loads(asset["metadata"])
     spec=flow["spec"]
@@ -56,13 +58,30 @@ def describe(asset, flow, reference=None, *, archived=False):
     if kind=="table":
         sheet=meta.get("sheet")
         if not sheet:
-            reason="请先保存派生表版本"
+            try:
+                headings=ids.stored_headings(db,asset,meta)
+                ids.check_raw(spec,headings)
+                if not headings or not all(headings) or len(set(headings))!=len(headings):
+                    raise ValueError("普通原表需要唯一且非空的表头。")
+                schema=dict(raw=True,headings=headings)
+                if reference and reference.get("sheet")!=schema:
+                    reason="原表列名、顺序或表类型不同"
+            except ValueError as exc:
+                reason=reason or str(exc)
         else:
             cols=sheet["columns"]
             schema=dict(header=sheet["header"],columns=[
                 {k:c.get(k) for k in ("role","unit","formula","live","uncertainty")} for c in cols])
             if sheet["header"] and meta.get("rows"):
                 schema["headings"]=meta["rows"][0]
+            if ids.has_table_methods(spec):
+                try:
+                    headings=ids.stored_headings(db,asset,meta)
+                    ids.check_columns(spec,headings)
+                    if sheet["header"]:
+                        schema["headings"]=headings
+                except ValueError as exc:
+                    reason=reason or str(exc)
             if reference and reference.get("sheet")!=schema:
                 reason="派生表列角色、单位、表头、公式或不确定度规则不同"
     if not reason and kind in analysis.AXIS:
@@ -173,7 +192,7 @@ def teaching(db,project):
 def catalog(db,body):
     flow=wf.spec_for(db,body["template"])
     anchor=metadata(db,body["project"],body["asset"])
-    first,ref=describe(anchor,flow)
+    first,ref=describe(anchor,flow,db=db)
     if first["reason"]:
         raise ValueError(first["reason"])
     items=[_review(anchor,first,flow)]
@@ -182,7 +201,7 @@ def catalog(db,body):
             AND EXISTS(SELECT 1 FROM tutorials WHERE project=a.project)=?
             ORDER BY a.project=? DESC,p.name,a.rowid""",(anchor["kind"],anchor["id"],
                 teaching(db,anchor["project"]),anchor["project"])):
-        items.append(_review(row,describe(row,flow,ref)[0],flow))
+        items.append(_review(row,describe(row,flow,ref,db=db)[0],flow))
     return dict(items=items,review="source-v1",template=flow["id"])
 
 
@@ -214,7 +233,7 @@ def create(store,db,body):
             raise ValueError("请将教学样品和研究样品分开处理。")
         row=metadata(db,item["project"],item["asset"])
         seen.add(row["id"])
-        info,signature=describe(row,flow,ref)
+        info,signature=describe(row,flow,ref,db=db)
         if "review" in body or "review" in item:
             if body.get("review")!="source-v1" or item.get("review")!=_review(row,info,flow)["review"]:
                 raise ValueError(f"第 {i+1} 项在核对后已变化，请刷新并重新确认清单。")
@@ -222,7 +241,7 @@ def create(store,db,body):
             raise ValueError(f"第 {i+1} 项 · "+info["reason"])
         ref=ref or signature
         asset=store.asset(row["project"],row["id"])
-        state=wf.initial_state(asset,group=group)
+        state=wf.initial_state(asset,spec=flow["spec"],group=group)
         key=uuid4().hex
         db.execute("INSERT INTO workflow_runs VALUES(?,?,?,?,?,?,?)",
                    (key,row["project"],row["id"],flow["id"],1,now(),pack(state)))
@@ -262,7 +281,7 @@ def member(db,group,key):
 def overview(db,group,run,ref=None):
     row=metadata(db,run["project"],run["asset"])
     # Recovery verifies identity and template shape. New calculations recheck signal units.
-    item,signature=describe(row,group["flow"],ref,archived=True)
+    item,signature=describe(row,group["flow"],ref,archived=True,db=db)
     state=run["state"]
     if item["reason"] or row["sha256"]!=state["sha256"]:
         raise ValueError("多样品原件已变化，请重新核对。")
@@ -272,6 +291,7 @@ def overview(db,group,run,ref=None):
     if error:
         status="failed"
     elif (state.get("color_review") or state.get("peak_review") or state.get("trend_review")
+          or state.get("research_review")
           or done.get("quality",{}).get("warnings") and not state.get("reviewed")):
         status="review"
     else:
@@ -286,6 +306,9 @@ def overview(db,group,run,ref=None):
         item["trend_review"]={k:v for k,v in state["trend_review"].items() if k!="digest"}
     if state.get("peak_review"):
         item["needs_peaks"]=True
+    if "research_review" in state:
+        from .workflow_conditions import verify_pending
+        item["research_review"]=verify_pending(run)
     if "color_review" in state:
         from .workflow_color import verify_pending
         verify_pending(run,json.loads(row["metadata"]))
@@ -366,13 +389,13 @@ def replace_failed(store,db,group,body):
             or run["revision"]!=body["revision"]):
         raise ValueError("只能替换当前版本的失败项。")
     old=metadata(db,run["project"],run["asset"])
-    _,ref=describe(old,group["flow"])
+    _,ref=describe(old,group["flow"],db=db)
     candidates=[]
     used={v["asset"] for v in status(db,group)["items"]}
     for key, in db.execute("SELECT id FROM assets WHERE project=? AND kind=? ORDER BY rowid DESC",
                            (run["project"],old["kind"])):
         if key not in used:
-            item,_=describe(metadata(db,run["project"],key),group["flow"],ref)
+            item,_=describe(metadata(db,run["project"],key),group["flow"],ref,db=db)
             if not item["reason"]:
                 candidates.append(item)
     if body["action"]=="alternatives":
@@ -383,7 +406,7 @@ def replace_failed(store,db,group,body):
     key=uuid4().hex
     history=run["state"].get("replaced",[])+[dict(run=run["id"],asset=run["asset"],name=old["name"],
         sha256=run["state"]["sha256"],error=run["state"]["error"])]
-    state=wf.initial_state(asset,group=group["id"],replaced=history)
+    state=wf.initial_state(asset,spec=group["flow"]["spec"],group=group["id"],replaced=history)
     run["state"]["retired"]=True
     wf.commit(db,run)
     db.execute("INSERT INTO workflow_runs VALUES(?,?,?,?,?,?,?)",
@@ -407,6 +430,8 @@ def advance(store,group,run,body):
                       peak_selection=body.get("peak_selection"),
                       color_confirmation=body.get("color_confirmation"),
                       trend_confirmation=body.get("trend_confirmation"),
+                      research_confirmation=body.get("research_confirmation"),
+                      **({"node":body["node"]} if "node" in body else {}),
                       action="review" if action=="review" else "step"),group=group["id"])
     with store.connect() as db:
         return overview(db,group,updated)[0]
@@ -500,7 +525,7 @@ def result_for(store,group,item,op):
     if (trace["inputs"][0]["sha256"]!=input_record(asset)["sha256"] or
             trace["output_sha256"]!=sha256(pack(result["data"]).encode()).hexdigest() or
             (not group.get("single") and trace["workflow"]["template"]!=group["template"])
-            or trace["workflow"]["run"]!=item["run"]):
+            or trace["workflow"]["run"]!=item["run"] or trace["workflow"]["node"]!=op):
         raise ValueError("原件、模板或结果校验失败。")
     return result
 
@@ -523,7 +548,7 @@ def summarize(store,group,config,progress=None):
         if item["status"]!="done":
             row["统计"]="未完成"
             continue
-        result=result_for(store,group,item,op)
+        result=result_for(store,group,item,config.get("node_id",op))
         count+=1
         data=result["data"]
         proof=result["params"]["provenance"]
@@ -556,7 +581,7 @@ def summarize(store,group,config,progress=None):
         elif op=="cell":
             row.update(data["rows"][0])
             row["统计"]="待复核" if item["warnings"] else "计入"
-        elif op in ("sheet_table","sheet_grid","sheet_plot","paper_table"):
+        elif op in ("sheet_table","sheet_grid","sheet_plot","paper_table") or op in research.TEMPLATES:
             row["记录行数"]=len(data["rows"])
             row["统计"]="仅列示，不跨表汇总读数"
         elif op=="gem":
@@ -608,7 +633,7 @@ def resolve_plate(store,group,plate,progress):
                     result=record["id"],version=proof["version"],input_sha256=item["sha256"],
                     output_sha256=proof["output_sha256"],
                     method=workflow_reports.effective_method(record,shared_axes=plate.get("linked",{})))
-        if op=="colorimetry":
+        if ids.operation(op)=="colorimetry":
             source["colorimetry"]=workflow_reports.cie_fields(record)
         sources.append(source)
         records.append(record)
@@ -725,7 +750,7 @@ def report(store,group,body,folder,progress=None,*,before_commit=None):
                     continue
                 if progress:
                     progress(f"生成第 {i} 份图表",done)
-                result=result_for(store,group,item,config["operation"])
+                result=result_for(store,group,item,config.get("node_id",config["operation"]))
                 if config["kind"] in ("supplement","experiment") or config["operation"] in ("absorption_bands","series_trend","sites"):
                     detail_tables.extend(workflow_reports.details(result,i))
                 style = config["style"]

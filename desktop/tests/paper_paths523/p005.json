@@ -1,0 +1,19 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","钻石磷光练习"]},
+  {"action":["tap","新建样品"],"pumps":30,"expect":"普通表格"},
+  {"action":["tap","普通表格"],"files":["钻石磷光.csv"],"pumps":24,"expect":"首条记录是表头"},
+  {"action":["tap","首条记录是表头"]},
+  {"action":["tap","按此定义导入"],"pumps":22,"expect":"制图与制表"},
+  {"action":["tap","制图与制表"],"expect":"科研图表"},
+  {"action":["tap","科研图表"],"expect":"分类频数与钻石磷光"},
+  {"action":["tap","分类频数与钻石磷光"],"pumps":23,"expect":"表 · 5"},
+  {"action":["tap","表 · 5"],"expect":"无色"},
+  {"action":["tap","图"],"expect":"归档后可排版导出"},
+  {"action":["tap","归档"],"pumps":24,"expect":"出版排版"},
+  {"action":["tap","出版排版"],"pumps":26,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"cancelSave":true,"pumps":10,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":12,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":46,"expect":"图表包已保存到"}
+]

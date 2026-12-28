@@ -207,6 +207,14 @@ def pick(_q):
     elif kind == "dir":
         title = "选择数据包 / 目录"
         ftypes = [("所有文件", "*.*")]
+    elif kind == "project_auto":
+        from workbench import analysis, import_advisor
+        title = "选择数据文件 · 自动识别"
+        formats = (analysis.TEXT | analysis.SPECTRUM | analysis.STRUCTURE |
+                   analysis.gsas_std.SUFFIXES | analysis.opus.SUFFIXES | set(import_advisor.PHOTOS))
+        ftypes = [("科研数据与照片", " ".join("*" + s for s in sorted(formats))),
+                  ("Bruker OPUS · 含数字扩展名", "*.opus *.0 *.1 *.0000 *.? *.?? *.??? *.???? *.????? *.??????"),
+                  ("所有文件", "*.*")]
     elif kind == "project_table":
         from workbench import analysis
         title = "选择普通表格"

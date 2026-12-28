@@ -1,0 +1,19 @@
+// A synthetic 1600 × 800 PNG with two rectangles, replacing server pixels
+// only inside interaction tests. The Python round-trip checks real A/B render.
+const reviewHash =
+    '979f92a3fc4ceae465e66153787b3f6dda100276b333ad965f1b97eaf92d9b6f';
+const _png =
+    'iVBORw0KGgoAAAANSUhEUgAABkAAAAMgAQAAAABTu5P3AAACs0lEQVR42u3ZMQrAIBAEwDMIlsn/f5ku3fmDBEEwyGwrKMPabcnYI0eAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIBMS305u6+Bi9qjERAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEJAwva3I0LIXXxufrwUCAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgLyz9R1T5+pERAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEJB9ICU1AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIyLR01XA1RzqIoogAAAABJRU5ErkJggg==';
+
+Map<String, dynamic> panelReply(Uri uri, {bool mismatch = false}) {
+  final q = uri.queryParameters;
+  return {
+    if (q['preview'] == '1') 'png': _png else 'path': 'fixture.png',
+    'centre': mismatch ? 0 : int.parse(q['centre']!),
+    'element': q['element'],
+    'panels': 2,
+    'width': 1600,
+    'height': 800,
+    'review_sha256': reviewHash,
+  };
+}

@@ -122,6 +122,7 @@ import core.i18n as _core_i18n
 
 import base64
 import colorsys
+import csv
 import json
 import math
 import os
@@ -138,6 +139,8 @@ import urllib.parse
 import urllib.request
 import zipfile
 from collections import deque
+from contextlib import ExitStack
+from io import StringIO
 
 # 结构文件导入通道（CIF 识别 / 目录批量 / 下载目录扫描）。纯标准库；
 # 万一缺失，结构相关功能整体禁用，主程序照常运行。
@@ -4175,20 +4178,83 @@ def rruff_import_zip(src, key=None, progress=None):
     return safe, len(rows)
 
 
+_RRUFF_INDEX_BAD = re.compile(r"[\x00-\x08\x0a-\x1f\x7f-\x9f\u2028\u2029]")
+_RRUFF_INDEX_ERROR = "RRUFF 索引无效或与数据包不符。请在「参考库」选择「重建索引」。"
+_RRUFF_INDEX_LIMIT = 512 * 1024  # includes a quoted ZIP path, its stem and the header
+
+
+def _check_rruff_row(row):
+    # A wavelength, ID or type may be missing. A record must still have a
+    # searchable name or ID, an exact member path and only one physical line.
+    if (not isinstance(row, (tuple, list)) or len(row) != 5
+            or any(not isinstance(v, str) or _RRUFF_INDEX_BAD.search(v) for v in row)
+            or not (row[0].strip() or row[1].strip()) or not row[4].strip()):
+        raise ValueError(_RRUFF_INDEX_ERROR)
+
+
+def rruff_index_line(row):
+    """Preserve ordinary legacy rows, including commas in the last field."""
+    _check_rruff_row(row)
+    if any("," in v or '"' in v for v in row[:4]) or '"' in row[4]:
+        # All five fields quoted is the marker. A legacy filename alone may
+        # contain multiple commas, so blindly using csv.reader loses its tail.
+        buffer = StringIO()
+        csv.writer(buffer, quoting=csv.QUOTE_ALL, lineterminator="\n").writerow(row)
+        return buffer.getvalue()
+    return ",".join(row) + "\n"
+
+
+def _quoted_rruff_row(line):
+    return line.startswith('"') and '","' in line
+
+
+def rruff_index_row(line):
+    if not isinstance(line, str) or len(line) > _RRUFF_INDEX_LIMIT:
+        raise ValueError(_RRUFF_INDEX_ERROR)
+    line = line.removesuffix("\n").removesuffix("\r")
+    if _quoted_rruff_row(line):
+        try:
+            row = next(csv.reader([line], strict=True))
+        except csv.Error:
+            raise ValueError(_RRUFF_INDEX_ERROR) from None
+        if rruff_index_line(row).removesuffix("\n") != line:
+            raise ValueError(_RRUFF_INDEX_ERROR)
+    else:
+        row = line.split(",", 4)
+        _check_rruff_row(row)
+    return row
+
+
+def rruff_index_rows(stream, archive=None, *, companion=None):
+    """Check ambiguous pre-upgrade rows against the ZIP directory, never guess."""
+    with ExitStack() as stack:
+        while line := stream.readline(_RRUFF_INDEX_LIMIT + 1):
+            row = rruff_index_row(line)
+            if "," in row[4] and not _quoted_rruff_row(line):
+                # In an unescaped index, a comma in metadata would have moved
+                # part of a field into the path. Do not silently pair another ID.
+                if archive is None and companion is not None:
+                    try:
+                        archive = stack.enter_context(zipfile.ZipFile(companion))
+                    except FileNotFoundError:
+                        companion = None  # A standalone legacy index is still readable.
+                    except (OSError, zipfile.BadZipFile, UnicodeError):
+                        raise ValueError(_RRUFF_INDEX_ERROR) from None
+                if archive is not None:
+                    try:
+                        archive.getinfo(row[4])
+                    except KeyError:
+                        raise ValueError(_RRUFF_INDEX_ERROR) from None
+            yield row
+
+
 def _read_index(key):
-    path = rruff_index_path(key)
+    path = os.fsdecode(rruff_index_path(key))
     if not os.path.exists(path):
         return None
-    rows = []
+    companion = path.removesuffix(".index.csv") + ".zip" if path.endswith(".index.csv") else None
     with open(path, "r", encoding="utf-8-sig", newline="") as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if not line:
-                continue
-            parts = line.split(",")
-            if len(parts) >= 5:
-                rows.append([parts[0], parts[1], parts[2], parts[3], ",".join(parts[4:])])
-    return rows
+        return list(rruff_index_rows(f, companion=companion))
 
 
 def _parse_rruff_headers(text):
@@ -4255,10 +4321,36 @@ def rruff_index(key, progress=None, rebuild=False):
     if not os.path.exists(path):
         raise JwsError(T("尚未下载数据包：%s") % key)
     rows = rruff_archive_rows(path, progress)
+    # Validate all fields before opening a previous index for replacement.
+    for row in rows:
+        _check_rruff_row(row)
     with open(rruff_index_path(key), "w", encoding="utf-8-sig", newline="") as f:
         for row in rows:
-            f.write(",".join(row) + "\n")
+            f.write(rruff_index_line(row))
     return rows
+
+
+RRUFF_TEXT_SUFFIXES = (".txt", ".jdx", ".dx", ".csv", ".xy", ".dat")
+RRUFF_HEADER_BYTES = 2000
+
+
+def rruff_archive_row(name, head):
+    """Build the legacy five columns from a member name and its first bytes."""
+    if not name.lower().endswith(RRUFF_TEXT_SUFFIXES):
+        mineral, rid, dtype, extra = _parse_rruff_name(name)
+        if not mineral:
+            return None
+        return [mineral, rid, "", ("%s/%s" % (dtype, extra)).strip("/"), name]
+    meta = _parse_rruff_headers(head[:RRUFF_HEADER_BYTES].decode("utf-8", "ignore"))
+    mineral = meta.get("NAMES", "")
+    rid = meta.get("RRUFFID", "")
+    ftype = meta.get("FILETYPE", "")
+    if not mineral or not rid:
+        pm, pr, pd_, pe = _parse_rruff_name(name)
+        mineral = mineral or pm
+        rid = rid or pr
+        ftype = ftype or (pd_ + "/" + pe).strip("/")
+    return [mineral, rid, _rruff_wavelength(meta), ftype, name]
 
 
 def rruff_archive_rows(path, progress=None):
@@ -4266,31 +4358,21 @@ def rruff_archive_rows(path, progress=None):
     with zipfile.ZipFile(path) as z:
         names = sorted(n for n in z.namelist() if not n.endswith("/"))
         for i, name in enumerate(names):
+            if i and names[i - 1] == name:
+                raise ValueError("Duplicate ZIP member path." if ui_lang() == "en"
+                                 else "数据包内存在同路径重名条目。")
             if progress:
                 progress(i, len(names))
-            low = name.lower()
-            if low.endswith((".txt", ".jdx", ".dx", ".csv", ".xy", ".dat")):
+            head = b""
+            if name.lower().endswith(RRUFF_TEXT_SUFFIXES):
                 try:
                     with z.open(name) as fh:
-                        head = fh.read(2000).decode("utf-8", "ignore")
+                        head = fh.read(RRUFF_HEADER_BYTES)
                 except Exception:
                     continue
-                meta = _parse_rruff_headers(head)
-                mineral = meta.get("NAMES", "")
-                rid = meta.get("RRUFFID", "")
-                ftype = meta.get("FILETYPE", "")
-                wave = _rruff_wavelength(meta)
-                if not mineral or not rid:
-                    pm, pr, pd_, pe = _parse_rruff_name(name)
-                    mineral = mineral or pm
-                    rid = rid or pr
-                    ftype = ftype or (pd_ + "/" + pe).strip("/")
-                rows.append([mineral, rid, wave, ftype, name])
-            else:
-                mineral, rid, dtype, extra = _parse_rruff_name(name)
-                if not mineral:
-                    continue
-                rows.append([mineral, rid, "", ("%s/%s" % (dtype, extra)).strip("/"), name])
+            row = rruff_archive_row(name, head)
+            if row is not None:
+                rows.append(row)
     return rows
 
 
@@ -16415,7 +16497,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.2.2"
+_MANUAL_VERSION = "5.2.3"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION

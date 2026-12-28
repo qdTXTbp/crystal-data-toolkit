@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:crystal_ui/ui/crystal_window.dart';
 import 'package:crystal_ui/ui/crystal_sync.dart';
 import 'package:flutter/material.dart';
@@ -164,6 +165,24 @@ void main() {
     await t.tap(find.text('适配全部'));
     await t.pumpAndSettle();
     expect(motions.last['zoom'], isNot(1));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('English child forwards wheel zoom without altering parent orientation', (t) async {
+    final motions = <Map>[];
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: CrystalSync(
+        data: sample(1), english: true,
+        remoteCamera: const CrystalPose(yaw: 43, pitch: 24, roll: -19).json,
+        onMotion: motions.add, onClose: () {}))));
+    await t.pumpAndSettle();
+    expect(find.text('Fit all'), findsOneWidget);
+    expect(find.text('Close'), findsOneWidget);
+    expect(find.textContaining('Unit cell'), findsOneWidget);
+    await t.sendEventToBinding(PointerScrollEvent(
+        position: t.getCenter(find.byKey(const ValueKey('orbit-0'))),
+        scrollDelta: const Offset(0,-120)));
+    await t.pumpAndSettle();
+    expect(motions.single, {'yaw': 43, 'pitch': 24, 'roll': -19, 'zoom': 1.12});
     expect(t.takeException(), isNull);
   });
 }

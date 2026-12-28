@@ -42,6 +42,70 @@ class BatchDestination(unittest.TestCase):
         self.assertEqual(initial["out"], status["out"])
         return Path(status["out"]), status["results"]
 
+    def test_stop_completes_active_file_only_and_repeated_stop_is_idempotent(self):
+        first, second = self.sample("one.csv", 2), self.sample("two.csv", 4)
+        original = self.batch._export_any
+        notices = []
+
+        def stop_now(*args, **kwargs):
+            notices.extend([self.batch.batch_cancel({}), self.batch.batch_cancel({})])
+            return original(*args, **kwargs)
+
+        with patch.object(self.batch, "_export_any", side_effect=stop_now):
+            folder, rows = self.run_batch([first, second], self.root)
+        self.assertEqual(len(notices), 2)
+        self.assertTrue(notices[0]["running"] and notices[0]["cancel"])
+        self.assertEqual(notices[0]["current"], first.name)
+        self.assertEqual(notices[0]["log"], notices[1]["log"])
+        self.assertEqual([r["path"] for r in rows], [str(first)])
+        self.assertTrue((folder/first.name).is_file())
+        self.assertFalse((folder/second.name).exists())
+        state = self.batch.batch_status({})
+        self.assertTrue(state["cancel"])
+        self.assertIn("未处理 1 份", state["log"][-1])
+        more, rows = self.run_batch([second], self.root)
+        self.assertNotEqual(more, folder)
+        self.assertTrue(rows[0]["ok"])
+        self.assertFalse(self.batch.batch_status({})["cancel"])
+
+    def test_stop_during_last_file_reports_completion_and_counts_failures(self):
+        source = self.sample("末项.csv", 3)
+        original = self.batch._export_any
+        for fail in (False, True):
+            notices = []
+
+            def stop_last(*args, **kwargs):
+                notices.append(self.batch.batch_cancel({}))
+                if fail:
+                    raise ValueError("合成失败")
+                return original(*args, **kwargs)
+
+            with self.subTest(fail=fail), patch.object(self.batch, "_export_any", side_effect=stop_last):
+                folder, rows = self.run_batch([source], self.root)
+                self.assertIn("最后一份", notices[0]["log"][-1])
+                self.assertTrue(notices[0]["cancel"])
+                final = self.batch.batch_cancel({})
+                self.assertFalse(final["cancel"] or final["running"])
+                self.assertEqual((final["done"], final["failed"]), (int(not fail), int(fail)))
+                self.assertIn("批次已完成", final["log"][-1])
+                self.assertEqual(rows[0]["ok"], not fail)
+                self.assertEqual((folder/source.name).exists(), not fail)
+
+    def test_stop_before_first_file_never_calls_exporter(self):
+        worker = self.batch._worker
+
+        def stop_first(*args):
+            self.batch.batch_cancel({})
+            worker(*args)
+
+        with patch.object(self.batch, "_worker", side_effect=stop_first), \
+             patch.object(self.batch, "_export_any") as exporter:
+            folder, rows = self.run_batch([self.sample("waiting.csv", 1)], self.root)
+        exporter.assert_not_called()
+        self.assertEqual(rows, [])
+        self.assertFalse(list(folder.iterdir()))
+        self.assertTrue(self.batch.batch_status({})["cancel"])
+
     def test_same_source_folder_ignores_body_and_never_reuses_batch(self):
         file = self.sample("石英.csv", 20)
         ignored = self.root / "not-selected"

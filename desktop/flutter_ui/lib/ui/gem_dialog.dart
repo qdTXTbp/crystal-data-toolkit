@@ -9,6 +9,7 @@ const _gemLabels = {
   '折射率与密度': 'Refractive index and relative density',
   '肉眼与显微观察': 'Visual and microscopic observations',
   '观察者': 'Observer',
+  '样品编号': 'Specimen ID',
   '测点': 'Point',
   '测次': 'Run',
   '测量方向': 'Direction',
@@ -272,7 +273,7 @@ class _GemDialogState extends State<GemDialog> {
                     Text(t('未知项留空。双折射率仅记录实测值，折射率上下限不会自动相减。',
                         'Leave unknowns blank. Enter measured birefringence separately.')),
                     for (final group in const {
-                      '测量信息': ['观察者', '测点', '测次', '测量方向', '处理状态'],
+                      '测量信息': ['样品编号', '观察者', '测点', '测次', '测量方向', '处理状态'],
                       '折射率与密度': [
                         '折射率下限',
                         '折射率上限',
@@ -301,9 +302,12 @@ class _GemDialogState extends State<GemDialog> {
                           SizedBox(
                               width: 208,
                               child: TextFormField(
+                                key: ValueKey('gem-observation-$label'),
                                 enabled: !busy,
+                                maxLength: label == '样品编号' ? 32 : null,
                                 decoration: InputDecoration(
                                     labelText: gemLabel(label, widget.english),
+                                    counterText: '',
                                     border: const OutlineInputBorder(),
                                     isDense: true),
                                 onChanged: (v) => setState(() {

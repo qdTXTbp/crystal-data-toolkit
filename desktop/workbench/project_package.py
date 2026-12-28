@@ -82,6 +82,8 @@ def rows(db,table,all_data):
         # Follow their recorded origin only within the selected run and asset.
         "workflow_templates":"""id IN (SELECT template FROM workflow_runs WHERE project IN chosen)
             OR id IN (SELECT template FROM workflow_groups WHERE project IN chosen)
+            OR id IN (SELECT json_extract(f.value,'$.template') FROM workflow_runs w,
+                      json_each(w.state,'$.failures') f WHERE w.project IN chosen)
             OR id IN (SELECT json_extract(r.params,'$.provenance.workflow.template')
                       FROM results r JOIN workflow_runs w
                         ON w.id=json_extract(r.params,'$.provenance.workflow.run')

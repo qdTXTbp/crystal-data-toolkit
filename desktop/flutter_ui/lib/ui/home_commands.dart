@@ -1,7 +1,7 @@
 part of '../main.dart';
 
 extension _HomeCommands on _HomePageState {
-  Future<void> _handleDrop(Object? packet) async {
+  Future<void> _handleDrop(Object? packet, {String? expectedSha256}) async {
     if (!mounted ||
         !_apiReady ||
         _setupOpen ||
@@ -48,7 +48,7 @@ extension _HomeCommands on _HomePageState {
           ModalRoute.isCurrentOf(context) != true) return;
       if (!_research) await _showProjects();
       if (mounted && _library.currentState == library)
-        await library.reviewDrop(paths);
+        await library.reviewDrop(paths, expectedSha256: expectedSha256);
     } catch (e) {
       if (mounted) _notify('$e');
     } finally {
@@ -105,6 +105,27 @@ extension _HomeCommands on _HomePageState {
         return _learning();
       case 'manual':
         return showManual();
+      case 'reference.explore':
+        final next = await showReferenceDesk(context, api, english: _studio.en);
+        if (!mounted || next == null) return;
+        if (next.file != null) {
+          return _handleDrop({'paths': [next.file!], 'count': 1},
+              expectedSha256: next.sha256!);
+        }
+        if (next.command == 'import') {
+          await _showProjects();
+          if (mounted) _importCurrent();
+          return;
+        }
+        if (next.command == 'library' && next.term != null) {
+          _rruffCtrl.text = next.term!;
+        }
+        if (next.command != null) return _dispatch(next.command!);
+        return;
+      case 'mcp':
+        return showMcpAccess(context, _mcp, english:_studio.en);
+      case 'components':
+        return showProfessionalComponents(context, api, english: _studio.en);
       case 'setup':
         return _setup();
       case 'terms':
@@ -301,12 +322,22 @@ extension _HomeCommands on _HomePageState {
   Widget _headerActions() {
     return ListenableBuilder(
         listenable: Listenable.merge(
-            [_studio, _studioSignal, if (_editors != null) _editors!]),
+            [_studio, _studioSignal, _mcp, if (_editors != null) _editors!]),
         builder: (context, _) {
           final width = MediaQuery.sizeOf(context).width;
           final input = _commandContext();
           final windows = _editors?.titles ?? const <ToolWindowKey, String>{};
           return Row(mainAxisSize: MainAxisSize.min, children: [
+            if (_mcp.enabled)
+              IconButton(
+                key:const Key('mcp-active'),
+                tooltip:_mcp.waiting?_studio.tr('AI 请求连接 · 请核对配对码','AI pairing requested'):
+                  _mcp.connected?_studio.tr('AI 已连接 · 点击管理或断开','AI connected · Manage or disconnect'):
+                  _studio.tr('AI 接入 · 等待连接','AI access · Listening'),
+                icon:Badge(isLabelVisible:_mcp.waiting || _mcp.connected,
+                  backgroundColor:_mcp.connected?tok.accent:Colors.orange,
+                  child: Icon(commandIcon('mcp'))),
+                onPressed:()=>showMcpAccess(context,_mcp,english:_studio.en)),
             if (width >= 785 && _research) ...[
               if (width >= 1160 && _library.currentState?.sampleTitle != null)
                 ConstrainedBox(
@@ -369,7 +400,13 @@ extension _HomeCommands on _HomePageState {
     }
 
     final tools = switch (tab) {
-      1 => ['crystal', 'quick.xrd', 'quick.figure', 'quick.export.cif'],
+      1 => [
+          'crystal',
+          if (!xrdView && !cmpView && _geom3?.isEmpty == false) 'quick.snapshot',
+          'quick.xrd',
+          'quick.figure',
+          'quick.export.cif',
+        ],
       2 when _compositionView => ['quick.workbench', 'quick.export.png', 'quick.export.svg', 'quick.export.pdf'],
       2 => ['quick.workbench', 'quick.export.svg', 'quick.export.pdf'],
       3 => ['rruff', 'rod'],

@@ -259,7 +259,7 @@ def run_interactive(method, path, handler, arg):
         raise ValueError("选择保存位置期间光谱已更改，请重新导出。")
     with destination(chosen, plan.folder):
         if not path.startswith("/api/desktop/") or path in (
-                "/api/desktop/learning", "/api/desktop/project/issues", "/api/desktop/figures/proof",
+                "/api/desktop/learning", "/api/desktop/references", "/api/desktop/project/issues", "/api/desktop/figures/proof",
                 "/api/desktop/project/protection", "/api/desktop/project/archive"):
             return handler(arg)
         if ((path == "/api/desktop/workflows/groups" and arg.get("action") == "export_start")

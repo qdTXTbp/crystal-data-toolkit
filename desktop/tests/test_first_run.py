@@ -162,7 +162,7 @@ class FirstRun(TestCase):
         root = Path(__file__).resolve().parents[1]
         self.assertEqual(page,(root/"docs/科研算法说明.html").read_text("utf8"))
         self.assertEqual(algorithm_guide.markdown(),(root/"docs/科研算法说明.md").read_text("utf8"))
-        self.assertEqual(page.count("<section "), 13)
+        self.assertEqual(page.count("<section "), 19)
         self.assertIn("PLS1 分组验证与跨项目重建", page)
         for i,(title,modules,tests,notes,check) in enumerate(algorithm_guide.SECTIONS,1):
             self.assertIn(f'href="#m{i}"',page)
@@ -211,7 +211,7 @@ class FirstRun(TestCase):
     def test_upgrade_study_materials_is_local_and_non_destructive(self):
         from workbench import practice_files
         study=self.root/"学习资料"
-        prior=study/"合成练习-v50-4"
+        prior=study/"合成练习-v50-5"
         prior.mkdir(parents=True)
         (prior/"笔记.txt").write_bytes(b"my notes")
         old=study/"使用说明书与实操课程-v50-32.html"
@@ -234,7 +234,9 @@ class FirstRun(TestCase):
         samples=next(r for r in self.act("catalog")["items"] if r["key"]=="samples")
         self.assertEqual(samples["state"],"ready")
         self.assertEqual(samples["examples_count"],len(practice_files.FILES))
+        self.assertNotEqual(Path(samples["path"]), prior)
         target=Path(samples["path"])/"示例工程"
+        self.assertTrue((target/"科研制图"/"钻石磷光.csv").is_file())
         for name in practice_files.FILES:
             self.assertEqual((target/name).read_bytes(),(practice_files.source_root()/name).read_bytes())
         index=(target/"练习索引.txt").read_text("utf-8-sig")
@@ -250,6 +252,40 @@ class FirstRun(TestCase):
             self.act("install",keys=["samples"],confirm=True)
             self.assertEqual(self.wait()["failed"][0]["key"],"samples")
         self.assertFalse(wizard.targets(self.root)["samples"][0].exists())
+
+    def test_local_zip_cannot_use_unconfirmed_remote_or_redirected_paths(self):
+        params = dict(keys=[self.key],online=False,confirm=True)
+        filename = wizard.package_name(self.key)
+        local = self.root / filename
+        local.write_bytes(archive())
+        with patch.object(wizard,"_local_drive",side_effect=AssertionError("drive was probed")):
+            with self.assertRaises(ValueError):
+                self.act("install",keys=[self.key],confirm=False,local={self.key:str(local)})
+            for name in ("\\\\server\\share\\", "//server/share/", "\\\\?\\UNC\\server\\share\\",
+                         "\\\\.\\C:\\", "C:\\stage\\..\\", "C:\\stream:content\\"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    self.act("install",local={self.key:name+filename},**params)
+        with patch.object(wizard,"_local_drive",return_value=False), \
+                patch.object(wizard,"_plain",side_effect=AssertionError("mapped disk was probed")):
+            with self.assertRaises(ValueError):
+                self.act("install", local={self.key:str(local)}, **params)
+        with patch.object(wizard, "_plain", return_value=False), self.assertRaises(ValueError):
+            self.act("install", local={self.key:str(local)}, **params)
+        self.fetch.assert_not_called()
+
+    def test_local_zip_changed_after_confirm_fails_without_download(self):
+        name = self.root / wizard.package_name(self.key)
+        name.write_bytes(archive())
+        real_copy = wizard._copy_local
+        def replace(key, approved, dest, check):
+            name.write_bytes(archive()+b"different")
+            real_copy(key,approved,dest,check)
+        with patch.object(wizard, "_copy_local",side_effect=replace):
+            self.act("install",keys=[self.key],confirm=True,online=False,local={self.key:str(name)})
+            state=self.wait()
+        self.assertEqual(state["failed"][0]["stage"],"copy")
+        self.assertFalse(any(p.exists() for p in wizard.targets(self.root)[self.key]))
+        self.fetch.assert_not_called()
 
     def test_browser_challenge_local_retry_and_index(self):
         denied=io.BytesIO(b"<html/>")

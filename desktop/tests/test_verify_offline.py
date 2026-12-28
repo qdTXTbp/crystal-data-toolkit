@@ -14,6 +14,7 @@ SCRIPT = ROOT/"packaging"/"verify_offline.ps1"
 SAMPLE = "docs/示例工程/科研工作台-合成示例-v50-8.crystalproject"
 RUNNER = "晶体数据处理工具.exe"
 SERVER = "CrystalServer/CrystalServer.exe"
+REFINE_WORKER = "CrystalServer/_internal/workbench/gsas_refine_worker.py"
 MATERIAL_ICONS = "data/flutter_assets/fonts/MaterialIcons-Regular.otf"
 FONT_ROOT = "data/flutter_assets/assets/fonts/"
 SC_ASSETS = ("CrystalSansSC-Regular.ttf", "CrystalSansSC-SemiBold.ttf", "CrystalSansSC-Bold.ttf",
@@ -80,13 +81,14 @@ class VerifyOffline(unittest.TestCase):
         self.require_installer = False
         self.report = self.root/"本地 核验.json"
         self.files = {name:b"not executable" for name in (
-            SERVER,"data/app.so","flutter_windows.dll","WebView2Loader.dll",
+            SERVER,REFINE_WORKER,"data/app.so","flutter_windows.dll","WebView2Loader.dll",
             "webview_windows_plugin.dll","msvcp140.dll","vcruntime140.dll","vcruntime140_1.dll",
             "data/icudtl.dat","data/flutter_assets/AssetManifest.bin","data/flutter_assets/assets/logo.png",
             "data/flutter_assets/FontManifest.json",MATERIAL_ICONS,FONT_ROOT+"CrystalScience.ttf",
             *(FONT_ROOT+name for name in SC_ASSETS),
             "CrystalServer/_internal/webui/index.html","CrystalServer/_internal/webui/app-v5-live.js",
             "CrystalServer/_internal/assets/icon_64.b64","CrystalServer/_internal/assets/3Dmol-min.js",
+            "CrystalServer/_internal/assets/mcp_catalog.json",
             "CrystalServer/_internal/base_library.zip","CrystalServer/_internal/_sqlite3.pyd")}
         self.files.update({RUNNER:version_fixture(), PUBSPEC:f"name: crystal_ui\nversion: {PUBSPEC_VERSION}\n".encode(),
                            SAMPLE:(ROOT/SAMPLE).read_bytes()})
@@ -225,7 +227,7 @@ class VerifyOffline(unittest.TestCase):
                 self.check("required-files")
 
     def test_packaged_webui_must_be_current(self):
-        for name in ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64"):
+        for name in ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64", "assets/mcp_catalog.json"):
             key = "CrystalServer/_internal/"+name
             data = self.files.pop(key)
             (self.app/key).unlink()
@@ -285,7 +287,8 @@ class VerifyOffline(unittest.TestCase):
         original = self.files.copy()
         for key,value,stage in ((RUNNER,version_fixture(4),"version"),(PUBSPEC,b"version: 4.1.0\n","version"),
                                 (RUNNER,version_fixture(patch=(PATCH + 1) % 65536),"version"),(PUBSPEC,b"version: 5.0.0\n","version"),
-                                (SAMPLE,b"substitute","required-files"),(SERVER,b"","required-files")):
+                                (SAMPLE,b"substitute","required-files"),(SERVER,b"","required-files"),
+                                (REFINE_WORKER,b"","required-files")):
             with self.subTest(key=key):
                 self.files = dict(original)
                 self.files[key] = value

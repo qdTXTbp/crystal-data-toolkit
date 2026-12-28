@@ -4,7 +4,9 @@ from uuid import uuid4
 from . import analysis
 from .store import name, now, pack
 
-SUPPORTED={"preprocess","peaks","fit","absorption","simulate","cell","sites"}
+from .research import TEMPLATES
+
+SUPPORTED=TEMPLATES | {"preprocess","peaks","fit","absorption","simulate","cell","sites"}
 
 
 def init(db):
@@ -183,6 +185,14 @@ def describe(store, project, template):
                   unit=item["metadata"].get("conditions", {}).get("intensity_unit"),
                   reason=mismatch(spec, item["kind"], item["metadata"]))
              for item in store.overview(project)["assets"]]
+    if spec["operation"] in TEMPLATES and spec["kind"]=="table":
+        from .research import check_table_spec
+        for item in items:
+            if not item["reason"]:
+                try:
+                    check_table_spec(store.asset(project,item["id"]),spec)
+                except (ValueError,LookupError) as error:
+                    item["reason"]=str(error)
     if "workspace_method" in spec:
         from .spectrum_workspace_methods import check_target
         from .spectrum_workspace_source import read_scan
@@ -196,6 +206,8 @@ def describe(store, project, template):
                     item["reason"] = str(exc)
     extensions = analysis.STRUCTURE if spec["kind"]=="structure" else (
         analysis.TEXT if spec["mapping"] else analysis.SPECTRUM)
+    if spec["kind"]=="table":
+        extensions=analysis.TEXT | {".xlsx"}
     if spec.get("jws_types"):
         extensions = analysis.jasco.SUFFIXES
     if spec.get("spc_series"):
@@ -309,6 +321,8 @@ def handle(store,body):
         preview=describe(store,project,body["template"])
         if action=="preview":
             return preview
+        if preview["spec"]["operation"] in TEMPLATES:
+            raise ValueError("科研方法需先预检原件与实验条件，请使用新版批量分析。")
         ids=body["assets"]
         eligible={v["id"] for v in preview["items"] if not v["reason"]}
         if not ids or len(ids)!=len(set(ids)) or not set(ids)<=eligible:
@@ -344,6 +358,8 @@ def handle(store,body):
         try:
             with store.connect() as db:
                 spec = load_spec(store, db, info["template"])
+                if spec["operation"] in TEMPLATES and "reviewed_item" not in body:
+                    raise ValueError("科研批次缺少当前原件的预检记录。")
                 if "reviewed_item" in body:
                     from .batch_plans import validate_step
                     evidence = validate_step(store, db, info, item, body, spec)

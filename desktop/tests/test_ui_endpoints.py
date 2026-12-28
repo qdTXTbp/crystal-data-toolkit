@@ -76,8 +76,6 @@ def ui_paths():
                         check("结构导出路径必须明确", False, value[:60])
                     else:
                         kinds.add(literal[1])
-                check("结构模型、旋转、出版与拼图入口齐全",
-                      {"export", "anim", "figure", "panels"} <= kinds)
                 out.update("/api/structure/" + kind for kind in kinds)
                 text = text.replace(model_path, "")
             # A URI prefix comparison is not a request. Keep literal calls
@@ -90,6 +88,9 @@ def ui_paths():
 def main():
     srv = server_paths()
     ui = ui_paths()
+    # 拼图已独立为带预览和保存确认的对话框，入口可能来自多个 Dart 文件。
+    check("结构模型、旋转、出版与拼图入口齐全",
+          all("/api/structure/" + kind in ui for kind in ("export", "anim", "figure", "panels")))
 
     check("后端注册了端点（%d 个）" % len(srv), len(srv) > 30)
     check("界面引用了端点（%d 个）" % len(ui), len(ui) > 20)

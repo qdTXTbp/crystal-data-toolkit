@@ -5,7 +5,6 @@ import json
 import math
 import os
 from pathlib import Path
-import shutil
 import stat
 import tempfile
 import threading
@@ -63,7 +62,7 @@ def targets(root):
     # A content change creates a separate edition, preserving any local annotations.
     editions = {k:sha256(_handout(k)).hexdigest()[:12] for k in ("guide","methods")}
     files={**{k:(study/f"{_TITLES[k]}-v50-{v}.html",) for k,v in editions.items()},
-           "samples":(study/"合成练习-v50-5",),
+           "samples":(study/"合成练习-v50-6",),
            "example":(example_path(root),)}
     for p in engine.all_packages():
         key=p["key"]
@@ -78,6 +77,64 @@ def _plain(path, *, folder=False):
                 and (stat.S_ISDIR if folder else stat.S_ISREG)(attrs.st_mode))
     except OSError:
         return False
+
+
+def _local_drive(anchor):
+    if os.name != "nt":
+        return True
+    import ctypes
+    return ctypes.windll.kernel32.GetDriveTypeW(anchor) in (2, 3, 5, 6)
+
+
+def _stamp(info):
+    return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns
+
+
+def _local_zip(value, key):
+    # Check the requested path lexically before any filesystem access. A UNC
+    # name can otherwise initiate network I/O even for an offline operation.
+    error = "请选择与 RRUFF 数据包名称一致的本机 ZIP 文件。"
+    if (not isinstance(value, str) or not value or "\x00" in value
+            or value.startswith(("\\\\", "//"))):
+        raise ValueError(error)
+    path = Path(value)
+    if (not path.is_absolute() or ".." in path.parts
+            or path.name.lower() != package_name(key).lower()):
+        raise ValueError(error)
+    if os.name == "nt" and (len(path.drive) != 2 or path.drive[1] != ":"
+            or not path.drive[0].isascii() or not path.drive[0].isalpha()
+            or ":" in value[2:] or os.path.isreserved(value)):
+        raise ValueError(error)
+    if not _local_drive(path.anchor):
+        raise ValueError(error)
+    for folder in reversed(path.parents):
+        if not _plain(folder, folder=True):
+            raise ValueError(error)
+    if not _plain(path):
+        raise ValueError(error)
+    return path, _stamp(path.lstat())
+
+
+def _copy_local(key, local, dest, check):
+    source, expected = local
+    changed = "本机 ZIP 已更改，请重新选择。"
+    if _local_zip(str(source), key) != local:
+        raise ValueError(changed)
+    if expected[2] > 512*1024**2:
+        raise ValueError("文件超过 512 MiB。")
+    with source.open("rb") as stream, dest.open("xb") as out:
+        if _stamp(os.fstat(stream.fileno())) != expected:
+            raise ValueError(changed)
+        while True:
+            check()
+            data = stream.read(512*1024)
+            if not data:
+                break
+            if out.tell()+len(data)>expected[2] or out.write(data)!=len(data):
+                raise ValueError(changed)
+        if (out.tell()!=expected[2] or _stamp(os.fstat(stream.fileno()))!=expected
+                or _local_zip(str(source),key)!=local):
+            raise ValueError(changed)
 
 
 def _repairable(archive, index):
@@ -141,8 +198,11 @@ class Redirect(HTTPRedirectHandler):
         return super().redirect_request(req,fp,code,msg,headers,allowed(newurl))
 
 
-def fetch(url):
-    return build_opener(Redirect).open(Request(allowed(url),headers={"User-Agent":"CrystalDataToolkit"}),timeout=25)
+def fetch(url, *, start=0, etag=None):
+    headers={"User-Agent":"CrystalDataToolkit", "Accept-Encoding":"identity"}
+    if start:
+        headers.update({"Range":f"bytes={start}-", "If-Range":etag})
+    return build_opener(Redirect).open(Request(allowed(url),headers=headers),timeout=25)
 
 
 def samples(folder,stage,check):
@@ -173,7 +233,8 @@ def samples(folder,stage,check):
         (folder/filename).write_bytes(raw)
     practice_files.install(folder, check)
     (folder/"README.txt").write_text(
-        "打开「示例工程/练习索引.txt」查看多工作表、GSAS-II、仪器原谱和整批定量的操作提示。\n"
+        "打开「示例工程/练习索引.txt」查阅科研制图、仪器原谱和整批定量的操作提示。\n"
+        "先试「示例工程/科研制图/钻石磷光.csv」，选体色和磷光，核对无色组内蓝色占 75%。\n"
         "示例工程/论文制图含 32 个教学文件和公开堇青石结构 COD 1527410。仅供练习，不能作矿物鉴定依据。\n"
         "Teaching data and COD 1527410 for practice only.\n"
         "立方索引峰表.csv 为独立几何示例，与教学硅 CIF 无关。按普通表格导入，索引峰表精修，"
@@ -224,51 +285,93 @@ class Installer:
     def download(self,key,path):
         pkg=engine.rruff_package(key)
         limit=min(512*1024**2,max(16*1024**2,int(engine.package_bytes(pkg)*3)))
-        self.update(stage="download")
-        with self.opener(engine._package_url(pkg)) as response:
-            if "html" in response.headers.get("Content-Type","").lower():
-                self.update(stage="browser")
-                raise ValueError("请在浏览器获取 ZIP 后导入。")
-            size=int(response.headers.get("Content-Length",0))
-            if size<0 or size>limit or shutil.disk_usage(path.parent).free<(size or limit)+1024**2:
-                raise ValueError("数据包过大或可用空间不足。")
-            got=0
-            with path.open("xb") as f:
-                while True:
-                    self.check()
-                    chunk=response.read(128*1024)
-                    if not chunk:
-                        break
-                    got+=len(chunk)
-                    if got>limit:
-                        raise ValueError("数据包超过预期大小。")
-                    f.write(chunk)
-                    self.update(received=got,total=size)
-            if size and got!=size:
-                raise ValueError("下载不完整。")
-
+        from .rruff_transfer523 import download
+        download(engine._package_url(pkg),path,limit,self.opener,self.check,self.update)
 
     def verify(self,path,index):
+        import re
+        from zipfile import ZIP_STORED
+
         self.update(stage="verify")
+        self.check()
+        if os.path.lexists(index):
+            raise FileExistsError
+        if hasattr(path, "read"):
+            # repair_index passes its already-open, identity-checked handle.
+            path.seek(0, os.SEEK_END)
+            size=path.tell()
+        else:
+            if not _plain(Path(path)):
+                raise ValueError("请选择普通 ZIP 文件。")
+            size=os.path.getsize(path)
+        if not 0 < size <= 512*1024**2:
+            raise ValueError("数据包为空或超过 512 MiB。")
+
+        rows=[]
+        unsafe=re.compile(r"[\x00-\x1f\x7f\\:]|^/|//|(?:^|/)\.{1,2}(?:/|$)")
+        supported=engine.RRUFF_TEXT_SUFFIXES+(".dif",)
         with ZipFile(path) as z:
             files=z.infolist()
-            if (not files or len(files)>100000 or sum(f.file_size for f in files)>2*1024**3
-                    or any(f.file_size>64*1024**2 or chr(10) in f.filename or chr(13) in f.filename for f in files)
-                    or not any(f.filename.lower().endswith((".txt",".jdx",".dx",".csv",".xy",".dat",".dif")) for f in files)):
-                raise ValueError("无效的参考数据包。")
+            if not files or len(files)>100000:
+                raise ValueError("参考数据包为空或条目过多。")
+            total=0
+            searchable=False
             for f in files:
                 self.check()
-                if not f.is_dir():
-                    with z.open(f) as item:
-                        while item.read(128*1024):
-                            self.check()
+                total+=f.file_size
+                if f.file_size>64*1024**2 or total>2*1024**3:
+                    raise ValueError("参考数据包展开后过大。")
+                # ZipInfo may normalize separators or truncate a NUL. Readers
+                # later look up members by their full name, so it must be unique.
+                name=f.filename
+                directory=f.is_dir()
+                mode=stat.S_IFMT(f.external_attr>>16)
+                if (not name or f.orig_filename!=name or unsafe.search(name)
+                        or mode not in (0,stat.S_IFDIR if directory else stat.S_IFREG)
+                        or (directory and (f.file_size or f.CRC)) or f.flag_bits & 1):
+                    raise ValueError("数据包包含无效路径、特殊文件或加密条目。")
+                if f.compress_type==ZIP_STORED and f.compress_size!=f.file_size:
+                    raise ValueError("参考数据包条目大小不一致。")
+                if z.getinfo(name) is not f:
+                    raise ValueError("数据包内存在同路径重名条目。")
+                if not searchable and not directory and f.file_size and name.lower().endswith(supported):
+                    searchable=True
+            if not searchable:
+                raise ValueError("数据包没有可检索条目。")
+
+            # Read in archive order. Drain every member (even attachments) to
+            # EOF for ZipExtFile's CRC check. Only parsed rows survive this pass.
+            for f in files:
+                self.check()
+                if f.is_dir():
+                    continue
+                with z.open(f) as item:
+                    head=b""
+                    count=0
+                    while chunk := item.read(128*1024):
+                        self.check()
+                        if not count:
+                            head=chunk[:engine.RRUFF_HEADER_BYTES]
+                        count+=len(chunk)
+                if count!=f.file_size:
+                    raise ValueError("参考数据包条目不完整。")
+                row=engine.rruff_archive_row(f.filename,head)
+                if row is not None:
+                    rows.append(row)
+
         self.update(stage="index")
-        rows=engine.rruff_archive_rows(path,lambda *_:self.check())
+        self.check()
         if not rows:
             raise ValueError("数据包没有可检索条目。")
-        with index.open("w",encoding="utf-8-sig",newline="") as f:
-            for row in rows:
-                f.write(",".join(row)+"\n")
+        rows.sort(key=lambda row:row[4])
+        with tempfile.TemporaryDirectory(dir=index.parent) as work:
+            staged=Path(work)/index.name
+            with staged.open("x",encoding="utf-8-sig",newline="") as output:
+                for row in rows:
+                    self.check()
+                    output.write(engine.rruff_index_line(row))
+            self.check()
+            publish(staged,index)
 
     def install(self,key,paths,local):
         first=paths[0]
@@ -289,9 +392,7 @@ class Installer:
                 index=stage/paths[1].name
                 if local:
                     self.update(stage="copy")
-                    if local.stat().st_size>512*1024**2:
-                        raise ValueError("文件超过 512 MiB。")
-                    shutil.copyfile(local,item)
+                    _copy_local(key,local,item,self.check)
                 else:
                     self.download(key,item)
                 self.verify(item,index)
@@ -326,7 +427,8 @@ class Installer:
         try:
             for key in keys:
                 self.check()
-                self.update(key=key,stage="prepare",received=0,total=0)
+                self.update(key=key,stage="prepare",received=0,total=0,rate_bps=0,
+                            eta_seconds=None,streams=0,resumed=False)
                 try:
                     if repair:
                         self.repair_index(files[key])
@@ -395,21 +497,19 @@ class Installer:
             local=body.get("local",{})
             if not isinstance(local,dict) or not isinstance(keys,list):
                 raise ValueError("请指定组件。")
-            for key,value in local.items():
-                if (key not in keys or not engine.rruff_package(key) or not isinstance(value,str) or
-                    not Path(value).is_absolute() or Path(value).name.lower()!=package_name(key).lower()
-                    or not Path(value).is_file()):
-                    raise ValueError("请选择与 RRUFF 数据包名称一致的本机 ZIP 文件。")
             if (not isinstance(keys,list) or not 1<=len(keys)<=len(files)
                     or any(not isinstance(k,str) or k not in files for k in keys) or len(set(keys))!=len(keys)
                     or body.get("confirm") is not True or
                     (any(len(files[k])>1 and k not in local for k in keys) and body.get("online") is not True)):
                 raise ValueError("请确认要安装的组件和联网范围。")
+            if any(k not in keys or not engine.rruff_package(k) for k in local):
+                raise ValueError("请选择对应的 RRUFF 数据包。")
+            checked = {k:_local_zip(value,k) for k,value in local.items()}
             if any(os.path.lexists(p) for k in keys for p in files[k]):
                 raise ValueError("已存在的组件不会被覆盖，请刷新列表。")
             self.stop.clear()
             self.task=dict(state="running",stage="prepare",done=[],failed=[],remaining=list(keys))
-            self.worker=threading.Thread(target=self.run,args=(list(keys),files,{k:Path(v) for k,v in local.items()}),daemon=True)
+            self.worker=threading.Thread(target=self.run,args=(list(keys),files,checked),daemon=True)
             self.worker.start()
             return self.status()
 

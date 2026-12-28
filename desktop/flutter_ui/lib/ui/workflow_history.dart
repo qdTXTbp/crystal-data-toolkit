@@ -122,7 +122,7 @@ extension _WorkflowEvidence on _FlowState {
             ...r['run']['flow']['spec']['nodes'],
             ...?r['run']['flow']['spec']['output']
           ])
-            n['op']: n
+            workflowNodeId(n): n
         }
     ];
     Widget matrix(String label, List<String> values, {bool important = false}) {
@@ -190,7 +190,7 @@ extension _WorkflowEvidence on _FlowState {
 
     String stepInfo(Map? node, Map r) {
       if (node == null) return '—';
-      final key = node['op'];
+      final key = workflowNodeId(node);
       final done = r['run']['state']['done'][key];
       final version = r['versions'][key];
       return [
@@ -198,7 +198,7 @@ extension _WorkflowEvidence on _FlowState {
         for (final e in (node['options'] as Map).entries)
           '${_fieldTitle(e.key, en)}  ${_valueSummary(e.value, en)}',
         if (done != null) '${done['summary']}',
-        if (done == null && _names.containsKey(key)) t('未归档', 'Pending'),
+        if (done == null && (_names.containsKey(node['op'])||researchTemplates.contains(node['op']))) t('未归档', 'Pending'),
         if (version != null)
           'v${version['version']} · ${version['result']}\nSHA-256 ${version['sha256']}',
         for (final warning in done?['warnings'] ?? const []) '$warning',

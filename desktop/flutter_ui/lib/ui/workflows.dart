@@ -7,11 +7,15 @@ import '../api.dart';
 import 'sample_browser.dart';
 import 'workflow_groups.dart';
 import 'workflow_canvas.dart';
+import 'workflow_nodes.dart';
+import 'research_labels.dart';
+import 'research_dialog.dart';
 import 'report_dialog.dart';
 import 'report_exchange.dart';
 import 'workflow_peaks.dart';
 import 'workflow_peak_review.dart';
 import 'workflow_color.dart';
+import 'workflow_conditions.dart';
 import 'workflow_series.dart';
 import 'series_trend.dart';
 import 'grid_plot.dart';
@@ -146,7 +150,9 @@ const _translations = {
   'split_gaussian':'非对称高斯峰'
 };
 
-bool workflowEdge(String a, String b) => (b == workflowColorOp || b == seriesTrendOp) ? a == 'quality'
+bool workflowEdge(String parent, String child) {
+  final a=workflowMethod(parent), b=workflowMethod(child);
+  return (b == workflowColorOp || b == seriesTrendOp || researchTemplates.contains(b)) ? a == 'quality'
     : b == bandOp ? a == 'absorption'
     : b == 'paper_table' ? a == 'sheet_table' : a == 'source'
     ? b == 'quality'
@@ -154,6 +160,7 @@ bool workflowEdge(String a, String b) => (b == workflowColorOp || b == seriesTre
         ? _names.containsKey(b) && b != 'quality' && b != 'source'
         : a == 'preprocess' && (b == 'peaks' || b == 'fit') ||
             a == 'peaks' && b == 'fit';
+}
 
 // JSON object key order is not part of the recipe. Node order and the order
 // of ranges, manual seeds and layout panels are scientifically meaningful.
@@ -170,8 +177,8 @@ bool _sameRecipe(Object? a,Object? b){
 
 Set<String> workflowAffected(Map? saved, Map spec) {
   final old = {
-    for (final n in saved?['nodes'] ?? []) n['op']: n,
-    for (final n in saved?['output'] ?? []) n['op']: n,
+    for (final n in saved?['nodes'] ?? []) workflowNodeId(n): workflowNodeForCompare(n),
+    for (final n in saved?['output'] ?? []) workflowNodeId(n): workflowNodeForCompare(n),
   };
   final changed = <String>{};
   if (saved != null && (saved['channel'] != spec['channel'] || saved['kind'] != spec['kind'] ||
@@ -181,10 +188,11 @@ Set<String> workflowAffected(Map? saved, Map spec) {
   for (final n in [...spec['nodes'], ...?spec['output']]) {
     final List? panels = n['op'] == 'layout'
         ? (n['options']['plate']?['panels']) : null;
-    if (!_sameRecipe(n,old[n['op']]) ||
+    final id = workflowNodeId(n);
+    if (!_sameRecipe(workflowNodeForCompare(n),old[id]) ||
         changed.contains(n['from']) ||
         (panels?.any((p) => changed.contains(p['op'])) ?? false)) {
-      changed.add(n['op']);
+      changed.add(id);
     }
   }
   return changed;
@@ -216,7 +224,9 @@ class WorkflowDialog extends StatefulWidget {
 
 class _FlowState extends State<WorkflowDialog> {
   List available(List input) => input.where((v) => _kinds.containsKey(v['kind']) &&
-        (v['kind']!='table'||v['metadata']?['sheet']!=null)).toList();
+        (v['kind']!='table'||v['metadata']?['sheet']!=null||
+          v['sha256']!=null||hasTableRows(v['metadata']?['rows']))).toList();
+  bool hasTableRows(dynamic rows) => rows is int ? rows > 0 : rows is List && rows.isNotEmpty;
   late List assets = available(widget.assets);
   String? importNotice;
   final imported = <String>{};
@@ -340,21 +350,24 @@ class _FlowState extends State<WorkflowDialog> {
   int channel = 0;
   bool busy = false, playing = false, stop = false, cancelAtBoundary = false;
   Map<String, Map> nodes = {};
+  bool numbered = false;
   final positions = <String, List<int>>{};
   bool canvas = false;
   int viewId = 0;
   List<String> get cards => ['source', 'quality', ...ops];
   Map get done => run?['state']['done'] ?? {};
-  List<String> get ops => _kinds[asset['kind']]!;
+  List<String> get methods => workflowMethodsFor(asset,_kinds[asset['kind']]!);
+  List<String> get ops => orderedWorkflowCards(methods,nodes.keys);
   List get channels => asset['metadata']?['channels'] ?? [];
   Map get spec => {
-        'schema': output == null ? 1 : 2,
+        'schema': numbered ? 3 : output == null ? 1 : 2,
         'kind': asset['kind'],
         'channel': channel,
         if(basis!=null)'basis':basis,
         'nodes': [
           for (final op in ['quality', ...ops])
-            if (nodes.containsKey(op)) nodes[op]
+            if (nodes.containsKey(op))
+              {if(numbered)'id':op, ...workflowNodeForCompare(nodes[op]!)},
         ],
         if (output != null) 'output': output,
         if (positions.isNotEmpty)
@@ -373,12 +386,19 @@ class _FlowState extends State<WorkflowDialog> {
   bool reviewingSample = false;
   Map? get peakReview => run?['state']['peak_review'];
   Map? get colorReview => run?['state']['color_review'];
+  Map? get researchReview => run?['state']['research_review'];
   Map? get trendReview => run?['state']['trend_review'];
-  bool get trendNeedsInput => nodes.containsKey(seriesTrendOp) &&
-      !trendTemplateReady(nodes[seriesTrendOp]!['options']);
-  bool get templateNeedsInput => colorNeedsInput || trendNeedsInput;
-  bool get colorNeedsInput => nodes.containsKey(workflowColorOp) &&
-      !colorTemplateReady(nodes[workflowColorOp]!['options']);
+  String? need(String method,bool Function(Map) ready) {
+    for (final entry in nodes.entries) {
+      if (entry.value['op']==method && !ready(entry.value['options'])) return entry.key;
+    }
+    return null;
+  }
+  String? get trendMissing => need(seriesTrendOp,trendTemplateReady);
+  String? get colorMissing => need(workflowColorOp,colorTemplateReady);
+  String? get unitMissing => need('absorption',(o)=>o['unit']!=null);
+  bool get templateNeedsInput =>
+      unitMissing != null || colorMissing != null || trendMissing != null;
   bool get paused => run?['state']['paused'] == true;
   bool get cancelled => run?['state']['cancelled'] == true;
   Set<String> get stale => workflowAffected(flow?['spec'], spec);
@@ -408,6 +428,7 @@ class _FlowState extends State<WorkflowDialog> {
 
   void reset() {
     undoSteps.clear();redoSteps.clear();basis=null;
+    numbered = false;
     flow = null;
     positions.clear();
     canvas = false;
@@ -419,7 +440,8 @@ class _FlowState extends State<WorkflowDialog> {
     title.text = '';
     nodes = {
       'quality': node('quality', 'source'),
-      ops.first: node(ops.first, 'quality')
+      if (methods.isNotEmpty && !researchTemplates.contains(methods.first))
+        methods.first: node(methods.first, 'quality')
     };
     if (ops.contains('preprocess'))
       nodes['peaks'] = node('peaks', 'preprocess');
@@ -517,6 +539,9 @@ class _FlowState extends State<WorkflowDialog> {
   }
 
   void load(Map raw, {Map? saved, Map? execution,bool rewinding=false}) {
+    if ((raw['nodes'] as List).any((n)=>n['op']!='quality'&&!methods.contains(n['op']))) {
+      throw FormatException(t('请核对原件类型。派生表节点须先保存派生表。','Check the source type. Sheet nodes require a derived table.'));
+    }
     if (raw['kind'] != asset['kind'] ||
         (channels.isNotEmpty && raw['channel'] >= channels.length))
       throw FormatException(t('请先选择相同类型且通道匹配的原件。','Choose a source of the same type and channel.'));
@@ -535,6 +560,8 @@ class _FlowState extends State<WorkflowDialog> {
     }
     basis=copy['basis'];
     output = copy['output'];
+    numbered=copy['schema']==3;
+    nodes = {for (final n in copy['nodes']) workflowNodeId(n): n as Map};
     positions.clear();
     for (final op in cards) {
       final xy = copy['positions']?[op];
@@ -542,7 +569,6 @@ class _FlowState extends State<WorkflowDialog> {
     }
     viewId++;
     canvas = positions.isNotEmpty;
-    nodes = {for (final n in copy['nodes']) n['op'] as String: n as Map};
   }
 
   Future<Map> call(String action, [Map<String, dynamic>? input]) async =>
@@ -608,8 +634,9 @@ class _FlowState extends State<WorkflowDialog> {
   }
 
   Future<void> save() async {
-    if (colorNeedsInput) throw FormatException(t('请先设置色度节点的四项参数。','Configure all four color settings first.'));
-    if (trendNeedsInput) throw FormatException(t('请先指定序列帧范围、横轴和窗口。','Set the frame range, axis and windows first.'));
+    if (unitMissing != null) throw FormatException(t('请先指定吸光度换算的输入单位。','Specify the input unit for absorbance.'));
+    if (colorMissing != null) throw FormatException(t('请先设置色度节点的四项参数。','Configure all four color settings first.'));
+    if (trendMissing != null) throw FormatException(t('请先指定序列帧范围、横轴和窗口。','Set the frame range, axis and windows first.'));
     final saved = await call('save', {
       'title': title.text.trim(),
       'spec': spec,
@@ -624,6 +651,19 @@ class _FlowState extends State<WorkflowDialog> {
 
   Future<void> execute(bool all) async {
     stop = cancelAtBoundary = false;
+    if (researchReview case final Map pending) {
+      if (paused) await advance('resume');
+      if (!mounted || researchReview?['token']!=pending['token']) return;
+      final key=run!['id'],revision=run!['revision'];
+      setState(()=>reviewingSample=true);
+      final decision=await confirmResearchConditions(context,pending,
+        sample:'${asset["sample"]??widget.project} · ${asset["name"]}',
+        node:name(pending['node_id']),sourceHash:asset['sha256'],english:en);
+      if(mounted)setState(()=>reviewingSample=false);
+      if(!mounted||decision==null||run?['id']!=key||run?['revision']!=revision)return;
+      await advance('step',{'node':pending['node_id'],'research_confirmation':decision});
+      return;
+    }
     if (trendReview != null) {
       // Resume can change revision. Fetch the preview only after resuming.
       if (paused) await advance('resume');
@@ -659,11 +699,11 @@ class _FlowState extends State<WorkflowDialog> {
       run=started;
       await refresh();
     }
-    if (colorReview != null || trendReview != null) return;
+    if (colorReview != null || researchReview != null || trendReview != null) return;
     if (paused) await advance('resume');
-    if (review && colorReview == null && trendReview == null) await advance('review');
+    if (review && colorReview == null && researchReview == null && trendReview == null) await advance('review');
     do {
-      if (!mounted || stop || finished || colorReview != null || trendReview != null) break;
+      if (!mounted || stop || finished || colorReview != null || researchReview != null || trendReview != null) break;
       if (peakReview case final Map pending) {
         setState(() => reviewingSample = true);
         final decision = await chooseWorkflowPeaks(context, pending, asset['name']);
@@ -673,7 +713,7 @@ class _FlowState extends State<WorkflowDialog> {
       } else {
         await advance('step');
       }
-      if (run!['state']['error'] != null || review || peakReview != null || colorReview != null || trendReview != null) break;
+      if (run!['state']['error'] != null || review || peakReview != null || colorReview != null || researchReview != null || trendReview != null) break;
     } while (all);
     if (stop && !finished) {
       await advance(cancelAtBoundary ? 'cancel' : 'pause');
@@ -690,8 +730,8 @@ class _FlowState extends State<WorkflowDialog> {
             .showSnackBar(SnackBar(content: Text(t('已复制工作流 JSON，含节点、参数和画布布局','Copied workflow JSON with nodes, options and layout'))));
     } else {
       final value = (await Clipboard.getData(Clipboard.kTextPlain))?.text ?? '';
-      if (value.isEmpty || value.length > 16384)
-        throw FormatException(t('请复制 16 KB 内的工作流 JSON。','Copy workflow JSON up to 16 KB.'));
+      if (value.isEmpty || utf8.encode(value).length > 512*1024)
+        throw FormatException(t('请复制 512 KB 内的工作流 JSON。','Copy workflow JSON up to 512 KB.'));
       final valid = await call('validate', {'spec': jsonDecode(value)});
       if (mounted && await _guard() && mounted) load(valid['spec']);
     }
@@ -699,8 +739,19 @@ class _FlowState extends State<WorkflowDialog> {
 
   void link(String from, String op) {
     if (!workflowEdge(from, op) ||
-        !nodes.containsKey(from)&&from!='absorption'&&from!='sheet_table') return;
-    if (from == 'peaks') {
+        !ops.contains(op) || !nodes.containsKey(from)&&from!='absorption'&&from!='sheet_table') return;
+    final parent = workflowMethod(from);
+    final child = workflowMethod(op);
+    if (nodes.length + (nodes.containsKey(from)?0:1) + (nodes.containsKey(op)?0:1) > 64) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t(
+        '一个工作流最多包含 64 个计算节点。','A workflow supports at most 64 calculation nodes.'))));
+      return;
+    }
+    if (researchTemplates.contains(child) && !nodes.containsKey(op)) {
+      editResearch(op);
+      return;
+    }
+    if (parent == 'peaks') {
       final opts = nodes[op]?['options'] ?? {};
       if ((opts['initial_peaks'] ?? []).isNotEmpty ||
           opts['distance'] != null || opts['threshold'] != null) {
@@ -709,7 +760,12 @@ class _FlowState extends State<WorkflowDialog> {
         return;
       }
     }
-    if(from=='preprocess'&&op=='peaks'&&(nodes[op]?['options']?['baseline']??'none')!='none'){
+    if(parent=='preprocess' && (nodes[from]?['options']?['derivative']??0)!=0) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t(
+        '导数谱不能用于寻峰或拟合。请选择另一条预处理分支。','Select a non-derivative preprocessing branch.'))));
+      return;
+    }
+    if(parent=='preprocess'&&child=='peaks'&&(nodes[op]?['options']?['baseline']??'none')!='none'){
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(t(
         '请先将寻峰节点的「基线」设为「无」，再连接预处理节点，以免重复校正基线。','Remove the peaks baseline before connecting preprocessing.'))));
       return;
@@ -717,27 +773,65 @@ class _FlowState extends State<WorkflowDialog> {
     change(() {
       if(!nodes.containsKey(from)&&from=='absorption')nodes[from]=node(from,'quality');
       if(!nodes.containsKey(from)&&from=='sheet_table')nodes[from]=node(from,'quality');
-      nodes[op] = {...nodes[op] ?? node(op, from), 'from': from};
+      nodes[op] = {...nodes[op] ?? node(child, from), 'from': from};
       selected = op;
     });
   }
 
-  Future<void> edit(String op) async {
-    if (!nodes.containsKey(op) || !_fields.containsKey(op)) return;
+  void duplicateSelected() {
+    final current=nodes[selected];
+    if(current==null||selected=='quality'||nodes.length>=64)return;
+    final op = current['op'] as String;
+    final occupied = <String>{
+      ...nodes.keys,
+      for(final n in flow?['spec']?['nodes']??[]) workflowNodeId(n),
+    };
+    var index=2;
+    while(occupied.contains('${op}__$index')) { index++; }
+    final id='${op}__$index';
+    change((){
+      numbered=true;
+      nodes[id] = {...workflowNodeForCompare(jsonDecode(jsonEncode(current))), 'id':id};
+      selected=id;
+      viewId++;
+    });
+    _focusNode(id);
+  }
+
+  Future<void> editResearch(String id) async {
+    final owner=asset['id'];
+    final current=nodes[id];
+    final options=await showDialog<Map>(context:context,barrierDismissible:false,
+      builder:(_)=>ResearchDialog(api:widget.api,project:widget.project,asset:asset,
+        assets:widget.assets,operation:workflowMethod(id),english:en,workflow:true,
+        previous:current==null?null:{'params':current['options']}));
+    if(!mounted||options==null||owner!=asset['id']||nodes[id]!=current)return;
+    change((){
+      nodes[id]={...current??node(workflowMethod(id),'quality'),'options':options};
+      selected=id;
+    });
+  }
+
+  Future<void> edit(String id) async {
+    final op=workflowMethod(id);
+    if(researchTemplates.contains(op))return editResearch(id);
+    if (!nodes.containsKey(id) || !_fields.containsKey(op)) return;
+    final original=nodes[id]!;
+    final parent=workflowMethod(original['from']);
     final opts = op == seriesTrendOp
-        ? await trendSettings(nodes[op]!['options'])
+        ? await trendSettings(original['options'])
         : await showDialog<Map>(
         context: context, builder: (_) => op == workflowColorOp
-           ? WorkflowColorOptions(previous: nodes[op]!['options'])
+           ? WorkflowColorOptions(previous: original['options'])
            : op=='sheet_grid'
-           ? GridPlotDialog(previous:nodes[op]!['options'])
+           ? GridPlotDialog(previous:original['options'])
            : op == bandOp
              ? AbsorptionBandDialog(api: widget.api, project: widget.project,
-                 record: nodes[op]!['options'],
+                 record: original['options'],
                  workflowUnit: asset['kind'] == 'uvvis' ? 'nm' : 'cm⁻¹')
-             : _Settings(op, nodes[op]!['options'], english:en,
-               prepared:nodes[op]!['from']=='preprocess',reviewed: nodes[op]!['from']=='peaks'));
-    if (mounted && opts != null) change(() => nodes[op]!['options'] = opts);
+             : _Settings(op, original['options'], english:en,
+               prepared:parent=='preprocess',reviewed:parent=='peaks'));
+    if (mounted && opts != null && nodes[id]==original) change(() => nodes[id]!['options'] = opts);
   }
 
   Future<void> configureOutput([String? target, bool statistics = false]) async {
@@ -773,7 +867,7 @@ class _FlowState extends State<WorkflowDialog> {
   List? get reportBranch => grouped ? output!.sublist(1) : output;
 
   Widget connectStatistics() {
-    final eligible = nodes.keys.where(statisticsSources.contains);
+    final eligible = nodes.keys.where((id)=>statisticsSources.contains(workflowMethod(id)));
     return DragTarget<String>(
         onWillAcceptWithDetails: (d) => eligible.contains(d.data),
         onAcceptWithDetails: (d) => configureOutput(d.data, true),
@@ -795,7 +889,8 @@ class _FlowState extends State<WorkflowDialog> {
     final out = reportBranch;
     return DragTarget<String>(
         onWillAcceptWithDetails: (d) =>
-            nodes.containsKey(d.data) && reportOps.containsKey(d.data),
+            nodes.containsKey(d.data) && (reportOps.containsKey(workflowMethod(d.data)) ||
+                                         researchTemplates.contains(workflowMethod(d.data))),
         onAcceptWithDetails: (d) => configureOutput(d.data),
         builder: (_, hover, rejected) => Container(
             width: double.infinity,
@@ -908,6 +1003,7 @@ class _FlowState extends State<WorkflowDialog> {
                               : done[op] != null && !ready
                                   ? t('待重算','Recalculate')
                                   : '← ${name(parent)}',
+                      maxLines:1,overflow:TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall)
                 ]))));
     if (has && op != 'source') {
@@ -934,6 +1030,9 @@ class _FlowState extends State<WorkflowDialog> {
   }
 
   Widget panel() {
+    final selectedMethod=workflowMethod(selected);
+    final dependencies=nodes.entries.where((e)=>e.value['from']==selected);
+    final parents=nodes.keys.where((p)=>workflowEdge(p,selected)).toList();
     final n = nodes[selected],
         result = done[selected],
         opts = n?['options'] ?? {};
@@ -944,13 +1043,15 @@ class _FlowState extends State<WorkflowDialog> {
             style: TextStyle(color: Theme.of(context).colorScheme.error)),
       if (review)
         for (final w in done['quality']['warnings']) Text(t('请复核 · $w','Review · $w')),
+      if (researchReview != null && !dirty)
+        Text(name(researchReview!['node_id'])+t(' · 待核对当前样品的实验条件与数据列',' · Review the conditions and columns for this sample')),
       if (trendReview != null && !dirty) PendingTrend(pending: trendReview!),
       if (colorReview != null && !dirty)
         Text(t('色度计算已暂停。请复核当前样品的透过率、参比、发光和光程条件。','Review transmission, reference, emission and path length before continuing.')),
       if (peakReview != null && !dirty)
         Text(t('峰表 v${peakReview!["version"]} 已就绪。复核并勾选后再拟合，已保存的峰表不会改写。',
           'Peak table v${peakReview!["version"]} is ready. Select peaks before fitting. The archived table stays unchanged.')),
-      if (selected == 'fit' && n?['from'] == 'peaks')
+      if (selectedMethod == 'fit' && workflowMethod(n?['from']??'') == 'peaks')
         Text(t('峰型拟合将使用上游峰表。每份样品在拟合前单独复核，预处理沿用寻峰所用的版本。','Review the upstream peaks separately for each sample before fitting. The same preprocessing is used.')),
       Text(name(selected), style: Theme.of(context).textTheme.titleMedium),
       if(n!=null)...[
@@ -962,25 +1063,29 @@ class _FlowState extends State<WorkflowDialog> {
             '${asset['name']} · ${asset['kind']}\nSHA-256 ${asset['sha256']}'),
       if (n != null)
         Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (_fields.containsKey(selected))
+          if (_fields.containsKey(selectedMethod)||researchTemplates.contains(selectedMethod))
             TextButton.icon(
                 onPressed: () => edit(selected),
                 icon: const Icon(Icons.tune),
                 label: Text(t('节点参数','Node settings'))),
-          if (selected == 'peaks' || selected == 'fit')
-            for (final p in ['quality', 'preprocess', if (selected=='fit') 'peaks'])
-              if (nodes.containsKey(p))
+          if (selected != 'quality')
+            TextButton.icon(key:const ValueKey('workflow-duplicate'),
+                onPressed:nodes.length>=64?null:duplicateSelected,
+                icon:const Icon(Icons.copy_all_outlined),
+                label:Text(t('复制节点','Duplicate node'))),
+          if (parents.length>1||selectedMethod=='peaks'||selectedMethod=='fit')
+            for (final p in parents)
                 ChoiceChip(
-                    label: Text(t('接在${_names[p]}后','After ${name(p)}')),
+                    label: Text(t('接在${name(p)}后','After ${name(p)}')),
                     selected: n['from'] == p,
                     onSelected: (_) => link(p, selected)),
-          if (selected != 'quality' &&
-              !(selected == 'peaks' && nodes['fit']?['from']=='peaks') &&
-              !(selected == 'absorption' && nodes.containsKey(bandOp)) &&
-              !(selected=='sheet_table' && nodes.containsKey('paper_table')))
+          if(selected!='quality'&&dependencies.isNotEmpty)
+            Text(t('下游节点请先改接或移除','Reconnect or remove downstream nodes first.')),
+          if (selected != 'quality' && dependencies.isEmpty)
             TextButton(
                 onPressed: () => change(() {
                       nodes.remove(selected);
+                      positions.remove(selected);
                       if (output?[0]['from'] == selected) {
                         output = null;
                       } else {
@@ -992,31 +1097,28 @@ class _FlowState extends State<WorkflowDialog> {
                               SnackBar(content: Text(t('多子图引用了已移除的节点，请重新配置拼版。','A referenced node was removed. Review the figure layout.'))));
                         }
                       }
-                      for (final v in nodes.values) {
-                        if (v['from'] == selected) v['from'] = 'quality';
-                      }
                       selected = 'quality';
                     }),
                 child: Text(t('移除节点','Remove node')))
         ]),
-      if (nodes['absorption'] != null && nodes['absorption']!['options']['unit'] == null)
-        TextButton.icon(onPressed: () => edit('absorption'), icon: const Icon(Icons.warning_amber),
+      if (unitMissing case final String id)
+        TextButton.icon(onPressed: () => edit(id), icon: const Icon(Icons.warning_amber),
             label: Text(t('请先指定吸光度换算的输入单位','Specify the input unit for absorbance'))),
-      if (colorNeedsInput)
-        TextButton.icon(onPressed: () => edit(workflowColorOp),
+      if (colorMissing case final String id)
+        TextButton.icon(onPressed: () => edit(id),
             icon: const Icon(Icons.warning_amber),
             label: Text(t('请先设置色度节点的四项参数','Configure all four color settings'))),
-      if (nodes.containsKey(seriesTrendOp))
+      if (nodes.values.any((n)=>n['op']==seriesTrendOp))
         Text(t('序列趋势直接连接质检，按原始帧序计算。全局通道只用于质检和其他节点，每份样品在保存趋势前暂停复核。','Series trends follow quality review in the original frame order. Confirm each sample before saving.')),
-      if (trendNeedsInput)
-        TextButton.icon(onPressed: () => edit(seriesTrendOp),
+      if (trendMissing case final String id)
+        TextButton.icon(onPressed: () => edit(id),
             icon: const Icon(Icons.warning_amber),
             label: Text(t('请先指定序列帧范围、趋势横轴和特征窗','Specify frame range, trend axis and feature windows'))),
-      if (selected == seriesTrendOp && n != null && !trendNeedsInput)
+      if (selectedMethod == seriesTrendOp && n != null && trendTemplateReady(opts))
         Text(trendConditions(opts))
-      else if (selected == workflowColorOp && !colorNeedsInput)
+      else if (selectedMethod == workflowColorOp && n != null && colorTemplateReady(opts))
         Text(colorConditions(opts))
-      else if (!en && selected != seriesTrendOp && opts.isNotEmpty)
+      else if (!en && selectedMethod != seriesTrendOp && !researchTemplates.contains(selectedMethod) && opts.isNotEmpty)
         Text([
           for (final k in opts.keys)
             if (k == 'windows') '指定窗口 ${opts[k].length} 个'
@@ -1246,7 +1348,9 @@ class _FlowState extends State<WorkflowDialog> {
                                   icon: const Icon(Icons.area_chart_outlined),
                                   label: Text(t('改用吸光度与吸收带流程','Switch to absorbance and bands'))),
                               Text(asset['kind']=='table'
-                                  ? t('派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。','Saved roles and units are used. Paper tables connect to derived tables. Changing data versions requires a new task.')
+                                  ? (asset['metadata']?['sheet']==null)
+                                    ? t('选择科研方法，指定原表数据列并预览。三线表和网格图需先保存派生表。','Choose a method, map columns and preview. Paper tables and grids require a saved sheet.')
+                                    : t('派生表按已保存的列角色与单位分析。点击论文三线表会自动连接派生三线表。切换数据版本须新建任务。','Saved roles and units are used. Paper tables connect to derived tables. Changing data versions requires a new task.')
                                   : t('实验性功能。点击卡片添加节点，或将已添加的上游节点拖到可连接的目标节点上。卡片下方标明上游来源。','Experimental. Click a card to add a node, or drag an existing node onto a compatible target.')),
                               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
@@ -1269,9 +1373,9 @@ class _FlowState extends State<WorkflowDialog> {
                                 WorkflowCanvas(
                                     key: ValueKey(viewId),
                                     operations: cards,
-                                    parents: {for (final n in nodes.values) n['op']: n['from']},
-                                    positions: positions,
-                                    names: en?_flowEnglish:_names,
+                                    parents: {for (final n in nodes.entries) n.key: n.value['from']},
+                                    positions: positions, extended:numbered,
+                                    names: {for(final id in cards) id:name(id)},
                                     english:en,stale:flow==null?const <String>{}:stale,
                                     failed:run?['state']?['error']?['op'],
                                     onMove: (op, xy) => change(() => positions[op] = xy),
@@ -1324,7 +1428,8 @@ class _FlowState extends State<WorkflowDialog> {
                   onPressed: busy || dirty || finished
                       ? null
                       : () => work(() => execute(false)),
-                  child: Text(trendReview != null ? t('预览序列并单步','Preview series and step')
+                  child: Text(researchReview != null ? t('复核条件并单步','Review and step')
+                      : trendReview != null ? t('预览序列并单步','Preview series and step')
                       : colorReview != null ? t('复核色度并单步','Review color and step')
                       : peakReview != null ? t('复核峰表并单步','Review peaks and step') : review
                       ? t('确认复核并单步','Confirm and step')
@@ -1338,6 +1443,7 @@ class _FlowState extends State<WorkflowDialog> {
                       : () => work(() => execute(true)),
                   child: Text(finished
                       ? t('已完成','Completed')
+                      : researchReview != null ? t('复核当前样品','Review sample')
                       : trendReview != null ? t('预览并复核序列趋势','Review series')
                       : colorReview != null ? t('复核样品色度','Review color')
                       : peakReview != null ? t('复核峰表并拟合','Review and fit') : review

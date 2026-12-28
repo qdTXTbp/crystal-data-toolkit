@@ -37,6 +37,26 @@ def related_sources(store, project, links):
     return result
 
 
+def validate_photo(raw, expected=None):
+    """Verify container and decoded pixels before recommending or archiving a photo."""
+    from PIL import Image
+    if len(raw) > 12 * 1024 * 1024:
+        raise ValueError("单张包裹体照片不得超过 12 MiB。")
+    try:
+        with Image.open(io.BytesIO(raw)) as image:
+            if expected and image.format != expected:
+                raise ValueError("图像格式与扩展名不符。")
+            if (image.format not in ("JPEG", "PNG") or image.width * image.height > 40_000_000
+                    or getattr(image, "n_frames", 1) != 1):
+                raise ValueError("请选择单帧 JPEG 或 PNG，最多 4000 万像素。")
+            image.verify()
+        # Pillow verify() alone can accept a truncated JPEG scan.
+        with Image.open(io.BytesIO(raw)) as image:
+            image.load()
+    except (OSError, SyntaxError, Image.DecompressionBombError) as exc:
+        raise ValueError("图像不完整、尺寸过大或无法解码，请核对原件。") from exc
+
+
 def snapshot(values, photo=None, *, related=None):
     record = {}
     for key in FIELDS:
@@ -58,19 +78,27 @@ def snapshot(values, photo=None, *, related=None):
         raise ValueError("折射率下限高于上限。")
     if not photo and not any(v is not None for k,v in record.items() if k not in FIELDS[:3]):
         raise ValueError("请填写至少一项观察结果。")
+    # A project may hold observations for different specimens in a comparison.
+    # Preserve the old schema byte-for-byte if the operator leaves this blank.
+    specimen = str(values.get("样品编号") or "").strip()
+    if specimen:
+        if len(specimen) > 32 or any(ord(c) < 32 for c in specimen):
+            raise ValueError("样品编号最多 32 个可见字符。")
+        record["样品编号"] = specimen
+    modality = values.get("影像类别")
+    if modality:
+        if not photo or modality not in ("微米 CT", "X 射线", "样照"):
+            raise ValueError("请将影像类别与观察照片一同提交。")
+        record["影像类别"] = modality
     payload = {"fields":record}
     if related:
         payload["related"] = related
     if photo:
-        from PIL import Image
         path = Path(photo)
         if path.stat().st_size > 12*1024*1024:
             raise ValueError("单张包裹体照片不得超过 12 MiB。")
         raw = path.read_bytes()
-        with Image.open(io.BytesIO(raw)) as image:
-            if image.format not in ("JPEG","PNG") or image.width * image.height > 40000000:
-                raise ValueError("请选择 4000 万像素以下的 JPEG 或 PNG。")
-            image.verify()
+        validate_photo(raw)
         payload["photo"] = base64.b64encode(raw).decode()
         payload["photo_name"] = path.name
         payload["photo_sha256"] = hashlib.sha256(raw).hexdigest()

@@ -191,8 +191,12 @@ int _parseColor(String s) {
 /// 相机：绕 y 轴偏航、绕 x 轴俯仰、整体缩放。
 class Camera3 {
   Camera3({this.yaw = 0.6, this.pitch = 0.35, this.roll = 0, this.zoom = 1.0,
-      this.panX = 0, this.panY = 0, this.perspective = false});
-  // Preserve parallel projection for measurement and axis comparisons.
+      this.panX = 0, this.panY = 0, bool? perspective,
+      this.defaultPerspective = false}) : perspective = perspective ?? defaultPerspective;
+  // Free 3D views start and reset in perspective. A planar or analytical
+  // projection retains its own orthographic camera.
+  Camera3.interactive() : this(defaultPerspective: true);
+  final bool defaultPerspective;
   bool perspective;
   double yaw, pitch, roll, zoom;
   // Fractions of the current viewport. A pan moves every layer and pick target.
@@ -237,7 +241,7 @@ class Camera3 {
   }
 
   void reset() {
-    perspective = false;
+    perspective = defaultPerspective;
     roll = 0;
     yaw = 0.6;
     pitch = 0.35;
@@ -248,9 +252,18 @@ class Camera3 {
 
 /// 投影结果：屏幕坐标 + 半径 + 深度（越大越近）。
 class Projected {
-  const Projected(this.index, this.x, this.y, this.r, this.depth);
+  const Projected(this.index, this.x, this.y, this.r, this.depth,
+      [this.depthScale = 1.0]);
   final int index;
-  final double x, y, r, depth;
+  final double x, y, r, depth, depthScale;
+
+  // Use the same spherical marker as the cell, face and bond depth clips.
+  // A large sphere can cover a nearer centre where the two volumes overlap.
+  double? surface(double atX, double atY) {
+    final dx = x - atX, dy = y - atY;
+    final inside = r * r - dx * dx - dy * dy;
+    return inside < 0 ? null : depth * depthScale + math.sqrt(inside);
+  }
 
   bool intersects(Size size) {
     final dx = x - x.clamp(0.0, size.width);
@@ -344,7 +357,7 @@ class Projection3 {
       // Sites remain round markers centred on their actual projected
       // coordinates. No atom radius is used to calculate a measurement.
       final r = a.radius * scale * radiusScale * _magnification(rotated[2]);
-      return Projected(i, at.dx, at.dy, math.max(1.6, r), depth(rotated));
+      return Projected(i, at.dx, at.dy, math.max(1.6, r), depth(rotated), scale);
     }, growable: false);
     out.sort((a, b) {
       final order = a.depth.compareTo(b.depth);
@@ -417,18 +430,27 @@ List<FaceProj> projectPolyFaces(
   return out;
 }
 
-/// Prefer a painted circle over the hit slop of its neighbour. Points are in
-/// painter's order, so occluded atoms must not win by being nearer the centre.
+/// Prefer a visible surface over the hit slop of its neighbour. A depth tie
+/// retains the last painted atom (stable depth then index ordering).
 int? pickProjected(List<Projected> pts, double x, double y,
     {double slack = 1.3, Size? viewport}) {
   if (viewport != null && !(Offset.zero & viewport).contains(Offset(x, y))) return null;
-  int? best;
+  int? best, surfaceHit;
+  var front = double.negativeInfinity;
   var nearest = double.infinity;
   for (final p in pts.reversed) {
     if (viewport != null && !p.intersects(viewport)) continue;
     final dx = p.x - x, dy = p.y - y;
     final d2 = dx * dx + dy * dy;
-    if (d2 <= p.r * p.r) return p.index;
+    if (d2 <= p.r * p.r) {
+      final z = p.surface(x, y);
+      if (z != null && z > front) {
+        surfaceHit = p.index;
+        front = z;
+      }
+      continue;
+    }
+    if (surfaceHit != null) continue;
     // Compare distances to the disk, not the centre. A fully occluded
     // smaller site must never win, even if it has a larger hit margin.
     if (d2 > (p.r + 5) * (p.r + 5)) continue;
@@ -438,7 +460,7 @@ int? pickProjected(List<Projected> pts, double x, double y,
     final limit = math.max(math.min(p.r * slack, p.r + 3), 5.0);
     best = d2 <= limit * limit ? p.index : null;
   }
-  return best;
+  return surfaceHit ?? best;
 }
 
 /// 画布：用本地投影直接绘制结构（拖动不掉帧）。
@@ -449,6 +471,7 @@ class Struct3View extends StatefulWidget {
     required this.camera,
     this.selected = const <int>{},
     this.order = const <int>[],
+    this.letteredPicks = false,
     this.showCell = true,
     this.showAxes = true,
     this.highlight,
@@ -464,6 +487,7 @@ class Struct3View extends StatefulWidget {
   final Camera3 camera;
   final Set<int> selected;
   final List<int> order;
+  final bool letteredPicks;
   final bool showCell, showAxes;
   final Set<int>? highlight;
   final void Function(int index)? onPick;
@@ -549,6 +573,7 @@ class _Struct3ViewState extends State<Struct3View> {
                 frame,
                 widget.showCell,
                 widget.showAxes,
+                widget.letteredPicks,
                 widget.order.isEmpty ? const <int>[] : List.unmodifiable(widget.order)),
           ),
           if (!inFrame)
@@ -575,9 +600,9 @@ class _Struct3ViewState extends State<Struct3View> {
 
 class _Struct3Painter extends CustomPainter {
   _Struct3Painter(this.g, this.pts, this.selected, this.highlight, this.style,
-      this.cam, this.frame, this.showCell, this.showAxes, this.order);
+      this.cam, this.frame, this.showCell, this.showAxes, this.letteredPicks, this.order);
   final Projection3 frame;
-  final bool showCell, showAxes;
+  final bool showCell, showAxes, letteredPicks;
   final List<int> order;
   final Camera3 cam;
   final StructGeometry g;
@@ -594,7 +619,11 @@ class _Struct3Painter extends CustomPainter {
       ..color = const Color(0x33000000)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
+    final depth = _CrystalDepth(pts, frame.scale, size);
     for (final p in pts) {
+      if (!p.intersects(size)) continue;
+      final visibility = depth.clipSphere(canvas, p);
+      if (visibility == _SphereClip.hidden) continue;
       final atom = g.pointAt(p.index);
       // Keep small centre markers in polyhedra too, so every hit is visible.
       final c = Offset(p.x, p.y);
@@ -628,16 +657,16 @@ class _Struct3Painter extends CustomPainter {
       if (selected.contains(p.index) || highlight.contains(p.index)) {
         canvas.drawCircle(
             c,
-            p.r + 3,
+            p.r * .85,
             Paint()
               ..color = selected.contains(p.index)
-                  ? const Color(0xFFFFC107)
+                  ? const Color(0xFFEC8900)
                   : const Color(0xFF1A5FD0)
               ..style = PaintingStyle.stroke
-              ..strokeWidth = 2.0);
+              ..strokeWidth = math.min(2.7, p.r * .30));
       }
+      if (visibility == _SphereClip.clipped) canvas.restore();
     }
-    final depth = _CrystalDepth(pts, frame.scale, size);
     if (style.drawBonds && g.bonds.isNotEmpty) {
       depth.bonds(canvas, g.bonds);
     }
@@ -646,6 +675,9 @@ class _Struct3Painter extends CustomPainter {
         : const <FaceProj>[];
     if (cell != null && showCell && faces.isNotEmpty) {
       _drawCell(canvas, frame, cell, showAxes, depth, faces, behind: true);
+    }
+    if (order.isNotEmpty && faces.isNotEmpty) {
+      _drawMeasurement(canvas, pts, order, depth, letteredPicks, faces, behind: true);
     }
     for (final f in faces) {
       depth.face(canvas, f);
@@ -657,7 +689,9 @@ class _Struct3Painter extends CustomPainter {
       if (showCell) _drawAxisLabels(canvas, frame, cell, depth);
       _drawCompass(canvas, size, frame, cell, depth);
     }
-    if (order.isNotEmpty) _drawMeasurement(canvas, pts, order, depth);
+    if (order.isNotEmpty) {
+      _drawMeasurement(canvas, pts, order, depth, letteredPicks, faces);
+    }
   }
 
   @override
@@ -667,6 +701,7 @@ class _Struct3Painter extends CustomPainter {
       cam.perspective != old.cam.perspective || cam.roll != old.cam.roll ||
       cam.zoom != old.cam.zoom || cam.panX != old.cam.panX || cam.panY != old.cam.panY ||
       style != old.style || showCell != old.showCell || showAxes != old.showAxes ||
+      letteredPicks != old.letteredPicks ||
       !setEquals(selected, old.selected) || !setEquals(highlight, old.highlight) ||
       !listEquals(order, old.order);
 }

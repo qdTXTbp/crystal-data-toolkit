@@ -10,6 +10,12 @@ import 'package:flutter/services.dart';
 
 import 'api.dart';
 import 'ui/crystal_window.dart';
+import 'ui/professional_components.dart';
+import 'ui/mcp_access.dart';
+import 'ui/mcp_controls.dart';
+import 'ui/mcp_link.dart';
+import 'ui/mcp_routes.dart';
+import 'ui/reference_desk.dart';
 import 'ui/crystal_window_view.dart';
 import 'geom.dart';
 import 'ui/tool_session.dart';
@@ -25,11 +31,14 @@ import 'ui/api_payloads.dart';
 import 'ui/quick_curve_export.dart';
 import 'ui/mol3d.dart';
 import 'ui/coordination_centre.dart';
+import 'ui/crystal_pair_preview.dart';
 import 'ui/periodic_table.dart';
 import 'ui/molecule3d_view.dart';
 import 'ui/workbench.dart';
 import 'ui/desktop_shell.dart';
 import 'ui/first_run.dart';
+import 'ui/rruff_progress.dart';
+import 'ui/rruff_import.dart';
 import 'ui/data_recovery.dart';
 import 'ui/desktop_language.dart';
 import 'ui/updates.dart';
@@ -39,6 +48,7 @@ import 'ui/learning_center.dart';
 import 'ui/research_assistant.dart';
 import 'ui/action_bar.dart';
 import 'ui/crystal_viewer.dart';
+import 'ui/crystal_atom_table.dart';
 import 'ui/crystal_measure.dart';
 import 'ui/crystal_snapshot.dart';
 import 'ui/mol_editor.dart';
@@ -46,6 +56,7 @@ import 'theme.dart';
 import 'ui/theme_preference.dart';
 
 part 'ui/home_commands.dart';
+part 'ui/home_mcp.dart';
 
 /// 后端地址。
 ///
@@ -152,6 +163,8 @@ class _HomePageState extends State<HomePage> {
   Process? _serverProc;
   String? _desktopToken;
   final _recovery = RecoverySession();
+  McpControls? _mcpControls;
+  late final _mcp = McpLink(_preferencesRoot, _mcpOperation, onRevoke:_resetMcp);
   static const _sessionChannel = MethodChannel('crystal/workspace');
   Future<bool>? _exitWork;
   final _studioSignal=ValueNotifier<int>(0);
@@ -806,6 +819,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _mcp.dispose();
+    _mcpControls?.dispose();
     ++_batchId;
     _stopPoll();
     _viewTimer?.cancel();
@@ -1491,8 +1506,21 @@ class _HomePageState extends State<HomePage> {
 
   String _batchFolder = '';
   bool _batchStarting = false;
+  bool _batchStopping = false;
+  String get _batchStage {
+    if (!_batchStopping) return batching ? '批处理中' : '批处理完成';
+    final remaining = bTotal - bDone - bFailed;
+    if (!batching) return '批处理已停止 · 未处理 $remaining 份';
+    if (bCurrent.isEmpty) return '正在停止';
+    return remaining == 1 ? '正在处理最后一份' : '当前文件完成后停止';
+  }
+  Widget _batchStopButton() => _actionBtn('取消批处理', cancelBatch,
+      caption: _batchStopping ? '正在收尾' : '停止后续处理',
+      enabled: !_batchStopping,
+      tip: '当前文件处理完成后停止，保留已导出的文件。');
+
   void _batchSummary() {
-    _inputList('批处理记录 · 成功 $bDone · 失败 $bFailed', bLog.toList(),
+    _inputList('$_batchStage · 成功 $bDone · 失败 $bFailed', bLog.toList(),
         note: _batchFolder.isEmpty ? null : '保存位置 · $_batchFolder');
   }
 
@@ -1501,15 +1529,14 @@ class _HomePageState extends State<HomePage> {
     _stopPoll();
     setState(() {
       batching = j['running'] == true;
+      _batchStopping = j['cancel'] == true;
       bTotal = (j['total'] as int?) ?? 0;
       bDone = (j['done'] as int?) ?? 0;
       bFailed = (j['failed'] as int?) ?? 0;
       bCurrent = (j['current'] as String?) ?? '';
       _batchFolder = (j['out'] as String?) ?? '';
       bLog = ((j['log'] as List?) ?? <dynamic>[]).cast<String>();
-      final stage = j['cancel'] == true ? (batching ? '正在取消' : '已取消') :
-          (batching ? '批处理中' : '批处理完成');
-      status = '$stage · ${bDone + bFailed}/$bTotal · 成功 $bDone · 失败 $bFailed';
+      status = '$_batchStage · ${bDone + bFailed}/$bTotal · 成功 $bDone · 失败 $bFailed';
     });
     if (batching) _scheduleBatchPoll(request);
   }
@@ -1528,14 +1555,12 @@ class _HomePageState extends State<HomePage> {
   }
 
   Set<String> batchFmts = {'csv', 'png'};
-  bool batchSkip = true;
 
   Future<void> startBatch() async {
     if (batching || _batchStarting) return;
     final pending = pickedPaths.isEmpty;
     final paths = pending ? _visibleCurves : pickedPaths.toList();
     final formats = batchFmts.toList();
-    final skip = batchSkip;
     final generation = _selectionId;
     if (paths.isEmpty) {
       _fail('请先导入光谱，或调整文件筛选条件。');
@@ -1550,14 +1575,15 @@ class _HomePageState extends State<HomePage> {
     try {
       final confirmed = await _inputList('批量导出 · ${paths.length} 份', paths,
         note: '${pending ? '尚未勾选。将全选当前列表内可用的光谱。' : '仅处理已勾选的光谱。'}'
-          '\n格式 · ${formats.join('、').toUpperCase()} · ${skip ? '跳过已有文件' : '允许覆盖同名文件'}',
+          '\n格式 · ${formats.join('、').toUpperCase()}'
+          '\n将在所选目录中新建批次文件夹，不覆盖已有文件。停止时会完成当前文件。',
         confirm: pending ? '全选并选择保存目录' : '选择保存目录');
       if (!mounted || !confirmed || generation != _selectionId) return;
       if (pending) _changeSelection(paths);
       final request = ++_batchId;
       _stopPoll();
       final j = await api.postJson('/api/batch/start', {
-        'paths': paths, 'formats': formats, 'skip_existing': skip,
+        'paths': paths, 'formats': formats,
       }) as Map<String, dynamic>;
       _applyBatch(j, request);
     } catch (e) {
@@ -1568,7 +1594,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   Future<void> cancelBatch() async {
-    if (!batching) return;
+    if (!batching || _batchStopping) return;
     _stopPoll();
     final request = ++_batchId;
     try {
@@ -2251,7 +2277,7 @@ class _HomePageState extends State<HomePage> {
       _research = false;
       if(cif)_projectOrigin = reply;
     });
-    if (cif) await _openCurrentCrystal();
+    if (cif && reply['quickOnly'] != true) await _openCurrentCrystal();
   }
 
   Future<void> _protect({Map? initial,bool interrupted=false}) async {
@@ -2629,21 +2655,33 @@ class _HomePageState extends State<HomePage> {
 
   Widget _searchTools() => Column(crossAxisAlignment: CrossAxisAlignment.start,
     children: [
+      TextButton.icon(key: const Key('quick-explore'), icon: Icon(commandIcon('reference.explore')),
+        label:Text(_studio.tr('数据库与学习','Explore databases')),
+        onPressed:()=>_studio.run('reference.explore')),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
         _searchField(_mineralCtrl, '本地矿物名称或元素', submit: _runMineralSearch),
         _actionBtn('矿物检索', _runMineralSearch),
       ]),
       const SizedBox(height: 10),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
-        _searchField(_rruffCtrl, 'RRUFF 本地矿物名', submit: () => _runRruff()),
+        _searchField(_rruffCtrl, 'RRUFF 本地矿物名或编号', submit: () => _runRruff()),
         _actionBtn('RRUFF 检索', () => _runRruff()),
         _actionBtn('导入到参考谱库', () => _runRruff(export: true)),
       ]),
       const SizedBox(height: 10),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
         _searchField(_packCtrl, '数据包标识，可从清单点选'),
-        for (final action in buildPackActions())
-          _actionBtn(action.label, () => _managePack(action.label)),
+        for (final action in buildPackActions()) ...[
+          _actionBtn(action.label, () => _managePack(action.label),
+              tip: action.label == '下载数据包'
+                  ? _studio.tr('已有 ZIP 时离线校验并补建索引，仅在缺少 ZIP 时下载。',
+                      'Check an existing ZIP and build its index offline. Download only if missing.')
+                  : null),
+          if (action.label == '下载数据包')
+            StudioAction(_studio.tr('导入 ZIP', 'Import ZIP'), Icons.folder_zip_outlined,
+                _importRruffZip, tip: _studio.tr('选择本机 RRUFF 原名 ZIP，离线建索引，不覆盖已有文件。',
+                    'Index a local RRUFF ZIP with its original name. Existing files are kept.')),
+        ],
       ]),
       const SizedBox(height: 10),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
@@ -2680,8 +2718,8 @@ class _HomePageState extends State<HomePage> {
                 (batching || bTotal > 0)) ...[
               const SizedBox(height: 8),
               Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text('批处理 ${bDone + bFailed}/$bTotal · 失败 $bFailed · $bCurrent'),
-                if (batching) _actionBtn('取消批处理', cancelBatch),
+                Text('$_batchStage · ${bDone + bFailed}/$bTotal · 失败 $bFailed${bCurrent.isEmpty ? '' : ' · $bCurrent'}'),
+                if (batching) _batchStopButton(),
                 if (!batching) _actionBtn('查看批次记录', _batchSummary),
               ]),
             ],
@@ -2716,6 +2754,13 @@ class _HomePageState extends State<HomePage> {
   });
 
   Widget _toolOutput() {
+    final pending = _rruffPack;
+    if (pending != null && pending.id == _toolId && tab == 3 && !_research) {
+      return RruffDownloadWatch(
+          key: ValueKey(pending.id), api: api, english: _english, pack: pending.key,
+          active: () => mounted && pending == _rruffPack &&
+              _toolId == pending.id && tab == 3 && !_research);
+    }
     final result = _toolResult;
     final image = _toolPng;
     if (result.isEmpty && image == null) {
@@ -2725,6 +2770,9 @@ class _HomePageState extends State<HomePage> {
     }
     if (result['op'] == 'list' && result['packages'] is List) {
       return _packTable(result['packages'] as List);
+    }
+    if (result['op'] == 'download' && result['saved'] is String) {
+      return SingleChildScrollView(child: SelectableText(result['saved'] as String));
     }
     if (result['rows'] is List && result['packages'] is List) {
       return _rruffTable(result['rows'] as List);
@@ -3180,8 +3228,12 @@ class _HomePageState extends State<HomePage> {
   Future<void> _downloadRod([String? rowId]) async {
     final query = _rodCtrl.text.trim();
     final id = rowId ?? query;
-    if ((rowId != null && query != _rodQuery) ||
-        !RegExp(r'^[Rr]?\d+$').hasMatch(id)) {
+    if (rowId != null && query != _rodQuery) {
+      _fail(_studio.tr('检索词已更改，请重新检索后再下载。',
+          'The query has changed. Search again before downloading.'));
+      return;
+    }
+    if (!RegExp(r'^[Rr]?[0-9]{1,32}$').hasMatch(id)) {
       _fail('请填写有效的 ROD 编号，或从当前检索结果中选择一条谱。');
       return;
     }
@@ -3189,11 +3241,41 @@ class _HomePageState extends State<HomePage> {
     try {
       final r = await api.postJson('/api/rod/download', {'id': id});
       if (!mounted || request != _toolId) return;
-      setState(() => status = _toolNote = '已保存 · ${r['saved'] ?? ''}');
+      final saved = r['saved'];
+      if (r['id'] != id || saved is! String || saved.trim().isEmpty) {
+        throw FormatException(_studio.tr('未确认保存路径，请核对参考谱库。',
+            'Save path not confirmed. Check the reference library.'));
+      }
+      setState(() => status = _toolNote = '${_studio.tr('已保存', 'Saved')} · $saved');
     } catch (e) {
       _toolFailure(request, '下载失败 · $e');
     }
   }
+
+  Future<void> _importRruffZip() async {
+    final key = _packCtrl.text.trim();
+    if (key.isEmpty) {
+      _fail(_studio.tr('请先在「数据包清单」点选标识，再导入原名 ZIP。',
+          'Select a key in the package list, then import the original ZIP.'));
+      return;
+    }
+    final generation = _toolId;
+    final entries = await importRruffZip(context, api, pack: key, english: _english);
+    if (!mounted || entries == null || generation != _toolId || key != _packCtrl.text.trim()) return;
+    if (entries.isEmpty) {
+      _notify(_studio.tr('已关闭进度，请在数据包清单核对结果。',
+          'Progress closed. Check the package list for results.'));
+      return;
+    }
+    _beginTool('RRUFF · $key', const [], area: 3);
+    setState(() {
+      _toolResult.addAll({'op': 'list', 'packages': entries});
+      status = _toolNote = _studio.tr('已离线导入并建索引 · $key',
+          'Imported and indexed offline · $key');
+    });
+  }
+
+  ({int id, String key})? _rruffPack;
 
   Future<void> _managePack(String label) async {
     final key = _packCtrl.text.trim();
@@ -3201,6 +3283,22 @@ class _HomePageState extends State<HomePage> {
     if ((label == '删除数据包' || label == '下载数据包') && key.isEmpty) {
       _fail('请先从数据包清单点选标识，或在输入框填写标识。');
       return;
+    }
+    if (label == '下载数据包') {
+      final ok = await McpLocalOnly.push<bool>(
+        Navigator.of(context, rootNavigator: true),
+        DialogRoute<bool>(context: context, builder: (c) => AlertDialog(
+          scrollable: true,
+          title: Text(_studio.tr('获取 RRUFF 数据包', 'Get RRUFF package')),
+          content: Text(_studio.tr('「$key」已有 ZIP 时离线校验并补建索引。仅在缺少 ZIP 时联网下载。',
+              'Check $key and build its index offline. Download from RRUFF only if the ZIP is missing.')),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: Text(_studio.tr('取消', 'Cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_studio.tr('确认获取', 'Continue'))),
+          ],
+        )),
+      );
+      if (!mounted || ok != true || key != _packCtrl.text.trim() || generation != _toolId) return;
     }
     if (label == '删除数据包') {
       final ok = await showDialog<bool>(context: context, builder: (c) => AlertDialog(
@@ -3292,6 +3390,13 @@ class _HomePageState extends State<HomePage> {
     };
     final request = _beginTool(query.isEmpty ? source : '$source · $query',
         [if (table) active!], area: table ? 4 : 3);
+    final pack = q['key'];
+    final tracking = uri.path == '/api/rruff/packs' && q['op'] == 'download' &&
+        pack != null && pack.isNotEmpty;
+    if (tracking) {
+      _rruffPack = (id: request, key: pack);
+      _toolNote = '';
+    }
     try {
       final result = await api.getJson(table ? '$url$_expectedCurve' : url) as Map<String,dynamic>;
       if (!mounted || request != _toolId) return;
@@ -3299,7 +3404,11 @@ class _HomePageState extends State<HomePage> {
       final rows = result['rows'];
       final count = result['count'] ?? (rows is List ? rows.length : 0);
       String note;
-      if (result['exported_count'] != null) {
+      if (count == 0 && uri.path == '/api/rruff' && packages is List &&
+          !packages.whereType<Map>().any((p) => p['downloaded'] == true && p['indexed'] == true)) {
+        note = _studio.tr('暂无可用索引。请在「数据包清单」点选标识，再选「下载数据包」或「导入 ZIP」。',
+            'No usable index. Select a key in the package list, then choose Download package or Import ZIP.');
+      } else if (result['exported_count'] != null) {
         note = '已导入 ${result['exported_count']} 条到参考谱库';
       } else if (table) {
         note = '已完成 · ${result['rows'] is num ? result['rows'] : '可选中复制'}';
@@ -3307,17 +3416,33 @@ class _HomePageState extends State<HomePage> {
         final ready = packages.whereType<Map>().where((e) => e['indexed'] == true && e['downloaded'] == true).length;
         note = '共 ${packages.length} 个数据包 · $ready 个已下载并建索引 · 点击标识选择';
       } else if (q['op'] == 'rebuild' && packages is List) {
-        note = '索引处理完成 · ${packages.join('，')}';
+        final failed = result['failed'];
+        note = failed is List && failed.isNotEmpty
+            ? _studio.tr('已建索引 ${packages.length} 个 · 失败：${failed.join('，')}',
+                'Indexed ${packages.length} · Failed: ${failed.join(', ')}')
+            : _studio.tr('已重建 ${packages.length} 个索引', 'Rebuilt ${packages.length} indexes');
       } else if (q['op'] == 'delete') {
         note = (result['removed'] as List?)?.isNotEmpty == true ? '已删除本地文件' : '没有对应的本地文件';
       } else if (q['op'] == 'download') {
-        note = '数据包已保存';
-      } else if (count == 0 && packages is List &&
-          !packages.whereType<Map>().any((p) => p['downloaded'] == true && p['indexed'] == true)) {
-        note = '没有可用的本地索引。请查看数据包清单，核对下载和索引状态。';
+        if (result['op'] != 'download' || result['key'] != q['key'] ||
+            result['indexed'] != true || count is! int || count <= 0) {
+          throw FormatException(_studio.tr('未确认索引，请核对数据包清单。',
+              'Index not confirmed. Check the package list.'));
+        }
+        note = switch (result['outcome']) {
+          'installed' => _studio.tr('已下载并建索引 · $count 条', 'Downloaded and indexed · $count entries'),
+          'repaired' => _studio.tr('已离线补建索引 · $count 条', 'Index built offline · $count entries'),
+          'ready' => _studio.tr('已在本机，无须下载 · $count 条', 'Already installed · $count entries'),
+          _ => throw FormatException(_studio.tr('请核对数据包清单。', 'Check the package list.')),
+        };
       } else {
         note = count == 0 ? '已检索，未找到匹配结果。' : '命中 $count 条';
         if (rows is List && count is int && count > rows.length) note += ' · 显示前 ${rows.length} 条';
+      }
+      final missing = result['unindexed'];
+      if (missing is int && missing > 0 && packages is List &&
+          packages.whereType<Map>().any((p) => p['downloaded'] == true && p['indexed'] == true)) {
+        note += _studio.tr(' · $missing 个包缺索引，未检索', ' · $missing unindexed packages skipped');
       }
       setState(() {
         if (uri.path == '/api/rod/search') _rodQuery = query;
@@ -3325,14 +3450,22 @@ class _HomePageState extends State<HomePage> {
         status = _toolNote = note;
       });
     } catch (e) {
-      _toolFailure(request, '$source 失败 · $e');
+      if (tracking && (e is SocketException || e is TimeoutException || e is HttpException)) {
+        _toolFailure(request, _studio.tr(
+            '连接中断，请核对数据包清单后重试。也可点「导入 ZIP」使用本机文件。',
+            'Connection interrupted. Check the list and retry, or choose Import ZIP for a local file.'));
+      } else {
+        _toolFailure(request, '$source 失败 · $e');
+      }
+    } finally {
+      if (_rruffPack?.id == request) _rruffPack = null;
     }
   }
 
   Future<void> _runRruff({bool export = false}) async {
     final query = _rruffCtrl.text.trim();
     if (query.isEmpty) {
-      _fail('请填写 RRUFF 矿物名。');
+      _fail('请填写 RRUFF 矿物名或编号。');
       return;
     }
     await _runSearchUrl(rruffCall(query, export: export).url);
@@ -3468,6 +3601,16 @@ class _HomePageState extends State<HomePage> {
         if (name != null && _geom3 == null) await _loadGeometry3();
         if (!mounted || source != _structurePath || name != cifName) return;
         final model = _geom3;
+        // Snapshot only this model's pose and ordered indices. Secondary
+        // windows recalculate measurements and retain their own drafts.
+        final initialView = model == null ? null : <String,dynamic>{
+          'viewId': model.viewId, 'atomCount': model.atoms.length,
+          'yaw': _cam3.yaw, 'pitch': _cam3.pitch, 'roll': _cam3.roll,
+          'zoom': _cam3.zoom, 'panX': _cam3.panX, 'panY': _cam3.panY,
+          'panMode': _cam3.panMode, 'perspective': _cam3.perspective,
+          'style': _structStyle.name, 'cell': _showCrystalCell, 'axes': _showCrystalAxes,
+          'compactDetails': false, 'order': List<int>.of(pickedAtomIdx),
+        };
         if(_nativeTools&&name!=null&&source!=null&&model!=null&&_geometryPayload!=null){
           final origin=_projectOrigin?['active']==source?_projectOrigin:null;
           final key=ToolWindowKey('crystal',origin?['originProject']??'local',
@@ -3475,7 +3618,7 @@ class _HomePageState extends State<HomePage> {
           try{
             await _windows.launch(api,key,['三维测量',origin?['originName']??'未归档',name,source].join(' · '),
               {'name':name,'geometry':_geometryPayload,'dark':tok==Tok.dark,'english':_english,
-               'markImageExport':_markImageExport},(_){});
+               'markImageExport':_markImageExport,'initialView':initialView},(_){});
             return;
           }catch(e){
             if(!mounted||source!=_structurePath)return;
@@ -3488,14 +3631,26 @@ class _HomePageState extends State<HomePage> {
             english: _english,
             tok: tok, name: name, model: model, sites: _siteRows,
             measure: _measure, error: _geometryProblem,
+            initialView: initialView,
+            markImageExport: _markImageExport,
+            onReviewPanels: model == null ? null : _coordinationRequest(model),
             exeDir: File(Platform.resolvedExecutable).parent.path,
             onPick: (index) {
               if (mounted && identical(model,_geom3)) _pickAtom(index);
             },
-            onClear: _clearMeasurement,
+            onClear: () {
+              if (mounted && identical(model, _geom3)) _clearMeasurement();
+            },
           ),
         );
-        if (retry != true || !mounted) return;
+        if (!mounted || !identical(model, _geom3)) return;
+        // The in-window viewer shares the ruler but has its own display style.
+        // Keep the selected periodic neighbours visible after closing it.
+        if (model != null && _structStyle != StructStyle.polyhedra &&
+            pickedAtomIdx.any(model.isImage)) {
+          setState(() => _structStyle = StructStyle.polyhedra);
+        }
+        if (retry != true) return;
         if (name == null) {
           await importCif();
           if (!mounted || cifName == null) return;
@@ -3735,6 +3890,17 @@ class _HomePageState extends State<HomePage> {
   Future<void> exportFigure() => _exportModel(
     'figure', _studio.tr('多面体出版图', 'Polyhedra figure'), {'w':'2400', 'h':'1800'});
 
+  CoordinationRequest _coordinationRequest(StructGeometry model) {
+    final source = _structurePath;
+    final english = _english, markImages = _markImageExport;
+    return (choice) async {
+      if (!mounted || _structureChanging || !identical(model, _geom3) || source != _structurePath) {
+        throw const FormatException('结构已更改，请重新选择配位中心。');
+      }
+      return requestCoordination(api, model, source, choice, english: english, markImages: markImages);
+    };
+  }
+
   Future<void> exportPanels() async {
     final model = _geom3;
     if (_structureChanging || !_hasQuickCifSource || model == null) {
@@ -3753,18 +3919,31 @@ class _HomePageState extends State<HomePage> {
       _notify(_studio.tr('结构已更改，请重新选择配位中心。', 'Structure changed. Choose a centre again.'));
       return;
     }
-    await _exportModel('panels', _studio.tr('配位对照图', 'Coordination panels'), {
-      'w':'1600', 'h':'800', 'context':'cell', 'cols':'2',
-      'element':target.element, 'centre':'${target.centre}',
-    });
+    try {
+      final path = await reviewCoordination(context, target, _cam3, _coordinationRequest(model),
+          _studio.tr, notPicked: pickedAtomIdx.isNotEmpty &&
+              !model.polys.any((p) => pickedAtomIdx.contains(p.centre)));
+      if (mounted && path != null) {
+        _notify(_studio.tr('配位对照图已保存 · $path', 'Coordination panels saved · $path'));
+      }
+    } catch (e) {
+      if (mounted) _notify(exportFailure(e, _studio.tr('导出失败 · ', 'Export failed · ')));
+    }
   }
 
   final _crystalCanvas=GlobalKey();
   Future<void> _saveCurrentView()async{
-    try{
-      final path=await saveCrystalSnapshot(_crystalCanvas);
+    final model = _geom3;
+    if (model == null) return;
+    try {
+      final path = await saveCrystalSnapshot(_crystalCanvas,
+          scene: (model: model, camera: _cam3, style: _structStyle));
       _notify('当前视角已保存 · $path');
-    }catch(e){_notify(exportFailure(e,'另存失败，请重选位置 · '));}
+    } on NoAtomsInView catch (e) {
+      _notify(e.message(_english));
+    } catch (e) {
+      _notify(exportFailure(e, '另存失败，请重选位置 · '));
+    }
   }
 
   void _pickAtom(int index) {
@@ -4690,6 +4869,19 @@ class _HomePageState extends State<HomePage> {
                           tip: _studio.tr('仅改变视图，测量使用三维坐标','View only. Measurements use 3D coordinates.')),
                         StudioAction(_studio.tr('复位视角','Reset view'), Icons.center_focus_strong,
                           () => setState(_cam3.reset), key: const Key('quick-reset'), iconOnly: true),
+                        if (_geom3!.cell?.corners.length == 8)
+                          CrystalAxisControls(scope: 'quick', english: _english, onAlign: (i) =>
+                            setState(() => _cam3.alignAxis(_geom3!.cell!, i))),
+                        StudioAction(_studio.tr('原子表','Atom table'), Icons.table_rows_outlined, () {
+                          final model = _geom3;
+                          if (model == null) return;
+                          showCrystalAtomTable(context, model: model, sites: _siteRows,
+                            english: _english, images: _structStyle == StructStyle.polyhedra,
+                            measure: _measure, onPick: (i) {
+                              if (mounted && identical(_geom3, model)) _pickAtom(i);
+                            });
+                        }, key: const Key('quick-site-table'),
+                        tip: _studio.tr('按标签或编号选择被遮挡的原子', 'Select obscured atoms by label or number')),
                       ]),
                     ]),
                   if (tab == 1 && !xrdView && !cmpView && _hasQuickCifSource && _geom3 != null)
@@ -4726,21 +4918,6 @@ class _HomePageState extends State<HomePage> {
                       ])),
                   if (tab == 1 && !xrdView && !cmpView && _hasQuickCifSource && _geom3 != null && selectedImage == null)
                     _section('编辑原子', [
-                      if (_siteRows.isNotEmpty)
-                        ExpansionTile(
-                          tilePadding: EdgeInsets.zero,
-                          title: Text('晶胞位点 · ${_siteRows.length} 个原子', style: const TextStyle(fontSize: 12)),
-                          children: [SizedBox(height: 160, child: ListView.builder(
-                            primary: false, itemCount: _siteRows.length,
-                            itemBuilder: (context, i) {
-                              final row = _siteRows[i];
-                              return ListTile(
-                                dense: true, selected: editSel == i, contentPadding: EdgeInsets.zero,
-                                title: Text('${i+1} · ${row['label']}  对称操作 ${row['symmetry_op'] ?? '—'}'),
-                                subtitle: Text((row['frac'] as List).map((v)=>(v as num).toStringAsFixed(4)).join('  ')),
-                                onTap: () => _pickAtom(i));
-                            }))],
-                        ),
                       if (_selectedSite != null)
                         SelectableText(
                           "${_selectedSite!['label']} · 来源位点 ${_selectedSite!['source_site'] ?? '—'} · 对称操作 ${_selectedSite!['symmetry_op'] ?? '—'}"
@@ -5390,22 +5567,11 @@ class _HomePageState extends State<HomePage> {
                                 })),
                     ]),
                     const SizedBox(height: 6),
-                    Row(children: [
-                      SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: Checkbox(
-                          value: batchSkip,
-                          onChanged: (v) => setState(() => batchSkip = v ?? true),
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Text('跳过已存在', style: TextStyle(fontSize: 10, color: tok.dim2)),
-                    ]),
+                    Text('每批新建文件夹，保留已有文件。', style: TextStyle(fontSize: 10, color: tok.dim2)),
                     const SizedBox(height: 6),
                     Wrap(spacing: 5, runSpacing: 5, children: [
                       if (tab != 4 && !batching) _actionBtn('开始批处理', startBatch),
-                      if (batching) _actionBtn('取消批处理', cancelBatch),
+                      if (batching) _batchStopButton(),
                       if (bTotal > 0) _actionBtn('查看记录', _batchSummary),
                     ]),
                     if (bTotal > 0) ...[
@@ -5418,7 +5584,7 @@ class _HomePageState extends State<HomePage> {
                       ),
                       const SizedBox(height: 3),
                       Text(
-                        (bDone + bFailed).toString() +
+                        (_batchStopping ? '$_batchStage · ' : '') + (bDone + bFailed).toString() +
                             '/' +
                             bTotal.toString() +
                             '  成功 ' +

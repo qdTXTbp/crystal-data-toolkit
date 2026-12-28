@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'studio_controls.dart';
 import 'tool_drafts.dart';
+import 'volume_run.dart';
 
 const proofPath = '/api/desktop/figures/proof';
 
@@ -55,10 +56,12 @@ class PrintProof {
       };
   bool matches(Map<String, dynamic> other) => jsonEncode(other) == _payload;
 
-  static Future<PrintProof> preview(Api api, Map<String, dynamic> spec) async {
+  static Future<PrintProof> preview(Api api, Map<String, dynamic> spec, {VolumeRun? volume}) async {
     final payload = jsonEncode(spec);
     final sent = jsonDecode(payload) as Map<String, dynamic>;
-    final reply = await api.postJson(proofPath, {...sent, 'action': 'preview'});
+    final query = {...sent, 'action': 'preview'};
+    final reply = volume == null ? await api.postJson(proofPath, query)
+        : await volume.post(proofPath, query);
     final expected = sent['results'] as List? ??
         [for (final panel in sent['options']['panels']) panel['result']];
     if (reply is! Map ||
@@ -89,8 +92,8 @@ class PrintProof {
     return PrintProof._(payload, {...reply}..remove('image'), bytes);
   }
 
-  Future<String?> save(BuildContext context, Api api, bool english) async {
-    final response = await _deliver(context, api, english);
+  Future<String?> save(BuildContext context, Api api, bool english, {VolumeRun? volume, VoidCallback? onStart}) async {
+    final response = await _deliver(context, api, english, volume: volume, onStart: onStart);
     return response?['path'] as String?;
   }
 
@@ -113,7 +116,7 @@ class PrintProof {
         ._deliver(context, api, english);
   }
 
-  Future<Map?> _deliver(BuildContext context, Api api, bool english) async {
+  Future<Map?> _deliver(BuildContext context, Api api, bool english, {VolumeRun? volume, VoidCallback? onStart}) async {
     return ToolDraftScope.whileBusy<Map?>(context, () async {
       final choice =
           await api.postJson(proofPath, {..._context, 'action': 'choose'});
@@ -133,9 +136,10 @@ class PrintProof {
             builder: (ctx) => _ReviewExport(
                 proof: this, english: english, path: choice['path']));
         if (!context.mounted || ok != true) return null;
+        final query = {...spec, ...args, 'action': 'save'};
+        final saved = volume == null ? await api.postJson(proofPath, query)
+            : await volume.post(proofPath, query, onStart: onStart);
         consumed = true;
-        final saved =
-            await api.postJson(proofPath, {...spec, ...args, 'action': 'save'});
         if (description['kind'] == 'workflow') {
           if (saved is! Map ||
               saved['job'] is! String ||

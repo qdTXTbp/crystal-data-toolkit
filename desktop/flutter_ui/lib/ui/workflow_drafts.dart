@@ -34,7 +34,7 @@ class _WorkflowDraft {
         raw is! Map ||
         raw['kind'] != asset['kind'] ||
         raw['nodes'] is! List ||
-        raw['schema'] != (raw['output'] == null ? 1 : 2)) return false;
+        (raw['schema'] != 3 && raw['schema'] != (raw['output'] == null ? 1 : 2))) return false;
     final channel = raw['channel'];
     final channels = asset['metadata']?['channels'] as List? ?? [];
     if (channel is! int ||
@@ -46,14 +46,16 @@ class _WorkflowDraft {
        basis['version'] is! int||basis['operation'] is! String||
        !['source_sha256','result_sha256','mapping_sha256'].every((k)=>basis[k] is String&&
            RegExp(r'^[0-9a-f]{64}$').hasMatch(basis[k]))))return false;
-    final allowed = {'quality', ..._kinds[asset['kind']]!};
+    final allowed = {'quality', ...workflowMethodsFor(asset,_kinds[asset['kind']]!)};
     final seen = {'source'};
     for (final node in raw['nodes']) {
       if (node is! Map ||
           !allowed.contains(node['op']) ||
           !seen.contains(node['from']) ||
-          !workflowEdge(node['from'], node['op']) ||
-          !seen.add(node['op']) ||
+          (raw['schema']==3 ? node['id'] is! String : node.containsKey('id')) ||
+          workflowMethod(workflowNodeId(node)) != node['op'] ||
+          !workflowEdge(node['from'], workflowNodeId(node)) ||
+          !seen.add(workflowNodeId(node)) ||
           node['options'] is! Map) return false;
       final options = node['options'];
       if (['windows', 'initial_peaks']
@@ -66,12 +68,12 @@ class _WorkflowDraft {
     if (xy is! Map) return false;
     for (final entry in xy.entries) {
       final point = entry.value;
-      if (!(entry.key == 'source' || allowed.contains(entry.key)) ||
+      if (!(seen.contains(entry.key) || allowed.contains(entry.key)) ||
           point is! List ||
           point.length != 2 ||
           point.any((v) => v is! int || v < 0) ||
           point.first > 1200 ||
-          point.last > 800) return false;
+          point.last > (raw['schema']==3 ? 5000 : 800)) return false;
     }
     final output = raw['output'];
     if (output == null) return true;

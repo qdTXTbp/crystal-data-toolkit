@@ -184,7 +184,14 @@ class _Synthetic extends BootApi {
         'offset': 0
       },
       'state': {
-        'camera': {'yaw': .6, 'pitch': .35, 'zoom': 1, 'pan_x': 0, 'pan_y': 0},
+        'camera': {
+          'yaw': .6,
+          'pitch': .35,
+          'zoom': 1,
+          'pan_x': 0,
+          'pan_y': 0,
+          'perspective': true,
+        },
         'mode': 'space',
         'tool': 'select',
         'style': 'ballStick',
@@ -355,10 +362,9 @@ Future<void> _measure(WidgetTester t, int percent, String scope) async {
   expect(MediaQuery.textScalerOf(context).scale(13), 13);
   expect(Theme.of(context).textTheme.bodyMedium!.fontFamily, Dim.font);
   expect(Localizations.localeOf(context), DesktopLocale.chinese);
-  expect(_view(t).camera.perspective, isFalse);
-  if (studio) await _press(t, 'crystal-tool-angle');
-  await _press(t, '$scope-perspective');
+  // Hit-test the initial perspective before the user alters any camera setting.
   expect(_view(t).camera.perspective, isTrue);
+  if (studio) await _press(t, 'crystal-tool-angle');
   final a = _target(t, 0) - _target(t, 1);
   final c = _target(t, 2) - _target(t, 1);
   final screenAngle =
@@ -398,8 +404,15 @@ Future<void> _measure(WidgetTester t, int percent, String scope) async {
     if (!molecule) _checkBar(t);
   }
 
+  // A projection switch must not change the measured 3D path or its value.
+  for (final perspective in [false, true, false]) {
+    await _press(t, '$scope-perspective');
+    expect(_view(t).camera.perspective, perspective);
+    expect(_view(t).order, [0, 1, 2, 3]);
+    expect(find.textContaining(signed), findsWidgets);
+  }
   await _press(t, '$scope-reset');
-  expect(_view(t).camera.perspective, isFalse);
+  expect(_view(t).camera.perspective, isTrue);
   expect(_view(t).order, [0, 1, 2, 3]);
   expect(find.textContaining(signed), findsWidgets);
 }

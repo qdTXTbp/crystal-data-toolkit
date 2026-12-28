@@ -1,7 +1,7 @@
 part of 'projects.dart';
 
 extension SampleCommands on ProjectsState {
-  Future<void> reviewDrop(List<String> paths) async {
+  Future<void> reviewDrop(List<String> paths, {String? expectedSha256}) async {
     final sample = id;
     if (_busy || working) return;
     final selected = await showDialog<IntakeSelection>(
@@ -9,16 +9,17 @@ extension SampleCommands on ProjectsState {
         builder: (_) => DropReview(
             api: api,
             paths: paths,
+            automatic: expectedSha256 != null,
+            expectedSha256: expectedSha256,
             english: widget.english,
             sample: sampleTitle));
     if (!mounted || selected == null || sample != id || _busy) return;
     if (selected.kind == 'photo')
-      return _work(() => _importPhoto(droppedPath: paths.single));
+      return _work(() => _importPhoto(droppedPath: paths.single, expected:selected.reviewed[paths.single]));
     await _work(() async {
       if (id == null) await _newSample();
       if (!mounted || id == null) return;
-      await _importFiles(selected.kind,
-          dropped: paths, reviewed: selected.reviewed);
+      await _reviewedImport(paths, selected);
     });
   }
 
@@ -44,12 +45,16 @@ extension SampleCommands on ProjectsState {
       if (sheetActive && _sheetDock.dirty) {
         throw FormatException(h.tr('请先保存派生版本，再从该表绘图。', 'Save a derived version before plotting this table.'));
       }
-      return _work(() => _open(_assetId, true));
+      return _work(() => _open(_assetId, composition: true));
     }
     final a = _source(_assetId);
     final record = _result;
     final trace = record?['params']?['provenance'];
     final d = _scope;
+    if (researchLabels.containsKey(action)) {
+      if (a == null) return;
+      return _work(() => _analyze(a, action, parent: record?['operation'] == action ? record : null));
+    }
     if (action == 'import') return importToSample();
     if (action == 'sample.importPhoto') return _work(_importPhoto);
     if (action == 'source' && a != null) {
@@ -248,6 +253,8 @@ extension SampleCommands on ProjectsState {
           return _phases(a!, previous: record!, annotate: true);
         case 'xrd.difference':
           return _difference(record!);
+        case 'gsas_refine':
+          return _openRefinement(a!, previous: same('gsas_refine'));
         case 'gsas_profile':
           return _gsas(a!);
         case 'cell_refine':

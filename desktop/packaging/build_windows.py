@@ -21,8 +21,18 @@ sys.path.insert(0, str(ROOT))
 from workbench import distribution_docs, practice_files, sc_fonts
 
 UI = ROOT/"flutter_ui"
-UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64")
-DOCS = ("发行说明-v5.2.2.md", "命令目录-v5.2.2.md", "命令入口验收-v5.2.2.md",
+GSAS_WORKER = "workbench/gsas_refine_worker.py"
+UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64",
+            "assets/mcp_catalog.json")
+DOCS = ("发行说明-v5.2.3.md", "命令目录-v5.2.3.md", "命令入口验收-v5.2.3.md",
+        "论文图表对照-v5.2.3.html", "论文图表对照-v5.2.3.json", "科研制图验收-v5.2.3.md",
+        "专业组件-5.2.3.md", "GSAS精修-5.2.3.md", "工作流节点-5.2.3.md",
+        "晶体视图-5.2.3.md", "位移与配位-5.2.3.md", "倾转与位移-5.2.3.md",
+        "高压与应变-5.2.3.md", "体数据制图-5.2.3.md", "专业谱学-5.2.3.md",
+        "宝石制图-5.2.3.md", "地学制图-5.2.3.md", "同位素年代学-5.2.3.md",
+        "参考库与学习-5.2.3.md", "MCP接入-5.2.3.md",
+        "迁移与回退-5.2.3.md", "科研出版核查-5.2.3.json",
+        "发行说明-v5.2.2.md", "命令目录-v5.2.2.md", "命令入口验收-v5.2.2.md",
         "论文图表对照-v5.2.2.html", "论文制图实操-v5.2.2.md", "论文图表对照-v5.2.2.json",
         "观察-v5.2.2/位点表-出版预览.png", "观察-v5.2.2/分数坐标-85mm.png",
         "观察-v5.2.2/堇青石-周期像.png", "观察-v5.2.2/报告-PCA.png",
@@ -71,6 +81,7 @@ REQUIRED = ("晶体数据处理工具.exe", "CrystalServer/CrystalServer.exe",
             "data/flutter_assets/assets/logo.png", INTERNAL+"base_library.zip",
             INTERNAL+f"python{sys.version_info.major}{sys.version_info.minor}.dll",
             INTERNAL+"_sqlite3.pyd", INTERNAL+"_tkinter.pyd",
+            INTERNAL+GSAS_WORKER,
             INTERNAL+"wasmtime/win32-x86_64/_wasmtime.dll",
             INTERNAL+"third-party/wasmtime/LICENSE", INTERNAL+"matplotlib/mpl-data/matplotlibrc",
             *(INTERNAL+"assets/cie/"+name+".csv" for name in (
@@ -242,12 +253,16 @@ def preflight(flutter, compiler):
                  *(FONT_SOURCE/name for name in (*SC_ASSETS, ICON_FONT)),
                  PACKAGE/"publish_desktop.ps1", PACKAGE/"ChineseSimplified.isl", *GUIDES,
                  ROOT/"assets/icon.ico", ROOT/"LICENSE", ROOT/"assets/crystalwalk/index.html",
+                 ROOT/GSAS_WORKER, PACKAGE/"mcp_smoke523.py",
                  ROOT/"assets/3Dmol-min.js",
                  ROOT/".extension-runtime/wasmtime-51.0.0.dist-info/licenses/LICENSE",
                  ROOT/".extension-runtime/wasmtime/win32-x86_64/_wasmtime.dll",
                  *(ROOT/"docs"/n for n in DOCS)):
         if not file.is_file():
             raise FileNotFoundError(file)
+    # Fail before invoking either compiler if the app and the broker diverge.
+    subprocess.run([sys.executable, "-B", "-X", "utf8", str(ROOT/"tests/build_mcp_catalog523.py")],
+                   cwd=ROOT, check=True)
     distribution_docs.validate_handbook(ROOT/"docs")
     for name in DOCS:
         distribution_docs.document(name, DOCS)
@@ -359,6 +374,11 @@ def payload_files(folder, expected):
         file=folder/name
         if file.stat().st_size!=len(EMPTY_NATIVE) or file.read_bytes()!=EMPTY_NATIVE:
             raise ValueError(f"Flutter 原生资产清单未经核验 {name}")
+    # A separate Python interpreter runs this exact script, outside the PYZ.
+    # Matching the ZIP to the candidate alone would accept a stale worker in both.
+    worker, source = folder/INTERNAL/GSAS_WORKER, ROOT/GSAS_WORKER
+    if worker.stat().st_size != source.stat().st_size or worker.read_bytes() != source.read_bytes():
+        raise ValueError(f"GSAS-II 计算脚本与源码不一致 {GSAS_WORKER}")
     verify_fonts(folder)
     distribution_docs.validate_handbook(folder/"docs")
     for name in DOCS:
@@ -478,7 +498,7 @@ if __name__=="__main__":
     parser.add_argument("--flutter",type=Path,default=shutil.which("flutter.bat") or r"F:\toolchains\flutter\bin\flutter.bat")
     parser.add_argument("--iscc",type=Path,default=shutil.which("ISCC.exe") or
                         str(Path(os.environ.get("LOCALAPPDATA",""))/"Programs/Inno Setup 6/ISCC.exe"))
-    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.2.1。省略时仅检查。")
+    parser.add_argument("--build",metavar="EXPECTED_VERSION",help="指定与源码一致的目标版本，例如 5.2.3。省略时仅检查。")
     parser.add_argument("--offline",action="store_true",help="只使用本机已缓存的 Flutter 与 Windows 依赖。")
     args=parser.parse_args()
     flutter,compiler=args.flutter.resolve(),args.iscc.resolve()

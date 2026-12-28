@@ -1,0 +1,41 @@
+# Numerical teaching extract. CC BY. Adapted to coreCIF from ISODISTORT tabulated
+# fractional coordinates and cell constants only. Occupancies are unity.
+# Y.-Y. Guo, A. S. Gibbs, J. M. Perez-Mato & P. Lightfoot (2019), IUCrJ 6, 438-446.
+# https://doi.org/10.1107/S2052252519003804/lc5103sup5.txt
+# Origin in parent fractional coordinates: -0.25544, -0.24456, -0.5
+data_Guo2019_Pc
+_chemical_formula_sum 'Bi4 Ti3 O12'
+_space_group_name_H-M_alt 'P c'
+_space_group_IT_number 7
+_cell_length_a 16.64704
+_cell_length_b 5.40939
+_cell_length_c 5.44470
+_cell_angle_alpha 90.00000
+_cell_angle_beta 99.36465
+_cell_angle_gamma 90.00000
+loop_
+_atom_site_label
+_atom_site_type_symbol
+_atom_site_fract_x
+_atom_site_fract_y
+_atom_site_fract_z
+_atom_site_occupancy
+Bi1_1 Bi 0.13376 0.25482 0.06188 1.00000
+Bi1_2 Bi 0.86624 0.24518 0.92812 1.00000
+Bi2_1 Bi 0.42264 0.23260 0.20616 1.00000
+Bi2_2 Bi 0.57736 0.26740 0.78353 1.00000
+Ti1_1 Ti 0.00000 0.25000 0.45504 1.00000
+Ti2_1 Ti 0.74364 0.25230 0.31376 1.00000
+Ti2_2 Ti 0.25636 0.24770 0.57012 1.00000
+O1_1 O -0.01536 0.53620 0.63256 1.00000
+O1_2 O 0.01536 -0.01780 0.20092 1.00000
+O2_1 O 0.50020 0.50790 0.97184 1.00000
+O2_2 O 0.49980 -0.00790 0.47164 1.00000
+O3_1 O 0.88154 0.19000 0.34671 1.00000
+O3_2 O 0.11846 0.31000 0.46517 1.00000
+O4_1 O 0.63682 0.29830 0.25635 1.00000
+O4_2 O 0.36318 0.20170 0.61953 1.00000
+O5_1 O 0.24772 0.45920 0.26490 1.00000
+O5_2 O 0.22370 0.02430 0.81239 1.00000
+O5_3 O 0.75428 -0.04080 0.51818 1.00000
+O5_4 O 0.77630 0.52430 0.08869 1.00000

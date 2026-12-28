@@ -9,11 +9,14 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'isolated_tool_transport522.dart';
+import 'crystal_panel_fixture.dart';
 
 const _file = 'fixtures/铁 + 镁 & 配位 #7.cif';
 final _view = 'd' * 64;
 final _canvas = find.byKey(const Key('current-crystal-canvas'));
 final _export = find.byKey(const Key('viewer-coordination'));
+final _save = find.byKey(const Key('coordination-save'));
+final _cancel = find.byKey(const Key('coordination-cancel'));
 
 Map<String, dynamic> _scene(bool centres, String source) {
   const points = [
@@ -85,14 +88,10 @@ class _Sink extends Api {
     final uri = Uri.parse(path);
     requests.add(uri);
     if (reply == 'stale') throw ApiError('当前晶体已更改，请重新载入结构。', 400);
-    if (reply == 'cancel') throw const ExportCancelled();
-    final query = uri.queryParameters;
-    return {
-      'path': 'fixture.png',
-      'centre': reply == 'mismatch' ? 0 : int.parse(query['centre']!),
-      'element': query['element'],
-      'panels': 2,
-    };
+    if (reply == 'cancel' && uri.queryParameters['preview'] != '1') {
+      throw const ExportCancelled();
+    }
+    return panelReply(uri, mismatch: reply == 'mismatch');
   }
 }
 
@@ -102,15 +101,23 @@ class _Scenario {
   final sink = _Sink();
   final host = IsolatedToolTransport();
   late TestGesture mouse;
+  late bool _english;
 
   Future<void> start(
       {bool centres = true,
       bool mark = true,
+      bool mixed = false,
+      bool english = false,
+      bool reopen = false,
+      Map<String,dynamic>? initial,
       bool narrow = false,
       String source = _file}) async {
-    final dir = Directory('build').createTempSync('coordination-');
-    addTearDown(() => dir.deleteSync(recursive: true));
-    host.windows.root = dir;
+    _english = english;
+    if (!reopen) {
+      final dir = Directory('build').createTempSync('coordination-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      host.windows.root = dir;
+    }
     await t.binding
         .setSurfaceSize(narrow ? const Size(560, 680) : const Size(1120, 700));
     addTearDown(() => t.binding.setSurfaceSize(null));
@@ -120,13 +127,23 @@ class _Scenario {
     messenger.setMockMethodCallHandler(channel, (call) async => null);
     addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
     await t.pumpWidget(host.stack(const SizedBox.shrink()));
+    final data = _scene(centres, source);
+    if (mixed) {
+      final atoms = data['atoms'] as List;
+      atoms[1]['occupancy'] = .6;
+      atoms[1]['alternatives'] = [['Mn', .4]];
+      for (final k in ['x','y','z','frac']) { atoms[3][k] = atoms[4][k]; }
+      atoms[3]['occupancy'] = atoms[4]['occupancy'] = .5;
+    }
     final opened = host.windows.launch(
         sink,
         ToolWindowKey('crystal', 'local', source, _view),
         '三维测量',
         {
           'name': '配位.cif',
-          'geometry': _scene(centres, source),
+          'geometry': data,
+          'english': english,
+          if (initial != null) 'initialView': initial,
           'markImageExport': mark,
         },
         (_) => fail('The child should not replace the main selection'));
@@ -159,10 +176,13 @@ class _Scenario {
     await click(box.topLeft + Offset(p.x, p.y));
   }
 
-  Future<void> close() async {
-    await tap(find.byTooltip('关闭窗口'));
-    if (find.text('放弃更改').evaluate().isNotEmpty) {
-      await tap(find.text('放弃更改'));
+  Future<void> close({bool keep = false}) async {
+    await tap(find.byTooltip(_english ? 'Close window' : '关闭窗口'));
+    final discard = find.text(_english ? 'Discard changes' : '放弃更改');
+    if (keep || discard.evaluate().isNotEmpty) {
+      expect(find.text(_english ? 'Keep the crystal view draft?' : '保留晶体视图草稿？'),
+          findsOneWidget);
+      await tap(keep ? find.text(_english ? 'Keep draft' : '保留草稿') : discard);
     }
     await mouse.removePointer();
     expect(host.windows.active, isFalse);
@@ -171,11 +191,160 @@ class _Scenario {
 }
 
 void main() {
+  for (final english in [false, true]) {
+    testWidgets('Crystal draft hints follow validated recovery and available actions (${english ? "en" : "zh"})',
+        (t) async {
+      final s = _Scenario(t);
+      await s.start(english: english, narrow: true);
+      expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
+      expect(find.textContaining(english ? 'Read-only source' : '原件只读'),
+          findsOneWidget);
+      await s.pick(1);
+      await s.tap(find.byTooltip(english ? 'Close window' : '关闭窗口'));
+      await s.tap(find.text(english ? 'Continue editing' : '继续编辑'));
+      expect(t.widget<Struct3View>(_canvas).order, [1]);
+      await s.close(keep: true);
+
+      await s.start(english: english, narrow: true, reopen: true);
+      final restored = find.text(english
+          ? 'View restored · Continue measuring or save an image'
+          : '已恢复晶体视图 · 可继续测量或另存图片');
+      expect(restored, findsOneWidget);
+      expect(find.textContaining('归档'), findsNothing);
+      expect(find.textContaining('archive'), findsNothing);
+      expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
+      expect(t.widget<Struct3View>(_canvas).order, [1]);
+      await s.close(keep: true);
+
+      final draft = ToolDraftFile(s.host.windows.root!,
+          ToolWindowKey('crystal', 'local', _file, _view));
+      draft.update({...draft.open(), 'viewId': 'stale'});
+      await s.start(english: english, narrow: true, reopen: true);
+      expect(restored, findsNothing);
+      expect(find.textContaining(english ? 'View not restored' : '视图草稿无法恢复'),
+          findsOneWidget);
+      expect(t.widget<Struct3View>(_canvas).order, isEmpty);
+      await s.close(keep: true);
+      expect(draft.open()['viewId'], 'stale');
+    });
+  }
+
+  testWidgets('Filtered atom table keeps image identity, order and distance in the separate tool', (t) async {
+    final s = _Scenario(t);
+    await s.start(narrow: true);
+    await s.tap(find.text('多面体'));
+    await s.tap(find.byKey(const Key('viewer-site-table')));
+    final filter = find.byKey(const Key('crystal-row-filter'));
+    await s.tap(filter);
+    t.testTextInput.enterText('#1');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('crystal-row-5')), findsNothing);
+    await s.tap(find.text('X0'));
+    await s.tap(filter);
+    t.testTextInput.enterText('[1 0 0]');
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('crystal-row-0')), findsNothing);
+    expect(find.byKey(const Key('crystal-row-5')), findsOneWidget);
+    expect(find.text('#1'), findsOneWidget);
+    await s.tap(find.text('X0'));
+    expect(find.textContaining('8.000 Å').hitTestable(), findsOneWidget);
+    expect(find.textContaining('#1 O  →  #6 O [1 0 0]'), findsOneWidget);
+    await s.tap(find.byKey(const Key('crystal-row-close')));
+    expect(t.widget<Struct3View>(_canvas).order, [0,5]);
+    await s.tap(find.text('球棍'));
+    expect(t.widget<Struct3View>(_canvas).order, isEmpty);
+    expect(s.sink.requests, isEmpty);
+    await s.close();
+  });
+
+  testWidgets('Overlapping sites and shared chemistry are independently discoverable', (t) async {
+    final s = _Scenario(t);
+    await s.start(mixed: true, english: true);
+    await s.tap(find.text('Atom table'));
+    await s.tap(find.byTooltip('Filter sites'));
+    await s.tap(find.text('Overlap / Mix').last);
+    expect(find.text('3 / 5'), findsOneWidget);
+    expect(find.text('Also #5'), findsOneWidget);
+    expect(find.text('Also #4'), findsOneWidget);
+    expect(find.text('Mix Mn 0.4'), findsOneWidget);
+    await s.tap(find.text('X4'));
+    await s.tap(find.text('X3'));
+    expect(find.textContaining('0.000 Å').hitTestable(), findsOneWidget);
+    await s.tap(find.text('X4'));
+    final filter = find.byKey(const Key('crystal-row-filter'));
+    await s.tap(filter);
+    t.testTextInput.enterText('Mn');
+    await t.pumpAndSettle();
+    expect(find.text('1 / 5'), findsOneWidget);
+    await s.tap(find.text('X1'));
+    await s.tap(find.byKey(const Key('crystal-row-close')));
+    expect(t.widget<Struct3View>(_canvas).order, [3,1]);
+    expect(s.sink.requests, isEmpty);
+    await s.close();
+  });
+
+  testWidgets('Legacy child view stays orthographic until reset and keeps the selected distance',
+      (t) async {
+    final s = _Scenario(t);
+    await s.start(initial: {
+      'viewId': _view, 'atomCount': 5,
+      'yaw': .42, 'pitch': -.33, 'zoom': 1.5,
+      'style': 'ballStick', 'cell': true, 'axes': true,
+      'compactDetails': false, 'order': [0, 1]
+    });
+    void check(bool perspective) {
+      final view = t.widget<Struct3View>(_canvas);
+      expect(view.camera.perspective, perspective);
+      expect(view.order, [0, 1]);
+      expect(find.textContaining('2.236 Å'), findsWidgets);
+    }
+
+    check(false);
+    await s.tap(find.byKey(const Key('viewer-reset')));
+    check(true);
+    await s.tap(find.byKey(const Key('viewer-axis-0')));
+    check(false);
+    await s.tap(find.byKey(const Key('viewer-reset')));
+    check(true);
+    expect(s.sink.requests, isEmpty);
+    await s.close();
+  });
+
+  testWidgets('Opening an identified model keeps the pick, pose and style for A/B', (t) async {
+    final s = _Scenario(t);
+    await s.start(initial: {
+      'viewId': _view, 'atomCount': 5,
+      'yaw': .42, 'pitch': -.33, 'roll': 1.125, 'zoom': 1.5,
+      'panX': -.12, 'panY': .08, 'style': 'polyhedra', 'perspective': true,
+      'cell': false, 'axes': true, 'compactDetails': false, 'order': [1]
+    });
+    final w = t.widget<Struct3View>(_canvas);
+    expect(w.camera.yaw, .42);
+    expect(w.camera.panX, -.12);
+    expect(w.camera.perspective, isTrue);
+    expect(w.style, StructStyle.polyhedra);
+    expect(w.showCell, isFalse);
+    expect(w.order, [1]);
+    await s.tap(_export);
+    final parameters = s.sink.requests.single.queryParameters;
+    expect(parameters['centre'], '1');
+    expect(parameters['preview'], '1');
+    expect(double.parse(parameters['yaw']!), closeTo(24.06422739549, 1e-8));
+    expect(double.parse(parameters['pitch']!), closeTo(-18.90760723932, 1e-8));
+    expect(double.parse(parameters['roll']!), closeTo(64.45775195222, 1e-8));
+    expect(parameters.containsKey('perspective'), isFalse);
+    expect(parameters.containsKey('panX'), isFalse);
+    await s.tap(_cancel);
+    expect(s.sink.requests, hasLength(1));
+    await s.close();
+  });
+
   testWidgets(
       'Mouse-picked centre stays selected after cancellation, stale view, bad receipt and save',
       (t) async {
     final s = _Scenario(t);
     await s.start();
+    expect(t.widget<Struct3View>(_canvas).camera.perspective, isTrue);
     await s.pick(1);
     expect(t.widget<Struct3View>(_canvas).order, [1]);
     for (final (reply, notice) in [
@@ -186,7 +355,17 @@ void main() {
     ]) {
       s.sink.reply = reply;
       await s.tap(_export);
+      expect(s.sink.requests.last.queryParameters['preview'], '1');
+      expect(s.sink.requests.last.queryParameters.containsKey('perspective'), isFalse);
+      if (reply == 'ok' || reply == 'cancel') {
+        await s.tap(_save);
+        expect(
+            s.sink.requests.last.queryParameters['review_sha256'], reviewHash);
+      } else {
+        expect(t.widget<FilledButton>(_save).onPressed, isNull);
+      }
       expect(find.textContaining(notice), findsOneWidget);
+      if (_cancel.evaluate().isNotEmpty) await s.tap(_cancel);
       expect(find.text('选择配位中心'), findsNothing);
       expect(t.widget<Struct3View>(_canvas).order, [1]);
       expect(s.host.windows.active, isTrue);
@@ -194,15 +373,31 @@ void main() {
       await t.pumpAndSettle();
     }
     final messages = s.host.frames.where((m) => m['method'] == 'coordination');
-    expect(messages, hasLength(4));
+    expect(messages, hasLength(6));
     for (final m in messages) {
       expect(m['path'], isEmpty);
-      expect(m['value'], {'centre': 1});
+      expect(m['value']['centre'], 1);
+      expect(
+          m['value'].keys,
+          unorderedEquals([
+            'centre',
+            'yaw',
+            'pitch',
+            'roll',
+            m['value']['preview'] == true ? 'preview' : 'review_sha256',
+          ]));
     }
-    expect(s.sink.requests, hasLength(4));
+    expect(s.sink.requests, hasLength(6));
     for (final request in s.sink.requests) {
       expect(request.path, '/api/structure/panels');
-      expect(request.queryParameters, {
+      final params = Map.of(request.queryParameters);
+      for (final angle in ['yaw', 'pitch', 'roll']) {
+        expect(
+            double.parse(params.remove(angle)!).abs(), lessThanOrEqualTo(180));
+      }
+      expect(params.remove('preview') ?? params.remove('review_sha256'),
+          anyOf('1', reviewHash));
+      expect(params, {
         'expected_cif': _file,
         'view': _view,
         'centre': '1',
@@ -238,6 +433,9 @@ void main() {
     expect(query['centre'], '2');
     expect(query['element'], 'Fe');
     expect(query.containsKey('periodic'), isFalse);
+    expect(query['preview'], '1');
+    await s.tap(_cancel);
+    expect(s.sink.requests, hasLength(1));
     expect(t.widget<Struct3View>(_canvas).order, isEmpty);
     await s.close();
   });
@@ -257,6 +455,7 @@ void main() {
     await s.pick(2);
     await s.tap(_export);
     expect(find.textContaining('无法核对结构来源'), findsOneWidget);
+    await s.tap(_cancel);
     expect(s.sink.requests, isEmpty);
     expect(t.widget<Struct3View>(_canvas).order, [2]);
     await s.close();

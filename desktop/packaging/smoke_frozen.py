@@ -138,6 +138,16 @@ def spectrum_worker(read, scratch, project):
           and path.read_bytes() == raw)
 
 
+def mcp_broker(exe, scratch, version):
+    """Run after the isolated local HTTP service has exited. Never pair."""
+    from mcp_smoke523 import transcript
+    for readonly in (True, False):
+        mode = "--mcp-readonly" if readonly else "--mcp"
+        with TemporaryDirectory(prefix=f"MCP {mode} ", dir=scratch) as temp:
+            count = transcript([exe], Path(temp), readonly, version=version)
+            check(f"isolated stdio {mode}: catalog, permissions and 33 sources", count == 10)
+
+
 def run(stage, *, dist=None):
     stage = stage.absolute()
     if stage.resolve()!=stage or stage.parent!=STAGING:
@@ -169,8 +179,19 @@ def run(stage, *, dist=None):
             version=read("desktop/updates",{"action":"status"})["current"]
             check("local version metadata only",version in (health["version"],health["version"]+".0"))
             course=read("desktop/learning",{"action":"catalog"})
-            check("offline course catalog",len(course["chapters"])==30 and len(course["lessons"])==34 and
+            check("offline course catalog",len(course["chapters"])==39 and len(course["lessons"])==36 and
                   {"identifier","methods","review_fit","quantitation","series_flow","jasco_beams"}<={v["key"] for v in course["lessons"]})
+            chapters={v["key"]:v["topics"] for v in course["chapters"]}
+            check("offline intake, references and MCP guides",len(chapters)==39 and
+                  all(len(chapters.get(k,()))>=5 for k in ("autoIntake","referenceDesk","aiAccess")))
+            refs=read("desktop/references",{"action":"catalog"})
+            sources={v["id"] for v in refs["sources"]}
+            check("offline reference directory",len(refs["sources"])==len(sources)==refs["lessonCount"]==33 and
+                  {"heas","rruff","cod","pubchem"}<=sources and
+                  refs["topics"]==sum(map(len,chapters.values())))
+            quartz=read("desktop/references",{"action":"feed","scope":"mineral","query":"Quartz SiO₂","limit":2})
+            check("local mineral filter",bool(quartz["items"]) and
+                  quartz["items"][0]["kind"]=="mineral" and quartz["items"][0]["id"]=="Quartz")
             check("extension registry empty",read("desktop/extensions",{"action":"catalog"})["installed"]==[])
             copied = scratch/"教学 工程.crystalproject"
             copied.write_bytes(sample.read_bytes())
@@ -256,6 +277,7 @@ def run(stage, *, dist=None):
                                 cwd=exe.parent/"_internal",capture_output=True,timeout=20,
                                 creationflags=subprocess.CREATE_NO_WINDOW)
         check("isolated Wasmtime worker",output.returncode==0 and json.loads(output.stdout)=={"value":[2,5,6]})
+        mcp_broker(exe, scratch, version)
 
 
 if __name__=="__main__":

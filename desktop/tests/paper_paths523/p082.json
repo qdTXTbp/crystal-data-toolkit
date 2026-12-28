@@ -1,0 +1,23 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","八面体倾转练习"]},
+  {"action":["tap","新建样品"],"pumps":30,"expect":"晶体结构 · CIF"},
+  {"action":["tap","晶体结构 · CIF"],"files":["01-母相-I4mmm.cif","02-室温-Pc.cif"],"pumps":35,"expect":"02-室温-Pc.cif"},
+  {"action":["tap","02-室温-Pc.cif"],"pumps":28,"expect":"透视投影"},
+  {"action":["key","k","ctrl"],"expect":"全部命令"},
+  {"action":["input","搜索所有工具、旧名称、快捷键或英文","倾转"],"expect":"八面体倾转与位移模式"},
+  {"action":["tap","八面体倾转与位移模式"],"pumps":15,"expect":"适用于 I4/mmm"},
+  {"action":["point",315,296]},
+  {"action":["tap","三种倾转并排对照"]},
+  {"action":["point",315,199]},
+  {"action":["contains","01-母相-I4mmm.cif ·"],"pumps":35,"expect":"X₃⁺ 1.14160"},
+  {"action":["tap","表 · 76"],"pumps":14,"expect":"0.016921429"},
+  {"action":["tap","图"],"expect":"归档后可排版导出"},
+  {"action":["tap","归档"],"pumps":24,"expect":"出版排版"},
+  {"action":["tap","出版排版"],"pumps":26,"expect":"选择位置并导出"},
+  {"action":["tap","双栏 180"],"pumps":28,"expect":"180 mm"},
+  {"action":["tap","选择位置并导出"],"cancelSave":true,"pumps":10,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":12,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":46,"expect":"图表包已保存到"}
+]

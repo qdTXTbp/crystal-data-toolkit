@@ -3,7 +3,7 @@
   {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
   {"action":["input","新样品名称","硅晶体示例"]},
   {"action":["tap","新建样品"],"pumps":35,"expect":"晶体结构"},
-  {"action":["contains","晶体结构"],"files":["silicon.cif"],"pumps":45,"expect":"正交投影"},
+  {"action":["contains","晶体结构"],"files":["silicon.cif"],"pumps":45,"expect":"透视投影"},
   {"action":["tap","专业工具"]},
   {"action":["tap","X 射线衍射"]},
   {"action":["tap","模拟粉末衍射"],"pumps":24,"expect":"分析并保存"},

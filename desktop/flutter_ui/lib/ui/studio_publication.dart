@@ -42,8 +42,18 @@ extension _StudioPublication on _PublicationDialogState {
     _fieldSeq++;
   }
 
+  VolumeRun? _volumeTask(String intent) {
+    if (!VolumeRun.supports(record['operation'])) return null;
+    return VolumeRun(widget.api, {
+      'project': widget.project,
+      'asset': record['asset'],
+      'operation': record['operation'],
+    }, intent, result: record['id']);
+  }
+
   void _refreshStyle(VoidCallback update, {bool history = false}) {
     if (busy) return;
+    unawaited(_volume?.cancel());
     final oldId = record['id'];
     final old = jsonEncode(_paper);
     _paint(() {
@@ -77,11 +87,14 @@ extension _StudioPublication on _PublicationDialogState {
 
   Future<void> _render(int rev) async {
     if (!mounted || rev != _revision || _rendering) return;
-    _rendering = true;
-    _queued = false;
+    _paint(() {
+      _rendering = true;
+      _queued = false;
+      _volume = _volumeTask('proof');
+    });
     final expected = record['params']?['provenance']?['output_sha256'];
     try {
-      final proof = await PrintProof.preview(widget.api, _spec);
+      final proof = await PrintProof.preview(widget.api, _spec, volume: _volume);
       if (!mounted || _revision != rev) return;
       if (proof.rows.single['asset'] != record['asset'] ||
           (expected != null && proof.rows.single['sha256'] != expected)) {
@@ -96,12 +109,12 @@ extension _StudioPublication on _PublicationDialogState {
     } catch (e) {
       if (mounted && rev == _revision)
         _paint(() {
-          error = '$e';
+          error = e is VolumeStopped ? _tr('预览已取消。', 'Preview cancelled.') : '$e';
           _proof = null;
         });
     } finally {
       if (mounted) {
-        _paint(() => _rendering = false);
+        _paint(() { _rendering = false; _volume = null; });
         if (_queued && _schedule?.isActive != true) _render(_revision);
       }
     }
@@ -121,14 +134,18 @@ extension _StudioPublication on _PublicationDialogState {
       error = null;
     });
     try {
-      final path = await _proof!.save(context, widget.api, widget.english);
+      _volume = _volumeTask('export');
+      final path = await _proof!.save(context, widget.api, widget.english,
+          volume: _volume, onStart: () => _paint(() {}));
       if (mounted && path != null) Navigator.pop(context, path);
+    } on VolumeStopped {
+      _paint(() => error = _tr('已取消导出。', 'Export cancelled.'));
     } on ExportCancelled {
       // The checked proof can still be exported somewhere else.
     } catch (e) {
       if (mounted) _paint(() => error = '$e');
     } finally {
-      if (mounted) _paint(() => busy = false);
+      if (mounted) _paint(() { busy = false; _volume = null; });
     }
   }
 
@@ -690,6 +707,15 @@ extension _StudioPublication on _PublicationDialogState {
                             : tr('正在更新预览…', 'Updating proof…')))))
         ]),
         actions: [
+          if (_volume?.started == true && !_queued)
+            StudioAction(
+                _volume!.stopping ? tr('正在停止…', 'Stopping…') : tr('取消任务', 'Cancel task'),
+                Icons.stop_circle_outlined,
+                _volume!.stopping ? null : () {
+                  unawaited(_volume?.cancel());
+                  _paint(() {});
+                },
+                key: const Key('volume-stop')),
           StudioAction(
               tr('撤销版式', 'Undo style'),
               Icons.undo,

@@ -13,6 +13,10 @@ import threading
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv in (["--mcp"], ["--mcp-readonly"]):
+        # StdIO mode is separate from the HTTP service and its private token.
+        from workbench.mcp_server import serve
+        return serve(readonly=argv == ["--mcp-readonly"])
     if argv == ["--visa-status-worker"]:
         from workbench.visa_status_worker import main as status_worker
         return status_worker()

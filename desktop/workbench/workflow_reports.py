@@ -8,6 +8,7 @@ from PIL import Image
 from .report_nodes import TYPES
 from . import sc_fonts
 from .workflow_groups import LABELS
+from . import research, workflow_nodes as ids
 
 
 def image(raw):
@@ -67,6 +68,25 @@ def effective_method(result, *, shared_axes=()):
     from .preprocessing import SMOOTH
     op=result["operation"]
     p=result["params"]
+    if op in research.TEMPLATES:
+        # Only describe the archived settings. A newly added default must
+        # never be retroactively attributed to an older result.
+        parts=[]
+        for field in research.METHODS[op].fields:
+            key,kind=field["key"],field["type"]
+            if key not in p or kind in ("source","sources","text"):
+                continue
+            value=p[key]
+            if kind=="choice":
+                value=field["choices"].get(value,value)
+            elif kind=="bool":
+                value="是" if value else "否"
+            elif kind=="columns" and len(value)<=6:
+                value="、".join(value)
+            elif isinstance(value,list):
+                value=f"{len(value)} 项（详见编号子包）"
+            parts.append(f'{field["title"]} {fmt(value)}')
+        return "，".join(parts)
     if op == "series_trend":
         from .series_plot import method
         # Reuse the publication method. Its last line describes the standalone table.
@@ -173,7 +193,7 @@ def effective_method(result, *, shared_axes=()):
 
 def plate_caption(panels, ranges):
     """Report the rendered view, including automatic unions, not the slider extent."""
-    labels=[f'{s["letter"]} · 第 {s["item"]} 项 {LABELS[s["op"]]} v{s["version"]}' for s in panels]
+    labels=[f'{s["letter"]} · 第 {s["item"]} 项 {ids.label(s["op"],LABELS)} v{s["version"]}' for s in panels]
     caption="图 1　多子图对照　"+"，".join(labels)
     if not ranges:
         return caption
@@ -223,7 +243,7 @@ def details(result,index):
         if len(raw)>limit:
             label+=f"（共 {len(raw)} 行，列前 {limit} 行，完整数据见 {index:04d}.zip）"
         yield tag+"　"+label,list(fields.values()),[[fmt(r.get(k)) for k in fields] for r in raw[:limit]]
-    if op in ("sheet_table","sheet_plot","sheet_grid","paper_table") and raw:
+    if (op in ("sheet_table","sheet_plot","sheet_grid","paper_table") or op in research.TEMPLATES) and raw:
         keys=list(raw[0])
         label=LABELS[op]
         if len(keys)>6:
@@ -265,7 +285,8 @@ def compose(group,cfg,summary,detail_tables=()):
     op=cfg["operation"]
     kind=cfg["kind"]
     title=f'{flow["title"]} · {TYPES[kind]}'
-    subtitle=f'{LABELS[op]}　/　模板 v{flow["version"]}　/　完成 {summary["completed"]} 份，共 {len(summary["rows"])} 份'
+    nid=cfg.get("node_id",op)
+    subtitle=f'{ids.label(nid,LABELS)}　/　模板 v{flow["version"]}　/　完成 {summary["completed"]} 份，共 {len(summary["rows"])} 份'
     sections=[]
     blocks=[]
     def section(text):
@@ -280,12 +301,12 @@ def compose(group,cfg,summary,detail_tables=()):
     def method():
         section("实验方法与条件")
         para("原件按 SHA-256 核验。以下列出生成所选结果的步骤。完整参数和归档结果见编号子包。")
-        nodes={n["op"]:n for n in flow["spec"]["nodes"]}
+        nodes={ids.key(n):n for n in flow["spec"]["nodes"]}
         chain=[]
-        key=op
+        key=nid
         while key!="source":
             node=nodes[key]
-            chain.append(LABELS.get(key,"质量检查"))
+            chain.append("质量检查" if key=="quality" else ids.label(key,LABELS))
             key=node["from"]
         para(" → ".join(reversed(chain)))
         variants={}

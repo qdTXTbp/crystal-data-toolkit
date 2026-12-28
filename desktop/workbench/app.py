@@ -8,11 +8,12 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 from pathlib import Path
+import re
 import secrets
 from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
-from . import analysis, sc_fonts
+from . import analysis, sc_fonts, research
 from .store import Projects, pack
 from .result_tables import report_tables
 from .spectrum_output import desktop_view
@@ -22,6 +23,26 @@ STATIC = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascri
           "/style.css": ("style.css", "text/css")}
 MAX_UPLOAD = 32 * 1024 * 1024
 LABELS = {"series_trend":"序列趋势（实验性）","beam_correction":"样品与参考校正（实验性）","vendor_comparison":"厂商结果对照（实验性）","instrument_method":"仪器方法记录","pls":"PLS1 光谱定量（实验性）","quantitation":"光谱定量（实验性）","crystal_view":"晶胞视角","spectrum_window":"原谱区间统计","extension":"扩展分析","gem_report":"宝石联合对照","colorimetry":"CIE 透射色度","absorption_bands":"吸收带与特征窗口","microscopy":"显微照片测量","gsas_profile":"GSAS-II 精修谱复核","width_standard":"仪器展宽校准","crystallite":"晶粒尺寸与微应变","cell_refine":"晶胞参数精修","multiphase":"XRD 多相对照","section":"晶面切片与测量","lattice":"晶胞几何","peak_match":"特征峰对照","spectral_stats":"光谱统计","spectral_map":"光谱面扫描","joint_fit":"联合拟合","preprocess":"光谱预处理","paper_table":"论文三线表","sheet_grid":"网格制图","sheet_plot":"数据表联动图","sheet_table":"派生三线表","baselines":"基线比较","contrast":"样品对照与统计","gem":"宝石观察记录","absorption":"吸收光谱","cell": "晶胞参数表", "sites": "分数坐标与占位率表", "peaks": "找峰", "fit": "分峰拟合", "simulate": "粉末 XRD 模拟", "compare": "实测与模拟比对", "difference": "XRD 差值图"}
+
+
+LABELS.update(research.LABELS)
+LABELS["gsas_refine"] = "GSAS-II 多相精修"
+
+
+# Match the whole field before allowing a leading sign. CIF uncertainties
+# can precede or follow the exponent, never both. Do not strip whitespace
+# or controls when deciding whether the whole field is just a number.
+_CSV_SIGNED_NUMBER = re.compile(
+    r"[+-](?:\d+(?:\.\d*)?|\.\d+)"
+    r"(?:(?:[eE][+-]?\d+)?(?:\(\d+\))?|\(\d+\)[eE][+-]?\d+)", re.ASCII)
+_CSV_FORMULA_PREFIX = re.compile(r"\s*[=+@\x00-\x1f\x7f-\x9f\u200b\ufeff-]")
+
+
+def _csv_literal(value):
+    if (isinstance(value, str) and _CSV_FORMULA_PREFIX.match(value)
+            and not _CSV_SIGNED_NUMBER.fullmatch(value)):
+        return "'" + value
+    return value
 
 
 def csv_result(data):
@@ -46,20 +67,12 @@ def csv_result(data):
         return "没有可导出的记录\n".encode("utf-8-sig")
     output = io.StringIO(newline="")
     writer = csv.DictWriter(output, fieldnames=columns)
-    writer.writeheader()
-    if data.get("method"):
-        # This table contains untrusted instrument text, including formula-like fields.
-        rows = [{k: "'" + value if isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@"))
-                 else value for k, value in row.items()} for row in rows]
-    if {"site_id", "label", "element", "occupancy"} <= set(columns):
-        import re
-        numeric = re.compile(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?(?:\(\d+\))?", re.ASCII)
-        def literal(value):
-            if (isinstance(value, str) and value.lstrip().startswith(("=", "+", "-", "@"))
-                    and not numeric.fullmatch(value.strip())):
-                return "'" + value
-            return value
-        rows = [{k: literal(v) for k,v in row.items()} for row in rows]
+    if (data.get("method") or data.get("research") or
+            {"site_id", "label", "element", "occupancy"} <= set(columns)):
+        writer.writerow({key: _csv_literal(key) for key in columns})
+        rows = ({k: _csv_literal(v) for k, v in row.items()} for row in rows)
+    else:
+        writer.writeheader()
     writer.writerows(rows)
     return output.getvalue().encode("utf-8-sig")
 
@@ -184,7 +197,7 @@ def report_has_figure(result, *, archived):
     data = result["data"]
     if data.get("photo_preview") or result["operation"] == "instrument_method":
         return False
-    specialist = ("microscopy", "absorption_bands", "colorimetry", "gem_report", "quantitation",
+    specialist = ("research", "microscopy", "absorption_bands", "colorimetry", "gem_report", "quantitation",
                   "pls", "vendor_comparison", "beam_correction", "series_trend")
     return any(data.get(k) for k in specialist) or (archived and any(data.get(k)
                for k in ("series", "paper_table", "projection", "grid_plot", "section", "gsas_profile",

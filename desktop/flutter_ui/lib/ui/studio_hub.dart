@@ -29,6 +29,7 @@ const groupIcons = <String, IconData>{
   'xrd': Icons.stacked_line_chart,
   'gem': Icons.biotech_outlined,
   'chemometrics': Icons.scatter_plot_outlined,
+  'geoscience': Icons.public_outlined,
   'history': Icons.history_edu,
   'guidance': Icons.auto_stories_outlined,
   'protection': Icons.security,

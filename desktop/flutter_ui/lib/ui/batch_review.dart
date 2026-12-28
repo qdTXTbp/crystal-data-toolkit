@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'research_labels.dart';
 import 'package:flutter/material.dart';
 
 String batchShort(Object? key) {
@@ -10,6 +11,8 @@ String batchBounds(dynamic value) =>
     value is List && value.length == 2 ? '${value[0]} – ${value[1]}' : '—';
 
 String batchOperation(Object? name, bool en) {
+  final method = (en ? researchLabelsEn : researchLabels)[name];
+  if (method != null) return method;
   final labels = const {
     'peaks': ('找峰', 'Peaks'),
     'preprocess': ('预处理', 'Preprocessing'),
@@ -52,10 +55,18 @@ String _amount(Object? bytes) {
   return '${(bytes / units.$1).toStringAsFixed(2)} ${units.$2}';
 }
 
-class BatchReview extends StatelessWidget {
+class BatchReview extends StatefulWidget {
   const BatchReview({super.key, required this.plan, required this.english});
   final Map plan;
   final bool english;
+  @override
+  State<BatchReview> createState() => _BatchReviewState();
+}
+
+class _BatchReviewState extends State<BatchReview> {
+  Map get plan => widget.plan;
+  bool get english => widget.english;
+  final _checked = <String>{};
   String t(String zh, String en) => english ? en : zh;
 
   Widget _summary(BuildContext context) {
@@ -139,6 +150,21 @@ class BatchReview extends StatelessWidget {
       title: Text('$index  ${file['name']}'),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(text.join('\n')),
+        if (file['condition_review'] case final Map review)
+          CheckboxListTile(
+              key: ValueKey('batch-condition-${file['id']}'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: Text(t('已核对本件实验条件', 'Checked for this input')),
+              subtitle: Text((review['terms'] as List).join('\n')),
+              value: _checked.contains(review['sha256']),
+              onChanged: (v) => setState(() {
+                    if (v == true) {
+                      _checked.add(review['sha256']);
+                    } else {
+                      _checked.remove(review['sha256']);
+                    }
+                  })),
         if (notes.isNotEmpty)
           Text(notes.join('\n'),
               style: TextStyle(color: Theme.of(context).colorScheme.error)),
@@ -158,6 +184,11 @@ class BatchReview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final rows = plan['items'] as List;
+    final pending = rows
+        .where((r) =>
+            r['condition_review'] != null &&
+            !_checked.contains(r['condition_review']['sha256']))
+        .length;
     return AlertDialog(
         insetPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 14),
         title: Text(t('确认批量分析 · ${rows.length} 份',
@@ -175,8 +206,11 @@ class BatchReview extends StatelessWidget {
               onPressed: () => Navigator.pop(context, false),
               child: Text(t('返回核对', 'Go back'))),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: Text(t('确认运行', 'Confirm and run'))),
+              onPressed:
+                  pending == 0 ? () => Navigator.pop(context, true) : null,
+              child: Text(pending == 0
+                  ? t('确认运行', 'Confirm and run')
+                  : t('待核对 $pending 份', '$pending to review'))),
         ]);
   }
 }

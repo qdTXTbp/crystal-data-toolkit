@@ -266,8 +266,11 @@ extension SampleWorkspace on ProjectsState {
               const {'structure', 'xrd'}.contains(active?['kind']) &&
                   const {'multiphase', 'compare', 'difference', 'simulate'}
                       .contains(op);
+          // A crystal_view is a saved [uvw] projection in its own reference
+          // frame. Its result preview and CrystalSync reopen that exact pose.
+          // The 3D studio instead edits a cell or a saved (hkl) section.
           final crystal = active?['kind'] == 'structure' &&
-              const {null, 'section', 'cell', 'sites', 'crystal_view'}
+              const {null, 'section', 'cell', 'sites'}
                   .contains(op);
           final worksheet = active?['kind'] == 'table' && _result == null;
           final model = const {quantitationOp, plsOp}.contains(op);
@@ -698,11 +701,13 @@ extension SampleWorkspace on ProjectsState {
           'structure' => [
               'crystal',
               'crystal_view',
+              'adp_ellipsoids',
               'section',
               'lattice',
               'simulate',
               'sites'
             ],
+          'xrd' => ['xrd', 'gsas_refine', 'gsas_profile', 'open'],
           'gsas_cif' => ['index', 'inbox'],
           'gem' => ['observe', 'compare', 'micro', 'gem.library'],
           'table' => [

@@ -234,14 +234,26 @@ GESTURES = r"""
 """
 
 
-def fixtures(dest):
+def fixtures(dest, *, study=False):
     """Use the exact files users get with the optional offline examples."""
     sys.path.insert(0, str(ROOT))
     try:
-        from workbench.practice_files import PAPER_INPUTS, source_root
+        from workbench.practice_files import FILES, PAPER_INPUTS, source_root
     finally:
         sys.path.pop(0)
     dest.mkdir()
+    if study:
+        root = source_root().resolve()
+        for name in FILES:
+            if not name.startswith("科研制图/") or name.endswith(".txt"):
+                continue
+            source = root / name
+            target = dest / source.name
+            if (not source.is_file() or not source.resolve().is_relative_to(root) or
+                    source.resolve() != source or target.exists()):
+                raise ValueError("Unexpected or duplicate 5.2.3 fixture")
+            shutil.copyfile(source, target)
+        return
     folder = source_root() / '论文制图'
     for name in PAPER_INPUTS:
         source = folder / name
@@ -321,7 +333,7 @@ def child(label):
     folder = Path.cwd()
     stage = folder.parent
     if (not re.fullmatch("Observe52-[a-f0-9]{32}", label) or stage.parent != base.BUILD
-            or not stage.name.startswith("paperui522-") or not re.fullmatch(r"walk(?:-[a-z0-9_-]+)?", folder.name)
+            or not stage.name.startswith(("paperui522-", "paperui523-")) or not re.fullmatch(r"walk(?:-[a-z0-9_-]+)?", folder.name)
             or folder.resolve(strict=True) != folder or Path(os.environ["CRYSTAL_DATA_ROOT"]) != folder / "store"):
         raise ValueError("Not an observation stage")
     private(label)
@@ -365,6 +377,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--child")
     parser.add_argument("--live", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--study", action="store_true", help="Use only the 5.2.3 scientific teaching files")
+    mode.add_argument("--reference", action="store_true",
+                      help="Run a 5.2.3 reference desk or MCP gesture script without a real database download")
+    parser.add_argument("--allow-heas-sio2", action="store_true",
+                        help="Allow a bounded public SiO2 search and CIF retrieval in the HEAS UI scenario only")
     parser.add_argument("--size", default="1366x768")
     parser.add_argument("--case")
     parser.add_argument("--batch", nargs="+", help="Run the named walks with one compiled UI and independent stores")
@@ -376,26 +394,37 @@ def main():
     if args.batch and (args.case or args.live):
         parser.error("Choose --batch, --case or --live")
     width, height = map(int, args.size.split("x"))
+    paths = "reference_paths523" if args.reference else "paper_paths523" if args.study else "paper_paths522"
+    service_code = SERVER
+    if args.allow_heas_sio2 and not (args.reference and args.case == "heas" and not args.batch):
+        parser.error("Public lookup is only allowed with --reference --case heas")
+    if args.reference:
+        if args.allow_heas_sio2:
+            from observe523_heas import GUARD
+            service_code = SERVER.replace("server_main.main()", GUARD + "\nserver_main.main()")
+        elif args.live or args.batch or args.case != "desk":
+            parser.error("Use --reference --case desk for the offline walkthrough")
+        args.study = True
     cases = {}
     for name in args.batch or [args.case]:
         rows = [dict(action=["home", width, height])]
         if name:
             if not re.fullmatch(r"[a-z0-9_-]+", name) or name in cases:
                 raise ValueError("Invalid or duplicate test name")
-            rows = json.loads((ROOT/"tests/paper_paths522"/(name+".json")).read_text("utf8"))
+            rows = json.loads((ROOT/"tests"/paths/(name+".json")).read_text("utf8"))
             if not rows or rows[0]["action"][0] != "home":
                 raise ValueError("Start from home")
         cases[name] = rows
-    stage = Path(mkdtemp(prefix="paperui522-", dir=base.BUILD))
+    stage = Path(mkdtemp(prefix="paperui523-" if args.study else "paperui522-", dir=base.BUILD))
     print(stage, flush=True)
     shutil.copytree(base.BUILD/"unit_test_assets", stage/base.DIST/"data/flutter_assets")
-    fixtures(stage/"inputs")
+    fixtures(stage/"inputs", study=args.study)
     snap = base.prepare_ui(stage,False)
     origin = current.prepare(ROOT,stage)
     shutil.copytree(ROOT/"assets/cie", stage/"python/assets/cie")
     origin["cie"] = {p.name: base.digest(p) for p in (stage/"python/assets/cie").glob("*.csv")}
     (stage/"flutter_ui/driver.dart").write_text(driver(), encoding="utf8")
-    (stage/"python/observe_service.py").write_text(SERVER, encoding="utf8")
+    (stage/"python/observe_service.py").write_text(service_code, encoding="utf8")
     snap["harness_sha256"] = base.digest(stage/"flutter_ui/driver.dart")
     base.save(stage/"origin.json", dict(utc=datetime.now(timezone.utc).isoformat(), ui=snap, **origin))
     failures = []

@@ -1,8 +1,8 @@
 """Bounded-tile, orthographic depth compositing for publication polyhedra.
 
 Screen X, Y and depth are in pixels. Positive Z is towards the reader.
-Opaque spheres establish a depth buffer. At each covered sample, draw just
-the translucent fragments in front of the sphere, from farthest to nearest.
+Opaque spheres and optional ellipsoids establish a single depth buffer.
+Draw translucent fragments in front of it, from farthest to nearest.
 No geometry IDs or projected order are inferred from the colour of a pixel.
 """
 from math import ceil, floor, hypot
@@ -87,25 +87,31 @@ def _fragment_order(fragments):
     return order, px, owners, starts, stops
 
 
-def render(image, balls, polygons, strokes, tile=224):
-    """Draw into a PIL RGB image. Keep scratch buffers local to one tile."""
+def render(image, balls, polygons, strokes, tile=224, *, ellipsoids=()):
+    """Draw into a PIL RGB or RGBA image. Keep scratch buffers local to one tile.
+
+    Optional (center, bounding radius, RGB, prepared ellipsoid) entries
+    contribute the actual front surface, not the bounding sphere.
+    """
     width, height = image.size
     bins = {}
     colours = []
 
-    def add(pts, r, color, alpha, ring=False):
+    def add(pts, r, color, alpha, ring=False, ellipsoid=None):
         rect = _bounds([p[0] for p in pts], [p[1] for p in pts], r, width, height)
         if rect[0] >= rect[2] or rect[1] >= rect[3]:
             return
         index = len(colours)
         colours.append((*color, alpha / 255.0))
-        item = rect, pts, r, index, ring
+        item = rect, pts, r, index, ring, ellipsoid
         for y in range(rect[1] // tile, (rect[3]-1) // tile + 1):
             for x in range(rect[0] // tile, (rect[2]-1) // tile + 1):
                 bins.setdefault((x * tile, y * tile), []).append(item)
 
     for pos, radius, rgb, *flag in balls:
         add([pos], radius, rgb, 255, bool(flag and flag[0]))
+    for pos, radius, rgb, shape in ellipsoids:
+        add([pos], radius, rgb, 255, ellipsoid=shape)
     for points, rgb, alpha in polygons:
         add(points, 0., rgb, alpha)
     for points, rgb, alpha, line_width in strokes:
@@ -114,15 +120,24 @@ def render(image, balls, polygons, strokes, tile=224):
 
     for (left, top), items in bins.items():
         w, h = min(width-left, tile), min(height-top, tile)
-        rgb = np.asarray(image.crop((left, top, left+w, top+h)), dtype=np.float32).copy()
+        pixels = np.asarray(image.crop((left, top, left+w, top+h)), dtype=np.float32)
+        opacity = None
+        if image.mode == "RGBA":
+            opacity = pixels[:, :, 3] / 255.
+            rgb = pixels[:, :, :3] * opacity[:, :, None]
+        else:
+            rgb = pixels.copy()
         depth = np.full((h, w), -np.inf, dtype=np.float64)
         samples = []
-        for rect, pts, radius, index, ring in items:
+        for rect, pts, radius, index, ring, ellipsoid in items:
             x1, y1 = max(left, rect[0]), max(top, rect[1])
             x2, y2 = min(left+w, rect[2]), min(top+h, rect[3])
             xx = np.arange(x1, x2)[None, :] + .5
             yy = np.arange(y1, y2)[:, None] + .5
             region = np.s_[y1-top:y2-top, x1-left:x2-left]
+            if ellipsoid is not None:
+                ellipsoid.paint(xx, yy, depth[region], rgb[region], pts[0], colours[index, :3])
+                continue
             if len(pts) == 1:
                 _ball(xx, yy, depth[region], rgb[region], pts[0], radius, colours[index, :3], ring)
                 continue
@@ -136,6 +151,8 @@ def render(image, balls, polygons, strokes, tile=224):
             y, x = visible.nonzero()
             flat = (y + y1-top)*w + x + x1-left
             samples.append((flat, z[visible], np.full(len(flat), index, dtype=np.int32)))
+        if opacity is not None:
+            opacity[np.isfinite(depth)] = 1.
         if samples:
             order, px, owners, current, stops = _fragment_order(samples)
             dest = rgb.reshape(-1, 3)
@@ -143,8 +160,13 @@ def render(image, balls, polygons, strokes, tile=224):
                 ids = px[current]
                 rgba = colours[owners[order[current]]]
                 dest[ids] += (rgba[:, :3]-dest[ids])*rgba[:, 3:]
+                if opacity is not None:
+                    opacity.flat[ids] += (1. - opacity.flat[ids])*rgba[:, 3]
                 current += 1
                 more = current < stops
                 current, stops = current[more], stops[more]
+        if opacity is not None:
+            np.divide(rgb, opacity[:, :, None], out=rgb, where=opacity[:, :, None] > 0)
+            rgb = np.dstack((np.clip(rgb, 0, 255), 255.*opacity))
         result = Image.fromarray(np.rint(rgb).astype(np.uint8))
         image.paste(result, (left, top))

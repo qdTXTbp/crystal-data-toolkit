@@ -52,7 +52,8 @@ def stage(dest):
     trees = ('assets', 'core', 'docs', 'server', 'workbench', 'vendor', 'webui',
              'packaging', 'third-party', '示例数据', 'flutter_ui/lib', 'flutter_ui/test',
              'flutter_ui/windows/runner',
-             'tests/crystal_refs', 'tests/cordierite_refs', 'tests/cie_reference', 'tests/nist_gauss', 'tests/gem_reference', 'tests/gsas_reference')
+             'tests/crystal_refs', 'tests/cordierite_refs', 'tests/cie_reference', 'tests/nist_gauss', 'tests/gem_reference', 'tests/gsas_reference',
+             'tests/fixtures523', 'tests/paper_paths522', 'tests/paper_paths523', 'tests/reference_paths523')
     files = set()
     for pattern in ('*.py', '*.ps1', '*.txt', 'LICENSE', 'tests/*.py', 'tests/*.json',
                     'tests/*.csv', 'flutter_ui/assets/logo.png', 'flutter_ui/assets/fonts/*', 'flutter_ui/pubspec.yaml',
@@ -176,6 +177,8 @@ def run_one(name, kind, dest, env, logs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--with-gsas-lab', action='store_true',
+                        help='Enable the real, local GSAS-II test in test_research_jobs523 only.')
     group = parser.add_mutually_exclusive_group()
     group.add_argument('--suite', choices=['unit', 'script', 'all', 'compatibility'])
     group.add_argument('--run', nargs='+')
@@ -212,7 +215,10 @@ def main():
         for name in selected:
             settings = dest / '工具设置.ini'
             settings.unlink(missing_ok=True)
-            row = run_one(name, tests[name], dest, env, logs)
+            case_env = env
+            if args.with_gsas_lab and name == 'test_research_jobs523':
+                case_env = dict(env, CRYSTAL_VERIFY_GSAS_LAB="1")
+            row = run_one(name, tests[name], dest, case_env, logs)
             rows.append(row)
             print(len(rows), '/', len(selected), name, row['state'], flush=True)
             (logs / 'results.json').write_text(json.dumps(dict(python=sys.version, excluded_legacy_windows=excluded, rows=rows,

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'scientific_labels.dart';
+import 'research_labels.dart';
+import 'workflow_nodes.dart';
 import 'figure_panels.dart';
 import 'print_proof.dart';
 import 'report_frame.dart';
@@ -15,6 +17,8 @@ const reportTypes = {
   'comparison': '样品对照'
 };
 const reportOps = {
+  ...researchLabels,
+  'gsas_refine': 'GSAS-II 多相精修',
   'preprocess': '预处理',
   'absorption': '吸光度换算',
   'absorption_bands': '吸收带与特征窗口',
@@ -43,6 +47,8 @@ const statisticsLabels = {
 const _formats = {'html': 'HTML', 'pdf': 'PDF', 'docx': 'Word', 'tex': 'LaTeX'};
 
 const _operationsEn = {
+  ...researchLabelsEn,
+  'gsas_refine': 'GSAS-II refinement',
   'preprocess': 'Preprocessing',
   'absorption': 'Absorbance',
   'absorption_bands': 'Bands and feature windows',
@@ -82,7 +88,7 @@ const _typesEn = {
 // Only localize controls. The workflow schema uses stable IDs, and gem
 // measurements specifically require the original Chinese field keys.
 String reportOperation(String op, bool en) =>
-    (en ? _operationsEn : reportOps)[op] ?? op;
+    workflowNodeLabel(op,en ? _operationsEn : reportOps);
 String reportKind(String kind, bool en) =>
     (en ? _typesEn : reportTypes)[kind] ?? kind;
 String reportGroup(String key, bool en) =>
@@ -153,24 +159,25 @@ class _ReportState extends State<ReportDialog> {
   late final Map spec = widget.source['flow']['spec'];
   late final List ops = [
     for (final n in spec['nodes'])
-      if (n['op'] != 'quality') n['op']
+      if (n['op'] != 'quality') workflowNodeId(n)
   ];
   late final List? output = spec['output'];
   late final Map? stats =
       output?.first['op'] == 'statistics' ? output!.first['options'] : null;
   late final List? branch = stats == null ? output : output!.sublist(1);
   late bool grouped =
-      statisticsSources.contains(op) && (widget.newStatistics || stats != null);
+      statisticsSources.contains(method) && (widget.newStatistics || stats != null);
   late String groupBy =
       groups.contains(stats?['group_by']) ? stats!['group_by'] : 'project';
   Set<String> get groups => {
         'project',
         'all',
-        if (op != 'cell') ...{'point', 'direction', 'treatment'},
+        if (method != 'cell') ...{'point', 'direction', 'treatment'},
         if (peaks) 'temperature_c',
       };
   late final bool fixed = !widget.setup && branch != null;
   late String op = widget.target ?? output?[0]['from'] ?? ops.last;
+  String get method => workflowMethod(op);
   late final Map old = branch?[0]['options'] ?? {};
   late final Map report = {...?branch?[1]['options'], ...?stats};
   late String kind =
@@ -186,9 +193,9 @@ class _ReportState extends State<ReportDialog> {
   late Map? plate = old['plate'];
   Map? preview, job;
   String? error, path, cancelledExport;
-  bool get peaks => op == 'peaks' || op == 'fit';
+  bool get peaks => method == 'peaks' || method == 'fit';
   bool get measure =>
-      op == 'gem' || op == 'cell' || (peaks && lo.isNotEmpty && hi.isNotEmpty);
+      method == 'gem' || method == 'cell' || (peaks && lo.isNotEmpty && hi.isNotEmpty);
   Map get style => {
         for (final k in old.keys)
           if (k != 'plate') k: old[k],
@@ -232,7 +239,7 @@ class _ReportState extends State<ReportDialog> {
             records: records,
             assets: const [],
             english: en,
-            methods: en ? _operationsEn : reportOps,
+            methods: {for(final k in ops) k:reportOperation(k,en)},
             workflowLayout: plate ?? const {}));
     if (mounted && layout != null) change(() => plate = layout);
   }
@@ -282,7 +289,7 @@ class _ReportState extends State<ReportDialog> {
     return {
       'kind': kind,
       if (peaks && lo.isNotEmpty) 'window': [a, b],
-      if (op == 'gem') 'field': field
+      if (method == 'gem') 'field': field
     };
   }
 
@@ -311,7 +318,7 @@ class _ReportState extends State<ReportDialog> {
           'action': 'validate',
           'spec': {
             ...spec,
-            'schema': 2,
+            'schema': spec['schema']==3 ? 3 : 2,
             'output': [
               if (grouped)
                 {
@@ -320,7 +327,7 @@ class _ReportState extends State<ReportDialog> {
                   'options': {
                     'group_by': groupBy,
                     if (peaks) 'window': params['window'],
-                    if (op == 'gem') 'field': field,
+                    if (method == 'gem') 'field': field,
                   }
                 },
               {
@@ -502,11 +509,11 @@ class _ReportState extends State<ReportDialog> {
                 onSelected: (_) => change(() {
                       final wasGrouped = grouped;
                       op = k;
-                      grouped = wasGrouped && statisticsSources.contains(k);
+                      grouped = wasGrouped && statisticsSources.contains(workflowMethod(k));
                       if (!groups.contains(groupBy)) groupBy = 'project';
                     }, reset: true))
         ]),
-        if (widget.setup && statisticsSources.contains(op))
+        if (widget.setup && statisticsSources.contains(method))
           statisticsSettings(),
         Wrap(
             spacing: 10,
@@ -553,7 +560,7 @@ class _ReportState extends State<ReportDialog> {
           'supplement': t('优先展示表格与数据来源，单项图件保留在编号子包。',
               'Show tables and sources first. Individual figures stay in the numbered packages.')
         }[kind]!),
-        if (op == 'sheet_plot')
+        if (method == 'sheet_plot')
           Text(t('沿用每份派生表的坐标方向和出图范围，原始读数保留在图表子包。',
               'Keep the axis direction and plot range of each derived table. Original readings stay in the figure package.')),
         if (peaks) ...[
@@ -578,7 +585,7 @@ class _ReportState extends State<ReportDialog> {
                           }, reset: true)))
           ])
         ],
-        if (op == 'gem')
+        if (method == 'gem')
           DropdownButton<String>(
               key: const ValueKey('report-gem-field'),
               isExpanded: true,
@@ -669,7 +676,7 @@ class _ReportState extends State<ReportDialog> {
                         if (peaks && lo.isNotEmpty)
                           Text(t('统计闭区间 [$lo, $hi]，使用原件横轴单位。',
                               'Closed interval [$lo, $hi] in source X-axis units.')),
-                        if (op == 'gem')
+                        if (method == 'gem')
                           Text(
                               t('统计指标　${gemFieldName(field)}', 'Measure · ${gemLabel(field)}')),
                         Text(t('沿用已保存的输出节点。如需更改，请返回工作流保存新版本。',
@@ -677,24 +684,24 @@ class _ReportState extends State<ReportDialog> {
                       ] else
                         chooser(),
                       if (!fixed || plate != null) plateControl(),
-                      if (op == 'series_trend' ||
+                      if (method == 'series_trend' ||
                           (plate?['panels'] as List? ?? const [])
-                              .any((p) => p['op'] == 'series_trend'))
+                              .any((p) => workflowMethod(p['op']) == 'series_trend'))
                         Text(t('序列趋势按原始帧序绘制。缺值、分段或切面变化处不连线。多图使用独立坐标和图例。',
                             'Series follow the original frame order. Missing values and changes in segment or section break the line. Panels use separate axes and legends.')),
-                      if (op == 'colorimetry')
+                      if (method == 'colorimetry')
                         Text(t(
                             '逐件列出 XYZ、xy、CIELAB、参比白与透射条件。380–780 nm 为截断估算。色度读数不合并统计。',
                             'Each source lists XYZ, xy, CIELAB, reference white and transmission conditions. Values over 380–780 nm are truncated estimates. Color readings are not pooled.')),
                       if (plate != null &&
                           (plate!['panels'] as List)
-                              .any((p) => p['op'] == 'colorimetry'))
+                              .any((p) => workflowMethod(p['op']) == 'colorimetry'))
                         Text(t('色度子图包含 xy 图和透过谱，请为它留出足够高度并关闭共享坐标和共享图例。',
                             'Leave room for both xy and transmission plots. Turn off shared axes and legends.')),
-                      if (op == 'sites')
+                      if (method == 'sites')
                         Text(t('逐份列出独立位点，保留 ?、. 和默认占位。报告摘录前 32 行，完整数据见各样品子包。',
                             'Independent sites retain ?, . and default occupancies. The report shows the first 32 rows. Sample packages include the full tables.')),
-                      if (op == 'cell')
+                      if (method == 'cell')
                         Text(t('统计晶胞体积 Å³，需核对晶胞选取方式和测量条件。',
                             'Check unit cell settings and measurement conditions before calculating volumes in Å³.')),
                       if (measure && !widget.setup)

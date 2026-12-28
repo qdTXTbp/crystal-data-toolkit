@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'crystal_pair_preview.dart';
+import 'mcp_child.dart';
 import 'mol3d.dart' show StructGeometry;
 import 'tool_session.dart';
 
@@ -18,10 +20,11 @@ class _Peer {
   final ToolDraftFile draft;
   final WindowResult onResult;
   final ready = Completer<void>();
+  final mcp = McpWindowLink();
   Completer<bool>? frozen;
   Process? process;
   int requests = 0;
-  bool busy = false, dirty = false, done = false;
+  bool busy = false, dirty = false, done = false, closing = false;
   bool get working => !ready.isCompleted || busy || requests > 0;
   void send(Map frame) {
     if (!done) process?.stdin.add(toolFrame(frame));
@@ -38,7 +41,38 @@ class ToolWindows extends ChangeNotifier {
   Directory? root;
   bool _closing = false;
   bool get active => _open.isNotEmpty;
-  bool get busy => _open.values.any((p) => p.working);
+  bool get busy => _open.values.any((p) => p.working || p.mcp.busy);
+
+  bool _available(_Peer p) =>
+      !_closing && !p.done && !p.closing && p.ready.isCompleted && p.process != null &&
+      p.frozen == null && toolNames.containsKey(p.key.tool);
+
+  List<Map<String, dynamic>> get mcpWindows => [
+        for (final p in _open.values)
+          if (_available(p)) {'id': p.mcp.id, 'tool': p.key.tool}
+      ];
+
+  void invalidateMcp() {
+    for (final p in _open.values) {
+      p.mcp.invalidate(p.send);
+    }
+  }
+
+  Future<Map<String, dynamic>> mcpAction(
+      String id, Map<String, dynamic> params) async {
+    final peer = _open.values.where((p) => p.mcp.id == id).firstOrNull;
+    if (peer == null || !_available(peer)) throw mcpWindowUnavailable;
+    try {
+      final response = await peer.mcp.request(params, peer.send);
+      if (!_available(peer) || !identical(_open[peer.key], peer)) {
+        throw mcpWindowUnavailable;
+      }
+      return response;
+    } finally {
+      if (_closing) notifyListeners();
+    }
+  }
+
   Map<ToolWindowKey, String> get titles => {
         for (final p in _open.values)
           p.key: p.label +
@@ -83,7 +117,8 @@ class ToolWindows extends ChangeNotifier {
       });
       await p.ready.future.timeout(const Duration(seconds: 30));
     } catch (e) {
-      _open.remove(key);
+      p.mcp.close();
+      if (identical(_open[key], p)) _open.remove(key);
       p.process?.kill();
       notifyListeners();
       rethrow;
@@ -99,13 +134,18 @@ class ToolWindows extends ChangeNotifier {
             if (!p.ready.isCompleted) p.ready.complete();
           case 'state':
             p.busy = msg['busy'] == true;
+            p.closing = msg['closing'] == true;
             p.dirty = msg['dirty'] == true;
           case 'frozen':
             if (p.frozen?.isCompleted == false)
               p.frozen!.complete(msg['ok'] == true);
+          case 'mcpReply':
+            p.mcp.accept(msg);
+            continue;
           case 'request':
             unawaited(_handle(p, msg));
           case 'finished':
+            p.mcp.close();
             p.done = true;
             if (msg['result'] != null) p.onResult(msg['result']);
         }
@@ -115,6 +155,7 @@ class ToolWindows extends ChangeNotifier {
       if (!p.ready.isCompleted) p.ready.completeError(e, trace);
       process.kill();
     } finally {
+      p.mcp.close();
       if (!p.ready.isCompleted) p.ready.completeError(StateError('编辑窗口启动失败。'));
       if (p.frozen?.isCompleted == false) p.frozen!.complete(p.done);
       if (identical(_open[p.key], p)) {
@@ -127,43 +168,17 @@ class ToolWindows extends ChangeNotifier {
 
   // The child can nominate a centre, never a file, destination or URL.
   // Bind the source and edited view to the same snapshot it is displaying.
-  Future<String> _coordination(_Peer p, Map message) async {
+  Future<Map> _coordination(_Peer p, Map message) async {
     final selection = message['value'];
     final raw = p.payload['geometry'];
     if (p.key.tool != 'crystal' || message['path'] != '' ||
-        selection is! Map || selection.length != 1 ||
-        selection['centre'] is! int || raw is! Map<String, dynamic>) {
+        selection is! Map || raw is! Map<String, dynamic>) {
       throw const FormatException('配位对照请求与当前窗口不符。');
     }
-    final int centre = selection['centre'];
     final source = raw['source_path'];
     final model = StructGeometry.fromJson(raw);
-    final view = model.viewId;
-    if (source is! String || source.isEmpty || view == null || view.isEmpty) {
-      throw const FormatException('无法核对结构来源，请重新打开 CIF。');
-    }
-    if (centre < 0 || centre >= model.atoms.length ||
-        !model.polys.any((p) => p.centre == centre && p.faces.isNotEmpty &&
-            p.element == model.atoms[centre].element)) {
-      throw const FormatException('配位中心无效，请重新选择。');
-    }
-    final element = model.atoms[centre].element;
-    final language = p.payload['english'] == true ? 'en' : 'zh';
-    final request = Uri(path: '/api/structure/panels', queryParameters: {
-      'expected_cif': source, 'view': view,
-      'centre': '$centre', 'element': element,
-      'w': '1600', 'h': '800', 'cols': '2', 'context': 'cell',
-      'language': language,
-      if (model.periodic.isNotEmpty && p.payload['markImageExport'] != false)
-        'periodic': language,
-    });
-    final result = await p.api.getJson(request.toString());
-    if (result is! Map || result['centre'] != centre ||
-        result['element'] != element || result['panels'] != 2 ||
-        result['path'] is! String || (result['path'] as String).isEmpty) {
-      throw const FormatException('无法核对配位中心或文件，请检查所选保存位置。');
-    }
-    return result['path'] as String;
+    return requestCoordination(p.api, model, source is String ? source : null, selection,
+        english: p.payload['english'] == true, markImages: p.payload['markImageExport'] != false);
   }
 
   Future<void> _handle(_Peer p, Map m) async {
@@ -332,6 +347,7 @@ class ToolWindows extends ChangeNotifier {
   Future<bool> shutdown(BuildContext context) async {
     if (!active) return true;
     _closing = true;
+    invalidateMcp();
     try {
       final confirmed = await showDialog<bool>(
           context: context,
@@ -372,12 +388,14 @@ class ToolWindows extends ChangeNotifier {
       }));
       if (results.contains(false) || busy) {
         for (final p in peers) {
+          p.frozen = null;
           p.send({'type': 'resume'});
         }
         notify('还有窗口在编辑子项、运行任务或草稿未保存，请先处理再退出。');
         return false;
       }
       for (final p in peers) {
+        p.mcp.close();
         p.done = true;
         p.process?.stdin.add(toolFrame({'type': 'quit'}));
       }

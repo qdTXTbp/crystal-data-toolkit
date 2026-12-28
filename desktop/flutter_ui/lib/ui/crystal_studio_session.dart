@@ -88,7 +88,7 @@ class CrystalDocument extends ChangeNotifier {
   final ToolWindowKey key;
   final _Json owner;
   final String? operation;
-  final Camera3 camera = Camera3();
+  final Camera3 camera = Camera3.interactive();
   final _cameraRevision = ValueNotifier<int>(0);
   Listenable get motion => _cameraRevision;
   ToolDraftFile? _draft;
@@ -104,6 +104,8 @@ class CrystalDocument extends ChangeNotifier {
   String viewId = '', mode = 'space', tool = 'select';
   StructStyle style = StructStyle.ballStick;
   bool cell = true, axes = true, bonds = true;
+  // Logical canvas dimensions at archive time. A resize is not an edit.
+  List<double>? viewport;
   List<int> picks = [];
   // Camera navigation can pause a measurement without changing its point order.
   String? _pickTool;
@@ -523,7 +525,13 @@ class CrystalDocument extends ChangeNotifier {
 
   void reset() {
     if (!canEdit) return;
-    camera.reset();
+    if (planar) {
+      // Refit the 2D projection without discarding the chosen 3D camera.
+      camera.zoom = 1;
+      camera.panX = camera.panY = 0;
+    } else {
+      camera.reset();
+    }
     _changed();
   }
 
@@ -656,6 +664,7 @@ class CrystalDocument extends ChangeNotifier {
         ...snapshot,
         'action': 'archive',
         'request_id': request,
+        if (mode != 'atoms' && viewport != null) 'viewport': viewport,
       }));
       if (_closed) return null;
       final saved = record['data']?['section']?['studio'];

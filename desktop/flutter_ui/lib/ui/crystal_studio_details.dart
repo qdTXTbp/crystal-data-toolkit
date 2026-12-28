@@ -87,8 +87,8 @@ class _InspectorBody extends StatelessWidget {
                   color: colors.primary, fontWeight: FontWeight.w600))),
       if (d.perspective)
         Text(
-            t('透视仅影响显示。测量用三维坐标，出版图为正交投影。',
-                'Perspective affects the view only. Measurements use 3D coordinates. Published cell plots are orthographic.'),
+            t('测量用三维坐标。以当前视角归档后，出版图保留透视。',
+                'Measurements use 3D coordinates. Archive this view to keep perspective in the published figure.'),
             style: _mono),
       StudioValue(t('空间群', 'Space group'), p.group, copy: true),
       StudioValue('a b c (Å)', _coords(cell.take(3)), copy: true),
@@ -538,119 +538,13 @@ class _ObjectTreeState extends State<_ObjectTree> {
   }
 }
 
-class _AtomTable extends StatefulWidget {
+class _AtomTable extends StatelessWidget {
   const _AtomTable(this.p);
   final CrystalPanel p;
-  @override
-  State<_AtomTable> createState() => _AtomTableState();
-}
-
-class _AtomTableState extends State<_AtomTable> {
-  final vertical = ScrollController(), horizontal = ScrollController();
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !vertical.hasClients) return;
-      final d = widget.p.d;
-      if (d.picks.isNotEmpty)
-        vertical.jumpTo(((d.picks.last - 2) * 35.0)
-            .clamp(0.0, vertical.position.maxScrollExtent));
-    });
-  }
 
   @override
-  void dispose() {
-    vertical.dispose();
-    horizontal.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final p = widget.p, t = p.t, d = p.d;
-    final c = Theme.of(context).colorScheme;
-    final columns = [
-      ('#', 85.0),
-      (t('标签', 'Label'), 110.0),
-      (t('元素', 'Element'), 65.0),
-      (t('占位率', 'Occ.'), 85.0),
-      (t('平移', 'Image'), 80.0),
-      ('X (Å)', 100.0),
-      ('Y (Å)', 100.0),
-      ('Z (Å)', 100.0),
-      (t('分数坐标', 'Fractional coordinates'), 230.0),
-      (t('位点', 'Site'), 64.0),
-      (t('对称操作', 'Symmetry operation'), 210.0),
-      (t('深度 (Å)', 'Depth (Å)'), 110.0),
-    ];
-    final width = columns.fold(0.0, (s, col) => s + col.$2);
-    Widget cells(List<Object?> values) => Row(children: [
-          for (final (j, v) in values.indexed)
-            SizedBox(
-                width: columns[j].$2,
-                child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 6),
-                    child: Tooltip(
-                        message: '$v',
-                        child: Text('$v',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: _mono)))),
-        ]);
-    return Scrollbar(
-        controller: horizontal,
-        thumbVisibility: true,
-        notificationPredicate: (n) => n.metrics.axis == Axis.horizontal,
-        child: SingleChildScrollView(
-            controller: horizontal,
-            scrollDirection: Axis.horizontal,
-            child: SizedBox(
-                width: width,
-                child: Column(children: [
-                  ColoredBox(
-                      color: c.surfaceContainerHigh,
-                      child: SizedBox(
-                          height: 35,
-                          child: cells([for (final col in columns) col.$1]))),
-                  Expanded(
-                      child: ListView.builder(
-                          primary: false,
-                          controller: vertical,
-                          itemExtent: 35,
-                          itemCount: d.atoms.length,
-                          padding: const EdgeInsets.only(bottom: 15),
-                          itemBuilder: (ctx, i) {
-                            final a = d.atom(i);
-                            final index = d.picks.indexOf(i);
-                            return Material(
-                                color: index >= 0
-                                    ? c.primaryContainer
-                                    : d.highlighted.contains(i)
-                                        ? c.secondaryContainer
-                                        : (i.isEven
-                                            ? c.surface
-                                            : c.surfaceContainerLowest),
-                                child: InkWell(
-                                    onTap: p.edit(() => d.pick(i)),
-                                    key: ValueKey('crystal-row-$i'),
-                                    child: cells([
-                                      if (index < 0)
-                                        i + 1
-                                      else
-                                        '${i + 1}  ·  ${'ABCD'[index]}',
-                                      a['label'],
-                                      a['element'],
-                                      a['source_values'][3] ?? '—',
-                                      d.shift(i),
-                                      for (final axis in ['x', 'y', 'z'])
-                                        _num(a[axis], 6),
-                                      _coords(a['frac'], 6),
-                                      a['source_site'],
-                                      d.symmetry(i),
-                                      _num(a['depth'], 6),
-                                    ])));
-                          })),
-                ]))));
-  }
+  Widget build(BuildContext context) => CrystalAtomTable(
+      model: p.d.geometry!, sites: p.d.atoms, order: p.d.picks,
+      highlighted: p.d.highlighted, symmetry: p.d.symmetry,
+      onPick: p.enabled ? p.d.pick : null, english: p.english);
 }

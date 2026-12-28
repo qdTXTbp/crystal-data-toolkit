@@ -106,6 +106,7 @@ def restore(path, root):
 def restore_data(archive,target):
     import base64
     from .app import LABELS
+    from .research import METHODS
     final=target/"项目"/"projects.sqlite3"
     pending=final.with_suffix(".partial")
     names=archive.namelist()
@@ -166,6 +167,12 @@ def restore_data(archive,target):
                             check_row(item, gem=table=="gem_library")
                         if table=="results" and item["operation"] not in LABELS:
                             raise ValueError("备份中有未知分析方法。")
+                        if table=="results" and item["operation"]=="gsas_refine":
+                            from .gsas_refine import verify_archived
+                            verify_archived(db,item)
+                        if table=="results" and item["operation"] in METHODS:
+                            from .research_records import verify_archived as verify_research
+                            verify_research(db,item)
                         if table=="workflow_templates":
                             from .workflows import template
                             template(item)

@@ -1,5 +1,7 @@
 # -*- coding: utf-8 -*-
 """/api/cif（切换 CIF） | /api/xrd（粉末衍射模拟）"""
+import base64
+from hashlib import sha256
 import io
 import math
 import os
@@ -370,6 +372,38 @@ def anim(q):
             "bytes": final.stat().st_size}
 
 
+def _panel_review(q):
+    """A reviewed A/B export can only use the current, identified edit model."""
+    allowed = {"expected_cif", "view", "context", "centre", "element", "periodic",
+               "language", "cols", "w", "h", "ss", "yaw", "pitch", "roll",
+               "preview", "review_sha256"}
+    fixed = {"context": "cell", "cols": "2", "w": "1600", "h": "800", "ss": "2"}
+    if (set(q) - allowed or any(not isinstance(v, list) or len(v) != 1 or
+                               not isinstance(v[0], str) or not v[0].strip() for v in q.values())
+            or not {"expected_cif", "view", "centre", "element", "context"}.issubset(q)
+            or any(q.get(k, [v]) != [v] for k, v in fixed.items())
+            or q.get("language", ["zh"])[0] not in ("zh", "en")):
+        raise ValueError("配位对照仅支持当前结构，请重新选择中心并预览。")
+    if "preview" in q:
+        if q["preview"] != ["1"] or "review_sha256" in q:
+            raise ValueError("请选择预览或保存。")
+    else:
+        from .export_destination import selected_file
+        digest = q["review_sha256"][0]
+        if len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest):
+            raise ValueError("请先预览配位对照图。")
+        if selected_file() is None:
+            raise ValueError("请先选择配位对照图的保存位置。")
+    try:
+        pose = {k + "_deg": float(q.get(k, [default])[0]) for k, default in
+                (("yaw", 24), ("pitch", 16), ("roll", 0))}
+        if any(not math.isfinite(v) or abs(v) > 360 for v in pose.values()):
+            raise ValueError
+    except ValueError as error:
+        raise ValueError("视角无效，请复位视角后再预览。") from error
+    return pose
+
+
 def panels(q):
     """多面板出版图：小簇 / 大簇（可两种 CIF 并排），带 (A)(B)(C)(D) 角标。"""
     import time
@@ -377,6 +411,8 @@ def panels(q):
     import polyrender
     from .export_destination import export_target
 
+    review = "preview" in q or "review_sha256" in q
+    pose = _panel_review(q) if review else {}
     raw = str(q.get("cifs", [""])[0]).strip()
     explicit = [p for p in raw.split("|") if p]
     context = q.get("context", [""])[0]
@@ -404,10 +440,12 @@ def panels(q):
 
     shells = int(float(q.get("shells", ["2"])[0]))
     periodic = _periodic_key(q)
-    zh = q.get("language", [""])[0] == "zh"
+    zh = q.get("language", ["zh" if review else ""])[0] == "zh"
     cols = 2 if context == "cell" else int(float(q.get("cols", [str(len(sources))])[0]))
     w = max(400, min(6000, int(float(q.get("w", ["2000"])[0]))))
     h = max(300, min(6000, int(float(q.get("h", ["900"])[0]))))
+    if review:
+        w, h = 1600, 800
     panels = []
     # The desktop compares a selected centre and the full working model.
     # The original explicit-CIF interface retains its two cluster levels.
@@ -426,7 +464,24 @@ def panels(q):
                 caption = (caption + " · " if centre is not None else "") + "局部配位"
             if periodic:
                 opts["periodic"] = periodic
+            opts.update(pose)
             panels.append({**source, "label": f"({chr(65+len(panels))})", "caption": caption, "opts": opts})
+
+    if review:
+        with io.BytesIO() as buffer:
+            polyrender.render_panels(buffer, panels, width=w, height=h, cols=2, supersample=2)
+            png = buffer.getvalue()
+        digest = sha256(png).hexdigest()
+        # Rendering can overlap a switch to another document. Re-check both
+        # geometry and source even when two files produce identical pixels.
+        _active_model(q)
+        details = dict(panels=2, cifs=1, centre=centre, element=element, width=w, height=h,
+                       review_sha256=digest)
+        if "preview" in q:
+            return dict(details, png=base64.b64encode(png).decode("ascii"))
+        if digest != q["review_sha256"][0]:
+            raise ValueError("图像与预览不一致，未写入文件。请重新预览后保存。")
+        return _save_reviewed_panels(q, details, png)
 
     out_dir = os.path.join(J.data_root(create=False), "导出")
     stamp = time.strftime("%Y%m%d-%H%M%S") + "-%03d" % (int(time.time() * 1000) % 1000)
@@ -436,6 +491,15 @@ def panels(q):
                                  col_titles=names if len(names) > 1 else None,
                                  title=str(q.get("title", [""])[0] or ""))
     return {"path": str(final), "panels": len(panels), "cifs": len(sources), "centre": centre, "element": element or None}
+
+
+@structure_locked
+def _save_reviewed_panels(q, details, png):
+    from .export_destination import export_target, selected_file
+    _active_model(q)
+    with export_target(selected_file().parent, "配位对照.png") as (temporary, final):
+        temporary.write_bytes(png)
+    return dict(details, path=str(final))
 
 
 ROUTES = {

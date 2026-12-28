@@ -77,6 +77,9 @@ def start(store,lab):
         guide=tutorial.progress(store,group["project"]) if group else tutorial.create(store,kind)
         project=guide["project"]
         asset=guide["asset"]
+        if key in ("diamond_counts","displacements"):
+            from .research_labs import start as start_research
+            asset = start_research(store,project,key)
         if key=="jasco_beams":
             from .jasco_lab import create
             asset = create(store, project)
@@ -267,6 +270,9 @@ def valid(store,lab,context,record,folder=None,copy=None):
         return False
     if key not in ("worksheet","identifier","fieldbook","spread") and record["asset"]!=context["asset"]:
         return False
+    if key in ("diamond_counts","displacements"):
+        from .research_labs import verify
+        return verify(key,params,data)
     if key=="quantitation":
         from .quantitation_lab import verify
         return verify(store, context, record)

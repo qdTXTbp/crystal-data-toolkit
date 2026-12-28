@@ -242,6 +242,9 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
         height=max(115,width*.85)
     if data.get("section"):
         height=max(85,width*.88)*(1.8 if data["section"].get("hull") else 1)
+        if saved := data["section"].get("studio", {}).get("render"):
+            vw, vh = saved["viewport"]
+            height = max(65., min(width*1.35, width*vh/vw) + 17.)
     grid = data.get("grid_plot")
     if grid:
         height = max(75,width*.84)
@@ -263,6 +266,13 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
         legend_cols = max(1, int(width*2.83/(cfg["font"]*6)))
         footer = (5 + .65*cfg["font"]*math.ceil(len(view["legend"])/legend_cols)) if cfg["legend"] else 0
         height = size*math.ceil(len(view["panels"])/columns) + footer
+    method = None
+    if data.get("research", {}).get("figure"):
+        from .research import METHODS
+        method = METHODS.get(data["research"]["operation"])
+        if method is None or not method.draw:
+            raise ValueError("当前版本无法绘制这一科研方法，请更新后再打开。")
+        height = method.height(data, width) if method.height else max(78, .84*width)
     settings = print_settings(cfg)
     if data.get("_full_spectrum") or data.get("workspace"):
         settings["path.simplify"] = False
@@ -272,7 +282,7 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
         if paper:
             from .paper_tables import page_layout, draw_page
             limit=target.bbox.height*25.4/target.dpi if target is not None else 350
-            layout=page_layout(paper,head,rows,cfg,limit)
+            layout=page_layout(paper,head,rows,cfg,limit,groups=data.get("table_groups"))
             height=limit if target is not None else layout["height"]
         note = "" if paper else cfg.get("footnote", "")
         note_mm = 0
@@ -291,7 +301,12 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
             FigureCanvasAgg(fig)
         else:
             fig=target
-        if paper:
+        if method:
+            # The preview canvas is always 150 dpi. Do not rasterize a 600
+            # dpi volume or crystal just to resize it for the same viewport.
+            # Copy the style so the proof and export retain the requested dpi.
+            method.draw(fig, data, {**cfg, "dpi":150} if preview else cfg)
+        elif paper:
             draw_page(fig,layout,width,height)
         elif view:
             crystal_views.draw(fig, view, cfg, columns, size, footer + note_mm)
@@ -341,8 +356,12 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
             from .xrd_phases import draw
             draw(fig,data,cfg)
         elif data.get("section"):
-            from .crystal_section import draw
-            draw(fig,data,cfg)
+            if data["section"].get("studio", {}).get("render"):
+                from . import crystal_studio_render
+                crystal_studio_render.draw(fig, data, cfg, preview=preview)
+            else:
+                from .crystal_section import draw
+                draw(fig,data,cfg)
         elif data.get("evidence"):
             from .peak_library import draw
             draw(fig, data, cfg)
@@ -503,14 +522,16 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
             # Reuse the publication table layout. Equal-width matplotlib cells
             # can overlap even for a seven-column list of fractional coordinates.
             from .paper_tables import page_layout, draw_page
-            values = [[display(v,cfg["decimals"]) for v in row] for row in rows[:16]]
-            if len(values) == 1:
+            groups = data.get("table_groups")
+            values = [[display(v,cfg["decimals"]) for v in row] for row in rows[:64 if groups else 16]]
+            if len(values) == 1 and groups is None:
                 values = [[k, v] for k, v in zip(head, values[0])]
                 labels, total = ["参数", "数值"], len(values)
             else:
                 labels, total = head, len(rows)
             limit = target.bbox.height * 25.4 / target.dpi if target is not None else 350
-            layout = page_layout({"title":"", "note":""}, labels, values, cfg, limit, total_rows=total)
+            layout = page_layout({"title":"", "note":""}, labels, values, cfg, limit,
+                                 total_rows=total, groups=groups)
             if target is None:
                 height = layout["height"]
                 fig.set_layout_engine("none")
@@ -530,8 +551,10 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
                 fig.get_layout_engine().set(rect=(0, bottom, 1, 1-bottom))
             fig.text(.045, bottom/2, "\n".join(lines), ha="left", va="center", fontsize=cfg["font"], parse_math=False)
         if table_info is not None and layout is not None:
-            table_info.update(font=layout["size"], columns=len(layout["widths"]),
+            table_info.update(font=layout["size"], columns=layout.get("column_count", len(layout["widths"])),
                               shown=len(layout["lines"])-1, coordinate_group=layout.get("coord"))
+            if "groups" in layout:
+                table_info["groups"] = layout["groups"]
         if target is not None:
             return height
         return encode_figure(fig, cfg, preview)
@@ -646,6 +669,21 @@ def describe(record, title, cfg, outputs):
         caption+="\n仪器方案 "+pack(params["instrument"])+" · 零点为预测 2θ 加上的偏移（°）。刻线按相内相对强度筛选。"
     if data.get("section"):
         outputs["section-geometry.json"]=pack(data["section"]).encode("utf-8")
+        studio = data["section"].get("studio", {})
+        if studio and (studio.get("measurements") or len(data["section"].get("selected", [])) >= 2):
+            from .crystal_studio_render import measurement_rows
+            outputs["measurement-paths.csv"] = csv_result(
+                {"rows": list(measurement_rows(data)), "method": "crystal_measurements"})
+            caption += ("\n当前及保留的测量见 measurement-paths.csv。序号按本版坐标表从 1 起算。"
+                        "独立位点与对称操作编号、沿 a、b、c 的整数平移共同标识所选晶胞像。"
+                        "距离取显式周期像的三维坐标（Å），不自动改选最近像。夹角顶点为中间原子，"
+                        "有向二面角按 A–B–C–D 顺序绕 B–C 轴计算（°）。")
+        if studio.get("render"):
+            from .crystal_studio_render import describe
+            caption += "\n" + describe(studio)
+            caption += "\n测量取显式周期像的三维笛卡尔坐标。图中原子半径为显示符号，表中投影 X、Y 指晶面法向坐标。"
+        elif studio and studio["state"]["mode"] not in ("projection", "atoms"):
+            caption += "\n旧版归档未固定绘图几何，此图仍为晶面法向投影。请在三维视图重新归档以导出当前视角。"
     if data.get("cell_refinement"):
         fit=data["cell_refinement"]
         outputs["cell-parameters.csv"]=csv_result({"rows":fit["parameters"]})
@@ -690,7 +728,10 @@ def describe(record, title, cfg, outputs):
         outputs["microscopy.json"]=pack(coordinates).encode("utf-8")
         caption+="\n数字与表中编号对应。标尺来源 "+coordinates["calibration"]["source"]
         caption+=" · 原照片 SHA-256 "+coordinates["photo_sha256"]
-    if data.get("gsas_profile"):
+    if data.get("gsas_profile") and data.get("refinement"):
+        from .gsas_refine import add_publication
+        caption += add_publication(outputs, params, data)
+    elif data.get("gsas_profile"):
         from .gsas_exchange import profile_csv
         outputs["gsas-profile.csv"]=profile_csv(data["gsas_profile"], data.get("gsas_contributions"))
         if data.get("gsas_contributions"):
@@ -867,6 +908,17 @@ def build(record, project_name, options, preview=False, *, table_info=None):
     if data.get("photo_preview"):
         import base64
         outputs["inclusion-preview.jpg"]=base64.b64decode(data["photo_preview"])
+    if data.get("research"):
+        from .research import METHODS
+        import re
+        spec = METHODS.get(record["operation"])
+        if spec and spec.attachments:
+            for filename, content in spec.attachments(data).items():
+                if (not re.fullmatch(r"[\w-]{1,90}\.(csv|json|txt|svg|png)", filename)
+                        or filename.casefold() in {f.casefold() for f in outputs} | {"manifest.json"}
+                        or not isinstance(content, bytes)):
+                    raise ValueError("附表文件名或内容不符合出版格式，请重新选择方法。")
+                outputs[filename] = content
     manifest={"project":record["project"],"result":record["id"],"inputs":source,
               "parent":trace.get("parent"),"version":trace.get("version"),
               "method":record["operation"],"engine":record["engine"],"batch":trace.get("batch"),

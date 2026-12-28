@@ -163,20 +163,31 @@ void _drawAxisLabels(
 /// the positive axis coming out of / receding into the screen.
 void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
     _CrystalDepth depth) {
-  if (cell.corners.isEmpty || size.shortestSide < 105) return;
-  final r = size.shortestSide < 320 ? 40.0 : 51.0;
-  final gap = r + 7;
-  final origin = [
-    Offset(gap, size.height - gap),
-    Offset(size.width - gap, size.height - gap),
-    Offset(gap, gap),
-    Offset(size.width - gap, gap),
-    Offset(gap, size.height / 2),
-    Offset(size.width - gap, size.height / 2),
-    Offset(size.width / 2, gap),
-    Offset(size.width / 2, size.height - gap),
-  ].where((p) => depth.clear(p, r)).firstOrNull;
-  if (origin == null) return;
+  if (cell.corners.isEmpty || size.shortestSide < 84) return;
+  // A zoomed lattice often lands on every corner and edge midpoint at
+  // once. Prefer the original inset, then clear stretches of the border
+  // and a compact inset. Never solve this by covering a pickable site.
+  Iterable<(Offset, double)> positions() sync* {
+    for (final r in [if (size.shortestSide >= 320) 51.0, 40.0, 35.0]) {
+      final g = r + 7;
+      if (size.shortestSide < 2 * g) continue;
+      final right = size.width - g, bottom = size.height - g;
+      yield (Offset(g, bottom), r);
+      yield (Offset(right, bottom), r);
+      yield (Offset(g, g), r);
+      yield (Offset(right, g), r);
+      for (final f in [.5, .25, .75, .125, .375, .625, .875]) {
+        final x = g + (right - g) * f, y = g + (bottom - g) * f;
+        yield (Offset(g, y), r);
+        yield (Offset(right, y), r);
+        yield (Offset(x, g), r);
+        yield (Offset(x, bottom), r);
+      }
+    }
+  }
+  final vacant = positions().where((p) => depth.clear(p.$1, p.$2 + 1)).firstOrNull;
+  if (vacant == null) return;
+  final (origin, r) = vacant;
   depth.annotations.add((origin, r));
   canvas.drawCircle(origin, r, Paint()..color = const Color(0xEFFFFFFF));
   canvas.drawCircle(
@@ -223,7 +234,8 @@ void _drawCompass(Canvas canvas, Size size, Projection3 frame, CrystalCell cell,
 }
 
 void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order,
-    _CrystalDepth depth) {
+    _CrystalDepth depth, bool letteredPicks, List<FaceProj> faces,
+    {bool behind = false}) {
   final picked = {
     for (final p in pts)
       if (order.contains(p.index)) p.index: p
@@ -234,30 +246,21 @@ void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order,
     final a = picked[order[i - 1]], b = picked[order[i]];
     if (a == null || b == null) continue;
     final from = Offset(a.x, a.y), to = Offset(b.x, b.y);
-    canvas.drawLine(
-        from,
-        to,
-        line
-          ..color = Colors.white
-          ..strokeWidth = 4.5);
-    canvas.drawLine(
-        from,
-        to,
-        line
-          ..color = blue
-          ..strokeWidth = 2.2);
+    depth.cellEdge(faces, behind, from, a.depth * depth.scale, to, b.depth * depth.scale,
+        (start, end) {
+      canvas.drawLine(start, end, line
+        ..color = Colors.white
+        ..strokeWidth = 4.5);
+      canvas.drawLine(start, end, line
+        ..color = blue
+        ..strokeWidth = 2.2);
+    });
   }
+  if (behind) return;
   for (var n = 0; n < order.length; n++) {
     final p = picked[order[n]];
-    if (p == null) continue;
+    if (p == null || !depth.centreVisible(p)) continue;
     final centre = Offset(p.x, p.y);
-    canvas.drawCircle(
-        centre,
-        p.r + 3,
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.7
-          ..color = const Color(0xFFEC8900));
     // Never paint a pick number over a neighbouring site, an axis or the
     // compass. The ordered readout remains available in a crowded view.
     if (!(Offset.zero & depth.size).inflate(p.r).contains(centre)) continue;
@@ -272,6 +275,7 @@ void _drawMeasurement(Canvas canvas, List<Projected> pts, List<int> order,
     if (at == null) continue;
     depth.annotations.add((at, 11));
     canvas.drawCircle(at, 11, Paint()..color = Colors.white);
-    _dotLabel(canvas, at, '${n + 1}', Colors.white, blue, radius: 9.5);
+    _dotLabel(canvas, at, letteredPicks && n < 4 ? 'ABCD'[n] : '${n + 1}',
+        Colors.white, blue, radius: 9.5);
   }
 }

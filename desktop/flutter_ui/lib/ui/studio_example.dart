@@ -346,7 +346,7 @@ extension StudioExamples on ProjectsState {
                                 _lessonIcon('lesson.answer'),
                                 () => pick('lesson.answer')),
                           StudioAction(
-                              _t('深入学习 · 34 课', 'More practice · 34 lessons'),
+                              _t('深入学习 · 36 课', 'More practice · 36 lessons'),
                               commandIcon('learn'),
                               () => pick('learn')),
                           StudioAction(_t('新建同类示例', 'Fresh example'),

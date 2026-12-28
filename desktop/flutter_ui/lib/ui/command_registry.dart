@@ -6,6 +6,7 @@ import 'api_payloads.dart' show isCurvePath;
 import 'curve_import.dart' show isReflectanceSource;
 import 'publication_rules.dart' show canPublish;
 import 'series_trend.dart' show hasSeriesTrend;
+import 'research_labels.dart';
 
 /// A snapshot of one visible target. Never combine a quick file with the
 /// background sample. [checked] is explicit selection, not the document count.
@@ -79,6 +80,7 @@ enum _Section {
   xrd('tools', 'X 射线衍射', 'XRD'),
   gem('tools', '宝石与显微', 'Gemology and microscopy'),
   chemometrics('tools', '化学计量学', 'Chemometrics'),
+  geoscience('tools','地学与年代学','Geoscience and dating'),
   automation('workflow', '工作流与批量', 'Workflows and batches'),
   history('workflow', '任务与版本', 'Tasks and versions'),
   plot('report', '绘图', 'Plotting'),
@@ -217,6 +219,7 @@ const _editOps = {
   'pls'
 };
 const _noRepeat = {
+  'gsas_refine',
   'instrument_method',
   'vendor_comparison',
   'beam_correction',
@@ -264,9 +267,10 @@ class ResearchCommand {
   }
 
   String helpText(bool english) => english ? helpEn : help;
+  bool get tableResearch => _input == _Input.sheet && researchLabels.containsKey(id);
   String get target => _input.zh;
   String get targetEn => _input.en;
-  String get helpLink => 'docs/命令目录-v5.2.2.md#cmd-$id';
+  String get helpLink => 'docs/命令目录-v5.2.3.md#cmd-$id';
   String get acceptance => 'registry/$id';
 
   String get units => switch (_input) {
@@ -307,6 +311,21 @@ class ResearchCommand {
             'quick.xrdCompare' =>
               '2θ (°), λ (Å)',
             'width_standard' => '2θ (°), FWHM (° / rad)',
+            'adp_table' || 'adp_ellipsoids' => 'Uᵢⱼ (Å²), Bᵢⱼ (Å²)',
+            'coordination_ivton' => 'Å, Å³, v.u.',
+            'tilt_modes' => 'Å, °',
+            'lab_pairs' => 'L*, a*, b*, ΔE*ab',
+            'habit_sketch' || 'micro_insets' => 'px, μm',
+            'eos_fit' => 'GPa, Å³',
+            'strain_tensor' => 'K⁻¹, GPa⁻¹',
+            'reciprocal_volume' => 'h, k, l (r.l.u.)',
+            'spectral_volume' => 'nm, μm',
+            'emission_cie' => 'nm, x, y',
+            'mossbauer' => 'mm/s',
+            'sample_map' => '°, m',
+            'kriging' => 'mm, cm, m, km',
+            'tas' => 'wt%',
+            'tw_concordia' || 'luhf_isochron' => 'Ma',
             'lattice' || 'cell' || 'section' || 'crystal' => 'Å, °',
             _ => '',
           }
@@ -362,6 +381,14 @@ class ResearchCommand {
     final op = record?['operation'];
     final data = _map(record?['data']);
     final params = _map(record?['params']);
+    if (id == 'result.repeat' && researchLabels.containsKey(op)) {
+      return tr('请在「复核参数与另存」确认条件。保留原参数即可复算。',
+          'Choose Review and revise. Keep the saved parameters to repeat.');
+    }
+    if (id == 'result.repeat' && op == 'gsas_refine') {
+      return tr('请先打开「复核精修设置」确认物相和仪器参数。',
+          'Review the phases and instrument settings before refining again.');
+    }
     if ((id == 'result.repeat' || id == 'result.edit') && params['workspace'] != null) {
       final issue = commandById('spectrum.recipe').disabled(ctx, english: english);
       if (issue != null) return issue;
@@ -738,7 +765,7 @@ class ResearchCommand {
     }
     if (_input == _Input.photo &&
         kind == 'gem' &&
-        record == null &&
+        (record == null || id == 'habit_sketch' || id == 'micro_insets') &&
         ctx.hasPhoto) return null;
     if (record == null || (op == null && data.isEmpty)) {
       return tr('请先在分析记录中打开$target。',
@@ -763,9 +790,9 @@ class ResearchCommand {
           (data['rows'] as List).isNotEmpty,
       _Input.parent => trace['parent'] is String,
       _Input.sheetOrigin => _map(trace['sheet_reference'])['result'] is String,
-      _Input.template => _templateOps.contains(op),
+      _Input.template => _templateOps.contains(op) || researchTemplates.contains(op),
       _Input.repeat => op is String && !_noRepeat.contains(op),
-      _Input.edit => _editOps.contains(op) &&
+      _Input.edit => (_editOps.contains(op) || researchLabels.containsKey(op)) &&
           (reconstruction == null || params['method_result'] != null),
       _Input.extension => op == 'extension' &&
           const {'parser', 'algorithm', 'export'}.contains(params['kind']),
@@ -2011,6 +2038,18 @@ const List<ResearchCommand> commandRegistry = [
       'Replace a segment of the first checked curve using the second. Enter both limits or leave both blank to use the selection.',
       aliases: ['用 B 替换 A 的选区'],
       keywords: 'replace 区间'),
+  ResearchCommand._('emission_cie', _Section.spectra, _Input.sheet,
+      '发射光谱 CIE 色品图', 'Emission chromaticity',
+      '对校正过的发射谱积分，比较色品坐标。', 'Integrate corrected emission spectra and compare chromaticities.',
+      keywords: '发光 色度 光致发光 CIE'),
+  ResearchCommand._('mossbauer', _Section.spectra, _Input.sheet,
+      '⁵⁷Fe 穆斯堡尔谱双峰拟合', '⁵⁷Fe Mössbauer doublets',
+      '指定速度标定与双峰初值，核对拟合分量和残差。', 'Calibrate velocity, fit doublets and inspect residuals.',
+      keywords: '铁 穆斯堡尔谱 四极分裂 双峰 Mössbauer'),
+  ResearchCommand._('spectral_volume', _Section.spectra, _Input.sheet,
+      '三维光谱体与体素原谱', 'Spectral volume and voxel spectrum',
+      '逐体素分解，点选切片查看原始光谱。', 'Decompose spectra by voxel and inspect the original spectrum at a selected point.',
+      keywords: '光谱成像 深度 三维 光致发光 体绘制 光谱体 断层'),
   ResearchCommand._(
       'structure',
       _Section.crystal,
@@ -2159,6 +2198,34 @@ const List<ResearchCommand> commandRegistry = [
         CommandStep('quick.molecule.svg', '保存 SVG', 'Save molecule SVG',
             '回到绘图页核对 SMILES 后保存。')
       ]),
+  ResearchCommand._('adp_table', _Section.crystal, _Input.cif,
+      '各向异性位移参数表', 'Anisotropic displacement table',
+      '从 CIF 读取六个位移分量和标准不确定度。', 'Read displacement components and their standard uncertainties from a CIF.',
+      keywords: 'ADP Uij Bij 位移 张量'),
+  ResearchCommand._('adp_ellipsoids', _Section.crystal, _Input.cif,
+      '位移椭球与配位', 'Displacement ellipsoids',
+      '选择配位中心与概率，叠加局部或整体多面体。', 'Choose a site and probability to show ellipsoids and coordination polyhedra.',
+      keywords: 'ADP 椭球 50 99 ORTEP 多面体'),
+  ResearchCommand._('coordination_ivton', _Section.crystal, _Input.cif,
+      '配位多面体参数', 'Coordination metrics',
+      '选定邻位和键价参数，核对体积、键价和与形状指标。', 'Inspect polyhedral geometry, bond valence and IVTON metrics.',
+      keywords: '键价和 BVS IVTON 畸变指数'),
+  ResearchCommand._('tilt_modes', _Section.crystal, _Input.cif,
+      '八面体倾转与位移模式', 'Octahedral tilt and displacement modes',
+      '比较母相与子相 CIF，分解倾转并显示位移箭头。', 'Compare parent and child structures and project tilt and displacement modes.',
+      keywords: '模式分析 对称性 ISODISTORT 倾转 相变 箭头'),
+  ResearchCommand._('eos_fit', _Section.crystal, _Input.sheet,
+      '压力–体积状态方程与置信椭圆', 'Pressure–volume equation of state',
+      '拟合三阶 Birch–Murnaghan 方程，对照分段残差和联合置信椭圆。', 'Fit BM3 over a full range and intervals. Compare residuals and confidence ellipses.',
+      keywords: 'BM3 EoS 高压 体积模量 K0'),
+  ResearchCommand._('strain_tensor', _Section.crystal, _Input.sheet,
+      '热膨胀与压缩性张量', 'Thermal expansion and compressibility',
+      '由晶胞序列计算张量，核对主轴与方向曲面。', 'Inspect principal directions and surfaces derived from cell parameters.',
+      keywords: '应变 压缩性 高压 温度 张量 曲面'),
+  ResearchCommand._('reciprocal_volume', _Section.crystal, _Input.sheet,
+      '三维倒易空间等值面', 'Reciprocal space isosurfaces',
+      '定位目标反射，调整散射等值面并检查切片。', 'Locate a reflection and inspect intensity isosurfaces and sections.',
+      keywords: '倒易点阵 hkl 漫散射 投影 三维 体素'),
   ResearchCommand._(
       'simulate',
       _Section.xrd,
@@ -2216,6 +2283,12 @@ const List<ResearchCommand> commandRegistry = [
       'Review the comparison range and residuals for visual inspection only.',
       aliases: ['XRD 差值图', 'difference'],
       keywords: '差谱 衍射'),
+  ResearchCommand._(
+      'gsas_refine', _Section.xrd, _Input.xrd,
+      'GSAS-II 多相精修', 'GSAS-II multiphase refinement',
+      '选择实测谱、物相和仪器参数，本机执行分步精修并复核残差。',
+      'Choose a measured pattern, phases and instrument calibration. Refine locally and review residuals.',
+      keywords: 'Rietveld 粉末衍射 后台 精修 物相 XRD'),
   ResearchCommand._(
       'gsas_profile',
       _Section.xrd,
@@ -2366,6 +2439,30 @@ const List<ResearchCommand> commandRegistry = [
       'Verify spectrum units and illumination for CIE transmission colorimetry.',
       aliases: ['CIE 透射色度', '修改色度条件'],
       keywords: '透射率 色度 紫外 可见 颜色'),
+  ResearchCommand._('phosphorescence', _Section.gem, _Input.sheet,
+      '分类频数与钻石磷光', 'Category and phosphorescence counts',
+      '统计类别占比，支持按体色、测点等分组，未测单列。', 'Count categories by group and show missing observations separately.',
+      keywords: '钻石磷光分组频数 珍珠 内部结构 余辉 发光 柱状图 分组 交叉表'),
+  ResearchCommand._('element_screen', _Section.gem, _Input.sheet,
+      '微量元素逐级筛选', 'Trace element screening',
+      '按元素范围逐级筛选样品，核对散点图与入选编号。', 'Apply element ranges in sequence, then inspect the retained points and IDs.',
+      keywords: '红宝石 蓝宝石 产地 元素 散点 LA-ICP-MS'),
+  ResearchCommand._('pearl_images', _Section.gem, _Input.sheet,
+      '珍珠多模态影像表', 'Pearl imaging table',
+      '按编号匹配生长位置、X 射线影像与微米 CT 切片。', 'Pair growth locations with radiographs and micro-CT slices by ID.',
+      keywords: '显微 CT 影像 位置 图片配对'),
+  ResearchCommand._('lab_pairs', _Section.gem, _Input.sheet,
+      'CIELAB 颜色与样照', 'CIELAB color pairs',
+      '核对测点和观察条件，比较两组 L*、a*、b* 与样照。', 'Compare measured Lab values and photographs by sample and spot.',
+      keywords: 'Lab ΔE 样照 测色'),
+  ResearchCommand._('habit_sketch', _Section.gem, _Input.photo,
+      '晶习与聚晶素描', 'Crystal habit sketch',
+      '在观察照片标出轮廓、孔洞和附生晶体。', 'Trace crystal outlines, holes and overgrowths on a micrograph.',
+      keywords: '形貌 素描 描边 绘图'),
+  ResearchCommand._('micro_insets', _Section.gem, _Input.photo,
+      '跨尺度显微示意图', 'Multi-scale micrograph',
+      '框选局部，以同一原图坐标标注晶面、条带和晶向。', 'Draw detail windows, crystal faces, bands and directions on one image.',
+      keywords: '取景框 放大图 标尺 显微 局部 多尺度 局部放大'),
   ResearchCommand._(
       'quant',
       _Section.chemometrics,
@@ -2476,6 +2573,30 @@ const List<ResearchCommand> commandRegistry = [
       'Compare trace shapes in checked order over a compatible range.',
       aliases: ['相似度'],
       keywords: 'similarity 光谱 矩阵'),
+  ResearchCommand._('libs_pca', _Section.chemometrics, _Input.sheet,
+      'LIBS 三维 PCA 得分图', 'LIBS 3D PCA scores',
+      '比较各组光谱的前三个主成分及方差贡献率。', 'Compare grouped spectra, scores and explained variance.',
+      keywords: 'LIBS 激光诱导击穿光谱 主成分 三维'),
+  ResearchCommand._('sample_map', _Section.geoscience, _Input.sheet,
+      '采样位置图', 'Sampling map',
+      '按坐标投影采样点，叠加自备离线底图。', 'Project sampling sites and optional offline geographic features.',
+      keywords: '经纬度 地图 Mercator 坐标 投影'),
+  ResearchCommand._('kriging', _Section.geoscience, _Input.sheet,
+      '分层普通克里金插值', 'Ordinary kriging by layer',
+      '比较各层预测、标准误差和留一验证。', 'Compare predictions, standard errors and leave-one-out checks by layer.',
+      keywords: '空间统计 分布图 变异函数 预测 地图 Kriging'),
+  ResearchCommand._('tas', _Section.geoscience, _Input.sheet,
+      '全碱–硅岩石分类图', 'Total alkali–silica diagram',
+      '按岩类和无水基准绘制 TAS 图，单列区界点。', 'Plot dry-basis TAS fields for the selected rock series and flag boundaries.',
+      keywords: '地球化学 岩石 TAS 花岗岩 Middlemost'),
+  ResearchCommand._('tw_concordia', _Section.geoscience, _Input.sheet,
+      'Tera–Wasserburg 铀铅谐和图', 'Tera–Wasserburg U–Pb',
+      '核对比值与相关误差，绘制测点椭圆并计算截距年龄。', 'Check ratios and correlated errors, plot ellipses and derive intercept ages.',
+      keywords: '同位素 地质年代学 铀铅 U-Pb Tera Wasserburg 谐和线'),
+  ResearchCommand._('luhf_isochron', _Section.geoscience, _Input.sheet,
+      '石榴子石 Lu–Hf 等时线', 'Garnet Lu–Hf isochron',
+      '拟合镥铪等时线，检查年龄、误差和排除点。', 'Fit the Lu–Hf isochron, examine age, uncertainty and exclusions.',
+      keywords: '地质年代学 同位素 年龄 Lu Hf 石榴石 镥 铪'),
   ResearchCommand._(
       'quick',
       _Section.automation,
@@ -3134,6 +3255,16 @@ const List<ResearchCommand> commandRegistry = [
       aliases: ['峰表 CSV'],
       keywords: '寻峰 峰位'),
   ResearchCommand._(
+      'reference.explore',
+      _Section.libraries,
+      _Input.idle,
+      '数据库与学习',
+      'Explore databases',
+      '连续浏览知识卡，查本机资料或已选数据库，核对来源后收藏、获取和导入。',
+      'Browse cards, search local and selected online databases, save and import verified records.',
+      aliases: ['查数据库','学习卡','资料收藏','在线查结构','晶体数据库','数据库下载'],
+      keywords: 'GIA Gemdat Mindat RRUFF 矿物 宝石 晶体 COD AMCSD IMA IUCr ICSD CCDC ICDD OPTIMADE OQMD NOMAD AFLOW Materials Project Bilbao PubChem NIST CAS ChemSpider USGS SDBS RefractiveIndex SciFinder Reaxys 论文 折射率'),
+  ResearchCommand._(
       'library',
       _Section.libraries,
       _Input.idle,
@@ -3387,6 +3518,16 @@ const List<ResearchCommand> commandRegistry = [
       'Save diagnostics and review the contents before sharing.',
       aliases: ['脱敏诊断'],
       keywords: '样品库管理 diagnostics'),
+  ResearchCommand._(
+      'components', _Section.preferences, _Input.idle,
+      '专业组件', 'Research components',
+      '安装、关联或检查本机 GSAS-II 计算组件。', 'Install, link or test GSAS-II on this computer.',
+      keywords: '一键 下载 安装 本机 精修 引擎 管理 GSAS-II'),
+  ResearchCommand._(
+      'mcp', _Section.preferences, _Input.any,
+      'AI 接入 · MCP', 'AI access · MCP',
+      '复制连接配置，授权 AI 操作本机工作台，随时查看记录或断开。', 'Connect a local MCP client, review access, or disconnect.',
+      keywords: '智能体 连接 授权 模型 上下文 控制 API Claude Codex DeepSeek'),
   ResearchCommand._(
       'setup',
       _Section.preferences,

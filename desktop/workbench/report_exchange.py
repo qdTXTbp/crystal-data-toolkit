@@ -72,7 +72,7 @@ def handle(body):
         if doc["kind"] != spec["kind"] or doc["channel"] != spec["channel"]:
             raise ValueError("报告模板的原件类型或通道与当前工作流不同。")
         # Validate references and layout against the destination's actual graph.
-        spec = workflows.validate(dict(spec, schema=2, output=doc["output"]))
+        spec = workflows.validate(dict(spec, schema=3 if spec["schema"]==3 else 2, output=doc["output"]))
     if "output" not in spec:
         raise ValueError("请先连接并应用报告输出节点。")
     output = spec["output"]

@@ -84,10 +84,15 @@ def handle(db, root, body):
     action = body.get("action")
     project = body.get("project")
     root = Path(root).resolve()
+    from workbench import research_runs
     if action == "preview":
-        proof = Proof.open(db, body).render(True)
-        _remember_preview(proof)
-        return proof
+        with research_runs.active(db, body, "proof"):
+            request = dict(body)
+            request.pop("run_id", None)
+            proof = Proof.open(db, request).render(True)
+            research_runs.seal()
+            _remember_preview(proof)
+            return proof
     revision = body.get("revision")
     if (not isinstance(revision, str) or len(revision) != 64 or not isinstance(project, str)
             or not 1 <= len(project) <= 128):
@@ -113,8 +118,13 @@ def handle(db, root, body):
                 raise ValueError("工作流报告设置无效，请从已核对的任务重试。")
             spec = dict(args, project=project, token=revision, action="export_start")
             return report_job(db, spec, root / "分析结果", reviewed=delivery(root, transaction=True))
-        proof = Proof.open(db, body)
-        payload = proof.render(False)
+        with research_runs.active(db, body, "export"):
+            request = dict(body)
+            request.pop("run_id", None)
+            proof = Proof.open(db, request)
+            payload = proof.render(False)
+            # From here the two copies are committed or rolled back together.
+            research_runs.seal()
         title, ext = _TYPES[kind]
         folder = root / "分析结果"
         folder.mkdir(parents=True, exist_ok=True)

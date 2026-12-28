@@ -224,6 +224,11 @@ def _validate_axis(kind, curve):
     analysis.validate_axis(kind,curve.header[curve.x],curve.x+1)
 
 
+def reference_desk(body):
+    from workbench.reference_desk523 import handle
+    return handle(store(), body)
+
+
 def learning_center(body):
     if body.get("action")=="export":
         from workbench.learning_docs import html
@@ -270,6 +275,11 @@ def project_presets(body):
 def inspect_document(body):
     from workbench import intake
     path = Path(body.get("path") or "")
+    if body.get("mode") == "identify" or (body.get("mode") == "text" and path.suffix.lower() in curve_import.TEXT):
+        from workbench import import_advisor
+        if not import_advisor.allowed(path.suffix.lower()):
+            raise ValueError("暂不支持此扩展名。请导出带列名和单位的表格。")
+        return import_advisor.inspect_file(path, _read_asset(path))
     if path.suffix.lower() not in curve_import.TEXT:
         raise ValueError("请选择本地分隔文本。")
     return intake.inspect(path, _read_asset(path), body.get("mode"))
@@ -879,19 +889,70 @@ def project_fit_source(body):
             "samples": xs, "series": [analysis.display_series(xs, ys, name)]}
 
 
+def _component_manager():
+    from workbench.components523 import ComponentManager
+    # Machine trust never follows a portable library, project or restored archive.
+    base = Path(os.environ.get("LOCALAPPDATA") or (Path.home() / "AppData" / "Local"))
+    root = base / "CrystalDataToolkit" / "Components"
+    return ComponentManager(root, allow_lab=os.environ.get("CRYSTAL_VERIFY_GSAS_LAB") == "1")
+
+
+def professional_components(body):
+    from workbench.research_jobs import component
+    return component(_component_manager(), body)
+
+
+def refine_gsas(body):
+    from workbench.research_jobs import start
+    return start(store(), _component_manager(), body)
+
+
+def local_research_jobs(body):
+    from workbench.research_jobs import handle
+    return handle(store(), _component_manager(), body)
+
+
+def research_preview(body):
+    from workbench import research_runs
+    from workbench.research import route
+    if body.get("action") in ("reserve", "cancel"):
+        # Do not initialize SQLite or wait on a writer in the cancellation request.
+        return research_runs.control(project_path(), body)
+    db = store()
+    if "run_id" in body and body.get("action") != "preview":
+        raise ValueError("当前步骤无法使用体数据任务编号。")
+    with research_runs.active(db, body, "preview"):
+        return route(db, body)
+
+
 def project_analyze(body):
-    options = body.get("options") or {}
+    from workbench import research
+    options = body.get("options", {})
+    if options is None:
+        options = {}
     if not isinstance(options, dict):
         raise ValueError("无效的分析参数。")
+    op = body.get("operation")
+    if not isinstance(op, str):
+        raise ValueError("请选择分析方法。")
     db = store()
     parent = body.get("parent")
+    if op in research.METHODS:
+        token = body.get("review_sha256")
+        if not isinstance(token, str) or len(token) != 64:
+            raise ValueError("请先预览并复核科研结果，再保存。")
+        from workbench.spectrum_output import desktop_view
+        from workbench import research_runs
+        with research_runs.active(db, body, "archive"):
+            return desktop_view(db.calculate(body["project"], body["asset"], op, options, parent,
+                                             review_sha256=token))
     if parent:
         previous = db.result(body["project"], parent)
-        if ((not options or body.get("operation") not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report","quantitation","pls")) and
+        if ((not options or (op not in ("section","lattice","peak_match","multiphase","cell_refine","width_standard","crystallite","gsas_profile","microscopy","absorption_bands","colorimetry","gem_report","quantitation","pls"))) and
                 not (previous["operation"]=="preprocess" and body.get("operation") in ("peaks","fit"))):
             options = {**previous["params"], **options}
         options.pop("provenance", None)
-    if body.get("operation") in ("pls", "quantitation"):
+    if op in ("pls", "quantitation"):
         return db.calculate(body["project"], body["asset"], body["operation"], options, parent,
                             review_sha256=body.get("review_sha256"))
     from workbench.spectrum_output import desktop_view
@@ -1096,6 +1157,7 @@ ROUTES = {
     ("GET", "/api/desktop/project"): project_get,
     ("POST", "/api/desktop/project/create"): project_create,
     ("POST", "/api/desktop/learning"): learning_center,
+    ("POST", "/api/desktop/references"): reference_desk,
     ("POST", "/api/desktop/project/tutorial"): project_tutorial,
     ("POST", "/api/desktop/project/presets"): project_presets,
     ("POST", "/api/desktop/project/archive"): project_archive,
@@ -1116,6 +1178,9 @@ ROUTES = {
     ("POST", "/api/desktop/gemology/bands"): absorption_bands,
     ("POST", "/api/desktop/gemology/microscopy"): microscopy,
     ("POST", "/api/desktop/crystallography/gsas"): gsas_exchange,
+    ("POST", "/api/desktop/components"): professional_components,
+    ("POST", "/api/desktop/crystallography/gsas/run"): refine_gsas,
+    ("POST", "/api/desktop/jobs"): local_research_jobs,
     ("POST", "/api/desktop/crystallography/refine"): refinement_preview,
     ("POST", "/api/desktop/crystallography/lattice"): lattice_preview,
     ("POST", "/api/desktop/spectroscopy/library"): spectral_library,
@@ -1142,6 +1207,7 @@ ROUTES = {
     ("GET", "/api/desktop/project/result"): project_log,
     ("POST", "/api/desktop/project/fit-source"): project_fit_source,
     ("POST", "/api/desktop/project/analyze"): project_analyze,
+    ("POST", "/api/desktop/research"): research_preview,
     ("POST", "/api/desktop/tables"): desktop_tables,
     ("POST", "/api/desktop/tables/paper"): paper_preview,
     ("POST", "/api/desktop/paper/sources"): paper_sources,

@@ -14,6 +14,7 @@ class _SceneApi extends Api {
   final owner = {'project': 'p', 'asset': 'a', 'sha256': '1' * 64};
   final view = '2' * 64;
   _Json? restored;
+  bool legacyPose = false;
   int requests = 0;
 
   @override
@@ -47,7 +48,8 @@ class _SceneApi extends Api {
               'pitch': .35,
               'zoom': 1,
               'pan_x': 0,
-              'pan_y': 0
+              'pan_y': 0,
+              if (!legacyPose) 'perspective': true
             },
             'mode': 'space',
             'tool': 'select',
@@ -187,7 +189,7 @@ void main() {
   test(
       'Older drafts default to orthographic. Projection preserves the 3D choice.',
       () async {
-    final api = _SceneApi();
+    final api = _SceneApi()..legacyPose = true;
     addTearDown(api.close);
     final d = await _load(api);
     expect(d.camera.perspective, isFalse);
@@ -201,6 +203,13 @@ void main() {
     recovered.changeMode('space');
     expect(recovered.displayCamera.perspective, isTrue);
     recovered.along(0);
+    expect(recovered.displayCamera.perspective, isFalse);
+    recovered.reset();
+    expect(recovered.displayCamera.perspective, isTrue);
+    recovered.setPerspective(false);
+    recovered.changeMode('projection');
+    recovered.reset();
+    recovered.changeMode('space');
     expect(recovered.displayCamera.perspective, isFalse);
     expect(api.requests, 0);
   });
@@ -243,15 +252,20 @@ void main() {
       d.pick(i);
       await t.pumpAndSettle();
     }
+    expect(d.perspective, isTrue);
+    await press('perspective');
+    expect(d.perspective, isFalse);
     await press('perspective');
     expect(d.perspective, isTrue);
     await press('inspect');
     expect(find.text('透视投影'), findsOneWidget);
-    expect(find.textContaining('出版图为正交投影'), findsOneWidget);
+    expect(find.textContaining('以当前视角归档后，出版图保留透视'), findsOneWidget);
     await t.tap(find.text('关闭'));
     await t.pumpAndSettle();
-    await press('reset');
+    await press('perspective');
     expect(d.perspective, isFalse);
+    await press('reset');
+    expect(d.perspective, isTrue);
     expect(d.picks, [0, 1, 2, 3]);
     expect(find.text('A–B–C–D (°)   -45.123456'), findsOneWidget);
     await press('pin');

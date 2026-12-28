@@ -30,7 +30,9 @@ const _outputNames = {
   'export': '导出'
 };
 String _nodeTitle(Object? op, bool en) =>
-    (en ? _flowEnglish[op] : _names[op] ?? _outputNames[op]) ?? '${op ?? '—'}';
+    workflowNodeLabel('${op ?? '—'}', en
+        ? {..._flowEnglish, ...researchLabelsEn}
+        : {..._names, ..._outputNames, ...researchLabels});
 const _englishFields = {
   'unit': 'Input unit',
   'auto': 'Automatic',

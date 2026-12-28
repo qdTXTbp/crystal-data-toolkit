@@ -169,10 +169,9 @@ def _select(z, key, query):
     indexed = index.is_file() and index.stat().st_mtime_ns >= archive.stat().st_mtime_ns
     hinted = set()
     if indexed:
-        with index.open(encoding="utf-8-sig") as rows:
-            for line in rows:
-                fields = line.rstrip("\r\n").split(",", 4)
-                if len(fields) == 5 and any(query in s.casefold() for s in fields[:2]):
+        with index.open(encoding="utf-8-sig", newline="") as rows:
+            for fields in legacy.rruff_index_rows(rows, z):
+                if any(query in s.casefold() for s in fields[:2]):
                     hinted.add(fields[4])
     files = [f for f in z.infolist() if f.filename.lower().endswith((".txt", ".jdx", ".dx", ".csv", ".xy", ".dat"))]
     if len(files) != len({f.filename for f in files}):

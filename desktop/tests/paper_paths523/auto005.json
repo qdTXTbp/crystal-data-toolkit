@@ -1,0 +1,14 @@
+[
+  {"action":["home",1366,768]},
+  {"action":["tap","导入数据"],"expect":"导入前先建立样品"},
+  {"action":["input","新样品名称","自动识别测试"]},
+  {"action":["tap","新建样品"],"pumps":30,"expect":"自动识别并预览"},
+  {"action":["tap","自动识别并预览"],"files":["钻石磷光.csv"],"pumps":24,"expect":"文件识别与制图"},
+  {"action":["tap","继续核对"],"pumps":15,"expect":"首条记录是表头"},
+  {"action":["tap","按此定义导入"],"pumps":42,"expect":"表 · 5"},
+  {"action":["tap","归档"],"pumps":14,"expect":"出版排版"},
+  {"action":["tap","出版排版"],"pumps":26,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"cancelSave":true,"pumps":10,"expect":"选择位置并导出"},
+  {"action":["tap","选择位置并导出"],"pumps":12,"expect":"核对导出内容"},
+  {"action":["tap","确认保存"],"pumps":46,"expect":"图表包已保存到"}
+]

@@ -1,5 +1,94 @@
 # HTTP 接口契约
 
+## 5.2.3 的导入、检索和接入
+
+桌面请求使用本机认证。只允许工作台为当前操作确认的原件路径和导出位置。接口返回的选项 ID、原件列名、样品 ID 和版本 ID 不能按界面译文替换。
+
+### 导入建议与三维投影
+
+`POST /api/desktop/documents/inspect` 传 `path` 和 `mode="identify"`，返回文件名、字节数、`sha256` 和 `advice`。建议中 `kind` 是类型，`reason` 是依据，`options` 和 `charts` 列出可选项，`header` 是表头判断。分隔文本另外给出有限行预览。识别阶段不写入项目，调用方应允许纠正列、量纲、通道和建议图形。不同技术的数据应拆分，重新选取或内容变化后应重新核对。
+
+新交互三维相机使用 `perspective=true`。恢复相机时显式的 `false` 和旧记录缺省的正交投影都要保留。沿轴观察和正交配位 A/B 对照另行处理，测量用三维坐标。详见[晶体视图](晶体视图-5.2.3.md)。
+
+### 参考库
+
+`POST /api/desktop/references` 的请求体用 `action` 区分操作。[来源标识与用途](参考库与学习-5.2.3.md)以当前版本的 `catalog` 为准。选择来源与返回官网入口不触发远程检索。
+
+| action | 主要输入 | 返回与限制 |
+|---|---|---|
+| `catalog` | 无 | `sources`、`mineralCount`、`topics`、`lessonCount`。各来源附带模式、站点、访问提示和收藏卡 |
+| `feed` | `scope`、`query`、`offset`、`limit`、`filters`、`group` | `items` 和下一页偏移 `next`。本机范围有 discover、learn、sources、mineral、gem、peak、cif、rruff、saved。每页 1–30 条，默认 14 条。收藏与 RRUFF 不支持额外筛选 |
+| `mark` | `key`、布尔 `saved`，添加时附上原卡 `item` | 核对卡片键后保存或移除快照，每库最多 2,000 条 |
+| `export` | 由桌面选择位置 | 收藏包 `crystal.reading.v1`，返回路径、字节数及摘要。无收藏时拒绝 |
+| `reader` | `source`、可选 `query` | 返回 `url`。客户端核对域名后打开，不把任意网址当检索词 |
+| `online` | `source`、`query`、`limit`、`confirm=true`，可选布尔 `refresh` | 单库首批结果，不能翻页。联合检索由客户端分库执行。返回 `checkedAt`、`cached`、`stale`、`transport` 和卡片，空结果有别于失败 |
+| `preview` | `source`、`id`、`confirm=true`、可选 `refresh`，光学记录须保留 `catalogDigest` | 返回 `handle`、`details` 和 `choices`，每项含格式、字节数、摘要及派生标志。预览在内存中最多 5 条、有效期 900 秒 |
+| `save` | `handle`、`source`、`id`、`format`、`sha256` 和桌面选址 | 核对同一库、记录、格式和预览内容后本机另存。过期或摘要不符须重新核对。导入是独立操作 |
+
+以下请求只读取本机矿物卡。
+
+```json
+{"action":"feed","scope":"mineral","query":"石英","offset":0,"limit":6}
+```
+
+用户确认来源后才可使用 `online` 或 `preview`。查询缓存按库、来源、检索词和条数隔离。复用时重新计算收藏状态。短时网络故障允许沿用带时间的旧摘要，认证异常或服务器返回空结果不能沿用。预览刷新失败不能换成旧文件。查询和预览都不接收任意远程 URL。
+
+### 可选资源与 MCP
+
+`POST /api/desktop/setup` 的 `install` 使用 `keys`、`confirm=true`。如选 RRUFF 在线获取，须另传 `online=true`。本机 ZIP 以 `local` 中的包标识映射到用户选择的文件。使用 `status` 查看阶段及可用的 `received`、`total`、`rate_bps`、`eta_seconds`、`streams`、`resumed`。未知总长或剩余时间请显示未定。取消和重建分别用 `cancel`、`repair_index`。修复索引须明确提供 `key` 和 `confirm=true`。
+
+[MCP](MCP接入-5.2.3.md) 使用本地 stdio，仅读取公开资料用 `--mcp-readonly`，完整操作用 `--mcp`。后者在工作台完成配对后可操作主窗和专业子窗。不能把本机服务的身份凭据放入 AI 配置。公开目录含 434 个命令与局部操作、22 个方法和 88 条登记路由。目录可见性与调用授权分别检查。
+
+## 5.2.3 的科研制图与本机计算
+
+本节均为本机 `POST /api/desktop/` 请求。沿用桌面服务身份校验。下文的 `project` 是样品项目 ID，`asset` 是该项目中已导入的原件或派生数据 ID。请求不能用文件路径替代 ID。参数、列名和布尔值以字段定义为准，界面翻译不改变保存的键。普通 CSV 导入、旧项目、既有精修结果交换、资料包、插件和更新路径继续使用原接口。
+
+### 从原件到已复核结果
+
+1. 对 `research` 提交 `action: "fields"` 和 `project, asset, operation`。返回 `title, hint, columns, fields, manual, source, sha256`。照片工具还返回定向后的图像，布局点坐标以原图像素为准。仅在列名唯一匹配时预填对应列。
+2. 对同一路径提交 `action: "preview"` 和 `options`。例如在“钻石磷光.csv”中使用下方请求，将两个占位 ID 替换成导入结果。表格回传前 200 行，`count` 给出总行数。计算和交付始终读取完整数据。返回的 `options` 已补默认值并按原单位校验，另含 `inputs, summary, warnings, figure, headers, rows, review_sha256`。部分图件带 `interaction` 用于按真实图幅定位切片或周期邻位。
+3. 人工核对后向 `project/analyze` 传同一对象、方法、预览返回的 `options` 和 `review_sha256`，不传 `action`。修订已有分析时带 `parent`。服务重算后比对摘要，参数、输入或输出变化时拒绝保存，不复用上次的复核结论。读取、恢复和报告导出校验已存结果的身份。摘要用于一致性检查，不代表实验条件可靠或鉴定结论成立。
+4. 对 `figures/proof` 按既有顺序使用 `preview → choose → save`，出版图使用 `kind: "publication"` 与 `results: [结果ID]`。用 `revision` 和系统选择器返回的单次 `ticket` 交付。取消确认调用 `discard`，不得传入任意输出路径。输入失效、重名或交付失败时保留原文件。原始数据、已归档结果与外部文件分别保留。
+
+```json
+{
+  "action": "preview",
+  "project": "<项目 ID>",
+  "asset": "<表格 ID>",
+  "operation": "phosphorescence",
+  "options": {"group": "体色", "category": "磷光", "normalize": "percent"}
+}
+```
+
+| 原件种类 | 方法 ID |
+| --- | --- |
+| 结构 `structure` | `adp_table`、`adp_ellipsoids`、`coordination_ivton`、`tilt_modes` |
+| 观察照片 `gem` | `habit_sketch`、`micro_insets` |
+| 数据表 `table`，宝石与显微 | `element_screen`、`phosphorescence`、`pearl_images`、`lab_pairs` |
+| 数据表，物性与体数据 | `eos_fit`、`strain_tensor`、`reciprocal_volume`、`spectral_volume` |
+| 数据表，谱学 | `emission_cie`、`libs_pca`、`mossbauer` |
+| 数据表，地学与年代学 | `sample_map`、`kriging`、`tas`、`tw_concordia`、`luhf_isochron` |
+
+22 个方法对应[科研制图清单](科研制图验收-v5.2.3.md)的 25 条任务。同一方法的不同配置单独验收。照片关联按样品编号、测点及影像类别核对，重复或缺失时不按行号猜测。多个来源必须属于同一项目。参考谱的波长和体数据必须一致。瞬态界面预览不写入原件或复核参数。
+
+### 体数据的取消与提交
+
+`reciprocal_volume` 和 `spectral_volume` 可先向 `research` 提交 `action: "reserve"`，传 `project, asset, operation, intent`。计算预览取 `preview`、归档取 `archive`。出版预览和文件交付分别取 `proof`、`export`，这两种还要附上 `result`。返回的单次 `run_id` 只能用于该样品、原件、方法、阶段和选定结果。90 秒限制只作用于尚未认领的编号。服务重启后旧编号失效。未使用此扩展的原调用方式继续有效。
+
+执行时将 `run_id` 放在相应请求顶层，不能放入 `options`。取消时向 `research` 提交 `action: "cancel"` 和原 `project, asset, operation, run_id`。未启动的预约可直接撤销。计算中的 `cancelling` 只表示收到请求，需等待原请求结束。进入数据库提交或文件交付后返回 `finishing`，实际状态以原请求为准。已结束的编号返回 `finished`，不据此推断保存成功。取消后重试重新预约，导出也需重新选择位置。掩码值 0 保留，1 排除，同一体素各波长的掩码必须一致。切片误点排除位置时恢复上一次有效选择和对应预览。
+
+### 可选组件与多物相精修
+
+- `components` 的 `id` 为 `gsas`。先取 `status`。修改操作 `install, link, unlink, rollback, remove` 需要在展示来源、许可和范围后传 `confirmed: true`。关联或移除使用检测清单的 `candidate` ID。自检使用 `check`。用 `job` 携带组件任务 ID 查询 `progress` 或请求 `cancel`。仅能移除受管理的环境，解除外部程序关联不删除它。禁止调用者传下载地址、程序路径和脚本。
+- `crystallography/gsas/run` 只接受 `project, asset, options`。使用一个实测 XRD 原件及同项目 1–8 份互异的结构 CIF。核对 `source_sha256, phases, phase_sha256, wavelength, channel, weights, instrument, instrument_confirmed, confirmed`。按需要传 `sigma_channel, excluded_ranges, background_terms, cycles, stages`。阶段按 `background, scale, cell, zero` 的相对顺序选取，单步 1–20 个循环、背景 1–12 项。进程隔离、限制、权重及不适用条件详见 [GSAS-II 精修](GSAS精修-5.2.3.md)。
+- `jobs` 按 `project, asset` 执行 `list`，最近 20 项。对指定 `id` 使用 `status, cancel, retry, review, discard, archive`。重试产生新编号并保留 `retry_of`。结果先进入待复核状态。归档需要 `review` 返回的 `review_sha256`，同一任务和摘要重复归档不新增记录。输入变化会拒绝旧结果，程序意外退出后检测中断，严禁迟到结果写入另一样品。标度因子不代表物相质量分数。
+
+### 模板、批量与恢复
+
+- `workflows`、`workflows/groups` 的版本 3 节点按独立 ID 定位，每个节点保留自己的父节点和参数。旧模板兼容映射，报告可指定 `node_id` 区分重复方法。支持模板的 11 种方法见 [工作流说明](工作流节点-5.2.3.md)。
+- 发射色度、穆斯堡尔双峰、U–Pb 和 Lu–Hf 等方法的测量及校正规则需按原件确认。工作流返回 `research_review` 时，核对条件、列和原件，再传 `research_confirmation: {confirmed: true, token: …}`。批处理 `project/batch` 使用预检的 `review_sha256` 和 `condition_reviews`，后者是要求确认的原件 ID 到各自 `condition_review.sha256` 的映射。顺序、来源、模板或条件变化后重新预检。
+- 项目新增 `local_research_jobs` 表。旧库迁移前创建独立备份。恢复只还原样品、可核对的结果与流程记录，不能据此获得执行旧机程序的权限。见[迁移与回退](迁移与回退-5.2.3.md)。
+
 ## 5.2.2 的兼容变化
 
 - `/api/desktop/figures/proof` 的预览区分实际图轴与原始信号轴。表格可返回 `table_layout` 说明实际字号和版面调整，保存仍须按项目、图类、版本完成选址和核对。建议文件名来自已核对的预览；未命中时仅给出通用名。报告的 `figure` 包含可绘制的光谱统计、线宽与晶胞精修图。
