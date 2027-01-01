@@ -95,6 +95,24 @@ class _Search extends BootApi {
 
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
+    if (path == '/api/desktop/references' && body['action'] == 'rruff') {
+      expect(body, {'action': 'rruff', 'op': 'quick', 'query': 'R001234'});
+      requested.add(path);
+      return <String, dynamic>{
+        'unindexed': 1,
+        'more': false,
+        'rows': [
+          if (indexed)
+            {
+              'id': 'R001234',
+              'name': 'Quartz',
+              'wavelength': '532',
+              'type': 'Processed',
+              'key': 'local-fixture',
+            }
+        ],
+      };
+    }
     if (path == '/api/rod/download') {
       rodIds.add(body['id'] as String);
       return <String, dynamic>{
@@ -159,11 +177,12 @@ void main() {
         api.requested.last, '/api/rruff/packs?op=download&key=fair_oriented');
     expect(find.text('已下载并建索引 · 1 条'), findsWidgets);
     await t.enterText(
-        find.widgetWithText(TextField, 'RRUFF 本地矿物名或编号'), 'R001234');
+        find.widgetWithText(TextField, 'RRUFF 矿物名或编号'), 'R001234');
     await _tap(t, find.text('RRUFF 检索'));
-    expect(api.requested.last, '/api/rruff?q=R001234');
+    expect(api.requested.last, '/api/desktop/references');
     expect(find.text('Quartz'), findsOneWidget);
-    expect(find.textContaining('1 个包缺索引，未检索'), findsWidgets);
+    expect(find.textContaining('1 个本机包缺少索引'), findsWidgets);
+    expect(find.textContaining('本机 1 条，点击预览'), findsWidgets);
     await _tap(t, find.text('导入到参考谱库'));
     expect(Uri.parse(api.requested.last).queryParameters,
         {'q': 'R001234', 'export': '1'});

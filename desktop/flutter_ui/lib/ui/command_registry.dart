@@ -12,6 +12,9 @@ import 'research_labels.dart';
 /// background sample. [checked] is explicit selection, not the document count.
 class CommandContext {
   const CommandContext({
+    this.projectId,
+    this.documentId,
+    this.selectionId,
     this.sample = false,
     this.quick = false,
     this.asset,
@@ -55,6 +58,23 @@ class CommandContext {
   final String? quickFirst;
   final Map? asset, result;
   final int checked;
+  final String? projectId, documentId, selectionId;
+
+  /// Capture primitive identities *before* opening menus. Asset and result
+  /// maps are mutable, so a later comparison of those maps can miss a change.
+  Object get sourceStamp {
+    final params = result?['params'];
+    final lineage = params is Map ? params['provenance'] : null;
+    return (
+      quick, sample, projectId, documentId, asset?['id'], asset?['sha256'],
+      result?['id'], lineage is Map ? lineage['output_sha256'] : null,
+      lineage is Map ? lineage['version'] : null, quickFirst
+    );
+  }
+
+  /// Selection matters for commands from a menu. A whole-document preview
+  /// stays valid when only the cursor or loaded atom inspector changes.
+  Object get targetStamp => (sourceStamp, selectionId, selection, checked);
 }
 
 const commandAreas = <String, (String, String)>{

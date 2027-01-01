@@ -21,6 +21,8 @@ extension _HomeCommands on _HomePageState {
     }
     _receivingDrop = true;
     try {
+      final project = library.id;
+      final originalTarget = _commandContext().targetStamp;
       if (packet is! Map ||
           packet['paths'] is! List ||
           packet['count'] is! int) {
@@ -46,9 +48,19 @@ extension _HomeCommands on _HomePageState {
       if (!mounted ||
           _library.currentState != library ||
           ModalRoute.isCurrentOf(context) != true) return;
+      if (project != library.id || originalTarget != _commandContext().targetStamp) {
+        _notify(_studio.tr('拖入期间样品或文档已切换，请核对目标后重新拖入。',
+            'The target changed. Check the sample and drop the files again.'));
+        return;
+      }
       if (!_research) await _showProjects();
-      if (mounted && _library.currentState == library)
-        await library.reviewDrop(paths, expectedSha256: expectedSha256);
+      if (!mounted || _library.currentState != library) return;
+      if (library.id != project || library.working) {
+        _notify(_studio.tr('导入目标已变更或正忙，请核对目标后重新拖入。',
+            'The destination changed or is busy. Check the sample and try again.'));
+        return;
+      }
+      await library.reviewDrop(paths, expectedSha256: expectedSha256);
     } catch (e) {
       if (mounted) _notify('$e');
     } finally {
@@ -62,6 +74,10 @@ extension _HomeCommands on _HomePageState {
     final path = _workspacePath;
     final selected = files.where((item) => item.path == path).firstOrNull;
     return CommandContext(
+        projectId: library?.id,
+        documentId: jsonEncode([tab, path, active]),
+        selectionId: jsonEncode([pickedPaths.toList(), sel,
+          _loCtrl.text, _hiCtrl.text, _fitLo.text, _fitHi.text]),
         quick: true,
         busy: batching ||
             _batchStarting ||
@@ -106,8 +122,21 @@ extension _HomeCommands on _HomePageState {
       case 'manual':
         return showManual();
       case 'reference.explore':
-        final next = await showReferenceDesk(context, api, english: _studio.en);
+        final source = _commandContext();
+        final stamp = source.targetStamp;
+        final cursor = _research ? _library.currentState?.referenceCursor : null;
+        final owner = source.quick ? (true, _selectionId, tab) :
+            (source.projectId, source.documentId, source.asset?['id'],
+             source.asset?['sha256'], source.result?['id']);
+        final next = await showReferenceDesk(context, api, english: _studio.en,
+            view: _referenceViews.open(owner, asset: source.asset,
+                unit: cursor?.unit, cursor: cursor?.value));
         if (!mounted || next == null) return;
+        if (stamp != _commandContext().targetStamp) {
+          _notify(_studio.tr('来源已切换。请回到原样品，再从参考库继续。',
+              'The source changed. Return to the original sample and try again.'));
+          return;
+        }
         if (next.file != null) {
           return _handleDrop({'paths': [next.file!], 'count': 1},
               expectedSha256: next.sha256!);
@@ -315,7 +344,7 @@ extension _HomeCommands on _HomePageState {
   }
 
   void _historyAction(bool redo) {
-    if (_library.currentState?.sheetHistory(redo) == true) return;
+    if (_research && _library.currentState?.editorHistory(redo) == true) return;
     _studio.run(redo ? 'spectrum.redo' : 'spectrum.undo');
   }
 

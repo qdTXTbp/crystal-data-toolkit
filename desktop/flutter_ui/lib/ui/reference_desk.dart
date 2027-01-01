@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -8,9 +9,12 @@ import '../api.dart';
 import 'mcp_link.dart';
 import 'reference_reader.dart';
 import 'reference_swipe.dart';
+import 'rruff_dialog.dart';
 import 'workbench.dart' show chartMessage;
 
 part 'reference_cards.dart';
+part 'reference_access.dart';
+part 'reference_context.dart';
 part 'reference_detail.dart';
 part 'reference_search.dart';
 
@@ -27,13 +31,14 @@ class ReferenceExit {
 }
 
 Future<ReferenceExit?> showReferenceDesk(BuildContext context, Api api,
-        {required bool english}) =>
+        {required bool english, ReferenceView? view}) =>
     showDialog<ReferenceExit>(
         context: context,
-        builder: (_) => ReferenceDesk(api: api, english: english));
+        builder: (_) => ReferenceDesk(api: api, english: english, view: view));
 
 class ReferenceDesk extends StatefulWidget {
-  const ReferenceDesk({super.key, required this.api, required this.english});
+  const ReferenceDesk({super.key, required this.api, required this.english, this.view});
+  final ReferenceView? view;
   final Api api;
   final bool english;
   @override
@@ -86,6 +91,7 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
   final _selected = <String>{};
   final _lookups = <String, _ProviderSearch>{};
   final _history = <_Row>[];
+  Future<void> _gateTail=Future<void>.value();
   String tab = 'discover';
   int _minerals = 0, _topics = 0, _searchEpoch = 0;
   bool _retrieving = false, _confirming = false;
@@ -96,11 +102,28 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
   _Page get current => _tabs[tab]!;
   bool get online => tab == 'sources';
   String t(String zh, String en) => widget.english ? en : zh;
+
+  Future<void> _rruff({String? term, String dataset = 'samples', String? initialKey}) async {
+      await showRruffDesk(context, widget.api, english: widget.english,
+          query: term ?? current.query, dataset: dataset, initialKey: initialKey,
+          onImport: (path, digest) {
+            if (mounted) _exit(ReferenceExit.takeFile(path, digest));
+          });
+      if (mounted && _tabs['local']!.scope == 'rruff' && initialKey == null) {
+        _tabs['local']!.started = false;
+      }
+  }
   ColorScheme get colors => Theme.of(context).colorScheme;
 
   @override
   void initState() {
     super.initState();
+    final memory = widget.view;
+    if (memory != null) {
+      memory._restore(_tabs);
+      if (_tabs.containsKey(memory.tab)) tab = memory.tab;
+      _query.text = current.query;
+    }
     for (final p in _tabs.values) {
       p.controller.addListener(() {
         if (p == current &&
@@ -119,6 +142,7 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
 
   @override
   void dispose() {
+    widget.view?._capture(tab, _tabs);
     _debounce?.cancel();
     _focus.dispose();
     _query.dispose();
@@ -149,7 +173,7 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
         _minerals = cfg['mineralCount'] as int;
         _error = null;
       });
-      await _fetch(current);
+      if (!online) await _fetch(current);
     } catch (e) {
       if (mounted) setState(() => _error = chartMessage('$e'));
     }
@@ -172,6 +196,7 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
     try {
       final data = await _call('feed', {
         'scope': page.scope,
+        if (page.scope == 'rruff') 'includeFiles': true,
         'query': page.query,
         'offset': offset,
         'limit': 12,
@@ -221,7 +246,7 @@ class _ReferenceDeskState extends State<ReferenceDesk> {
       if (name == 'sources' &&
           term == null &&
           !page.started &&
-          page.query.isEmpty) page.query = previous.query;
+          previous.query.isNotEmpty) page.query = previous.query;
       if (name == 'sources') page.started = true;
       _query.value = TextEditingValue(
           text: page.query,

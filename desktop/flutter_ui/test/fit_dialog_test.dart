@@ -1,6 +1,8 @@
 import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/ui/fit_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:crystal_ui/ui/peak_review.dart' show FitSourcePlot;
 import 'package:flutter_test/flutter_test.dart';
 
 class FitApi extends Api {
@@ -29,6 +31,30 @@ class FitApi extends Api {
 }
 
 void main() {
+  testWidgets('分峰范围预览按 Esc 不触发计算，释放提交一次，双击恢复', (t) async {
+    final selections = <(double,double)>[];
+    await t.pumpWidget(MaterialApp(home:Scaffold(body:FitSourcePlot(
+      source:const {'series':[{'x':[1,2,3,4],'y':[2,5,1,2],'label':'UV'}],'axis':'nm'},
+      window:const (2.0,3.0), select:(a,b)=>selections.add((a,b)),
+    ))));
+    final f = find.byKey(const Key('fit-range-plot'));
+    final g = await t.startGesture(t.getCenter(f));
+    await g.moveBy(const Offset(50,0));
+    await t.pump();
+    expect(selections,isEmpty);
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(selections,isEmpty);
+    await t.drag(f,const Offset(-100,0));
+    await t.pumpAndSettle();
+    expect(selections,hasLength(1));
+    await t.tap(f);
+    await t.pump(const Duration(milliseconds:80));
+    await t.tap(f);
+    await t.pumpAndSettle();
+    expect(selections.last,(1.0,4.0));
+  });
   testWidgets('manual seed and fixed center reach fit request', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1200, 1120));
     addTearDown(() => tester.binding.setSurfaceSize(null));

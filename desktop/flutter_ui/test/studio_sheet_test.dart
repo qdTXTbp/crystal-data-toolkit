@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/gestures.dart' show kSecondaryMouseButton, PointerDeviceKind;
 import 'package:crystal_ui/ui/sheet_editor.dart';
 import 'package:crystal_ui/ui/sheet_grid.dart';
 import 'package:crystal_ui/ui/sheet_plot.dart';
@@ -196,6 +197,48 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pumpAndSettle();
     expect(t.widget<SheetPlot>(plot).rowBounds, (0, 17));
+    expect(api.drafts, isEmpty);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets('Brushing a filtered, reversed trace selects displayed rows only and Escape aborts', (t) async {
+    final api = _Sheets();
+    await start(t, api, size: const Size(1500, 960));
+    Future<void> menu(int col, String label) async {
+      await t.tap(find.byKey(ValueKey('sheet-heading-$col')),
+          buttons: kSecondaryMouseButton, kind: PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+    await menu(0, '降序');
+    await menu(1, '筛选显示');
+    await t.enterText(find.byType(TextFormField), '2');
+    await t.tap(find.text('确定'));
+    await t.pumpAndSettle();
+    await click(t, 'cell-2-1');
+    await click(t, 'sheet-action-联动图');
+    await click(t, 'sheet-brush');
+    final plot = find.byType(SheetPlot);
+    final box = t.getRect(plot);
+    final startPoint = box.topLeft + const Offset(70, 82);
+    final stopPoint = box.bottomRight - const Offset(40, 27);
+    final gesture = await t.startGesture(startPoint);
+    await gesture.moveTo(box.center);
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await gesture.moveTo(stopPoint);
+    await gesture.up();
+    await t.pumpAndSettle();
+    expect(t.widget<SheetPlot>(plot).rowBounds, isNull);
+    await t.dragFrom(startPoint, stopPoint - startPoint);
+    await t.pumpAndSettle();
+    final result = t.widget<SheetPlot>(plot);
+    expect(result.rowBounds, (1, 3));
+    expect(result.selected, 3);
+    expect(result.rowPositions![15], 1);
+    expect(result.rowPositions![14], -1);
+    expect(result.rowPositions![9], 2);
+    expect(result.highlight, isNull);
     expect(api.drafts, isEmpty);
     expect(t.takeException(), isNull);
   });

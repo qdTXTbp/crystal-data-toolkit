@@ -8,6 +8,8 @@ project(runner LANGUAGES CXX)
 # Any new source files that you add to the application should be added here.
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
+  "rruff_browser.cpp"
+  "rruff_pdf.cpp"
   "main.cpp"
   "utils.cpp"
   "win32_window.cpp"
@@ -34,6 +36,12 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib" "shell32.lib")
+# Reuse the SDK already restored for webview_windows. No new installer or runtime.
+set(RRUFF_WEBVIEW_NATIVE "${CMAKE_BINARY_DIR}/packages/Microsoft.Web.WebView2/build/native")
+target_include_directories(${BINARY_NAME} SYSTEM PRIVATE "${RRUFF_WEBVIEW_NATIVE}/include")
+target_link_libraries(${BINARY_NAME} PRIVATE "${RRUFF_WEBVIEW_NATIVE}/x64/WebView2LoaderStatic.lib"
+  "version.lib" "shlwapi.lib" "ole32.lib" "windowsapp.lib")
+set_source_files_properties("rruff_pdf.cpp" PROPERTIES COMPILE_OPTIONS "/std:c++20")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 # Run the Flutter tool portions of the build. This must not be removed.

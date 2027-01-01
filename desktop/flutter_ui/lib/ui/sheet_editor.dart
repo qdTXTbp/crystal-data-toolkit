@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonEncode;
 import 'dart:math' as math;
 import 'sheet_grid.dart';
 import 'research_picker.dart';
@@ -22,6 +23,7 @@ import 'studio_intake.dart'
 import 'package:flutter/foundation.dart' show compute;
 
 part 'studio_sheet.dart';
+part 'sheet_order.dart';
 
 typedef SheetRows = List<List<String>>;
 typedef Columns = List<Map<String, dynamic>>;
@@ -62,6 +64,14 @@ class _SheetEditorState extends State<SheetEditor> {
   final undo = <Snapshot>[], redo = <Snapshot>[];
   final vertical = ScrollController(), horizontal = ScrollController();
   SheetRows rows = [];
+  // The editor, formulas, transfers and provenance use canonical row indices.
+  // Only the grid, keyboard traversal and clipboard expose this view order.
+  List<int>? _order, _positions;
+  int? _sortBy;
+  final _filters = <int,String>{};
+  int _pinned=0, _viewRevision=0;
+  bool _descending=false, _freezeFirst=false;
+  Map<int,double> _widths={};
   Columns columns = [];
   int r = 0, c = 0, endR = 0, endC = 0;
   int get top => math.min(r, endR);
@@ -86,6 +96,7 @@ class _SheetEditorState extends State<SheetEditor> {
 
   void _locateIssue(SheetIssue issue) {
     final row = issue.row ?? (header && rows.length > 1 ? 1 : 0);
+    _expose(row);
     selection = (row, issue.column, row, issue.column);
     revealAfterLayout(row, issue.column);
     queueView();
@@ -273,7 +284,7 @@ class _SheetEditorState extends State<SheetEditor> {
         draftSaved = true;
       }
       transfer.base = rows;
-      restoreView();
+      await restoreView();
     } catch (e) {
       status = e.toString();
     }
@@ -283,6 +294,14 @@ class _SheetEditorState extends State<SheetEditor> {
   void restore(Snapshot state) {
     _dropReview();
     _entryIssue = null;
+    if (rows.length!=state.$1.length || columns.length!=state.$2.length ||
+        state.$3!=header) {
+      _originalOrder();
+      if(columns.length!=state.$2.length){
+        _widths={};
+        _pinned=0;
+      }
+    }
     rows = state.$1;
     columns = state.$2;
     header = state.$3;
@@ -319,7 +338,8 @@ class _SheetEditorState extends State<SheetEditor> {
     restore((data, defs, first ?? header));
   }
 
-  Future<String?> input(String label, {String value = '', String? hint}) async {
+  Future<String?> input(String label, {String value = '', String? hint,
+      ValueChanged<int>? tab}) async {
     var text = value;
     return showDialog<String>(
         context: context,
@@ -327,13 +347,27 @@ class _SheetEditorState extends State<SheetEditor> {
                 title: Text(label),
                 content: SizedBox(
                     width: 460,
-                    child: TextFormField(
+                    child: Focus(
+                      onKeyEvent: (node,event) {
+                        if (event.logicalKey!=LogicalKeyboardKey.tab || tab==null ||
+                            event is! KeyDownEvent) return KeyEventResult.ignored;
+                        final editable=FocusManager.instance.primaryFocus?.context
+                            ?.findAncestorStateOfType<EditableTextState>();
+                        final composing=editable?.widget.controller.value.composing;
+                        if(composing!=null && composing.isValid && !composing.isCollapsed) {
+                          return KeyEventResult.ignored;
+                        }
+                        tab(HardwareKeyboard.instance.isShiftPressed ? -1 : 1);
+                        Navigator.pop(ctx,text);
+                        return KeyEventResult.handled;
+                      },
+                      child:TextFormField(
                         initialValue: value,
                         autofocus: true,
                         decoration: InputDecoration(
                             helperText: hint, helperMaxLines: 5),
                         onChanged: (v) => text = v,
-                        onFieldSubmitted: (v) => Navigator.pop(ctx, v))),
+                        onFieldSubmitted: (v) => Navigator.pop(ctx, v)))),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),
@@ -344,14 +378,14 @@ class _SheetEditorState extends State<SheetEditor> {
                 ]));
   }
 
-  void updateCells(String Function(int, int) value, int lastRow, int lastCol) {
-    if (lastRow >= rows.length || lastCol >= columns.length)
+  void updateCells(String Function(int, int) value, int lastCol, {List<int>? target}) {
+    if (lastCol >= columns.length)
       throw const FormatException('超出表格范围，请先插入足够的行列。');
     for (int j = left; j <= lastCol; j++) {
       if (live(j)) throw FormatException('C${j + 1} 是公式列，请先修改公式或固定为数值。');
     }
     final data = List<List<String>>.of(rows);
-    for (int i = top; i <= lastRow; i++) {
+    for (final i in target ?? _chosenIds) {
       data[i] = List.of(rows[i]);
       for (int j = left; j <= lastCol; j++) {
         data[i][j] = value(i, j);
@@ -624,6 +658,8 @@ class _SheetEditorState extends State<SheetEditor> {
           if (range == null)
             throw const FormatException('地址无效或超出表格范围。请使用 B12 或 R12C2 等格式。');
           _dropReview();
+          _expose(range.$1);
+          _expose(range.$3);
           selection = range;
           revealAfterLayout(r, c);
           queueView();
@@ -643,50 +679,71 @@ class _SheetEditorState extends State<SheetEditor> {
             for (final (i, col) in columns.indexed) {...col, 'role': roles[i]}
           ]);
         case '复制':
-          final block = marked.isEmpty?encodeSheetTsv(rows, top, left, bottom, right):
-            encodeSheetTsv([for(final i in marked.toList()..sort())rows[i]],0,0,marked.length-1,columns.length-1);
+          final ids = marked.isEmpty ? _chosenIds :
+              ([for(final i in marked) if (_position(i)>=0) i]..sort((a,b)=>_position(a).compareTo(_position(b))));
+          if(ids.isEmpty)return;
+          final block=encodeSheetTsv([for(final i in ids)rows[i]],0,
+              marked.isEmpty?left:0,ids.length-1,marked.isEmpty?right:columns.length-1);
           await Clipboard.setData(ClipboardData(text: block));
         case '粘贴':
           final text = (await Clipboard.getData('text/plain'))?.text;
-          if (text == null) return;
+          if (text == null || !mounted || finished) return;
           final block = decodeSheetTsv(text,
-              maxRows: rows.length - top, maxColumns: columns.length - left);
-          updateCells((i, j) => block[i - top][j - left],
-              top + block.length - 1, left + block.first.length - 1);
+              maxRows: _count - _firstVisible, maxColumns: columns.length - left);
+          final offset=_firstVisible;
+          updateCells((i, j) => block[_position(i) - offset][j - left],
+              left + block.first.length - 1,
+              target:[for(int k=0;k<block.length;k++)_sourceRow(offset+k)]);
         case '编辑 / 填充':
-          final v = await input('编辑 / 填充选区', value: rows[top][left]);
-          if (v != null) updateCells((i, j) => v, bottom, right);
+          int advance=0;
+          final v = await input('编辑 / 填充选区', value: rows[_sourceRow(_firstVisible)][left],
+              tab:(delta)=>advance=delta);
+          if (v != null && mounted) {
+            if (top!=bottom || left!=right || v!=rows[r][c]) updateCells((i, j) => v, right);
+            if(advance!=0) {
+              final next=(_position(endR)*columns.length+endC+advance).clamp(0,_count*columns.length-1);
+              final row=_sourceRow(next~/columns.length),col=next%columns.length;
+              selection=(row,col,row,col);
+              revealAfterLayout(row,col);
+              queueView();
+            }
+          }
         case '查找替换':
           final find = await input('在选区中查找');
           if (find == null || find.isEmpty || !mounted) return;
           final value = await input('替换为');
           if (value != null)
             updateCells(
-                (i, j) => rows[i][j].replaceAll(find, value), bottom, right);
+                (i, j) => rows[i][j].replaceAll(find, value), right);
         case '类型转换':
           SheetIssue? first;
           final plan = await showDialog<SheetConversionPlan>(
               context: context,
               barrierDismissible: false,
               builder: (_) => SheetConversionDialog(
-                  rows: rows,
+                  rows: _gridRows,
                   columns: columns,
-                  selection: selection,
+                  selection: _displaySelection,
                   onInspect: (issue) => first = issue,
                   header: header));
           if (plan != null && mounted) {
-            replace(plan.rows, columns);
+            final canonical=List<List<String>>.of(rows);
+            for(int i=0;i<plan.rows.length;i++)canonical[_sourceRow(i)]=plan.rows[i];
+            replace(canonical, columns);
           } else if (mounted && first != null) {
-            _entryIssue = first;
-            _locateIssue(first!);
+            final issue = first!;
+            _entryIssue = issue.row == null ? issue
+                : SheetIssue(_sourceRow(issue.row!), issue.column, issue.reason);
+            _locateIssue(_entryIssue!);
           }
         case '插入行':
           replace(
-              [...rows]..insert(bottom + 1, List.filled(columns.length, '')),
+              [...rows]..insert(_sourceRow(_lastVisible) + 1, List.filled(columns.length, '')),
               columns);
         case '删除行':
-          replace([...rows]..removeRange(top, bottom + 1), columns,
-              first: top == 0 ? false : header);
+          final removing=_chosenIds.toSet();
+          replace([for(final (i,row) in rows.indexed) if(!removing.contains(i)) row], columns,
+              first: header && !removing.contains(0));
         case '插入列':
           replace([
             for (final row in rows) [...row]..insert(right + 1, '')
@@ -696,26 +753,47 @@ class _SheetEditorState extends State<SheetEditor> {
             for (final row in rows) [...row]..removeRange(left, right + 1)
           ], remap(left, right - left + 1, 0));
         case '筛选保留':
-          final keyword =
-              await input('保留 C${c + 1} 含关键字的行', hint: '生成可撤销的子表，标题行保持不变。');
-          if (keyword == null || keyword.isEmpty) return;
-          final matches = rows
-              .skip(header ? 1 : 0)
-              .where((row) => row[c].contains(keyword))
-              .toList();
-          if (matches.isEmpty) throw const FormatException('没有符合条件的行。');
-          replace([if (header) rows.first, ...matches], columns);
+          final keyword = await input('筛选显示 · C${c+1}', value:_filters[c]??'',
+              hint:'仅显示含关键字的行，留空清除此列筛选。原始行号不变。');
+          if (keyword==null || !mounted)return;
+          final active=Map.of(_filters);
+          if(keyword.isEmpty) {
+            active.remove(c);
+          } else {
+            active[c]=keyword;
+          }
+          if(active.isEmpty && _sortBy==null){
+            _originalOrder();
+            revealAfterLayout(r,c);
+            queueView();
+          } else {
+            await _arrange(sort:_sortBy,descending:_descending,filters:active);
+          }
         case '升序':
         case '降序':
-          final body = rows.skip(header ? 1 : 0).toList();
-          final numeric =
-              body.every((v) => double.tryParse(v[c])?.isFinite == true);
-          body.sort((a, b) =>
-              (action == '升序' ? 1 : -1) *
-              (numeric
-                  ? double.parse(a[c]).compareTo(double.parse(b[c]))
-                  : a[c].compareTo(b[c])));
-          replace([if (header) rows.first, ...body], columns);
+          await _arrange(sort:c,descending:action=='降序',filters:Map.of(_filters));
+        case '还原行序':
+          _originalOrder();
+          _dropReview();
+          revealAfterLayout(r,c);
+          queueView();
+        case '视图子表':
+          if(_order==null) return;
+          final visible=_gridRows;
+          final selected=_displaySelection;
+          _originalOrder();
+          replace(visible,columns);
+          selection=selected;
+        case '列宽':
+          final value=await input('C${c+1} 列宽',value:(_widths[c]??SheetGrid.cellWidth).round().toString(),hint:'60 – 640 px');
+          if(value==null||!mounted)return;
+          final width=double.tryParse(value);
+          if(width==null || !width.isFinite || width<60 || width>640) {
+            throw const FormatException('列宽须为 60 – 640 px。');
+          }
+          _widths={..._widths,c:width.roundToDouble()};
+          _viewRevision++;
+          queueView();
         case '列物理量':
           await editQuantity();
         case '列单位':
@@ -739,7 +817,8 @@ class _SheetEditorState extends State<SheetEditor> {
             if (column < 0) return;
             final offset = seriesOffset(columns[column]);
             double? low, high;
-            for (var i = math.max(top, header ? 1 : 0); i <= bottom; i++) {
+            for (final i in _chosenIds) {
+              if(header && i==0)continue;
               final raw = double.tryParse(rows[i][column]);
               if (raw == null || !raw.isFinite) continue;
               final value = raw + offset;
@@ -1050,11 +1129,14 @@ class _SheetEditorState extends State<SheetEditor> {
 
     final state = SheetLocation(
             selection,
-            first(vertical, SheetGrid.rowHeight, rows.length, 'firstRow'),
-            first(horizontal, SheetGrid.cellWidth, columns.length, 'firstCol'),
+            _sourceRow(first(vertical, SheetGrid.rowHeight, _count, 'firstRow')),
+            horizontal.hasClients ? _columnAt(horizontal.offset) :
+                first(horizontal, SheetGrid.cellWidth, columns.length, 'firstCol'),
             chart)
         .encode(hash, transfer.revision ?? '', rows.length, columns.length);
-    if (lastView != null && state.keys.every((k) => state[k] == lastView![k]))
+    final prefs=_preferences;
+    if(prefs.isNotEmpty)state['display']=prefs;
+    if (lastView != null && jsonEncode(state)==jsonEncode(lastView))
       return;
     lastView = state;
     widget.onViewport!(state);
@@ -1083,18 +1165,37 @@ class _SheetEditorState extends State<SheetEditor> {
     windowSize = size;
   }
 
-  void restoreView() {
+  Future<void> restoreView() async {
     final state = SheetLocation.read(widget.initialView, hash,
         transfer.revision ?? '', rows.length, columns.length);
     if (state == null) return;
     selection = state.selection;
     chart = state.chart;
+    final prefs=widget.initialView?['display'];
+    if(prefs is Map){
+      final frozen=prefs['pinned'];
+      if(frozen is int && frozen>=0 && frozen<=columns.length)_pinned=frozen;
+      _freezeFirst=prefs['first']==true;
+      if(prefs['widths'] case final Map widths){
+        for(final entry in widths.entries){
+          final index=int.tryParse(entry.key.toString()),value=entry.value;
+          if(index!=null && index>=0 && index<columns.length && value is num &&
+              value>=60 && value<=640)_widths[index]=value.toDouble();
+        }
+      }
+      final order=prefs['order'];
+      if(order is List && order.length==2 && order[0] is int &&
+          order[0]>=0 && order[0]<columns.length && order[1] is bool) {
+        await _arrange(sort:order[0],descending:order[1],reveal:false);
+        if(!mounted)return;
+      }
+    }
     lastView = state.encode(
         hash, transfer.revision ?? '', rows.length, columns.length);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || finished) return;
-      jump(vertical, state.firstRow * SheetGrid.rowHeight);
-      jump(horizontal, state.firstCol * SheetGrid.cellWidth);
+      jump(vertical, _position(state.firstRow) * SheetGrid.rowHeight);
+      jump(horizontal, _columnStart(state.firstCol));
     });
   }
 
@@ -1118,6 +1219,8 @@ class _SheetEditorState extends State<SheetEditor> {
 
   void selectRange(SheetRange next, {bool reveal = false}) {
     if (busy || finished) return;
+    _expose(next.$1);
+    _expose(next.$3);
     setState(() {
       _dropReview();
       selection = next;
@@ -1149,8 +1252,21 @@ class _SheetEditorState extends State<SheetEditor> {
         jump(sc, first + size - extent);
     }
 
-    ensure(vertical, i, SheetGrid.rowHeight);
-    ensure(horizontal, j, SheetGrid.cellWidth, SheetGrid.gutter);
+    final row=_position(i);
+    if(row>0 || !_freezeFirst)ensure(vertical,_freezeFirst?row-1:row,SheetGrid.rowHeight);
+    if(horizontal.hasClients){
+      final extent=horizontal.position.viewportDimension-SheetGrid.gutter;
+      final freeze=_columnStart(_pinned);
+      final sticky=freeze<extent-65 ? freeze : 0.0;
+      final left=_columnStart(j),right=_columnStart(j+1);
+      if (left>=sticky) {
+        if(left<horizontal.offset+sticky) {
+          jump(horizontal,left-sticky);
+        } else if(right>horizontal.offset+extent) {
+          jump(horizontal,right-extent);
+        }
+      }
+    }
   }
 
   KeyEventResult gridKey(FocusNode node, KeyEvent e) {
@@ -1180,7 +1296,7 @@ class _SheetEditorState extends State<SheetEditor> {
     if (action != null) {
       if (e is KeyRepeatEvent) return KeyEventResult.handled;
       if (action == '全选') {
-        selectRange((0, 0, rows.length - 1, columns.length - 1));
+        _selectVisible((0, 0, _count - 1, columns.length - 1));
       } else if (!(action == '撤销' && undo.isEmpty ||
           action == '重做' && redo.isEmpty ||
           action == '保存派生版本' && !canSaveVersion)) {
@@ -1188,13 +1304,23 @@ class _SheetEditorState extends State<SheetEditor> {
       }
       return KeyEventResult.handled;
     }
-    final nr = rows.length - 1, nc = columns.length - 1;
-    int i = endR, j = endC;
+    final nr = _count - 1, nc = columns.length - 1;
+    int i = _position(endR), j = endC;
     final page = vertical.hasClients
         ? math.max(1,
             (vertical.position.viewportDimension / SheetGrid.rowHeight).floor())
         : 1;
     switch (key) {
+      case LogicalKeyboardKey.tab:
+        if(ctrl)return KeyEventResult.ignored;
+        final cell=(i*columns.length+j+(shift?-1:1)).clamp(0,_count*columns.length-1);
+        i=cell~/columns.length;
+        j=cell%columns.length;
+      case LogicalKeyboardKey.contextMenu:
+      case LogicalKeyboardKey.f10 when shift:
+        final grid=gridFocus.context?.findRenderObject();
+        if(grid is RenderBox)unawaited(_columnMenu(c,grid.localToGlobal(const Offset(75,35))));
+        return KeyEventResult.handled;
       case LogicalKeyboardKey.arrowDown:
         i = ctrl ? nr : i + 1;
       case LogicalKeyboardKey.arrowUp:
@@ -1218,7 +1344,7 @@ class _SheetEditorState extends State<SheetEditor> {
     }
     i = i.clamp(0, nr);
     j = j.clamp(0, nc);
-    selectRange(shift ? (r, c, i, j) : (i, j, i, j), reveal: true);
+    _selectVisible(shift && key!=LogicalKeyboardKey.tab ? (_position(r), c, i, j) : (i, j, i, j), reveal: true);
     return KeyEventResult.handled;
   }
 
@@ -1227,17 +1353,23 @@ class _SheetEditorState extends State<SheetEditor> {
       autofocus: true,
       onKeyEvent: gridKey,
       child: SheetGrid(
-          rows: rows.length,
+          rows: _count,
           columns: columns,
-          shown: shown,
-          selection: selection,
-          highlightedRows: marked,
-          select: selectRange,
+          shown: (i,j)=>shown(_sourceRow(i),j),
+          sourceIndex:_sourceRow,
+          widths:_widths,
+          pinned:_pinned,
+          freezeFirst:_freezeFirst,
+          headerMenu:_columnMenu,
+          resize:_changeWidth,
+          selection:_displaySelection,
+          highlightedRows: {for(final i in marked) if(_position(i)>=0) _position(i)},
+          select:_selectVisible,
           focus: gridFocus,
           vertical: vertical,
           horizontal: horizontal,
           edit: (i, j) {
-            selectRange((i, j, i, j));
+            _selectVisible((i, j, i, j));
             run('编辑 / 填充');
           }));
   @override

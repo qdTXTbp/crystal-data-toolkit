@@ -8,6 +8,7 @@ import 'workflow_color.dart';
 import 'workflow_conditions.dart';
 import 'workflow_series.dart';
 import 'workflow_quantitation.dart';
+import 'ordered_sources.dart';
 import 'series_trend.dart';
 
 const groupPath = '/api/desktop/workflows/groups';
@@ -378,7 +379,12 @@ class _GroupState extends State<WorkflowGroupsDialog> {
             .toLowerCase()
             .contains(filter))
         .toList();
-    return _rows('workflow-group-sources', [
+    return OrderedSources(
+      key: const ValueKey('workflow-group-sources'),
+      rows: catalog, visible: visible, field: 'asset',
+      anchor: widget.anchor, enabled: !busy,
+      changed: (order) => setState(() => catalog = order),
+      header: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text(
           t('${widget.flow!['title']} v${widget.flow!['version']} · 已选 ${chosen.length}/100 份。当前原件为基准。「选中可用项」会追加筛选结果中的可用原件。实验性功能，请核对通道、单位和实验条件。',
             '${widget.flow!['title']} v${widget.flow!['version']} · ${chosen.length}/100 selected. The current source is the reference. “Select eligible” adds matching sources to your current selection. Check units, channels and acquisition conditions.')),
@@ -406,8 +412,8 @@ class _GroupState extends State<WorkflowGroupsDialog> {
               ..add(widget.anchor)),
             child: Text(t('仅保留基准','Keep reference only')))
       ]),
-    ], visible.length, (_, i) {
-      final row = visible[i], id = row['asset'];
+    ]), buildRow: (row) {
+      final id = row['asset'];
       final selected = chosen.contains(id);
       return CheckboxListTile(
           value: selected,

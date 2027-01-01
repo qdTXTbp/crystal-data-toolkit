@@ -41,6 +41,20 @@ class TableApi extends Api {
   }
 }
 
+class _StableRows extends TableApi {
+  @override
+  Future<dynamic> postJson(String path, Map<String,dynamic> body) async {
+    if(body['action']!='open')return super.postJson(path,body);
+    requests.add('open');
+    return <String,dynamic>{
+      'sha256':'hash','revision':'',
+      'rows':[
+        ['3','A','3.1415926535'],['1','B','hidden'],['2','A','0.25'],['2','A','0.33']
+      ]
+    };
+  }
+}
+
 void main() {
   test('A1 and R1C1 use inclusive endpoints and preserve selection direction',
       () {
@@ -136,6 +150,66 @@ void main() {
   }
 
   Finder cell(int i, int j) => find.byKey(ValueKey('cell-$i-$j'));
+
+  testWidgets('Column sort and filter are visual. Tab, paste and undo use source IDs', (t)async{
+    final api=_StableRows(),state=DocumentLayout();
+    addTearDown(api.close);
+    await open(t,api,state);
+    Future<void> menu(int col,String label) async {
+      final at=find.byKey(ValueKey('sheet-heading-$col'));
+      await t.tap(at,buttons:kSecondaryMouseButton,kind:PointerDeviceKind.mouse);
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+    await menu(0,'升序');
+    await menu(1,'筛选显示');
+    await submit(t,'A');
+    expect(api.requests,['open']);
+    expect(find.text('hidden'),findsNothing);
+    expect(find.descendant(of:cell(0,2),matching:find.text('0.25')),findsOneWidget);
+    expect(find.descendant(of:cell(1,2),matching:find.text('0.33')),findsOneWidget);
+    expect(find.descendant(of:cell(2,2),matching:find.text('3.1415926535')),findsOneWidget);
+    await t.tap(cell(0,2));
+    await t.pump();
+    await key(t,LogicalKeyboardKey.enter);
+    await t.enterText(find.byType(TextFormField),'0.123456789');
+    await key(t,LogicalKeyboardKey.tab);
+    expect(api.draft!['rows'][2][2],'0.123456789');
+    expect(api.draft!['rows'][1][2],'hidden');
+    expect(state.sheetViews['a']!['r'],3);
+    expect(state.sheetViews['a']!['c'],0);
+    await key(t,LogicalKeyboardKey.keyZ,ctrl:true);
+    expect(api.draft,isNull);
+    await t.tap(cell(0,2));
+    await t.pump();
+    await key(t,LogicalKeyboardKey.arrowDown,shift:true);
+    final messenger=t.binding.defaultBinaryMessenger;
+    String clip='';
+    messenger.setMockMethodCallHandler(SystemChannels.platform,(call)async{
+      if(call.method=='Clipboard.setData')clip=call.arguments['text'];
+      if(call.method=='Clipboard.getData')return {'text':clip};
+      return null;
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(SystemChannels.platform,null));
+    await key(t,LogicalKeyboardKey.keyC,ctrl:true);
+    expect(clip.trim().replaceAll('\r',''),'0.25\n0.33');
+    clip='aa\nbb';
+    await key(t,LogicalKeyboardKey.keyV,ctrl:true);
+    expect(api.draft!['rows'].map((v)=>v[2]),['3.1415926535','hidden','aa','bb']);
+    await menu(0,'冻结至 C1');
+    await menu(0,'冻结首行');
+    await menu(0,'设置列宽');
+    await submit(t,'176');
+    final display=state.sheetViews['a']!['display'];
+    expect(display['widths']['0'],176);
+    expect(display['pinned'],1);
+    expect(display['first'],true);
+    expect(display['order'],[0,false]);
+    expect(display.containsKey('filter'),isFalse);
+    expect(t.takeException(),isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('large table navigation stores location without creating a draft',
       (t) async {

@@ -16,6 +16,7 @@ class CrystalAtomTable extends StatefulWidget {
     this.highlighted = const {},
     this.symmetry,
     this.images = false,
+    this.molecule = false,
   });
 
   final StructGeometry model;
@@ -23,7 +24,7 @@ class CrystalAtomTable extends StatefulWidget {
   final List<int> order;
   final Set<int> highlighted;
   final ValueChanged<int>? onPick;
-  final bool english, images;
+  final bool english, images, molecule;
   final String Function(int)? symmetry;
 
   @override
@@ -34,6 +35,7 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
   final vertical = ScrollController(), horizontal = ScrollController();
   final search = TextEditingController();
   final shared = <int, List<int>>{}, mixed = <int>{};
+  final connected = <int, List<int>>{};
   final translated = <int>{};
   List<int>? filtered;
   int group = 0;
@@ -52,8 +54,9 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
 
   List? shift(int i, Map a) =>
       image(i)?.shift ?? (a['shift'] is List ? a['shift'] as List : null);
-  String label(int i, Map a) =>
-      (a['label'] ?? widget.model.pointAt(i).element).toString();
+  String label(int i, Map a) => widget.molecule
+      ? '${widget.model.pointAt(i).element}${i + 1}'
+      : (a['label'] ?? widget.model.pointAt(i).element).toString();
   List alternatives(Map a) =>
       a['alternatives'] is List ? a['alternatives'] as List : const [];
 
@@ -61,13 +64,22 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
   void initState() {
     super.initState();
     _index();
+    _follow();
+  }
+
+  void _follow() {
+    final index = widget.highlighted.firstOrNull ?? widget.order.lastOrNull;
+    if (index == null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          !vertical.hasClients ||
-          widget.order.isEmpty ||
-          filtered != null) return;
-      vertical.jumpTo(((widget.order.last - 2) * 35.0)
-          .clamp(0.0, vertical.position.maxScrollExtent));
+      if (!mounted || !vertical.hasClients || index >= count ||
+          index != (widget.highlighted.firstOrNull ?? widget.order.lastOrNull)) return;
+      final row = filtered?.indexOf(index) ?? index;
+      // Retain the user's explicit filter and never move the row being clicked.
+      if (row < 0) return;
+      final top = row * 35.0;
+      final p = vertical.position;
+      if (top >= p.pixels && top + 35 <= p.pixels + p.viewportDimension) return;
+      vertical.jumpTo((top - 70).clamp(0.0, p.maxScrollExtent));
     });
   }
 
@@ -76,9 +88,14 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
     super.didUpdateWidget(oldWidget);
     if (widget.model != oldWidget.model ||
         widget.images != oldWidget.images ||
+        widget.molecule != oldWidget.molecule ||
         !identical(widget.sites, oldWidget.sites)) {
       _index();
       _filter();
+      _follow();
+    } else if (widget.order.lastOrNull != oldWidget.order.lastOrNull ||
+        widget.highlighted.firstOrNull != oldWidget.highlighted.firstOrNull) {
+      _follow();
     }
   }
 
@@ -88,6 +105,15 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
     shared.clear();
     mixed.clear();
     translated.clear();
+    connected.clear();
+    if (widget.molecule) {
+      for (final bond in widget.model.bonds) {
+        (connected[bond.i] ??= []).add(bond.j);
+        (connected[bond.j] ??= []).add(bond.i);
+      }
+      group = 0;
+      return;
+    }
     final positions = <(int, int, int), List<int>>{};
     for (var i = 0; i < count; i++) {
       final a = site(i);
@@ -167,7 +193,9 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
     // origin before displaying Cartesian coordinates. The studio already
     // supplies absolute positions and uses the same zero corner.
     final corners = widget.model.cell?.corners;
-    final origin = corners?.length == 8 ? corners!.first : null;
+    final origin = widget.molecule
+        ? const [0.0, 0.0, 0.0]
+        : corners?.length == 8 ? corners!.first : null;
     final cols = [
       ('#', 91.0),
       (t('标签', 'Label'), 101.0),
@@ -175,13 +203,19 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
       if (translated.isNotEmpty) (t('平移', 'Shift'), 90.0),
       if (widget.images) (t('原位点 #', 'Source #'), 90.0),
       if (mixed.isNotEmpty) (t('重合 / 混占', 'Overlap / Mix'), 155.0),
-      (t('占位率', 'Occ.'), 87.0),
-      (t('分数坐标', 'Fractional coordinates'), 250.0),
+      if (!widget.molecule) ...[
+        (t('占位率', 'Occ.'), 87.0),
+        (t('分数坐标', 'Fractional coordinates'), 250.0),
+      ],
       ('X (Å)', 100.0),
       ('Y (Å)', 100.0),
       ('Z (Å)', 100.0),
-      (t('独立位点', 'CIF site'), 82.0),
-      (t('对称操作', 'Symmetry operation'), 210.0),
+      if (widget.molecule)
+        (t('成键原子', 'Bonded atoms'), 204.0)
+      else ...[
+        (t('独立位点', 'CIF site'), 82.0),
+        (t('对称操作', 'Symmetry operation'), 210.0),
+      ],
       if (studio) (t('深度 (Å)', 'Depth (Å)'), 110.0),
     ];
     final width = cols.fold(0.0, (s, col) => s + col.$2);
@@ -234,8 +268,10 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
                 if (widget.images)
                   replica == null ? '—' : '#${replica.source + 1}',
                 if (mixed.isNotEmpty) overlap.join(' · '),
-                occ,
-                frac is List ? frac.map(number).join('   ') : '—',
+                if (!widget.molecule) ...[
+                  occ,
+                  frac is List ? frac.map(number).join('   ') : '—',
+                ],
                 if (origin != null) ...[
                   number(marker.x - origin[0]),
                   number(marker.y - origin[1]),
@@ -245,8 +281,12 @@ class _CrystalAtomTableState extends State<CrystalAtomTable> {
                   '—',
                   '—'
                 ],
-                a['source_site'],
-                widget.symmetry?.call(i) ?? a['symmetry_op'],
+                if (widget.molecule)
+                  connected[i]?.map((n) => label(n, site(n))).join(' · ') ?? '—'
+                else ...[
+                  a['source_site'],
+                  widget.symmetry?.call(i) ?? a['symmetry_op'],
+                ],
                 if (studio) number(a['depth']),
               ])));
     }
@@ -347,9 +387,13 @@ Future<void> showCrystalAtomTable(
   required bool images,
   required CrystalMeasure measure,
   required ValueChanged<int> onPick,
+  bool molecule = false,
+  Set<int> highlighted = const {},
+  String? focusLabel,
 }) async {
   String t(String zh, String en) => english ? en : zh;
   final visibleImages = images && model.periodic.isNotEmpty;
+  final openingOrder = measure.order;
   await showDialog<void>(
       context: context,
       builder: (ctx) => Dialog(
@@ -377,10 +421,14 @@ Future<void> showCrystalAtomTable(
                                     onPressed: () => Navigator.pop(ctx),
                                     child: Text(t('返回模型', 'Back to model'))),
                               ]),
-                              Text(
-                                  t('按行选点，再点移除。重合位点可分别选择，混占组分共用坐标。',
+                              Text(molecule
+                                  ? t('按行选点，再点移除。坐标来自当前三维构象。',
+                                      'Click rows to select or remove atoms. Coordinates use the current 3D conformer.')
+                                  : t('按行选点，再点移除。重合位点可分别选择，混占组分共用坐标。',
                                       'Click a row to select or remove it. Overlapping sites are separate. Mixed species share one position.'),
                                   style: const TextStyle(fontSize: 12)),
+                              if (focusLabel != null && identical(openingOrder, measure.order))
+                                Text(focusLabel, style: const TextStyle(fontSize: 12)),
                               if (model.periodic.isNotEmpty)
                                 Text(
                                     visibleImages
@@ -394,6 +442,9 @@ Future<void> showCrystalAtomTable(
                                       model: model,
                                       sites: sites,
                                       order: measure.order,
+                                      molecule: molecule,
+                                      highlighted: identical(openingOrder, measure.order)
+                                          ? highlighted : const {},
                                       onPick: onPick,
                                       english: english,
                                       images: visibleImages)),

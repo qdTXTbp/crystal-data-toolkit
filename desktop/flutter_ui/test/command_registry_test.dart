@@ -592,6 +592,41 @@ Map<String, CommandContext> _readyTargets() {
 }
 
 void main() {
+  test('A pending command is bound to its original document, object and version', () {
+    final asset = <String,dynamic>{'id':'same','sha256':'a'};
+    final provenance = <String,dynamic>{'version':2,'output_sha256':'h'};
+    Object at({String project='p', String doc='d', String selection='r1'}) =>
+      CommandContext(projectId:project, documentId:doc, asset:asset,
+        result:{'id':'r','params':{'provenance':provenance}},
+        checked:1, selectionId:selection).targetStamp;
+    final frozen = at();
+    expect(frozen, at());
+    expect(frozen, isNot(at(project:'other')));
+    expect(frozen, isNot(at(doc:'other')));
+    expect(frozen, isNot(at(selection:'r2')));
+    provenance['version']=3;
+    expect(frozen, isNot(at()));
+    provenance['version']=2;
+    asset['sha256']='b';
+    expect(frozen, isNot(at()));
+    expect(const CommandContext(result:{'params':'legacy'}).targetStamp,isNotNull);
+  });
+
+  test('Whole-crystal views keep their owner as a selection initializes', () {
+    final asset = {'id': 'a', 'sha256': 'a' * 64};
+    CommandContext context(String? selected, {String doc = 'd', int version = 1}) =>
+        CommandContext(
+            projectId: 'p', documentId: doc, asset: asset, selectionId: selected,
+            result: {'id': 'r', 'params': {'provenance': {'version': version}}});
+    final owner = context(null).sourceStamp;
+    expect(owner, context('atom-1').sourceStamp);
+    expect(context(null).targetStamp, isNot(context('atom-1').targetStamp));
+    expect(owner, isNot(context(null, doc: 'replacement').sourceStamp));
+    expect(owner, isNot(context(null, version: 2).sourceStamp));
+    asset['sha256'] = 'b' * 64;
+    expect(owner, isNot(context(null).sourceStamp));
+  });
+
   final ready = _readyTargets();
   test('each registered action and editor step has one stable owner', () {
     final allIds = [

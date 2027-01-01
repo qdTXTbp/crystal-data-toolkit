@@ -3,6 +3,7 @@ import 'package:crystal_ui/ui/documents.dart';
 import 'package:crystal_ui/ui/spectrum_view.dart';
 import 'studio_workflow_test.dart' show StudioApi, click, start;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 DocumentLayout examples(int count) {
@@ -41,6 +42,42 @@ void expectVisible(WidgetTester tester, DocumentLayout layout,
 }
 
 void main() {
+  testWidgets('drag a whole tab title, cancel or undo without switching documents', (t) async {
+    setViewport(t, const Size(1280,600));
+    final layout = examples(3);
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: StatefulBuilder(
+      builder: (_, change) => DocumentBar(
+        layout: layout, label: (doc) => doc.id, busy: false, change: change,
+        select: (_) => fail('A drag must not select'),
+        close: (_) => fail('A drag must not close')),
+    ))));
+    await t.pumpAndSettle();
+    final first = find.text('scan-0.csv'), last = find.text('scan-2.csv');
+    Future<void> move(bool cancel) async {
+      final start = t.getCenter(first), end = t.getCenter(last);
+      final g = await t.startGesture(start);
+      for (var step=1; step<=14; step++) {
+        await g.moveTo(Offset.lerp(start,end,step/14)!);
+        await t.pump(const Duration(milliseconds:24));
+      }
+      await t.pump(const Duration(milliseconds:360));
+      if (cancel) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await g.up();
+      await t.pumpAndSettle();
+    }
+    await move(true);
+    expect(layout.tabs.first.id, 'scan-0.csv');
+    await move(false);
+    expect(layout.tabs.last.id, 'scan-0.csv');
+    expect(layout.active, 'scan-2.csv');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(layout.tabs.first.id, 'scan-0.csv');
+    expect(layout.active, 'scan-2.csv');
+  });
   testWidgets(
       'resizing the workspace keeps the current tab and close button in view',
       (t) async {

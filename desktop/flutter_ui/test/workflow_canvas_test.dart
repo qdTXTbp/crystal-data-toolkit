@@ -1,6 +1,7 @@
 import 'package:crystal_ui/theme.dart';
 import 'package:crystal_ui/ui/workflows.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'workflows_test.dart' show FlowApi;
@@ -87,6 +88,40 @@ Future<Offset> _move(WidgetTester t) async {
 }
 
 void main() {
+  testWidgets('整张卡片移入空处可取消、撤销，Shift 拖动不能颠倒依赖', (t) async {
+    final api = await _open(t);
+    await _press(t, '自由画布');
+    final before = _position(t);
+    Finder title(String op, String label) =>
+        find.descendant(of: _node(op), matching: find.text(label));
+    final card = title('quality', '质量检查');
+    await t.ensureVisible(card);
+    await t.pumpAndSettle();
+    final g = await t.startGesture(t.getCenter(card));
+    await g.moveBy(const Offset(0, 66));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(_position(t), before);
+    await t.drag(card, const Offset(0, 70));
+    await t.pumpAndSettle();
+    expect(_position(t).dy, greaterThan(before.dy));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(_position(t), before);
+    final peaks = title('peaks', '寻峰');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await t.drag(peaks, t.getCenter(_handle('preprocess')) + const Offset(0, 34) - t.getCenter(peaks));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await t.pumpAndSettle();
+    expect(find.textContaining('上游步骤必须先执行'), findsOneWidget);
+    await _save(t, api);
+    expect(api.saved.containsKey('execution_order'), isFalse);
+    expect(api.saved.containsKey('positions'), isFalse);
+  });
   test('共享拼版还要追踪其他子图，移动节点不改变计算', () {
     Map spec(int threshold) => {
           'nodes': [

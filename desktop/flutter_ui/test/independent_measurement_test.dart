@@ -66,7 +66,12 @@ Future<void> _pan(WidgetTester t, String scope) async {
   final size = t.getSize(find.byType(Struct3View));
   final angles = (camera.yaw, camera.pitch);
   final shell = t.widget(find.byType(Scaffold).first);
-  _view(t).onDrag!(size.width * .05, -size.height * .04);
+  final start = t.getCenter(find.byType(Struct3View));
+  final drag = await t.startGesture(start);
+  await drag.moveBy(const Offset(36, 0));
+  await t.pump();
+  await drag.moveTo(start + Offset(size.width * .05, -size.height * .04));
+  await drag.up();
   await t.pumpAndSettle();
   expect(t.widget(find.byType(Scaffold).first), same(shell));
   expect(camera.panX, closeTo(.05, 1e-10));
@@ -160,6 +165,7 @@ void main() {
     final ruler = CrystalMeasure((path) async => measureSnapshot(model, path));
     addTearDown(ruler.dispose);
     Map<String, dynamic>? last;
+    int draftWrites = 0;
     Future<void> open(Map<String, dynamic> draft) async {
       ruler.reset(notify: false);
       await t.pumpWidget(MaterialApp(
@@ -167,7 +173,8 @@ void main() {
           home: Scaffold(
             body: ToolDraftScope(
                 initial: draft,
-                onChanged: (v) => last = v,
+                onChanged: (v) { draftWrites++; last = v; },
+                onViewChanged: (view) => last = view,
                 onClose: () {},
                 child: CrystalViewer(
                     tok: Tok.light,
@@ -193,6 +200,7 @@ void main() {
     await _press(t, toggle);
     expect(perspective(), isFalse);
     expect(last?['perspective'], isFalse);
+    expect(draftWrites, 0, reason: 'A projection toggle must not start a draft');
     await _press(t, toggle);
     expect(perspective(), isTrue);
     for (final i in [0, 1, 2, 3]) {

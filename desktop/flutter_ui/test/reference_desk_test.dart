@@ -10,7 +10,7 @@ import 'package:crystal_ui/ui/reference_desk.dart';
 import 'package:crystal_ui/ui/studio_intake.dart' show DropReview;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter/services.dart' show LogicalKeyboardKey,MethodChannel,MethodCall,Uint8List;
 import 'package:flutter_test/flutter_test.dart';
 import 'research_home_test.dart' show BootApi;
 
@@ -60,6 +60,7 @@ class _Library implements Api {
   final receipts = <_Map>[];
   Completer<_Map>? slow;
   final providers = <String, FutureOr<_Map> Function()>{};
+  final gates = <String>{};
   ReferenceExit? result;
   bool closed = false;
   bool cancelSave = false;
@@ -168,7 +169,34 @@ class _Library implements Api {
       throw ApiError('Unexpected endpoint');
     }
     calls.add(_copy(body));
+    if (gates.contains(body['action'])) {
+      return <String,dynamic>{'source':_mp,'gate':<String,dynamic>{
+        'operation':body['action'],'source':_mp,'ticket':'c'*48,
+        'host':'optimade.materialsproject.org',
+        'url':'https://optimade.materialsproject.org/v1/structures/mp-523','status':401}};
+    }
+    if (body['action']=='resume') {
+      if (body['cancel']==true) return <String,dynamic>{'cancelled':true};
+      expect(body['ticket'],'c'*48);
+      expect(body['source'],_mp);
+      if(body['operation']=='website') {
+        expect(body['size'],290);
+        return <String,dynamic>{
+          'website':true,'source':_mp,'id':_id,'format':'cif','filename':'$_id.cif',
+          'transport':'materialsproject.org','handle':'b'*32,
+          'details':<String,dynamic>{'formula':'NaSi','spaceGroup':'P 1','cell':[2,3,4,90,90,90]},
+          'choices':[<String,dynamic>{..._cifChoice,'derived':false}]
+        };
+      }
+      expect(body['data'],base64Encode(utf8.encode('{"data":[]}')));
+      body={...body,'action':body['operation']};
+    }
     switch (body['action']) {
+      case 'reader':
+        return <String,dynamic>{'url':'https://materialsproject.org/'};
+      case 'website':
+        if(body['discard']==true)return <String,dynamic>{'discarded':true};
+        return <String,dynamic>{'ticket':'c'*48,'handle':'b'*32,'stage':'fixture.part','maximum':8388608};
       case 'catalog':
         return <String, dynamic>{
           'topics': 4,
@@ -182,7 +210,8 @@ class _Library implements Api {
                 'url': 'https://' + s.$4,
                 'group': 'crystal',
                 'terms': '晶体结构 CIF',
-                'access': 'site',
+                'access': s.$1==_mp?'partial':'site',
+                'hosts':[s.$4.split('/').first],
                 'bookmark': <String, dynamic>{
                   'kind': 'source',
                   'source': s.$1,
@@ -312,6 +341,7 @@ Future<void> _press(WidgetTester t, String key, {bool wait = true}) =>
 
 Future<_Library> _open(WidgetTester t,
     {Size size = const Size(1330, 800),
+    ReferenceView? view,
     bool dark = false,
     bool english = false,
     double scale = 1,
@@ -337,7 +367,7 @@ Future<_Library> _open(WidgetTester t,
               builder: (context) => TextButton(
                   onPressed: () async {
                     api.result =
-                        await showReferenceDesk(context, api, english: english);
+                        await showReferenceDesk(context, api, english: english, view: view);
                     api.closed = true;
                   },
                   child: const Text('打开数据库'))))));
@@ -379,6 +409,7 @@ Future<void> _lookup(WidgetTester t, _Library api) async {
     'source': _mp,
     'query': 'NaSi',
     'limit': 18,
+    'interactive': true,
     'confirm': true
   });
   expect(_key('story-record'), findsOneWidget);
@@ -405,6 +436,7 @@ Future<void> _browse(WidgetTester t, _Library api,
     'action': 'preview',
     'source': _mp,
     'id': _id,
+    'interactive': true,
     'confirm': true,
   });
 }
@@ -470,6 +502,138 @@ bool _active(WidgetTester t, String id) =>
     t.widget<IconButton>(_key(id)).onPressed != null;
 
 void main() {
+  testWidgets('A signed-in site export requires consent before fetching the original and opens a native review',(t)async {
+    const channel=MethodChannel('crystal/reference-access');
+    final messenger=t.binding.defaultBinaryMessenger;
+    final sent=<MethodCall>[];
+    var view='';
+    messenger.setMockMethodCallHandler(channel,(c)async{
+      sent.add(c);
+      if(c.method=='create')view=c.arguments['view'];
+      if(c.method=='accept')return true;
+      return null;
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(channel,null));
+    Future<void> emit(String method,_Map args)async{
+      final call=MethodCall(method,{'view':view,...args});
+      unawaited(messenger.handlePlatformMessage(channel.name,channel.codec.encodeMethodCall(call),(_){}));
+      await t.pump();await t.pump(const Duration(milliseconds:430));await t.pump();
+    }
+    final api=await _open(t);
+    await _press(t,'tab-sources');
+    await _press(t,'site-$_mp',wait:false);
+    await t.pump(const Duration(milliseconds:400));
+    expect(view,isNotEmpty);
+    expect(McpLocalOnly.active,isTrue);
+    expect(sent.first.arguments['provider'],_mp);
+    await emit('loading',{'navigation':1,'host':'materialsproject.org'});
+    await emit('loaded',{'navigation':1,'status':200,'atTarget':false});
+    const offer={'size':290,'filename':'$_id.cif','host':'materialsproject.org'};
+    await emit('offer',{...offer,'serial':1,'host':'example.org'});
+    expect(sent.last.method,'cancel');
+    expect(api.sent('website'),isEmpty);
+    await emit('offer',{...offer,'serial':2});
+    expect(api.sent('website'),isEmpty);
+    await _tap(t,find.text('返回官网'));
+    await emit('offer',{...offer,'serial':3});
+    await _tap(t,find.byKey(const Key('portal-preview')),wait:false);
+    expect(api.sent('website').single['name'],'$_id.cif');
+    expect(sent.last.method,'accept');
+    await emit('complete',{'serial':3,'received':290});
+    await t.pumpAndSettle();
+    expect(find.text('核对记录'),findsOneWidget);
+    expect(find.text('NaSi'),findsOneWidget);
+    expect(api.sent('save'),isEmpty);
+    await _press(t,'save-cif');
+    expect(api.sent('save').single['sha256'],_derived);
+    expect(api.sent('website').last['discard'],true);
+    expect(McpLocalOnly.active,isFalse);
+  });
+  testWidgets('Access gate consumes only the current verified source response and honors cancellation',(t)async {
+    const channel=MethodChannel('crystal/reference-access');
+    final messenger=t.binding.defaultBinaryMessenger;
+    var view='';
+    messenger.setMockMethodCallHandler(channel,(call) async {
+      if(call.method=='create')view=call.arguments['view'];
+      return null;
+    });
+    addTearDown(()=>messenger.setMockMethodCallHandler(channel,null));
+    Future<void> emit(String method,int navigation,[_Map args=const {}])async {
+      final call=MethodCall(method,{'view':view,'navigation':navigation,...args});
+      unawaited(messenger.handlePlatformMessage(channel.name,channel.codec.encodeMethodCall(call),(_){}));
+      await t.pump();await t.pump(const Duration(milliseconds:440));await t.pump();
+    }
+    final api=await _open(t);
+    api.gates.addAll(['online','preview']);
+    await _choose(t,api,both:false);
+    await _press(t,'allow-network',wait:false);
+    await t.pump(const Duration(milliseconds:400));
+    expect(view,isNotEmpty);
+    await emit('loading',1);
+    await emit('loaded',1,{'status':401});
+    expect(find.byKey(const Key('reference-gate-retry')),findsOneWidget);
+    expect(McpLocalOnly.active,isTrue);
+    await emit('loading',2);
+    final content={'data':Uint8List.fromList(utf8.encode('{"data":[]}'))};
+    await emit('response',1,content);
+    expect(api.sent('resume'),isEmpty);
+    await emit('response',2,content);
+    await t.pumpAndSettle();
+    expect(McpLocalOnly.active,isFalse);
+    expect(_key('story-record'),findsOneWidget);
+    expect(api.sent('resume').single['operation'],'online');
+    await _press(t,'story-record');
+    await _press(t,'get');
+    await _press(t,'allow-network',wait:false);
+    await t.pump(const Duration(milliseconds:400));
+    await emit('loading',3);
+    await emit('loaded',3,{'status':403});
+    await _tap(t,find.byKey(const Key('reference-gate-cancel')));
+    expect(api.sent('resume').last['cancel'],true);
+    expect(api.sent('resume').last['operation'],'preview');
+    expect(api.sent('save'),isEmpty);
+    expect(McpLocalOnly.active,isFalse);
+  });
+  test('Reference hints only use unambiguous public IDs and declared Raman units', () {
+    final views = ReferenceViews();
+    final viewA = views.open(('a','v1'), asset: {
+      'name':'private__R040081-3__Raman__514__45-000__ccw.txt', 'kind':'raman'},
+      unit:'cm⁻¹', cursor:435.00491);
+    final viewB = views.open(('a','v2'), asset: {
+      'name':'私人编号0404005.cif', 'kind':'structure'}, unit:'nm', cursor:440);
+    expect(viewA.publicTerm, 'R040081-3');
+    expect(viewA.raman, 435.00491);
+    expect(viewB.publicTerm, isEmpty);
+    expect(viewB.raman, isNull);
+    expect(views.open('c', asset:{'name':'a_AMCSD0000556_Cohen1977.cif'}).publicTerm,'0000556');
+    expect(views.open('d', asset:{'name':'a_AMCSD0000556_RRUFFID_R040081.txt'}).publicTerm, isEmpty);
+    expect(views.open('e', asset:{'kind':'structure','metadata':{'formula_sum':'Si O2'}}).publicTerm,'SiO2');
+    expect(views.open('f', asset:{'kind':'raman'},unit:'nm',cursor:450).raman,isNull);
+    expect(views.open('g', asset:{'kind':'ftir'},unit:'cm⁻¹',cursor:450).raman,isNull);
+  });
+  testWidgets('Local cursor filters and search text follow the document, never its network consent', (t) async {
+    final views=ReferenceViews();
+    final memory=views.open(('a','r1'),asset:{'kind':'raman','name':'a__R040081-3__Raman.txt'},
+        cursor:453.123456,unit:'cm⁻¹');
+    final api = await _open(t,view:memory);
+    await _press(t, 'filter');
+    expect(find.text('453.123456'), findsOneWidget);
+    await _press(t, 'filter-apply');
+    expect(api.sent('feed').last['filters']['peak'],453.123456);
+    await _press(t, 'tab-sources');
+    expect(t.widget<TextField>(_key('query')).controller!.text, 'R040081-3');
+    await t.enterText(_key('query'),'Cordierite');
+    await t.pumpAndSettle();
+    await _press(t,'close');
+    await _tap(t,find.text('打开数据库'));
+    expect(t.widget<TextField>(_key('query')).controller!.text,'Cordierite');
+    expect(api.sent('online'),isEmpty);
+    await _press(t, 'tab-discover');
+    expect(api.sent('feed').last['filters']['peak'],453.123456);
+    expect(views.open(('b','r1')).raman,isNull);
+    expect(api.sent('online'),isEmpty);
+  });
+
   testWidgets(
       'Weak links: four sources on a narrow screen expose cache, rate limit, slow and live states independently',
       (t) async {
@@ -604,7 +768,7 @@ void main() {
     }
     expect(api.sent('preview').length, 3);
     expect(api.sent('preview').last, {
-      'action': 'preview',
+      'action': 'preview', 'interactive': true,
       'source': _mp,
       'id': _id,
       'confirm': true,
@@ -677,7 +841,7 @@ void main() {
     });
     await _press(t, 'allow-network');
     expect(api.sent('preview').single,
-        {'action': 'preview', 'source': 'heas', 'id': id, 'confirm': true});
+        {'action': 'preview', 'interactive': true, 'source': 'heas', 'id': id, 'confirm': true});
     expect(find.textContaining('计算结构 · 请注明 HEAS'), findsOneWidget);
     expect(find.textContaining('来源记录 CIF'), findsOneWidget);
     expect(find.textContaining('派生 CIF'), findsNothing);
@@ -705,6 +869,29 @@ void main() {
     expect(api.result?.sha256, digest);
     expect(api.sent('online'), hasLength(1));
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Compact source header and search button open one review without sending the query', (t) async {
+    final api = await _open(t, size: const Size(924, 719));
+    await _press(t, 'tab-sources');
+    await t.enterText(_key('query'), '0000556');
+    await t.pumpAndSettle();
+    final catalog = find.byKey(const PageStorageKey('ref-sources'));
+    final label = find.descendant(of: catalog, matching: find.text('AMCSD'));
+    await t.scrollUntilVisible(label, 210,
+        scrollable: find.descendant(of: catalog, matching: find.byType(Scrollable)).first);
+    const field = Key('rruff-input');
+    for (final target in [label, _key('find-amcsd')]) {
+      await _tap(t, target);
+      expect(t.widget<TextField>(find.byKey(field)).controller!.text, '0000556');
+      expect(find.descendant(of: find.byKey(const Key('rruff-dataset')),
+          matching: find.text('晶体结构')), findsOneWidget);
+      await _tap(t, find.byKey(const Key('rruff-close')));
+      expect(find.byKey(field), findsNothing);
+    }
+    expect(api.sent('online'), isEmpty);
+    expect(api.sent('reader'), isEmpty);
+    expect(api.sent('rruff'), isEmpty);
   });
 
   testWidgets(
@@ -743,7 +930,7 @@ void main() {
     await _press(t, 'search-online');
     await _press(t, 'allow-network');
     expect(api.sent('online').single, {
-      'action': 'online',
+      'action': 'online', 'interactive': true,
       'source': 'heas',
       'query': 'alex:SiO2',
       'limit': 18,
@@ -918,7 +1105,7 @@ void main() {
     await _press(t, 'retry-cod');
     await _press(t, 'allow-network');
     expect(api.sent('online').last, {
-      'action': 'online',
+      'action': 'online', 'interactive': true,
       'source': 'cod',
       'query': 'NaSi',
       'limit': 18,
@@ -1730,7 +1917,7 @@ void main() {
     expect(api.sent('online').map((it) => it['source']), ['cod', _mp]);
     for (final request in api.sent('online')) {
       expect(request, {
-        'action': 'online',
+        'action': 'online', 'interactive': true,
         'source': request['source'],
         'query': 'NaSi',
         'limit': 18,

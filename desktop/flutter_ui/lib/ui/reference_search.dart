@@ -22,7 +22,11 @@ extension _Search on _ReferenceDeskState {
         ('cif', t('结构', 'CIFs')),
         ('rruff', 'RRUFF')
       ];
-  String _mode(_Row source) => switch (source['mode']) {
+  bool _rruffSource(_Row source) =>
+      const {'rruff', 'amcsd', 'ima'}.contains(source['id']);
+  String _mode(_Row source) => _rruffSource(source)
+      ? t('在线检索与下载', 'Search and download')
+      : switch (source['mode']) {
         'crossref' => t('论文检索 · Crossref', 'Articles · Crossref'),
         'cod' => t('结构直查 · CIF', 'Find structures · CIF'),
         'heas' => t('计算结构 · CIF', 'Computed structures · CIF'),
@@ -49,7 +53,8 @@ extension _Search on _ReferenceDeskState {
         'local' => t('本机数据包内的矿物名或编号', 'Name or ID in a local package'),
         _ => source['terms'],
       };
-  bool _direct(_Row s) => !const {'reader', 'local'}.contains(s['mode']);
+  bool _direct(_Row s) => !_rruffSource(s) &&
+      !const {'reader', 'local'}.contains(s['mode']);
 
   Widget _searchBar(double width) {
     final hint = online
@@ -304,6 +309,7 @@ extension _Search on _ReferenceDeskState {
           ];
     final form = GlobalKey<FormState>();
     final edited = {...page.filters};
+    final cursor = gem || page.filters.containsKey('peak') ? null : widget.view?.raman;
     final selected = await showDialog<Map<String, num>>(
         context: context,
         builder: (ctx) => AlertDialog(
@@ -320,6 +326,9 @@ extension _Search on _ReferenceDeskState {
                           Text(gem
                               ? t('留空的条件不参与检索。填入的实测值须同时落在条目参考范围内。',
                                   'All supplied values must lie inside the reference ranges.')
+                              : cursor != null
+                              ? t('已填入当前拉曼光标位置。请核对峰位和容差，仅用于筛选。',
+                                  'From the Raman cursor. Check the shift and tolerance before filtering.')
                               : t('查找容差内的参考峰。仅用于筛选候选。',
                                   'Find candidate peaks within tolerance.')),
                           for (final field in fields)
@@ -332,7 +341,8 @@ extension _Search on _ReferenceDeskState {
                                             decimal: true),
                                     initialValue: page.filters[field.$1]
                                             ?.toString() ??
-                                        (field.$1 == 'tolerance' ? '5' : ''),
+                                        (field.$1 == 'tolerance' ? '5' :
+                                         field.$1 == 'peak' ? cursor?.toString() ?? '' : ''),
                                     decoration: InputDecoration(
                                         labelText: field.$2,
                                         border: const OutlineInputBorder()),
@@ -394,7 +404,9 @@ extension _Search on _ReferenceDeskState {
 
   void _chooseProvider(_Row source) {
     final id = source['id'] as String;
-    if (source['mode'] == 'local') {
+    if (_rruffSource(source)) {
+      unawaited(_rruff(dataset: id == 'rruff' ? 'samples' : id));
+    } else if (source['mode'] == 'local') {
       _go('local', scope: 'rruff', term: current.query);
     } else if (!_direct(source)) {
       unawaited(_reader(source, term: current.query));
@@ -413,6 +425,16 @@ extension _Search on _ReferenceDeskState {
   }
 
   Widget _sourceCatalog() {
+    // At the bottom of a short window the header can be visible before
+    // its action row. Both lead to the same review, with one keyboard stop.
+    Widget header(_Row source, Widget content) => _rruffSource(source)
+        ? InkWell(
+            canRequestFocus: false,
+            excludeFromSemantics: true,
+            onTap: () => _chooseProvider(source),
+            child: content)
+        : content;
+
     final visible = current.group == 'cn'
         ? [
             for (final key in _domestic)
@@ -441,7 +463,8 @@ extension _Search on _ReferenceDeskState {
           final id = source['id'] as String;
           final selected = _selected.contains(id);
           final direct = _direct(source);
-          final local = source['mode'] == 'local';
+          final rruff = _rruffSource(source);
+          final local = !rruff && source['mode'] == 'local';
           final label = source['title'] as String;
           return Padding(
               padding: const EdgeInsets.only(bottom: 9),
@@ -461,7 +484,7 @@ extension _Search on _ReferenceDeskState {
                       child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Row(children: [
+                            header(source, Row(children: [
                               if (direct)
                                 Tooltip(
                                     message: t('加入联合检索', 'Include in search'),
@@ -518,7 +541,7 @@ extension _Search on _ReferenceDeskState {
                                   ])),
                               if (source['bookmark'] case final _Row item)
                                 _bookmark(item),
-                            ]),
+                            ])),
                             Padding(
                                 padding:
                                     const EdgeInsets.only(left: 10, top: 4),
@@ -527,7 +550,7 @@ extension _Search on _ReferenceDeskState {
                                         WrapCrossAlignment.center,
                                     spacing: 10,
                                     children: [
-                                      if (direct || local)
+                                      if (direct || local || rruff)
                                         Text(_mode(source),
                                             style: TextStyle(
                                                 color: colors.primary,
@@ -537,7 +560,7 @@ extension _Search on _ReferenceDeskState {
                                             style: Theme.of(context)
                                                 .textTheme
                                                 .bodySmall),
-                                      if (direct || local)
+                                      if (direct || local || rruff)
                                         TextButton.icon(
                                             key: Key('ref-find-$id'),
                                             onPressed: () =>
@@ -547,9 +570,12 @@ extension _Search on _ReferenceDeskState {
                                                     ? Icons.folder_outlined
                                                     : Icons.search,
                                                 size: 16),
-                                            label: Text(local
+                                            label: Text(rruff
+                                                ? t('在线检索', 'Search online')
+                                                : local
                                                 ? t('查本机', 'Search local')
                                                 : t('单库检索', 'Search here'))),
+                                      if (!rruff)
                                       OutlinedButton.icon(
                                           key: Key('ref-site-$id'),
                                           onPressed: () => _reader(source,
@@ -557,8 +583,9 @@ extension _Search on _ReferenceDeskState {
                                           icon: const Icon(
                                               Icons.open_in_browser,
                                               size: 17),
-                                          label:
-                                              Text(t('内置网页', 'Open in app'))),
+                                          label:Text(_hasPortal(source) ?
+                                              t('官网与导出预览','Website & exports') :
+                                              t('内置网页', 'Open in app'))),
                                     ])),
                           ]))));
         });
@@ -804,13 +831,13 @@ extension _Search on _ReferenceDeskState {
         identical(_lookups[key], request) &&
         query == p.query;
     try {
-      final result = await _call('online', {
+      final result = await _withAccess('online', {
         'source': key,
         'query': query,
         'limit': 18,
         'confirm': true,
         if (refresh) 'refresh': true
-      });
+      },active);
       if (!active()) return;
       final rows = (result['items'] as List).cast<_Row>();
       final keys =
@@ -872,6 +899,10 @@ extension _Search on _ReferenceDeskState {
       if (key == 'nist' && term.isNotEmpty && !await _allow([key], term))
         return;
       if (!mounted) return;
+      if (_hasPortal(source)) {
+        await McpLocalOnly.during(()=>_portal(source,url,term));
+        return;
+      }
       await showReferenceReader(context,
           source: key,
           title: source['title'],

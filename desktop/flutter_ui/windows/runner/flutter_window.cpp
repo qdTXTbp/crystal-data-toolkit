@@ -1,4 +1,5 @@
 #include "flutter_window.h"
+#include "rruff_browser.h"
 #include "utils.h"
 
 #include <algorithm>
@@ -55,6 +56,12 @@ bool FlutterWindow::OnCreate() {
   }
   RegisterPlugins(flutter_controller_->engine());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  if (workspace_) {
+    rruff_ = RegisterRruffBrowser(flutter_controller_->engine()->messenger(),
+                                 flutter_controller_->view()->GetNativeWindow());
+    reference_access_ = RegisterRruffBrowser(flutter_controller_->engine()->messenger(),
+                                            flutter_controller_->view()->GetNativeWindow(),true);
+  }
   if (workspace_) DragAcceptFiles(GetHandle(), TRUE);
   using Value = flutter::EncodableValue;
   flutter::MethodChannel<Value> workspace(
@@ -115,6 +122,8 @@ bool FlutterWindow::OnCreate() {
 }
 
 void FlutterWindow::OnDestroy() {
+  rruff_.reset();
+  reference_access_.reset();
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'drag_guard.dart';
 
 /// Coordinates are logical pixels in the scene, independent of window and DPI.
 /// The viewport is transient. Only deliberate moves enter the saved template.
@@ -11,6 +12,7 @@ class WorkflowCanvas extends StatefulWidget {
       required this.parents,
       required this.positions,
       required this.onMove,
+      this.dragStart,
       required this.tile,
       required this.names,this.english=false,this.stale=const {},this.failed,this.extended=false});
   final bool english;
@@ -21,6 +23,7 @@ class WorkflowCanvas extends StatefulWidget {
   final Map<String, String> parents;
   final Map<String, List<int>> positions;
   final void Function(String, List<int>) onMove;
+  final Offset? Function(String op)? dragStart;
   final Widget Function(String) tile;
   final Map<String, String> names;
 
@@ -41,6 +44,7 @@ class _GripPan extends PanGestureRecognizer {
 }
 
 class _CanvasState extends State<WorkflowCanvas> {
+  final guard = DragGuard();
   final view = TransformationController();
   String? moving;
   Offset? start, pending;
@@ -48,6 +52,7 @@ class _CanvasState extends State<WorkflowCanvas> {
 
   @override
   void dispose() {
+    guard.end();
     view.dispose();
     super.dispose();
   }
@@ -99,14 +104,26 @@ class _CanvasState extends State<WorkflowCanvas> {
       ..setTranslationRaw(origin.dx, origin.dy, 0);
   }
 
+  void resetMove() {
+    moving = null;
+    pending = null;
+    start = null;
+  }
+
+  void dropOnCanvas(DragTargetDetails<String> d) {
+    final origin = widget.dragStart?.call(d.data), last = locations[d.data];
+    if (origin == null || last == null || moving != null) return;
+    final point = last + (d.offset - origin) / view.value.entry(0, 0);
+    pending = Offset(point.dx.clamp(0, 1200),
+        point.dy.clamp(0, widget.extended ? 5000 : 800));
+    commit(d.data);
+  }
+
   void commit(String op) {
+    guard.end();
     final here = pending;
-    setState(() {
-      moving = null;
-      pending = null;
-      start = null;
-    });
-    if (here == null) return;
+    setState(resetMove);
+    if (here == null || !widget.operations.contains(op)) return;
     final xy = [here.dx.round(), here.dy.round()];
     final next = Offset(xy[0].toDouble(), xy[1].toDouble());
     final all = locations;
@@ -140,6 +157,7 @@ class _CanvasState extends State<WorkflowCanvas> {
                   ..gestureSettings = settings
                   ..dragStartBehavior = DragStartBehavior.down
                   ..onStart = (d) {
+                    guard.begin(context, () => setState(resetMove));
                     setState(() {
                       moving = op;
                       start = d.globalPosition;
@@ -147,20 +165,15 @@ class _CanvasState extends State<WorkflowCanvas> {
                     });
                   }
                   ..onUpdate = (d) {
-                    if (moving != op) return;
+                    if (moving != op || !widget.operations.contains(op)) return;
                     final point = locations[op]! +
                         (d.globalPosition - start!) / view.value.entry(0, 0);
                     setState(() => pending = Offset(
                         point.dx.clamp(0, 1200), point.dy.clamp(0, widget.extended ? 5000 : 800)));
                   }
-                  ..onEnd = (_) { commit(op); }
+                  ..onEnd = (_) { if (moving == op) commit(op); }
                   ..onCancel = () {
-                    if (moving != op) return;
-                    setState(() {
-                      moving = null;
-                      pending = null;
-                      start = null;
-                    });
+                    if (moving == op) guard.cancel();
                   };
               },
             ),
@@ -218,6 +231,14 @@ class _CanvasState extends State<WorkflowCanvas> {
                                         colors.primary,
                                         colors.outlineVariant,widget.stale,widget.failed,colors.error),
                                     child: Stack(children: [
+                                      if (widget.dragStart != null)
+                                        Positioned.fill(child: DragTarget<String>(
+                                          onWillAcceptWithDetails: (d) =>
+                                              widget.dragStart!(d.data) != null,
+                                          onAcceptWithDetails: dropOnCanvas,
+                                          builder: (_, candidates, rejected) =>
+                                              const SizedBox.expand(),
+                                        )),
                                       for (final op in order)
                                         Positioned(
                                             key: ValueKey('workflow-node-$op'),

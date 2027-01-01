@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../theme.dart' show Dim;
+import 'drag_guard.dart';
 
 part 'crystal_overlay.dart';
 part 'crystal_depth.dart';
@@ -70,6 +71,8 @@ class StructGeometry {
   bool isImage(int i) => i >= atoms.length && i < pointCount;
   PeriodicSite imageAt(int i) => periodic[i-atoms.length];
   Atom3 pointAt(int i) => isImage(i) ? imageAt(i).atom : atoms[i];
+  String pointLabel(int i) =>
+      isImage(i) ? imageAt(i).label : '${atoms[i].element} #${i + 1}';
   final CrystalCell? cell;
   final String? viewId;
 
@@ -80,6 +83,28 @@ class StructGeometry {
   final List<MolPoly> polys;
 
   bool get isEmpty => atoms.isEmpty;
+
+  // The independent viewer receives triangle vertices, not neighbour IDs.
+  // Resolve the original 3D positions, including translated ligands. Several
+  // rows may legitimately occupy the same vertex. Never match screen pixels.
+  Set<int> polySites(int index) {
+    final poly = polys[index];
+    final vertices = {
+      for (final face in poly.faces)
+        for (final v in face) (v[0], v[1], v[2]),
+    };
+    final ids = <int>{if (poly.centre >= 0 && poly.centre < atoms.length) poly.centre};
+    for (var i = 0; i < pointCount; i++) {
+      final p = pointAt(i);
+      if (vertices.any((v) =>
+          (v.$1 - p.x).abs() < 1e-7 &&
+          (v.$2 - p.y).abs() < 1e-7 &&
+          (v.$3 - p.z).abs() < 1e-7)) {
+        ids.add(i);
+      }
+    }
+    return ids;
+  }
 
   static StructGeometry fromJson(Map<String, dynamic> j) {
     // The indices are shared by the inspector, edits and the measuring API.
@@ -203,6 +228,20 @@ class Camera3 {
   double panX, panY;
 
   static const double maxPitch = 1.5533; // 89°
+
+  VoidCallback checkpoint() {
+    final orientation = (yaw: yaw, pitch: pitch, roll: roll);
+    final view = (zoom: zoom, x: panX, y: panY, perspective: perspective);
+    return () {
+      yaw = orientation.yaw;
+      pitch = orientation.pitch;
+      roll = orientation.roll;
+      zoom = view.zoom;
+      panX = view.x;
+      panY = view.y;
+      perspective = view.perspective;
+    };
+  }
 
   void drag(double dx, double dy) {
     if (!dx.isFinite || !dy.isFinite) return;
@@ -349,8 +388,14 @@ class Projection3 {
                   oy - (rotated[1] - pivot[1]) * s);
   }
 
-  List<Projected> atoms(StructGeometry g, double radiusScale, {bool images = false}) {
-    final out = List<Projected>.generate(images ? g.pointCount : g.atoms.length, (i) {
+  List<Projected> atoms(StructGeometry g, double radiusScale, {bool images = false,
+      Iterable<int> measured = const []}) {
+    // Keep only explicitly measured periodic neighbours visible after a style
+    // change. Their stable indices must not be replaced by the source sites.
+    final keep = images || g.periodic.isEmpty ? const <int>[] :
+        measured.where(g.isImage).toSet().toList(growable: false);
+    final out = List<Projected>.generate(images ? g.pointCount : g.atoms.length + keep.length, (j) {
+      final i = images || j < g.atoms.length ? j : keep[j - g.atoms.length];
       final a = g.pointAt(i);
       final rotated = rotate([a.x, a.y, a.z]);
       final at = screen(rotated);
@@ -382,7 +427,8 @@ List<Projected> projectGeometry(
 /// 投影后的一个多面体三角面（供画家算法使用）
 class FaceProj {
   FaceProj(this.depth, this.pts, this.facesViewer, this.color,
-      [this.z = const [], this.edgeMask = 7]);
+      [this.z = const [], this.edgeMask = 7, this.polyIndex = -1]);
+  final int polyIndex;
   final int edgeMask;
   final List<double> z;
   late final Rect bounds = Rect.fromPoints(pts[0],pts[1]).expandToInclude(Rect.fromPoints(pts[1],pts[2]));
@@ -392,6 +438,19 @@ class FaceProj {
   // (Y points down). Projected winding also works for off-axis perspective.
   final bool facesViewer;
   final int color;
+
+  // Interpolate the same screen-space depths used by the clipping pass.
+  // A triangle's average depth alone is insufficient at a crossing.
+  double? depthAt(Offset point) {
+    if (!bounds.inflate(1e-6).contains(point) || z.length != 3) return null;
+    final a = pts[0], u = pts[1] - a, v = pts[2] - a, d = point - a;
+    final det = u.dx * v.dy - u.dy * v.dx;
+    if (det.abs() < 1e-6) return null;
+    final s = (d.dx * v.dy - d.dy * v.dx) / det;
+    final t = (u.dx * d.dy - u.dy * d.dx) / det;
+    if (s < -1e-8 || t < -1e-8 || s + t > 1 + 1e-8) return null;
+    return z[0] + (z[1] - z[0]) * s + (z[2] - z[0]) * t;
+  }
 }
 
 /// 把多面体的三角面投到屏幕（与 projectGeometry 用同一套相机数学）。
@@ -406,9 +465,13 @@ List<FaceProj> projectPolyFaces(
   if (g.isEmpty || g.polys.isEmpty) return const [];
   final frame =
       projection ?? Projection3(g, cam, width, height, padding: padding);
+  return _projectFaces(g, frame);
+}
+
+List<FaceProj> _projectFaces(StructGeometry g, Projection3 frame) {
   final rot = frame.rotate;
   final out = <FaceProj>[];
-  for (final poly in g.polys) {
+  for (final (polyIndex, poly) in g.polys.indexed) {
     for (final (index, f) in poly.faces.indexed) {
       final r0 = rot(f[0]), r1 = rot(f[1]), r2 = rot(f[2]);
       // A face parallel to the optical axis can still be visible off-axis.
@@ -423,6 +486,7 @@ List<FaceProj> projectPolyFaces(
         poly.color,
         [frame.pixelDepth(r0), frame.pixelDepth(r1), frame.pixelDepth(r2)],
         poly.edgeMasks.isEmpty ? 7 : poly.edgeMasks[index],
+        polyIndex,
       ));
     }
   }
@@ -476,9 +540,12 @@ class Struct3View extends StatefulWidget {
     this.showAxes = true,
     this.highlight,
     this.onPick,
+    this.onBond,
+    this.onPoly,
     this.onDrag,
     this.onWheel,
     this.onReset,
+    this.captureCamera,
     this.onPanEnd,
     this.style = StructStyle.ballStick,
   });
@@ -491,9 +558,11 @@ class Struct3View extends StatefulWidget {
   final bool showCell, showAxes;
   final Set<int>? highlight;
   final void Function(int index)? onPick;
+  final ValueChanged<int>? onBond, onPoly;
   final void Function(double dx, double dy)? onDrag;
   final void Function(double deltaY)? onWheel;
   final VoidCallback? onReset;
+  final VoidCallback Function()? captureCamera;
   final VoidCallback? onPanEnd;
   final StructStyle style;
 
@@ -504,6 +573,27 @@ class Struct3View extends StatefulWidget {
 class _Struct3ViewState extends State<Struct3View> {
   Offset? _lastEmpty;
   DateTime? _lastTime;
+  Object? _pressedFrame;
+  final _drag = DragGuard();
+  VoidCallback? _restore;
+
+  @override
+  void didUpdateWidget(Struct3View oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_drag.active && (widget.geometry.atoms != oldWidget.geometry.atoms ||
+        widget.style != oldWidget.style || widget.onDrag == null)) {
+      _drag.end();
+      _restore?.call();
+      _restore = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _drag.end();
+    _restore?.call();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -516,13 +606,32 @@ class _Struct3ViewState extends State<Struct3View> {
       final frame =
           Projection3(geometry, camera, w, h, radiusScale: style.radiusScale);
       final pts = frame.atoms(geometry, style.radiusScale,
-          images: style == StructStyle.polyhedra);
+          images: style == StructStyle.polyhedra, measured: widget.order);
       final size = Size(w, h);
       final inFrame = pts.any((p) => p.intersects(size));
       final english = Localizations.maybeLocaleOf(context)?.languageCode == 'en';
+      final pose = (geometry.atoms, geometry.bonds, geometry.polys, style, size,
+          camera.yaw, camera.pitch, camera.roll, camera.zoom, camera.panX,
+          camera.panY, camera.perspective);
+      final painter = _Struct3Painter(
+          geometry,
+          pts,
+          widget.selected.isEmpty ? const <int>{} : Set.unmodifiable(widget.selected),
+          widget.highlight?.isNotEmpty == true ? Set.unmodifiable(widget.highlight!) : const <int>{},
+          style,
+          Camera3(yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll,zoom:camera.zoom,panX:camera.panX,panY:camera.panY,perspective:camera.perspective),
+          frame,
+          widget.showCell,
+          widget.showAxes,
+          widget.letteredPicks,
+          widget.order.isEmpty ? const <int>[] : List.unmodifiable(widget.order));
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapUp: (d) {
+          // A wheel event or a scene replacement between press and release
+          // must not select whatever moved underneath the pointer.
+          if (_pressedFrame != pose) return;
+          _pressedFrame = null;
           final hit = inFrame
               ? pickProjected(pts, d.localPosition.dx, d.localPosition.dy, viewport: size)
               : null;
@@ -532,6 +641,11 @@ class _Struct3ViewState extends State<Struct3View> {
             _lastEmpty = null;
             widget.onPick?.call(hit);
           } else {
+            if (inFrame && painter.pickObject(d.localPosition, size,
+                widget.onBond, widget.onPoly)) {
+              _lastEmpty = null;
+              return;
+            }
             final now = DateTime.now();
             if (_lastEmpty != null &&
                 (_lastEmpty! - d.localPosition).distance < 14 &&
@@ -544,15 +658,41 @@ class _Struct3ViewState extends State<Struct3View> {
             }
           }
         },
-        onPanUpdate: (d) {
+        dragStartBehavior: DragStartBehavior.down,
+        onPanStart: (_) {
+          if (widget.onDrag == null || _pressedFrame != pose) return;
+          _pressedFrame = null;
           _lastEmpty = null;
+          _restore = widget.captureCamera?.call() ?? camera.checkpoint();
+          _drag.begin(context, () {
+            _restore?.call();
+            _restore = null;
+            if (mounted) setState(() {});
+          });
+        },
+        onPanUpdate: (d) {
+          if (!_drag.active) return;
           widget.onDrag?.call(d.delta.dx, d.delta.dy);
         },
-        onPanEnd: (_) => widget.onPanEnd?.call(),
+        onPanCancel: _drag.cancel,
+        onPanEnd: (_) {
+          if (!_drag.active) return;
+          _drag.end();
+          _restore = null;
+          widget.onPanEnd?.call();
+        },
         child: Listener(
+          behavior: HitTestBehavior.opaque,
+          onPointerDown: (e) => _pressedFrame = e.buttons == kPrimaryButton ? pose : null,
+          onPointerCancel: (_) {
+            _pressedFrame = null;
+            _drag.cancel();
+          },
           onPointerSignal: (e) {
-            if (e is PointerScrollEvent && e.scrollDelta.dy != 0 && widget.onWheel != null) {
+            if (!_drag.active && e is PointerScrollEvent && e.scrollDelta.dy != 0 && widget.onWheel != null) {
               GestureBinding.instance.pointerSignalResolver.register(e, (_) {
+                _pressedFrame = null;
+                _lastEmpty = null;
                 if (mounted) widget.onWheel?.call(e.scrollDelta.dy);
               });
             }
@@ -563,18 +703,7 @@ class _Struct3ViewState extends State<Struct3View> {
             size: Size(w, h),
             // The unchanged structure may sit behind a rotating dialog.
             isComplex: geometry.atoms.length >= 128,
-            painter: _Struct3Painter(
-                geometry,
-                pts,
-                widget.selected.isEmpty ? const <int>{} : Set.unmodifiable(widget.selected),
-                widget.highlight?.isNotEmpty == true ? Set.unmodifiable(widget.highlight!) : const <int>{},
-                style,
-                Camera3(yaw:camera.yaw,pitch:camera.pitch,roll:camera.roll,zoom:camera.zoom,panX:camera.panX,panY:camera.panY,perspective:camera.perspective),
-                frame,
-                widget.showCell,
-                widget.showAxes,
-                widget.letteredPicks,
-                widget.order.isEmpty ? const <int>[] : List.unmodifiable(widget.order)),
+            painter: painter,
           ),
           if (!inFrame)
             Center(
@@ -610,6 +739,37 @@ class _Struct3Painter extends CustomPainter {
   final Set<int> selected;
   final Set<int> highlight;
   final StructStyle style;
+  late final faces = style == StructStyle.polyhedra && g.polys.isNotEmpty && !g.isEmpty
+      ? _projectFaces(g, frame) : const <FaceProj>[];
+
+  bool pickObject(Offset at, Size size, ValueChanged<int>? onBond,
+      ValueChanged<int>? onPoly) {
+    if (!(Offset.zero & size).contains(at)) return false;
+    if (onBond != null && style.drawBonds && g.bonds.isNotEmpty) {
+      final depth = _CrystalDepth(pts, frame.scale, size, g.pointCount);
+      final index = depth.pickBond(g.bonds, at);
+      if (index != null) {
+        onBond(index);
+        return true;
+      }
+    }
+    if (onPoly != null && faces.isNotEmpty) {
+      var nearest = double.negativeInfinity;
+      int? index;
+      for (final face in faces) {
+        final z = face.depthAt(at);
+        if (z != null && z >= nearest) {
+          nearest = z;
+          index = face.polyIndex;
+        }
+      }
+      if (index != null) {
+        onPoly(index);
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -619,7 +779,8 @@ class _Struct3Painter extends CustomPainter {
       ..color = const Color(0x33000000)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0;
-    final depth = _CrystalDepth(pts, frame.scale, size);
+    final depth = _CrystalDepth(pts, frame.scale, size, g.pointCount);
+    final gradients = pts.length < 500 && style != StructStyle.polyhedra;
     for (final p in pts) {
       if (!p.intersects(size)) continue;
       final visibility = depth.clipSphere(canvas, p);
@@ -628,7 +789,7 @@ class _Struct3Painter extends CustomPainter {
       // Keep small centre markers in polyhedra too, so every hit is visible.
       final c = Offset(p.x, p.y);
       final base = Color(atom.color);
-      if (p.r >= 5 && pts.length < 500 && style != StructStyle.polyhedra) {
+      if (p.r >= 5 && gradients) {
         fill.shader = RadialGradient(
             center: const Alignment(-0.32, -0.4),
             radius: .72,
@@ -643,7 +804,7 @@ class _Struct3Painter extends CustomPainter {
               1
             ]).createShader(Rect.fromCircle(center: c, radius: p.r));
       } else {
-        fill.shader = null;
+        if (gradients) fill.shader = null;
         fill.color = base;
       }
       canvas.drawCircle(c, p.r, fill);
@@ -670,9 +831,6 @@ class _Struct3Painter extends CustomPainter {
     if (style.drawBonds && g.bonds.isNotEmpty) {
       depth.bonds(canvas, g.bonds);
     }
-    final faces = style == StructStyle.polyhedra
-        ? projectPolyFaces(g, cam, size.width, size.height, projection: frame)
-        : const <FaceProj>[];
     if (cell != null && showCell && faces.isNotEmpty) {
       _drawCell(canvas, frame, cell, showAxes, depth, faces, behind: true);
     }

@@ -1,6 +1,13 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import 'analysis_plot.dart';
+import 'large_spectrum.dart' show spectrumWindowPath;
+import 'plot_band.dart';
+import 'spectrum_document.dart' show SpectrumDocument, spectrumRows;
+import 'spectrum_task.dart';
+
+part 'gsas_intervals.dart';
 
 const gsasPath = '/api/desktop/crystallography/gsas';
 const gsasProfile = 'gsas_profile';
@@ -485,6 +492,21 @@ class _GsasExchangeState extends State<GsasExchangeDialog> {
                                   decoration: InputDecoration(
                                       isDense: true,
                                       labelText: '排除闭区间 · 2θ (°)（选填）',
+                                      suffixIcon: IconButton(
+                                        tooltip:'图上选择排除区',
+                                        icon:const Icon(Icons.select_all),
+                                        onPressed:busy?null:() async {
+                                          final target=(channel,table,reflections,reading);
+                                          final value=await chooseGsasIntervals(context,widget.api,
+                                              widget.project,widget.asset,channel,exclusions.text);
+                                          if(!mounted || busy || value==null || value==exclusions.text ||
+                                              target!=(channel,table,reflections,reading)) return;
+                                          edit((){
+                                            exclusions.text=value;
+                                            ranges=parseGsasExcludedRanges(value);
+                                            rangeError=null;
+                                          });
+                                        }),
                                       hintText: '30,32\n74,76',
                                       errorText: rangeError,
                                       errorMaxLines: 3),

@@ -199,6 +199,7 @@ class StudioHub extends ChangeNotifier {
       {String? area, String? group, String query = ''}) async {
     final ctx = context();
     final input = current();
+    final stamp = input.targetStamp;
     final result = await showDialog<String>(
         context: ctx,
         routeSettings: RouteSettings(
@@ -212,10 +213,7 @@ class StudioHub extends ChangeNotifier {
             source: input));
     if (!ctx.mounted || result == null) return;
     final updated = current();
-    if (input.asset?['id'] != updated.asset?['id'] ||
-        input.asset?['sha256'] != updated.asset?['sha256'] ||
-        input.result?['id'] != updated.result?['id'] ||
-        input.quick != updated.quick) {
+    if (stamp != updated.targetStamp) {
       report(tr(
           '当前来源已改变，请重新选择命令。', 'The source changed. Choose the command again.'));
       return;
@@ -388,9 +386,10 @@ class _DirectoryState extends State<CommandDirectory> {
         return item.group == 'preferences' ? 0 : 1;
       }
       final disabled = item.disabled(widget.source, english: h.en) != null;
-      // Title relevance must outweigh both availability and personalization.
+      // Exact names and stable IDs remain reachable for help. For a broader
+      // search prefer an action the visible document can perform right now.
       return (q.isNotEmpty && item.titleMatches(q) ? -200 : 0) +
-          (disabled ? 100 : 0) +
+          (disabled ? (q.isEmpty ? 100 : 300) : 0) +
           (h.pinned.contains(item.id) ? -20 : 0) +
           (h.favorites.contains(item.id) ? -10 : 0) +
           (h.pinnedGroups.contains(item.group) ? -5 : 0) +

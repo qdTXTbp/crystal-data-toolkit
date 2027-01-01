@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart' show Dim;
 import 'spectrum_document.dart';
 import 'scientific_labels.dart';
+import 'drag_guard.dart';
 
 /// Lines are grouped by physical unit. Differences, residuals and transformed
 /// ordinates get separate panels, always sharing the measured abscissa.
@@ -16,7 +17,8 @@ class PlotLine {
 }
 
 List<PlotLine> plotLines(SpectrumDocument doc, bool english, ColorScheme c) {
-  final main = doc.displayed!;
+  final previous = doc.lastPlot;
+  final main = previous ?? doc.displayed!;
   String t(String zh, String en) => english ? en : zh;
   final original = doc.input;
   final colors = c.brightness == Brightness.dark
@@ -75,8 +77,8 @@ List<PlotLine> plotLines(SpectrumDocument doc, bool english, ColorScheme c) {
     result.add(PlotLine(
         trace,
         trace.role == 'component' ? 'component$count' : trace.role,
-        label,
-        color,
+        previous == null ? label : t('上次预览 · $label','Previous · $label'),
+        previous == null ? color : color.withValues(alpha: .58),
         lane));
   }
   return result;
@@ -102,10 +104,11 @@ class _Lane {
     for (final line in lines) {
       final trace = line.data;
       final (start, end) = spectrumRows(trace.x, axis.lo, axis.hi);
-      for (int i = start; i < end; i++) {
-        final y = trace.y[i].toDouble();
-        a = a == null ? y : math.min(a, y);
-        b = b == null ? y : math.max(b, y);
+      if (start < end) {
+        final (low, high) = trace.extrema(start, end);
+        final minY = trace.y[low].toDouble(), maxY = trace.y[high].toDouble();
+        a = a == null ? minY : math.min(a, minY);
+        b = b == null ? maxY : math.max(b, maxY);
       }
     }
     lo = a ?? 0.0;
@@ -189,11 +192,52 @@ class SpectrumCanvas extends StatefulWidget {
 class _SpectrumCanvasState extends State<SpectrumCanvas> {
   SpectrumDocument get doc => widget.doc;
   Offset? start, drag, hover;
+  final guard = DragGuard();
+  Offset? _tapped;
+  Duration? _tapTime;
+  Duration _downTime = Duration.zero;
+  Object? _owner;
+  Object get _target => (doc, doc.mode, doc.editVersion, doc.input, doc.operation,
+      doc.options, doc.range, doc.frozen, doc.controlsLocked);
+  void _clearGesture() {
+    guard.end();
+    start = drag = null;
+    handle = null;
+    _owner = null;
+  }
+
+  void _abort() {
+    if (!mounted || start == null) return;
+    final pan = _owner == _target && doc.mode == 'pan';
+    setState(_clearGesture);
+    if (pan) {
+      doc.zoom = before == doc.full ? null : before;
+      doc.update();
+    }
+  }
+
+  @override
+  void didUpdateWidget(SpectrumCanvas oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.doc != doc) {
+      _tapped = hover = null;
+      _clearGesture();
+    } else if (start != null && _owner != _target) {
+      _clearGesture();
+    }
+  }
+
+  @override
+  void dispose() {
+    guard.end();
+    super.dispose();
+  }
   int? handle;
   AxisRange? before;
   bool get editing =>
       !doc.frozen &&
-      !doc.running &&
+      !doc.controlsLocked &&
+      doc.recovery == null &&
       (doc.mode == 'anchors' || doc.mode == 'initial');
   String get option => doc.mode == 'anchors' ? 'anchors' : 'initial_peaks';
   List get points => doc.options[option] ?? [];
@@ -312,6 +356,16 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
 
   _Grid? cached;
   Object? identity;
+  List<PlotLine> _previousLines = const [];
+  bool _sameLines(List<PlotLine> lines) {
+    if (_previousLines.length != lines.length) return false;
+    for (int i=0; i<lines.length; i++) {
+      final a = _previousLines[i], b = lines[i];
+      if (a.data != b.data || a.id != b.id || a.lane != b.lane ||
+          a.label != b.label || a.color != b.color) return false;
+    }
+    return true;
+  }
   @override
   Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
         final colors = Theme.of(context).colorScheme;
@@ -321,8 +375,9 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
         final peaks = rows.isNotEmpty &&
             (rows.first['center'] is num || rows.first['x'] is num) ? rows.length : 0;
         final stamp =
-            (box.biggest, doc.zoom ?? doc.full, widget.lines, reverse, peaks);
-        if (identity != stamp) {
+            (box.biggest, doc.zoom ?? doc.full, reverse, peaks);
+        if (identity != stamp || !_sameLines(widget.lines)) {
+          _previousLines = List.unmodifiable(widget.lines);
           identity = stamp;
           cached =
               _Grid(box.biggest, doc.zoom ?? doc.full, widget.lines, reverse, peaks);
@@ -342,8 +397,9 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
                   if (mounted) setState(() => hover = null);
                 },
                 child: Listener(
+                    onPointerDown: (e) => _downTime = e.timeStamp,
                     onPointerSignal: (event) {
-                      if (event is PointerScrollEvent &&
+                      if (start == null && event is PointerScrollEvent &&
                           axis.viewport.contains(event.localPosition)) {
                         GestureBinding.instance.pointerSignalResolver
                             .register(event, (e) {
@@ -358,6 +414,10 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
                       key: const Key('studio-spectrum-canvas'),
                       behavior: HitTestBehavior.opaque,
                       onSecondaryTapUp: (e) {
+                        if (guard.active) {
+                          guard.cancel();
+                          return;
+                        }
                         handle = _hit(e.localPosition, grid);
                         if (handle != null && editing) {
                           _addOrMove(e.localPosition, grid, remove: true);
@@ -368,19 +428,40 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
                       },
                       onTapUp: (e) {
                         if (!axis.viewport.contains(e.localPosition)) return;
+                        // Recognise a double-click without delaying single
+                        // selections or swallowing two consecutive peak edits.
+                        final now = _downTime;
+                        if (!editing && doc.zoom != null && _tapped != null && _tapTime != null &&
+                            now - _tapTime! <= kDoubleTapTimeout &&
+                            (e.globalPosition - _tapped!).distance <= 7) {
+                          _tapped = null;
+                          doc.zoom = null;
+                          doc.update();
+                          return;
+                        }
+                        _tapped = editing ? null : e.globalPosition;
+                        _tapTime = now;
                         if (editing) {
                           handle = _hit(e.localPosition, grid);
                           _addOrMove(e.localPosition, grid);
                           handle = null;
                         } else {
                           doc.tableTab = 'input';
+                          // Opening a hidden table immediately would shift the
+                          // plot under the second click. A zoomed view keeps
+                          // its layout and still updates the active row.
                           doc.focusRow(doc.input
-                              .nearest(axis.value(e.localPosition.dx)));
+                              .nearest(axis.value(e.localPosition.dx)),
+                              showTable: doc.zoom == null || doc.tableOpen);
                         }
                       },
                       onPanStart: (e) {
                         if (!axis.viewport.contains(e.localPosition)) return;
+                        if ((doc.mode == 'initial' || doc.mode == 'anchors') && !editing) return;
+                        guard.begin(context, _abort);
                         setState(() {
+                          _tapped = null;
+                          _owner = _target;
                           start = drag = e.localPosition;
                           before = doc.zoom ?? doc.full;
                           handle = _hit(start!, grid);
@@ -399,12 +480,14 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
                           setState(() => drag = e.localPosition);
                         }
                       },
-                      onPanCancel: () => setState(() {
-                        start = drag = null;
-                        handle = null;
-                      }),
+                      onPanCancel: guard.cancel,
                       onPanEnd: (_) {
-                        if (start == null || drag == null) return;
+                        if (!guard.active || start == null || drag == null) return;
+                        if (_owner != _target) {
+                          guard.cancel();
+                          return;
+                        }
+                        guard.end();
                         if (editing) {
                           _addOrMove(drag!, grid);
                         } else if (doc.mode != 'pan' &&
@@ -417,10 +500,7 @@ class _SpectrumCanvasState extends State<SpectrumCanvas> {
                             doc.setRange(a, b);
                           }
                         }
-                        setState(() {
-                          start = drag = null;
-                          handle = null;
-                        });
+                        if (mounted) setState(_clearGesture);
                       },
                       child: RepaintBoundary(
                           child: CustomPaint(
@@ -476,14 +556,24 @@ class _PlotPainter extends CustomPainter {
       for (int i = offset; i < end; i++) point(i);
     } else {
       for (int i = offset; i < end;) {
-        int l = i, h = i;
         final pixel = axis.map(t.x[i]).floor();
-        int next = i + 1;
-        while (next < end && axis.map(t.x[next]).floor() == pixel) {
-          if (t.y[next] < t.y[l]) l = next;
-          if (t.y[next] > t.y[h]) h = next;
-          next++;
+        // Coordinates are monotonic, including descending FTIR display.
+        // Find the exact half-open pixel interval without scanning every X.
+        int step = 1;
+        while (i + step < end && axis.map(t.x[i+step]).floor() == pixel) {
+          step *= 2;
         }
+        int next = i + (step ~/ 2) + 1;
+        int right = math.min(end, i + step);
+        while (next < right) {
+          final mid = (next + right) ~/ 2;
+          if (axis.map(t.x[mid]).floor() == pixel) {
+            next = mid + 1;
+          } else {
+            right = mid;
+          }
+        }
+        final (l,h) = t.extrema(i, next);
         point(i);
         if (l < h) {
           point(l);

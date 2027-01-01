@@ -38,7 +38,11 @@ def catalog():
         raise ValueError("Missing scientific routes")
     methods = {op: dict(title=m.label, hint=m.hint, input=m.kind, papers=m.papers, fields=m.fields)
                for op, m in research.METHODS.items()}
-    return dict(version="5.2.3", commands={**top, **steps}, methods=methods, routes=routes)
+    # The command IDs remain pinned to the reviewed 5.2.3 catalog. The
+    # protocol greeting must identify the actual engine that handles the call.
+    manifest = (ROOT / "flutter_ui/pubspec.yaml").read_text("utf-8")
+    [release] = re.findall(r'^version: (\d+\.\d+\.\d+)(?:\+\d+)?$', manifest, re.M)
+    return dict(version=release, commands={**top, **steps}, methods=methods, routes=routes)
 
 
 def frozen():

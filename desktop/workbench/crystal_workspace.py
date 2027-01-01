@@ -257,6 +257,18 @@ def _report(structure, atoms, clipped=False):
 
 
 
+def preview_issues(structure):
+    """Use all independent rows, including species hidden by display merging."""
+    atoms = []
+    for row in sl.expand(structure, merge_disorder=False):
+        # The display engine uses 1 as a drawing fallback. The input token
+        # alone establishes whether an occupancy is known and in bounds.
+        occupancy = sl._num(row["source_values"][3])
+        atoms.append(dict(element=row["element"], frac=[row[k] for k in ("fx", "fy", "fz")],
+                          occupancy=occupancy if occupancy is not None and math.isfinite(occupancy) else None))
+    return _report(structure, atoms)["issues"]
+
+
 def _scene(structure, params, data, points, view_id):
     cell, matrix = lattice.basis(structure["cell"])
     atoms = []

@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 
 import '../api.dart';
+import 'drag_guard.dart';
 import 'sheet_transfer.dart';
 import 'sheet_frame.dart';
 import 'sheet_offset.dart';
@@ -89,6 +90,7 @@ class SheetPlot extends StatefulWidget {
       this.selectedColumn,
       this.selectRows,
       this.highlight,
+      this.rowPositions,
       this.rowBounds,
       this.onFrame,
       this.pickColumn,
@@ -109,6 +111,8 @@ class SheetPlot extends StatefulWidget {
   final int? selectedColumn;
   final ValueChanged<Set<int>>? selectRows;
   final Set<int>? highlight;
+  /// Original row ID -> display index. A filtered row has index -1.
+  final List<int>? rowPositions;
   final (int,int)? rowBounds;
   // Comparison mode owns both viewports. Gesture values are in axis space.
   final void Function(Rect frame, bool reset)? onFrame;
@@ -199,6 +203,19 @@ class _SheetPlotState extends State<SheetPlot> {
   String message = '';
   bool dragMode = false;
   _MarkDrag? moving;
+  final _guard = DragGuard();
+  Rect? _beforePan;
+  void _resetDrag() {
+    if (_beforePan != null) view = _beforePan;
+    _beforePan = null;
+    start = drag = null;
+    moving = null;
+  }
+  @override
+  void dispose() {
+    _guard.end();
+    super.dispose();
+  }
   String markHint = '';
   List? movedList;
   @override
@@ -210,6 +227,14 @@ class _SheetPlotState extends State<SheetPlot> {
   @override
   void didUpdateWidget(SheetPlot old) {
     super.didUpdateWidget(old);
+    if (_guard.active &&
+        (old.rows != widget.rows || old.columns != widget.columns ||
+         old.header != widget.header || old.rowPositions != widget.rowPositions ||
+         (old.selectRows == null) != (widget.selectRows == null) ||
+         old.selected != widget.selected || old.selectedColumn != widget.selectedColumn)) {
+      _guard.end();
+      _resetDrag();
+    }
     if (old.rows != widget.rows ||
         old.columns != widget.columns ||
         old.header != widget.header) {
@@ -524,7 +549,9 @@ class _SheetPlotState extends State<SheetPlot> {
                 '${frameNames[entry.key]} ${entry.value.map((v) => double.parse(v.toStringAsPrecision(7))).join(" – ")}')
             .join(' · ');
     final help = widget.selectRows!=null
-        ? '拖动框选图点，表格同步定位原始行。未命中及缺失值不会加入选区。'
+        ? widget.rowPositions == null
+            ? '拖动框选图点，表格同步定位原始行。未命中及缺失值不会加入选区。'
+            : '曲线按原始行绘制，框选仅包含当前可见行。Esc 取消。'
         : dragMode
         ? moving?.description ??
             (markHint.isEmpty
@@ -598,7 +625,8 @@ class _SheetPlotState extends State<SheetPlot> {
         final chart = _Chart(area, view!, traces, Theme.of(context).colorScheme,
             selected, xAxis, yAxis, rightValue, moving?.preview ?? marks,
             selectedLeft: trace != null && marks.left.contains(trace.column),
-            highlight:widget.highlight,rowBounds:widget.rowBounds);
+            highlight:widget.highlight,rowBounds:widget.rowBounds,
+            rowPositions:widget.rowPositions);
         final cross = cursor ?? chart.selectionCursor;
         void update(Rect next, {bool reset = false}) {
           if (widget.onFrame != null) {
@@ -623,12 +651,10 @@ class _SheetPlotState extends State<SheetPlot> {
             child: Listener(
                 // An accepted pan can end with onPanEnd even on pointer cancel.
                 // Discard its candidate before the recognizer finishes.
-                onPointerCancel: (_) {
-                  if (moving != null) setState(() => moving = null);
-                },
+                onPointerCancel: (_) => _guard.cancel(),
                 onPointerSignal: (event) {
                   if (event is PointerScrollEvent &&
-                      moving == null &&
+                      !_guard.active &&
                       area.contains(event.localPosition)) {
                     GestureBinding.instance.pointerSignalResolver
                         .register(event, (_) {
@@ -642,9 +668,7 @@ class _SheetPlotState extends State<SheetPlot> {
                 },
                 child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    dragStartBehavior: dragMode
-                        ? DragStartBehavior.down
-                        : DragStartBehavior.start,
+                    dragStartBehavior: DragStartBehavior.down,
                     onSecondaryTapUp: widget.editMark == null
                         ? null
                         : (d) {
@@ -715,14 +739,20 @@ class _SheetPlotState extends State<SheetPlot> {
                       }
                     },
                     onPanStart: (d) {
+                      _guard.begin(context, () {
+                        if (mounted) setState(_resetDrag);
+                      });
                       if (widget.selectRows!=null||HardwareKeyboard.instance.isShiftPressed) {
                         start = d.localPosition;
                       } else if (dragMode) {
                         moving = _MarkDrag.hit(chart, d.localPosition);
                         markHint = moving == null ? '未选中标注。请从标注上开始拖动。' : '';
+                      } else {
+                        _beforePan = view;
                       }
                     },
                     onPanUpdate: (d) => setState(() {
+                          if (!_guard.active) return;
                           cursor = d.localPosition;
                           if (start != null) {
                             drag = d.localPosition;
@@ -732,16 +762,21 @@ class _SheetPlotState extends State<SheetPlot> {
                                 widget.columns
                                     .firstWhere((c) => c['role'] == 'X'));
                           } else {
-                            update(view!.shift(Offset(
+                            view = view!.shift(Offset(
                                 -d.delta.dx * view!.width / area.width,
-                                d.delta.dy * view!.height / area.height)));
+                                d.delta.dy * view!.height / area.height));
                           }
                         }),
-                    onPanCancel: () => setState(() {
-                          start = drag = null;
-                          moving = null;
-                        }),
+                    onPanCancel: _guard.cancel,
                     onPanEnd: (_) {
+                      if (!_guard.active) return;
+                      _guard.end();
+                      if (_beforePan != null) {
+                        final nextView = view!;
+                        if (widget.onFrame != null) view = _beforePan;
+                        _beforePan = null;
+                        update(nextView);
+                      }
                       final next = moving?.preview?.items;
                       setState(() {
                         if (start != null && drag != null) {
@@ -750,10 +785,12 @@ class _SheetPlotState extends State<SheetPlot> {
                             final box=Rect.fromPoints(start!,drag!).intersect(target.area);
                             final result=<int>{};
                             final inner=chart.inset;
+                            final hitArea=box.inflate(.0001);
                             for(final line in target.traces){
                               for(final p in line.points.entries){
+                                if ((widget.rowPositions?[p.key] ?? p.key) < 0) continue;
                                 final pt=target.pixel(p.value);
-                                if(!box.isEmpty && box.inflate(.0001).contains(pt) && !target.blank(pt) &&
+                                if(!box.isEmpty && hitArea.contains(pt) && !target.blank(pt) &&
                                     (target.zoomed || inner?.area.contains(pt)!=true)){
                                   result.add(p.key);
                                 }
@@ -792,7 +829,9 @@ class _SheetPlotState extends State<SheetPlot> {
 class _Chart extends CustomPainter {
   _Chart(this.area, this.view, this.traces, this.colors, this.selected,
       this.xAxis, this.yAxis, this.rightValue, this.marks,
-      {this.zoomed = false, this.selectedLeft = false,this.highlight,this.rowBounds});
+      {this.zoomed = false, this.selectedLeft = false,this.highlight,this.rowBounds,
+       this.rowPositions});
+  final List<int>? rowPositions;
   final Set<int>? highlight;
   final (int,int)? rowBounds;
   final bool selectedLeft;
@@ -830,7 +869,7 @@ class _Chart extends CustomPainter {
         yAxis,
         null,
         marks,
-        zoomed: true,highlight:highlight,rowBounds:rowBounds);
+        zoomed: true,highlight:highlight,rowBounds:rowBounds,rowPositions:rowPositions);
   }
 
   int? hitCurve(Offset p) {
@@ -981,8 +1020,9 @@ class _Chart extends CustomPainter {
         ..strokeWidth = .9;
       for (final entry in trace.points.entries) {
         final p = pixel(entry.value);
+        final row = rowPositions?[entry.key] ?? entry.key;
         if((highlight?.contains(entry.key)==true||
-            hi!=null&&entry.key>=hi.$1&&entry.key<=hi.$2) && area.contains(p)){
+            hi!=null&&row>=hi.$1&&row<=hi.$2) && area.contains(p)){
           // Compress only the translucent paint. The chosen row indices
           // always come from the full, unsampled traces.
           final bin=(p.dx/3).floor()*1000000+(p.dy/3).floor();
@@ -1162,6 +1202,7 @@ class _Chart extends CustomPainter {
       old.area != area ||
       old.selected != selected ||
       old.highlight!=highlight || old.rowBounds!=rowBounds ||
+      old.rowPositions != rowPositions ||
       old.selectedLeft != selectedLeft ||
       old.colors != colors;
 }

@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 
 import '../api.dart';
-import 'gsas_exchange.dart' show parseGsasExcludedRanges, isGsasStdPath;
+import 'gsas_exchange.dart' show parseGsasExcludedRanges, isGsasStdPath, chooseGsasIntervals;
 import 'professional_components.dart';
 
 const _route = '/api/desktop/crystallography/gsas/run';
@@ -433,7 +433,22 @@ class _GsasRefinementDialogState extends State<GsasRefinementDialog> {
             setState(() => confirmed = false);
           }
         },
-        decoration: InputDecoration(isDense: true, labelText: label),
+        decoration: InputDecoration(isDense: true, labelText: label,
+          suffixIcon:key!='ranges'?null:IconButton(
+            tooltip:t('图上选择排除区','Select exclusions on plot'),
+            icon:const Icon(Icons.select_all),
+            onPressed:busy || running ? null : ()async{
+              final owner=(channel,generation,revision,widget.asset['sha256']);
+              final value=await chooseGsasIntervals(context,widget.api,widget.project,
+                  widget.asset,channel,values[key]??'',english:widget.english);
+              if(!mounted || busy || running || value==null || value==values[key] ||
+                  owner!=(channel,generation,revision,widget.asset['sha256']))return;
+              setState((){
+                values[key]=value;
+                revision++;
+                confirmed=false;
+              });
+            })),
       );
 
   Widget _group(String label, List<Widget> children) => Padding(

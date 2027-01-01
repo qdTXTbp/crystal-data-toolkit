@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/theme.dart';
+import 'package:crystal_ui/ui/crystal_atom_table.dart';
 import 'package:crystal_ui/ui/crystal_studio_session.dart';
 import 'package:crystal_ui/ui/crystal_studio_view.dart';
 import 'package:crystal_ui/ui/crystal_sync.dart';
@@ -284,6 +285,159 @@ Future<void> _canvasPick(WidgetTester t, CrystalDocument d, int index) async {
 }
 
 void main() {
+  testWidgets('5.3 canvas, object list and results locate the same table rows',
+      (t) async {
+    final api = _Api();
+    final sessions = CrystalStudioSessions(api, () => null);
+    addTearDown(api.close);
+    addTearDown(sessions.dispose);
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final d = sessions.obtain('p', _asset(), null);
+    await _mount(t, d, const Size(1410, 740));
+    final canvas = find.byType(Struct3View);
+    Offset point(int i) {
+      final bounds = t.getRect(canvas);
+      final frame = Projection3(d.visible, d.displayCamera,
+          bounds.width, bounds.height, radiusScale: d.style.radiusScale);
+      final a = d.visible.pointAt(i);
+      return bounds.topLeft + frame.screen(frame.rotate([a.x, a.y, a.z]));
+    }
+
+    await _tap(t, 'crystal-axis-2');
+    await t.tapAt((point(0) + point(1)) / 2);
+    await t.pumpAndSettle();
+    expect(d.objectKind, 'bond');
+    expect(d.objectIndex, 0);
+    expect(d.highlighted, {0, 1});
+    expect(find.byKey(const Key('crystal-bond-0')).hitTestable(), findsOneWidget);
+    await _tap(t, 'crystal-mode-atoms');
+    expect(t.widget<CrystalAtomTable>(find.byType(CrystalAtomTable)).highlighted,
+        {0, 1});
+    await _tap(t, 'crystal-mode-space');
+    d.chooseStyle(StructStyle.polyhedra);
+    await t.pumpAndSettle();
+    await t.tapAt((point(1) + point(2) + point(3)) / 3);
+    await t.pumpAndSettle();
+    expect(d.objectKind, 'poly');
+    expect(d.highlighted, {0, 1, 2, 3});
+    expect(find.byKey(const Key('crystal-poly-0')).hitTestable(), findsOneWidget);
+    expect(d.dirty, isFalse);
+    expect(d.picks, isEmpty);
+    await _tap(t, 'crystal-tool-distance');
+    await _canvasPick(t, d, 0);
+    await _canvasPick(t, d, 1);
+    final reads = api.calls.length;
+    await _tap(t, 'crystal-locate-measurement');
+    expect(d.mode, 'atoms');
+    expect(d.highlighted, {1});
+    await _tap(t, 'crystal-locate-site-0');
+    expect(d.highlighted, {0});
+    expect(d.picks, [0, 1]);
+    expect(d.metrics['A–B (Å)'], 2);
+    expect(api.calls, hasLength(reads));
+    await _tap(t, 'crystal-mode-projection');
+    expect(t.widget<Struct3View>(canvas).order, [0, 1]);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('5.3 long supercell follows the original site number in both lists',
+      (t) async {
+    final api = _Api();
+    final sessions = CrystalStudioSessions(api, () => null);
+    addTearDown(api.close);
+    addTearDown(sessions.dispose);
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final d = sessions.obtain('p', _asset(), null);
+    await _mount(t, d, const Size(1410, 740));
+    await d.apply({..._options, 'reps': [20, 1, 1]}, nextMode: 'space');
+    d.pick(79);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('crystal-site-79')).hitTestable(), findsOneWidget);
+    expect(d.imageLabel(79), 'O3 #80 [19 0 0]');
+    await _tap(t, 'crystal-mode-atoms');
+    expect(find.byKey(const Key('crystal-row-79')).hitTestable(), findsOneWidget);
+    await _tap(t, 'crystal-row-77');
+    await _tap(t, 'crystal-mode-space');
+    expect(find.byKey(const Key('crystal-site-77')).hitTestable(), findsOneWidget);
+    expect(t.widget<Struct3View>(find.byType(Struct3View)).selected, {77});
+    await _tap(t, 'crystal-category-poly');
+    d.drag(3, -1, 450, 290);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('crystal-poly-0')).hitTestable(), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('5.3 view navigation and ordinary focus do not create a scientific draft',
+      (t) async {
+    final api = _Api();
+    final root = Directory('build').createTempSync('crystal-view-');
+    final sessions = CrystalStudioSessions(api, () => root);
+    final d = sessions.obtain('p', _asset(), null);
+    final file = ToolDraftFile(root, d.key).file;
+    addTearDown(() {
+      sessions.dispose();
+      api.close();
+      for (final f in [file, File('${file.path}.lock')]) {
+        if (f.existsSync()) f.deleteSync();
+      }
+      root.deleteSync();
+    });
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    await _mount(t, d, const Size(1410, 740));
+    await _tap(t, 'crystal-mode-atoms');
+    await _tap(t, 'crystal-row-0');
+    await _tap(t, 'crystal-mode-space');
+    await t.drag(find.byType(Struct3View), const Offset(44, 15));
+    await _tap(t, 'crystal-axis-1');
+    d.setPerspective(true);
+    d.zoom(10);
+    d.toggleTree();
+    d.undoPick();
+    expect(d.canRedoPoint, isTrue);
+    d.redoPick();
+    expect(d.picks,[0]);
+    d.undoPick();
+    await t.pump(const Duration(seconds: 2));
+    sessions.flush();
+    expect(d.dirty, isFalse);
+    expect(file.existsSync(), isFalse);
+    d.chooseTool('distance');
+    d.pick(0);
+    d.pick(1);
+    await t.pumpAndSettle();
+    sessions.flush();
+    expect(file.existsSync(), isTrue);
+    final frozen = file.readAsBytesSync();
+    d.changeMode('projection');
+    d.changeMode('space');
+    d.along(1);
+    d.reset();
+    await t.pump(const Duration(seconds: 2));
+    sessions.flush();
+    expect(file.readAsBytesSync(), frozen);
+    expect(d.picks,[0,1]);
+    d.undoPick();
+    d.undoPick();
+    await t.pump(const Duration(seconds: 2));
+    sessions.flush();
+    expect(d.dirty, isFalse);
+    expect(file.existsSync(), isFalse);
+    d.redoPick();
+    d.redoPick();
+    await t.pumpAndSettle();
+    expect(d.picks, [0, 1]);
+    d.pin();
+    d.pick(2);
+    d.undoPick();
+    sessions.flush();
+    expect(d.dirty, isTrue, reason: 'A pinned measurement remains');
+    expect(file.existsSync(), isTrue);
+    expect(d.paths.single, [0, 1]);
+    await t.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
       'drag invalidates only the camera while retaining the exact projection and pick order',
       (t) async {
@@ -754,6 +908,12 @@ void main() {
         'summary': 'Archived direct-lattice orientation',
       }
     });
+    final atoms = api.records.single['data']['projection']['panels'][0]['atoms'] as List;
+    for (var i = 0; i < 512; i++) {
+      atoms.add([(i % 8 - 3.5) / 2, (i ~/ 8 % 8 - 3.5) / 2,
+        (i ~/ 64 - 3.5) / 2, i.isOdd ? 'Si' : 'O']);
+    }
+    final before = jsonEncode(api.records.single['data']);
     await t.binding.setSurfaceSize(const Size(1450, 910));
     addTearDown(() => t.binding.setSurfaceSize(null));
     final key = GlobalKey<ProjectsState>();
@@ -782,6 +942,18 @@ void main() {
     expect(find.textContaining('Y 47.0°'), findsOneWidget);
     expect(find.textContaining('Z 25.0°'), findsOneWidget);
     expect(find.textContaining('1.50×'), findsOneWidget);
+    final backdrop = t.widget<SnapshotWidget>(find.descendant(
+        of: find.byType(ProjectsDialog), matching: find.byType(SnapshotWidget)));
+    expect(backdrop.controller.allowSnapshotting, isTrue);
+    await t.drag(find.byKey(const ValueKey('orbit-0')), const Offset(45, 10));
+    await t.pumpAndSettle();
+    expect(find.textContaining('Y 47.0°'), findsNothing);
+    await t.tap(find.descendant(
+        of: find.byType(CrystalSync), matching: find.text('关闭')));
+    await t.pumpAndSettle();
+    expect(backdrop.controller.allowSnapshotting, isFalse);
+    expect(jsonEncode(api.records.single['data']), before);
+    expect(result, findsOneWidget);
     expect(t.takeException(), isNull);
     await t.pumpWidget(const SizedBox.shrink());
   });

@@ -31,7 +31,7 @@ def sheet_view(asset, view):
     """A bounded location in a specific source or draft. No cell contents here."""
     allowed = {"sha256","revision","rows","cols","r","c","endR","endC","firstRow","firstCol","chart"}
     if (not asset or asset.get("kind")!="table" or not isinstance(view,dict)
-            or view.keys()!=allowed or not asset.get("sha256") or view["sha256"]!=asset["sha256"]):
+            or view.keys()-{"display"}!=allowed or not asset.get("sha256") or view["sha256"]!=asset["sha256"]):
         raise ValueError("表格视图与原件不匹配。")
     rev = view["revision"]
     if (not isinstance(rev,str) or len(rev) not in (0,64)
@@ -44,6 +44,25 @@ def sheet_view(asset, view):
     for keys,limit in ((("r","endR","firstRow"),n),(("c","endC","firstCol"),m)):
         if any(type(view[k]) is not int or not 0<=view[k]<limit for k in keys):
             raise ValueError("表格视图的选区或滚动位置越界。")
+    # Visual preferences may contain bounded indices and widths only. Filter
+    # text and cell data are deliberately not persisted in the workspace.
+    if "display" in view:
+        prefs = view["display"]
+        if not isinstance(prefs,dict) or prefs.keys()-{"order","first","widths","pinned"}:
+            raise ValueError("表格显示设置无效。")
+        count = prefs.get("pinned",0)
+        if type(count) is not int or not 0<=count<=m or type(prefs.get("first",False)) is not bool:
+            raise ValueError("冻结区域超出表格。")
+        if "order" in prefs:
+            order = prefs["order"]
+            if (not isinstance(order,list) or len(order)!=2 or type(order[0]) is not int
+                    or not 0<=order[0]<m or type(order[1]) is not bool):
+                raise ValueError("表格排序设置无效。")
+        widths = prefs.get("widths",{})
+        if (not isinstance(widths,dict) or len(widths)>m
+                or not widths.keys()<={str(i) for i in range(m)}
+                or any(type(v) is not int or not 60<=v<=640 for v in widths.values())):
+            raise ValueError("表格列宽设置无效。")
     return dict(view)
 
 

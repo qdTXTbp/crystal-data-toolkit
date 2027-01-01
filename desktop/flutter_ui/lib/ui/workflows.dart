@@ -7,6 +7,7 @@ import '../api.dart';
 import 'sample_browser.dart';
 import 'workflow_groups.dart';
 import 'workflow_canvas.dart';
+import 'drag_guard.dart';
 import 'workflow_nodes.dart';
 import 'research_labels.dart';
 import 'research_dialog.dart';
@@ -342,6 +343,15 @@ class _FlowState extends State<WorkflowDialog> {
   Map? flow, run, basis;
   final undoSteps=<Map>[],redoSteps=<Map>[];
   final inspectorKey=GlobalKey();
+  final _cardGuard = DragGuard();
+  final _recipeFocus = FocusNode();
+  Offset? _cardOrigin;
+  String? _dragging, _dragRecipe;
+  bool _arranging = false;
+  Offset? _originFor(String id) =>
+      _cardGuard.active && id == _dragging && mounted && !busy &&
+      _dragRecipe == jsonEncode([asset['id'], viewId, spec])
+          ? _cardOrigin : null;
   bool checking=false;
   void _update(VoidCallback fn){if(mounted)setState(fn);}
   List? output;
@@ -357,13 +367,54 @@ class _FlowState extends State<WorkflowDialog> {
   List<String> get cards => ['source', 'quality', ...ops];
   Map get done => run?['state']['done'] ?? {};
   List<String> get methods => workflowMethodsFor(asset,_kinds[asset['kind']]!);
-  List<String> get ops => orderedWorkflowCards(methods,nodes.keys);
+  List<String>? _preferred;
+  List<String> get ops {
+    final cards = orderedWorkflowCards(methods,nodes.keys);
+    if (_preferred == null) return cards;
+    // Preserve active slots in the catalog. If a connection is changed,
+    // resolve that dependency before publishing the next execution order.
+    final pending = <String>{
+      for (final id in _preferred!) if (cards.contains(id) && nodes.containsKey(id)) id,
+      for (final id in cards) if (nodes.containsKey(id)) id,
+    };
+    final order = <String>[];
+    while (pending.isNotEmpty) {
+      final id = pending.where((k) => !pending.contains(nodes[k]?['from'])).firstOrNull;
+      if (id == null) return cards; // server will reject an invalid graph
+      order.add(id);
+      pending.remove(id);
+    }
+    var index = 0;
+    return [for (final id in cards) nodes.containsKey(id) ? order[index++] : id];
+  }
+
+  void _reorderNode(String from, String to) {
+    final order = ops.where(nodes.containsKey).toList();
+    final i = order.indexOf(from), j = order.indexOf(to);
+    if (i < 0 || j < 0 || i == j || busy) return;
+    order.insert(j, order.removeAt(i));
+    final ready = {'quality'};
+    for (final id in order) {
+      if (!ready.contains(nodes[id]!['from'])) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(t('上游步骤必须先执行，已保留原顺序。','Run parent steps first. The original order is unchanged.'))));
+        return;
+      }
+      ready.add(id);
+    }
+    change(() {
+      _preferred = order;
+      selected = from;
+    });
+  }
   List get channels => asset['metadata']?['channels'] ?? [];
   Map get spec => {
         'schema': numbered ? 3 : output == null ? 1 : 2,
         'kind': asset['kind'],
         'channel': channel,
         if(basis!=null)'basis':basis,
+        if (_preferred != null)
+          'execution_order': ['quality', ...ops.where(nodes.containsKey)],
         'nodes': [
           for (final op in ['quality', ...ops])
             if (nodes.containsKey(op))
@@ -421,12 +472,15 @@ class _FlowState extends State<WorkflowDialog> {
 
   @override
   void dispose() {
+    _cardGuard.end();
+    _recipeFocus.dispose();
     titleFocus.dispose();
     title.dispose();
     super.dispose();
   }
 
   void reset() {
+    _preferred = null;
     undoSteps.clear();redoSteps.clear();basis=null;
     numbered = false;
     flow = null;
@@ -561,6 +615,7 @@ class _FlowState extends State<WorkflowDialog> {
     basis=copy['basis'];
     output = copy['output'];
     numbered=copy['schema']==3;
+    _preferred = (copy['execution_order'] as List?)?.cast<String>();
     nodes = {for (final n in copy['nodes']) workflowNodeId(n): n as Map};
     positions.clear();
     for (final op in cards) {
@@ -870,7 +925,9 @@ class _FlowState extends State<WorkflowDialog> {
     final eligible = nodes.keys.where((id)=>statisticsSources.contains(workflowMethod(id)));
     return DragTarget<String>(
         onWillAcceptWithDetails: (d) => eligible.contains(d.data),
-        onAcceptWithDetails: (d) => configureOutput(d.data, true),
+        onAcceptWithDetails: (d) {
+          if (_originFor(d.data) != null) configureOutput(d.data, true);
+        },
         builder: (_, hover, rejected) => OutlinedButton.icon(
             style: hover.isEmpty
                 ? null
@@ -891,7 +948,9 @@ class _FlowState extends State<WorkflowDialog> {
         onWillAcceptWithDetails: (d) =>
             nodes.containsKey(d.data) && (reportOps.containsKey(workflowMethod(d.data)) ||
                                          researchTemplates.contains(workflowMethod(d.data))),
-        onAcceptWithDetails: (d) => configureOutput(d.data),
+        onAcceptWithDetails: (d) {
+          if (_originFor(d.data) != null) configureOutput(d.data);
+        },
         builder: (_, hover, rejected) => Container(
             width: double.infinity,
             padding: const EdgeInsets.all(8),
@@ -1006,10 +1065,24 @@ class _FlowState extends State<WorkflowDialog> {
                       maxLines:1,overflow:TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall)
                 ]))));
-    if (has && op != 'source') {
+    if (canvas || (has && op != 'source')) {
       tile = Draggable<String>(
           data: op,
-          dragAnchorStrategy: canvas ? pointerDragAnchorStrategy : childDragAnchorStrategy,
+          maxSimultaneousDrags: 1,
+          dragAnchorStrategy: (item, ctx, point) {
+            _cardOrigin = point;
+            return canvas ? Offset.zero : childDragAnchorStrategy(item,ctx,point);
+          },
+          onDragStarted: () {
+            _recipeFocus.requestFocus();
+            _cardGuard.begin(context, () => _dragging = null);
+            _dragging = op;
+            _arranging = HardwareKeyboard.instance.isShiftPressed;
+            _dragRecipe = jsonEncode([asset['id'], viewId, spec]);
+          },
+          onDragEnd: (_) {
+            if (_dragging == op) _cardGuard.end();
+          },
           feedback: Material(
               color: palette.primary,
               borderRadius: BorderRadius.circular(12),
@@ -1019,14 +1092,29 @@ class _FlowState extends State<WorkflowDialog> {
                       style: TextStyle(color: palette.onPrimary)))),
           child: tile);
     }
+    bool isOrder(String id) => (_arranging || (!canvas && !workflowEdge(id,op))) &&
+        has && op != 'quality' && op != 'source' && id != 'quality' &&
+        id != op && nodes.containsKey(id);
     return DragTarget<String>(
-        onWillAcceptWithDetails: (d) => workflowEdge(d.data, op),
-        onAcceptWithDetails: (d) => link(d.data, op),
+        onWillAcceptWithDetails: (d) => isOrder(d.data) ||
+            (!_arranging && nodes.containsKey(d.data) && workflowEdge(d.data, op)),
+        onAcceptWithDetails: (d) {
+          if (_originFor(d.data) == null) return;
+          if (isOrder(d.data)) {
+            _reorderNode(d.data, op);
+          } else if (!_arranging) {
+            link(d.data, op);
+          }
+        },
         builder: (_, candidates, rejected) => Container(
             width: 122,
             padding: const EdgeInsets.all(3),
             color: candidates.isEmpty ? null : palette.primary,
-            child: tile));
+            child: has && op != 'source' && op != 'quality'
+                ? Tooltip(message: t('执行序号 ${ops.where(nodes.containsKey).toList().indexOf(op)+2} · 按住 Shift 拖动可调整顺序',
+                    'Step ${ops.where(nodes.containsKey).toList().indexOf(op)+2} · Shift-drag to reorder'),
+                    child: tile)
+                : tile));
   }
 
   Widget panel() {
@@ -1169,7 +1257,12 @@ class _FlowState extends State<WorkflowDialog> {
         onPopInvokedWithResult: (didPop, result) {
           if (!didPop && !busy) _close(result);
         },
-        child: AlertDialog(
+        child: EditHistoryKeys(
+          focusNode: _recipeFocus,
+          onHistory: (back) {
+            if (!busy && !_cardGuard.active) rewind(back);
+          },
+          child: AlertDialog(
             title: studioToolbar(),
             insetPadding:const EdgeInsets.symmetric(horizontal:16,vertical:14),
             content: SizedBox(
@@ -1366,7 +1459,7 @@ class _FlowState extends State<WorkflowDialog> {
                                           }),
                                           icon: const Icon(Icons.auto_awesome_mosaic_outlined),
                                           label: Text(t('自动排列','Auto arrange'))),
-                                      Text(t('拖顶部横柄移动，拖卡片连线。滚轮缩放，拖空白处平移。','Drag handles to move and cards to connect. Scroll to zoom and drag empty space to pan.')),
+                                      Text(t('拖到空白处移动，拖到目标节点连线。滚轮缩放，拖空白处平移。','Drop on blank space to move or on a node to connect. Scroll to zoom, drag the background to pan.')),
                                     ]
                                   ]),
                               if (canvas)
@@ -1378,7 +1471,11 @@ class _FlowState extends State<WorkflowDialog> {
                                     names: {for(final id in cards) id:name(id)},
                                     english:en,stale:flow==null?const <String>{}:stale,
                                     failed:run?['state']?['error']?['op'],
-                                    onMove: (op, xy) => change(() => positions[op] = xy),
+                                    dragStart: _originFor,
+                                    onMove: (op, xy) {
+                                      _recipeFocus.requestFocus();
+                                      change(() => positions[op] = xy);
+                                    },
                                     tile: box)
                               else
                                 Wrap(spacing: 8, runSpacing: 6, children: [
@@ -1451,7 +1548,7 @@ class _FlowState extends State<WorkflowDialog> {
                           : run == null
                               ? t('运行全部','Run all')
                               : t('继续运行','Continue')))
-            ]));
+            ])));
   }
 }
 

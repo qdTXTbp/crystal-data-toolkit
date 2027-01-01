@@ -52,6 +52,16 @@ class _ReferenceApi extends BootApi {
 
   @override
   Future<dynamic> postJson(String path, Map<String, dynamic> body) async {
+    if (path == '/api/desktop/references' && body['action'] == 'rruff') {
+      expect(body, {'action': 'rruff', 'op': 'quick', 'query': 'quartz'});
+      return <String, dynamic>{
+        'rows': [
+          {'name': 'Quartz', 'id': 'R000001', 'type': 'Raman'}
+        ],
+        'more': false,
+        'unindexed': 0,
+      };
+    }
     if (path == setupPath && body['action'] == 'status') {
       final reply = Completer<Map>();
       polls.add(reply);
@@ -257,7 +267,8 @@ void main() {
     api.polls.single.complete(_progress);
     api.result.complete(_success);
     await _tick(t);
-    expect(find.textContaining('暂无可用索引'), findsWidgets);
+    expect(find.textContaining('本机 1 条，点击预览'), findsWidgets);
+    expect(find.text('R000001'), findsOneWidget);
     expect(find.textContaining('已下载并建索引'), findsNothing);
     expect(api.polls, hasLength(1));
   });

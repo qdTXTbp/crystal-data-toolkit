@@ -85,6 +85,38 @@ class WorkspaceCase(unittest.TestCase):
 
 
 class Workspace(WorkspaceCase):
+    def test_acknowledgement_loss_does_not_duplicate_parent_or_result(self):
+        prep = self.preview("preprocess", [385,625], dict(normalize="max"))
+        trial = self.preview("peaks", [405,607], preparation=recipe(prep))
+        token = trial["request_id"]
+        first = self.archive(trial, submission_id=token)
+        again = self.archive(trial, submission_id=token)
+        self.assertTrue(again["reused"])
+        for key in ("result", "version", "output_sha256", "review_sha256", "rows", "series", "range"):
+            self.assertEqual(first[key], again[key], key)
+        self.assertEqual(len(self.db.overview(self.project)["results"]), 2)
+        self.assertNotEqual(first["request_id"],again["request_id"])
+        self.assertEqual(first["source"]["parent"],again["source"]["parent"])
+        different = self.preview("peaks",[415,590])
+        with self.assertRaisesRegex(ValueError, "提交标识"):
+            self.archive(different, submission_id=token)
+        self.assertEqual(len(self.db.overview(self.project)["results"]), 2)
+        # A separate, explicitly applied preview may create a new version.
+        later = self.archive(trial, submission_id="new-review")
+        self.assertNotEqual(later["result"], first["result"])
+        self.assertEqual(len(self.db.overview(self.project)["results"]), 4)
+        self.assertEqual(self.db.asset(self.project,self.asset)["content"],self.original)
+
+    def test_retry_revalidates_stored_results(self):
+        trial = self.preview("peaks",[400,650])
+        receipt = self.archive(trial,submission_id="reviewed")
+        with self.db.connect() as conn:
+            conn.execute("UPDATE results SET data=json_set(data,'$.summary','modified') WHERE id=?",
+                         (receipt["result"],))
+        with self.assertRaisesRegex(ValueError, "校验"):
+            self.archive(trial,submission_id="reviewed")
+        self.assertEqual(len(self.db.overview(self.project)["results"]),1)
+
     def test_two_samples_twenty_switches_separate_channels_and_only_two_archived(self):
         second = self.db.create("乙·合成")["id"]
         other = self.db.import_file(second, "甲.csv", "uvvis", synthetic(20, True))["id"]

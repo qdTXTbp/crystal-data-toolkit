@@ -167,6 +167,7 @@ extension _Cards on _ReferenceDeskState {
       ])
         if (_sources.containsKey(key))
           ListTile(
+              key: Key('ref-featured-$key'),
               dense: true,
               contentPadding: EdgeInsets.zero,
               title: Text(_sourceName(key), maxLines: 2),
@@ -445,6 +446,7 @@ extension _Cards on _ReferenceDeskState {
         'lesson' => t('知识卡', 'Lesson'),
         'mineral' => t('矿物卡', 'Mineral'),
         'online' => t('在线记录', 'Database'),
+        'package' when _downloadId(item) != null => t('已下载原件', 'Downloaded original'),
         'package' => t('本机数据包', 'Package'),
         'cif' => t('已索引', 'Indexed'),
         'source' => t('数据源', 'Source'),
@@ -455,6 +457,7 @@ extension _Cards on _ReferenceDeskState {
         'lesson' => Icons.lightbulb_outline,
         'guide' => Icons.menu_book_outlined,
         'cif' => Icons.view_in_ar,
+        'package' when _downloadId(it) != null => Icons.offline_pin_outlined,
         'package' || 'peak' => Icons.graphic_eq,
         'online' || 'source' => Icons.public,
         _ => Icons.collections_bookmark_outlined,

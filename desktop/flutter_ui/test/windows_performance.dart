@@ -78,6 +78,8 @@ Map summarize(List<ui.FrameTiming> timing, Set<int> requests) {
   }
 
   final fps = frames.length * 1e6 / elapsed;
+  int finish(ui.FrameTiming f) =>
+      f.timestampInMicroseconds(ui.FramePhase.rasterFinish);
   return {
     'atoms': 1000,
     'animation_callbacks': requests.length,
@@ -86,6 +88,12 @@ Map summarize(List<ui.FrameTiming> timing, Set<int> requests) {
     'fps': fps,
     'build_ms_p95': p95(frames.map((f) => f.buildDuration.inMicroseconds)),
     'raster_ms_p95': p95(frames.map((f) => f.rasterDuration.inMicroseconds)),
+    // Include stalls between actually rasterized camera poses. The build and
+    // raster percentiles alone cannot describe the visible frame cadence.
+    'interval_ms_p95': p95([
+      for (int i = 1; i < frames.length; i++)
+        finish(frames[i]) - finish(frames[i - 1])
+    ]),
     'meets_30fps': fps >= 30,
   };
 }

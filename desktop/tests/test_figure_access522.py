@@ -284,8 +284,10 @@ class FigureMetadata(TestCase):
     def test_layout_metadata_reaches_the_proof_without_changing_requested_style(self):
         metadata = dict(font=6.5, columns=7, shown=2, coordinate_group=2)
 
-        def metadata_only(record, name, style, preview, *, table_info):
+        def metadata_only(record, name, style, preview, *, table_info, objects):
             self.assertTrue(preview)
+            self.assertEqual(objects, {})
+            self.assertIsNot(objects, table_info)
             table_info.update(metadata)
             return b""
 
@@ -294,6 +296,7 @@ class FigureMetadata(TestCase):
         with patch.object(figure_proof.publication, "build", side_effect=metadata_only):
             summary = proof.render(preview=True)
         self.assertEqual(summary["table_layout"], metadata)
+        self.assertNotIn("objects", summary)
         self.assertEqual(proof.style, {"font": 8})
 
 

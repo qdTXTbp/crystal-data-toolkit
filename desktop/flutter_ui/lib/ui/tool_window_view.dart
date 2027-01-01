@@ -127,6 +127,7 @@ class _EditorHostState extends State<ToolHost> {
   String tr(String zh, String en) => data['english'] == true ? en : zh;
   late final Map<String, dynamic> initial = widget.request['initial'];
   late Map<String, dynamic>? _snapshot = initial.isEmpty ? null : initial;
+  Map<String, dynamic>? _lastCrystalView;
   late final model = StructGeometry.fromJson(data['geometry']);
   late final measure =
       CrystalMeasure((url) async => measureSnapshot(model, url));
@@ -193,6 +194,7 @@ class _EditorHostState extends State<ToolHost> {
 
   void _change(Map<String, dynamic>? next) {
     if (_frozen || _completedResult != null) return;
+    _lastCrystalView = null;
     if (_crystalRestored == false && _revision == 0) setState(() {});
     _snapshot = next == null ? null : jsonDecode(jsonEncode(next));
     _revision++;
@@ -266,7 +268,12 @@ class _EditorHostState extends State<ToolHost> {
                           child: Text(tr('保留草稿', 'Keep draft')))
                     ]));
         if (save == null) return;
-        if (!save) _change(null);
+        if (!save) {
+          _change(null);
+        } else if (tool == 'crystal' && _revision > 0) {
+          final next = ToolDraftScope.crystalViewForKeep(_snapshot, _lastCrystalView);
+          if (next != null) _change(next);
+        }
       }
       if (_completedResult == null && result != null) {
         if (tool == 'xrd') {
@@ -408,6 +415,12 @@ class _EditorHostState extends State<ToolHost> {
                                     child: ToolDraftScope(
                                         initial: initial,
                                         onChanged: _change,
+                                        onViewChanged: tool != 'crystal' ? null : (view) {
+                                          if (!_frozen && !_closing && _revision > 0 &&
+                                              _snapshot != null && _completedResult == null) {
+                                            _lastCrystalView = view;
+                                          }
+                                        },
                                         onClose: _close,
                                         onBusy: (b) {
                                           _busy = b;

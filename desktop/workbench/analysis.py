@@ -258,7 +258,9 @@ def inspect(asset):
         return excel_tables.inspect(asset)
     if kind == "structure" and suffix in STRUCTURE:
         st = read_structure(asset)
+        formula = str(st.get("formula_sum") or "").strip()
         return {"cell": st["cell"], "sites": len(st["sites"]), "space_group": st["sg_name"],
+                **({"formula_sum": formula} if formula not in ("", ".", "?") else {}),
                 **crystal_warnings.fields(st)}
     if kind == "table" and suffix in TEXT:
         out = table_preview(asset)

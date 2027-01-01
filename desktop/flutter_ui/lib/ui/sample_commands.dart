@@ -13,7 +13,13 @@ extension SampleCommands on ProjectsState {
             expectedSha256: expectedSha256,
             english: widget.english,
             sample: sampleTitle));
-    if (!mounted || selected == null || sample != id || _busy) return;
+    if (!mounted || selected == null) return;
+    if (sample != id || _busy || working) {
+      _studioChanged(() => _notice = _hub.tr(
+          '导入目标已变更或正忙，未写入文件。请核对样品后重试。',
+          'The destination changed or is busy. No files were saved. Check the sample and try again.'));
+      return;
+    }
     if (selected.kind == 'photo')
       return _work(() => _importPhoto(droppedPath: paths.single, expected:selected.reviewed[paths.single]));
     await _work(() async {

@@ -154,12 +154,12 @@ class MicroStudioView extends StatelessWidget {
                     tip: t('在检查器中核对标尺和拍摄条件。',
                         'Review the scale and imaging conditions in the inspector.'),
                     key: const Key('micro-inspect')),
-                StudioAction(t('撤销一点', 'Undo point'), Icons.backspace_outlined,
-                    d.editable && d.points.isNotEmpty ? d.undoPoint : null,
+                StudioAction(t('撤销测量编辑', 'Undo measurement edit'), Icons.backspace_outlined,
+                    d.canUndoGeometry ? () => d.geometryHistory(false) : null,
                     iconOnly: true,
-                    tip: d.points.isEmpty
-                        ? t('当前没有可撤销的选点。', 'No points to undo.')
-                        : null),
+                    tip: !d.canUndoGeometry
+                        ? t('当前没有可撤销的编辑。', 'No edits to undo.')
+                        : 'Ctrl+Z'),
                 StudioAction(t('取消绘制', 'Cancel drawing'), Icons.deselect,
                     d.editable && d.inProgress ? d.cancelPoints : null,
                     iconOnly: true,
@@ -343,6 +343,36 @@ class _MicroImagePaneState extends State<_MicroImagePane> {
   String t(String zh, String en) => widget.english ? en : zh;
   Offset _anchor = Offset.zero;
   double _initial = 1;
+  final _gesture = DragGuard();
+  Offset _initialCenter = Offset.zero;
+  Offset? _down;
+  _MicroMove? _moving;
+
+  void _rollback() {
+    if (!mounted) return;
+    if (_moving == null) {
+      _view(_initial, _initialCenter);
+    } else {
+      setState(() => _moving = null);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_MicroImagePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.doc != d || oldWidget.reference != widget.reference ||
+        (_moving != null && (_moving!.version != d.revision || !d.editable))) {
+      _gesture.end();
+      _moving = null;
+      _down = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _gesture.end();
+    super.dispose();
+  }
   void _view(num zoom, Offset center) {
     d.camera.update(zoom, center);
     if (widget.owner.linked) {
@@ -433,8 +463,12 @@ class _MicroImagePaneState extends State<_MicroImagePane> {
           final rect = d.camera.destination(box, d.native);
           return ClipRect(
               child: Listener(
+                  onPointerDown: (event) {
+                    if (!_gesture.active) _down = event.localPosition;
+                  },
+                  onPointerCancel: (_) => _gesture.cancel(),
                   onPointerSignal: (e) {
-                    if (e is PointerScrollEvent && e.scrollDelta.dy != 0) {
+                    if (!_gesture.active && e is PointerScrollEvent && e.scrollDelta.dy != 0) {
                       _zoom(e.localPosition, box,
                           e.scrollDelta.dy < 0 ? 1.2 : 1 / 1.2);
                     }
@@ -444,21 +478,55 @@ class _MicroImagePaneState extends State<_MicroImagePane> {
                         widget.reference ? 'micro-reference' : 'micro-canvas'),
                     behavior: HitTestBehavior.opaque,
                     onTapUp: (e) {
-                      if (widget.reference ||
-                          !d.editable ||
-                          !d.layers.contains('image')) return;
+                      if (widget.reference || !d.layers.contains('image')) return;
+                      final hit = d._hit(e.localPosition,rect,strokes: false);
+                      // First select a different ROI. A tap on the active ROI
+                      // can start a second measurement with a shared vertex.
+                      if (!d.inProgress && hit != null && hit.region >= 0 &&
+                          (hit.region != d.chosen || !d.editable)) {
+                        d.focusRegion(hit.region,fit:false);
+                        return;
+                      }
+                      if (!d.editable) return;
                       final p =
                           d.camera.pixelAt(e.localPosition, box, d.native);
                       if (p != null) d.pick(p);
                     },
                     onScaleStart: (e) {
+                      _gesture.begin(context,_rollback);
+                      final down = _down ?? e.localFocalPoint;
+                      final hit = !widget.reference && d.editable && e.pointerCount == 1
+                          ? d._hit(down,rect) : null;
+                      _moving = hit != null ? _MicroMove(d,hit,rect,down) : null;
                       _initial = d.camera.zoom;
+                      _initialCenter = d.camera.center;
                       _anchor = d.camera.center +
                           _delta(e.localFocalPoint, box, _initial);
                     },
                     onScaleUpdate: (e) {
+                      if (!_gesture.active) return;
+                      final moving = _moving;
+                      if (moving != null) {
+                        if (!moving.valid(d,rect) || e.pointerCount > 1) {
+                          _gesture.cancel();
+                          return;
+                        }
+                        setState(() => moving.update(e.localFocalPoint));
+                        return;
+                      }
                       final z = (_initial * e.scale).clamp(1, 48).toDouble();
                       _view(z, _anchor - _delta(e.localFocalPoint, box, z));
+                    },
+                    onScaleEnd: (_) {
+                      if (!_gesture.active) return;
+                      _gesture.end();
+                      final moving = _moving;
+                      _down = null;
+                      if (moving == null) return;
+                      setState(() => _moving=null);
+                      if (moving.valid(d,rect)) {
+                        d._move(moving.handle.region, moving.moved, moving.version);
+                      }
                     },
                     child: Stack(
                         fit: StackFit.expand,
@@ -473,7 +541,7 @@ class _MicroImagePaneState extends State<_MicroImagePane> {
                                     semanticLabel: caption)),
                           IgnorePointer(
                               child: CustomPaint(
-                                  painter: _RegionPainter(d, rect))),
+                                  painter: _RegionPainter(d, rect, _moving))),
                           if (!widget.reference && !d.frozen)
                             Positioned(
                                 top: 6,
@@ -521,7 +589,8 @@ class _Badge extends StatelessWidget {
 }
 
 class _RegionPainter extends CustomPainter {
-  _RegionPainter(this.d, this.rect);
+  _RegionPainter(this.d, this.rect, this.moving);
+  final _MicroMove? moving;
   final MicroDocument d;
   final Rect rect;
   Offset screen(Offset p) => Offset(
@@ -574,8 +643,9 @@ class _RegionPainter extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
     draw(
         'scale',
-        d.bar,
-        d.validBar && d.scale != null ? '${d.length} ${d.unit}' : 'px',
+        moving?.display(_scaleRegion,d.bar) ?? d.bar,
+        moving?.handle.region != _scaleRegion && d.validBar && d.scale != null
+            ? '${d.length} ${d.unit}' : 'px',
         Colors.white);
     // A selected segment or angle can share its edges with an area.
     // Draw it after the other outlines so its highlight stays visible.
@@ -590,11 +660,11 @@ class _RegionPainter extends CustomPainter {
       final name = item.label.isNotEmpty
           ? item.label
           : (d.rows.length > i ? d.rows[i]['对象'] : '');
-      draw(item.kind, item.points, '${i + 1} $name',
+      draw(item.kind, moving?.display(i,item.points) ?? item.points, '${i + 1} $name',
           d.chosen == i ? const Color(0xffffdc63) : const Color(0xff73edff),
           active: d.chosen == i);
     }
-    draw(d.tool, d.points, '', const Color(0xffffb35a),
+    draw(d.tool, moving?.display(_pendingRegion,d.points) ?? d.points, '', const Color(0xffffb35a),
         active: true, unfinished: true);
     annotations.paint(canvas);
     canvas.restore();

@@ -73,8 +73,10 @@ extension _StudioPublication on _PublicationDialogState {
     _schedule?.cancel();
     _schedule =
         Timer(const Duration(milliseconds: 220), () => _render(_revision));
-    ToolDraftScope.read(context)
-        ?.onChanged({'tool': 'publication', 'version': 1, ..._paper});
+    if (oldId == record['id'] && old != jsonEncode(_paper)) {
+      ToolDraftScope.read(context)
+          ?.onChanged({'tool': 'publication', 'version': 1, ..._paper});
+    }
   }
 
   void _history(bool redo) {
@@ -110,7 +112,12 @@ extension _StudioPublication on _PublicationDialogState {
       if (mounted && rev == _revision)
         _paint(() {
           error = e is VolumeStopped ? _tr('预览已取消。', 'Preview cancelled.') : '$e';
-          _proof = null;
+          // Only keep the last valid preview of this result. It stays dimmed
+          // and cannot authorize export following an error.
+          _failedProofRevision = rev;
+          if (e is FormatException || _proof?.rows.single['id'] != record['id']) {
+            _proof = null;
+          }
         });
     } finally {
       if (mounted) {
@@ -121,6 +128,7 @@ extension _StudioPublication on _PublicationDialogState {
   }
 
   bool get _ready =>
+      _failedProofRevision != _revision &&
       !busy &&
       !switching &&
       !_rendering &&
@@ -157,6 +165,14 @@ extension _StudioPublication on _PublicationDialogState {
 
   void _updateView(String key, dynamic value) => change(() {
         final copy = {..._appearance};
+        if (key == 'legend' && copy['placements'] is Map) {
+          final positions = Map.of(copy['placements'] as Map)..remove('legend');
+          if (positions.isEmpty) {
+            copy.remove('placements');
+          } else {
+            copy['placements'] = positions;
+          }
+        }
         if (value == null || value == '') {
           copy.remove(key);
         } else {
@@ -164,6 +180,17 @@ extension _StudioPublication on _PublicationDialogState {
         }
         _appearance = copy;
       });
+  void _place(PrintProof proof, String id, Offset? center) {
+    if (!_ready || proof != _proof || proof.description['objects']?[id] == null) return;
+    final next = Map<String,dynamic>.from(_appearance['placements'] ?? {});
+    if (center == null) {
+      if (next.remove(id) == null) return;
+    } else {
+      next[id] = [center.dx, center.dy];
+    }
+    _proofFocus.requestFocus();
+    _updateView('placements', next.isEmpty ? null : next);
+  }
   void _editLayer(String key, String field, dynamic value) {
     final edits = Map<String, dynamic>.from(_appearance['series'] ?? {});
     final layer = Map<String, dynamic>.from(edits[key] ?? {});
@@ -415,13 +442,15 @@ extension _StudioPublication on _PublicationDialogState {
         if (legend && _layers.isNotEmpty && !prep)
           StudioChoice<String>(
               tr('图例位置', 'Legend location'),
-              _appearance['legend'] ?? 'above',
+              _appearance['placements']?['legend'] != null ? 'manual' : _appearance['legend'] ?? 'above',
               {
+                if (_appearance['placements']?['legend'] != null)
+                  'manual': tr('手动定位', 'Manual position'),
                 'above': tr('图框上方', 'Above'),
                 'left': tr('图内左上', 'Inside, left'),
                 'right': tr('图内右上', 'Inside, right')
               },
-              (v) => _updateView('legend', v))
+              (v) { if (v != 'manual') _updateView('legend', v); })
       ],
       if (_layers.isEmpty)
         Text(tr('该专业图件使用独立绘制规则，图层由分析结果确定。',
@@ -686,6 +715,8 @@ extension _StudioPublication on _PublicationDialogState {
                 opacity: ready || busy ? 1 : .4,
                 child: ProofImage(
                     bytes: proof!.image!,
+                    objects: proof.description['objects'] ?? const {},
+                    place: ready ? (id,center) => _place(proof,id,center) : null,
                     width: proof.description['options']['width'],
                     english: en,
                     transparent: selectedExtras.contains('transparent')))

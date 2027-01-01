@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'print_proof.dart';
+import 'drag_guard.dart';
 import 'volume_run.dart';
 import 'studio_controls.dart';
 import 'preset_buttons.dart';
@@ -39,11 +40,13 @@ class _PublicationDialogState extends State<PublicationDialog> {
   bool mono = false, reverse = false, legend = true, busy = false;
   String? error;
   final _page=GlobalKey<ProofFrameState>();
+  final _proofFocus = FocusNode();
   Map<String,dynamic> _appearance={};
   final _undoStyle=<Map>[],_redoStyle=<Map>[];
   Timer? _schedule;
   VolumeRun? _volume;
   int _revision=0,_fieldSeq=0;
+  int _failedProofRevision = -1;
   String _section='paper';
   bool _rendering=false,_queued=false,_invalidWidth=false;
   List<Map> _layers=const [];
@@ -55,6 +58,7 @@ class _PublicationDialogState extends State<PublicationDialog> {
     _schedule?.cancel();
     unawaited(_volume?.cancel());
     _panelScroll.dispose();
+    _proofFocus.dispose();
     super.dispose();
   }
   String footnote = '';
@@ -329,7 +333,10 @@ class _PublicationDialogState extends State<PublicationDialog> {
 
   @override
   Widget build(BuildContext context) {
-    if(useProof)return _studioPublication();
+    if(useProof)return EditHistoryKeys(
+        focusNode:_proofFocus,
+        onHistory:(back)=>_history(!back),
+        child:_studioPublication());
     final data = record['data'];
     final graph = plot;
     final grid = data['grid_plot'] != null;

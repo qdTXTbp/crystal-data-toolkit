@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
 
 import 'peak_review.dart';
+import 'drag_guard.dart';
 
 typedef SeedRow = Map<String, dynamic>;
 
@@ -37,6 +38,24 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
     for (final r in widget.initial) {...r}
   ];
   final history = <List<SeedRow>>[];
+  final redo = <List<SeedRow>>[];
+  final guard = DragGuard();
+  @override
+  void dispose() {
+    guard.end();
+    super.dispose();
+  }
+
+  void rewind(bool back) {
+    final src = back ? history : redo, dst = back ? redo : history;
+    if (src.isEmpty || guard.active) return;
+    setState(() {
+      dst.add(rows);
+      rows = src.removeLast();
+      active = sample = null;
+      warning = null;
+    });
+  }
   int? active, drag, sample;
   String? warning;
   bool get linked => rows.any((r) => r['area_ratio'] != null);
@@ -44,6 +63,7 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
   void commit(List<SeedRow> draft, int? selected) {
     if (history.length == 32) history.removeAt(0);
     history.add(rows);
+    redo.clear();
     rows = draft;
     active = selected;
     warning = null;
@@ -221,17 +241,29 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
               add(hit(d.localPosition.dx));
             }
           }),
-          onHorizontalDragStart: (d) => setState(() {
-            drag = marker(d.localPosition);
-            if (drag != null) active = drag;
-            warning = drag == null ? '请从带编号的竖线开始拖动。' : null;
-          }),
-          onHorizontalDragUpdate: (d) => setState(() => track(d.localPosition)),
-          onHorizontalDragCancel: () => setState(() {
-            drag = null;
-            warning = null;
-          }),
-          onHorizontalDragEnd: (_) => setState(finish),
+          onHorizontalDragStart: (d) {
+            final previous = (active,sample,warning);
+            guard.begin(context, () => setState(() {
+              drag = null;
+              active = previous.$1;
+              sample = previous.$2;
+              warning = previous.$3;
+            }));
+            setState(() {
+              drag = marker(d.localPosition);
+              if (drag != null) active = drag;
+              warning = drag == null ? '请从带编号的竖线开始拖动。' : null;
+            });
+          },
+          onHorizontalDragUpdate: (d) {
+            if (guard.active) setState(() => track(d.localPosition));
+          },
+          onHorizontalDragCancel: guard.cancel,
+          onHorizontalDragEnd: (_) {
+            if (!guard.active) return;
+            guard.end();
+            setState(finish);
+          },
           child: IgnorePointer(
               child: Stack(children: [
             FitSourcePlot(
@@ -244,7 +276,7 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    return AlertDialog(
+    return EditHistoryKeys(onHistory: rewind, child: AlertDialog(
       title: Text('图上选峰 · ${rows.length} / ${widget.limit}'),
       content: SizedBox(
           width: 740,
@@ -285,14 +317,7 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
               ]))),
       actions: [
         TextButton.icon(
-            onPressed: history.isEmpty
-                ? null
-                : () => setState(() {
-                      rows = history.removeLast();
-                      active = null;
-                      sample = null;
-                      warning = null;
-                    }),
+            onPressed: history.isEmpty ? null : () => rewind(true),
             icon: const Icon(Icons.undo),
             label: const Text('撤销选峰')),
         TextButton.icon(
@@ -305,7 +330,7 @@ class _FitSeedEditorState extends State<FitSeedEditor> {
             onPressed: () => Navigator.pop(context, rows),
             child: const Text('应用初始峰')),
       ],
-    );
+    ));
   }
 }
 

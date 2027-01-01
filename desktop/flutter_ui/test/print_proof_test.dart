@@ -7,6 +7,7 @@ import 'package:crystal_ui/ui/publication.dart';
 import 'package:crystal_ui/ui/studio_controls.dart';
 import 'package:crystal_ui/ui/studio_report.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const png =
@@ -50,6 +51,7 @@ class _PaperApi extends Api {
   final List<Map> calls = [];
   Completer<void>? blocker;
   bool wrong = false, cancel = false, fail = false, embedded = false;
+  bool objects = false;
   @override
   Future<dynamic> getJson(String path) async =>
       record(Uri.parse(path).queryParameters['result']!);
@@ -88,6 +90,10 @@ class _PaperApi extends Api {
       'formats': ['PNG', 'CSV'],
       'ranges': {},
       'image': png,
+      if (objects) 'objects': {
+        'legend': {'label':'legend','rect':[.2,.1,.6,.2],'bounds':[0,0,1,1]},
+        'peak:4': {'label':'4','rect':[.5,.4,.55,.45],'bounds':[.1,.3,.9,.8]},
+      },
       'layers': [
         {'label': 'same', 'key': '0', 'panel': 0, 'points': 201, 'errors': true}
       ],
@@ -190,6 +196,44 @@ Future<void> _resizeProof(WidgetTester t, double width) async {
 }
 
 void main() {
+  testWidgets('直接拖动图例、精确定位峰号，版本切换时不继承位置', (t) async {
+    final api = _PaperApi()..objects=true;
+    await start(t,api,page(api));
+    final legend=find.byKey(const ValueKey('proof-move-legend'));
+    final g=await t.startGesture(t.getCenter(legend));
+    await g.moveBy(const Offset(80,88));
+    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(api.calls,hasLength(1));
+    await t.drag(legend,const Offset(80,88));
+    await t.pump(const Duration(milliseconds:260));
+    await t.pumpAndSettle();
+    expect(api.calls.length,2);
+    expect(api.calls.last['options']['appearance']['placements']['legend'][1],greaterThan(.15));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump(const Duration(milliseconds:260));
+    await t.pumpAndSettle();
+    expect(api.calls.last['options']['appearance'],isNull);
+    final peak=find.byKey(const ValueKey('proof-move-peak:4'));
+    await t.tap(peak);
+    await t.pump(const Duration(milliseconds:80));
+    await t.tap(peak);
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('proof-position-0')),'44');
+    await t.enterText(find.byKey(const ValueKey('proof-position-1')),'60');
+    await t.tap(find.text('确定'));
+    await t.pumpAndSettle();
+    await t.pump(const Duration(milliseconds:280));
+    await t.pumpAndSettle();
+    expect(api.calls.last['options']['appearance']['placements'],{'peak:4':[.44,.60]});
+    await click(t,'print-record-b');
+    expect(api.calls.last['options']['appearance'],isNull);
+    expect(api.calls.last['results'],['b']);
+  });
   testWidgets(
       'Workflow freezes the reviewed scope, starts only after confirmation and consumes one ticket',
       (t) async {

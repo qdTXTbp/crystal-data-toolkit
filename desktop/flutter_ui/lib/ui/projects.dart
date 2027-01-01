@@ -292,7 +292,7 @@ Future<void> showResearchTerms(BuildContext context) async {
     '匹配分数 · 怎样复核候选':
         '匹配分数用于排列候选，不能解读为鉴定、产地或处理概率。RRUFF 峰位证据按命中峰数优先、总绝对偏差其次排序。复核激光波长、容差、谱段及未解释峰，避免只依据首条结果判断。',
     '离线使用 · 缺少参考库时':
-        '本地 CSV 的找峰、拟合和出版导出可独立使用。RRUFF 检索需要本地数据包，请在环境自检中核对库和数据目录。在线检索需要网络。缺库或断网时不能据此排除矿物候选。',
+        '本地 CSV 的找峰、拟合和出版导出可独立使用。RRUFF 在线检索无需预装整库。断网时可查已保存原件和已索引的数据包。缺库或断网时不能据此排除矿物候选。',
   };
   await showDialog<void>(
       context: context,
@@ -362,6 +362,9 @@ class ProjectsDialog extends StatefulWidget {
 }
 
 class ProjectsState extends State<ProjectsDialog> {
+  // Only the inactive workbench underneath a modal crystal view can be
+  // cached. The moving crystal itself always paints full, current geometry.
+  final _orbitBackdrop = SnapshotController();
   final _frame=GlobalKey<StudioFrameState>();
   final _sheetDock=SheetDock();
   late final _crystalSessions=CrystalStudioSessions(api,()=>widget.windows?.root);
@@ -646,6 +649,7 @@ class ProjectsState extends State<ProjectsDialog> {
 
   @override
   void dispose() {
+    _orbitBackdrop.dispose();
     if(widget.studio!=null){_sessions.dispose();_microSessions.dispose();_crystalSessions.dispose();}
     _sheetDock.dispose();
     _spectrumChanges.dispose();
@@ -1914,10 +1918,15 @@ class ProjectsState extends State<ProjectsDialog> {
 
   Future<void> _crystalView(Map asset, [Map? parent]) async {
     final project = id!;
+    final owner = commandContext.sourceStamp;
+    final english = widget.studio?.en ?? widget.english;
+    bool current() => mounted && id == project && owner == commandContext.sourceStamp;
+    final assetId = asset['id'];
+    final parentId = parent?['id'];
     final items = parent?['params']?['items'];
     final operation = parent?['operation'] ?? 'crystal_view';
     Map<String, dynamic> request(Map options) => {
-      'project':project, 'asset':asset['id'],
+      'project':project, 'asset':assetId,
       'options':{
         ...options,
         if (items != null) 'items': items,
@@ -1929,19 +1938,40 @@ class ProjectsState extends State<ProjectsDialog> {
     Future<Map<String,dynamic>> preview(Map options) async =>
         await api.postJson('$base/crystallography/view',request(options)) as Map<String,dynamic>;
     final initial = parent ?? await preview({});
-    if (!mounted || id!=project) return;
-    final saved=await _toolDialog<(Map<String,dynamic>,bool)>(
-      context:context,barrierDismissible:false,builder:(_)=>CrystalSync(
-        english:widget.studio?.en ?? widget.english,
-        data:initial['data'],palette:initial['params']['palette'],reload:preview,
-        save:(options) async => await api.postJson('$base/project/analyze',{
-          ...request(options),'operation':operation,if(parent!=null)'parent':parent['id']
-        }) as Map<String,dynamic>));
-    if (!mounted || saved==null || id!=project) return;
+    if (!mounted || !current()) return;
+    final panels = initial['data']['projection']['panels'] as List;
+    final pixels = View.of(context).physicalSize;
+    _orbitBackdrop.allowSnapshotting = widget.studio != null &&
+        !_inLesson && pixels.longestSide <= 8192 &&
+        pixels.width * pixels.height <= 12000000 &&
+        panels.any((p) => (p['atoms'] as List).length >= 512);
+    final (Map<String, dynamic>, bool)? saved;
+    try {
+      saved = await _toolDialog<(Map<String, dynamic>, bool)>(
+          context: context, barrierDismissible: false, builder: (_) => CrystalSync(
+            english: english,
+            data: initial['data'], palette: initial['params']['palette'],
+            reload: preview,
+            save: (options) async {
+              if (!current()) {
+                throw StateError(english
+                    ? 'The source changed. Reopen the view.'
+                    : '当前来源已改变，请重新打开视图。');
+              }
+              return await api.postJson('$base/project/analyze', {
+                ...request(options), 'operation': operation,
+                if (parentId != null) 'parent': parentId
+              }) as Map<String, dynamic>;
+            }));
+    } finally {
+      if (mounted) _orbitBackdrop.allowSnapshotting = false;
+    }
+    if (!current() || saved == null) return;
+    final (record, publish) = saved;
     await _pick(project);
-    if(!mounted||id!=project)return;
-    setState(()=>_showResult(saved.$1));
-    if(saved.$2)await _publish(saved.$1);
+    if (!mounted || id != project) return;
+    setState(() => _showResult(record));
+    if (publish) await _publish(record);
   }
 
   Future<void> _section(Map asset,[Map? previous]) async {
@@ -2867,7 +2897,13 @@ class ProjectsState extends State<ProjectsDialog> {
         SelectableText('${derivedLabel ?? "原件"} SHA-256\n${active["sha256"]}')
       ],
     ]);
-    if(widget.studio!=null) return _studioWorkspace(assets,records,active,info,derivedLabel);
+    if (widget.studio != null) {
+      return SnapshotWidget(
+          controller: _orbitBackdrop,
+          autoresize: true,
+          mode: SnapshotMode.permissive,
+          child: _studioWorkspace(assets, records, active, info, derivedLabel));
+    }
     final embedded = widget.onOpenTool != null;
     final heading = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         if (!embedded) const Text('样品与分析记录'),

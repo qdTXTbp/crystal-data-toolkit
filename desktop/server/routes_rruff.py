@@ -4,6 +4,8 @@
 __all__ = ["rruff", "ROUTES"]
 
 import os
+import json
+import re
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -173,6 +175,93 @@ def _change(op, q):
     raise ValueError("不认识的操作：%s" % op)
 
 
+def _edition(key):
+    values=[]
+    for path in (Path(J.rruff_zip_path(key)), Path(J.rruff_index_path(key))):
+        if not first_run._plain(path) or not first_run._plain(path.parent,folder=True):
+            return None
+        stat=path.lstat()
+        values.append((stat.st_dev,stat.st_ino,stat.st_size,stat.st_mtime_ns))
+    return values
+
+
+def _entry_key(key, edition, pos, row):
+    # The client cannot supply a path, filename, package URL, or extraction
+    # target. A repaired/replaced index invalidates previous row positions.
+    data=json.dumps([key,edition,pos,row],ensure_ascii=False,separators=(",",":"))
+    return "pack-{}-{}-{}".format(sha256(key.encode()).hexdigest()[:16],pos,
+                                   sha256(data.encode()).hexdigest())
+
+
+def reference_member(ticket):
+    from workbench import rruff_formats
+    match=re.fullmatch(r"pack-([a-f0-9]{16})-(\d{1,7})-[a-f0-9]{64}",ticket)
+    if not match:
+        raise ValueError("请重新选择本机数据包中的记录。")
+    pos=int(match[2])
+    with _pack_changes:
+        for package in _pack_rows():
+            key=package["key"]
+            if (sha256(key.encode()).hexdigest()[:16]!=match[1]
+                    or not package["downloaded"] or not package["indexed"]):
+                continue
+            edition=_edition(key)
+            rows=J._read_index(key)
+            if not edition or not rows or pos>=len(rows) or _entry_key(key,edition,pos,rows[pos])!=ticket:
+                break
+            row=rows[pos]
+            path=Path(J.rruff_zip_path(key))
+            name,raw=rruff_formats.zip_listing(path, exact_member=row[4])
+            if edition!=_edition(key) or list(row)!=J.rruff_archive_row(row[4],raw[:J.RRUFF_HEADER_BYTES]):
+                break
+            return key,path.name,row,name,raw
+    raise ValueError("数据包或索引已变化，请刷新列表或重建索引后重新选择。")
+
+
+def _reference_page(query, local, through):
+    """Internal feed only. Keep the public GET contract and export path intact."""
+    from workbench import rruff_site, rruff_formats
+    matches = rruff_site.filter_terms(query)
+    rows = []
+    pending = 0
+    for package in local:
+        if not package["indexed"]:
+            pending += 1
+            continue
+        key = package["key"]
+        try:
+            index = J._read_index(key)
+        except (OSError, ValueError):
+            index = None
+        if index is None:
+            pending += 1
+            continue
+        edition=_edition(key)
+        for pos, row in enumerate(index):
+            name,rid,wave,kind,member=row
+            if not matches(" ".join(str(v or "") for v in (name, rid, wave, kind, member)).casefold()):
+                continue
+            try:
+                meta = rruff_formats._identity(Path(member).name, "", "samples")
+            except ValueError:
+                continue
+            precise = meta["record"]
+            if precise and rid and not (rruff_site.same_record(rid, precise) or
+                                        rruff_site.same_record(precise, rid)):
+                # An inconsistent archive row cannot be attributed to a sample.
+                continue
+            record = max((rid or "", precise), key=len)
+            if rruff_site.SAMPLE.fullmatch(query) and not rruff_site.same_record(query, record):
+                continue
+            rows.append(dict(package=key, name=name, id=record, wavelength=wave or meta["wavelength"],
+                             entry=_entry_key(key,edition,pos,row) if edition else None,
+                             type=kind, direction=meta["direction"],
+                             member_sha256=sha256(member.encode()).hexdigest()))
+            if len(rows) >= through:
+                return dict(rows=rows, count=len(rows), unindexed=pending)
+    return dict(rows=rows, count=len(rows), unindexed=pending)
+
+
 def rruff(q):
     """q=矿物名 → 命中的 RRUFF 谱条目（名称 / 编号 / 波长 / 类型）。
 
@@ -185,6 +274,10 @@ def rruff(q):
         return {"query": "", "packages": pkgs, "count": 0, "rows": []}
 
     local = [p for p in pkgs if p["downloaded"]]
+    # JSON/HTTP query values are lists. Only the in-process desktop feed can
+    # request enough records to page beyond the original 200-row response.
+    if q.get("_files") is True:
+        return _reference_page(query, local, q["_through"])
     if not local:
         raise ValueError("本机尚无 RRUFF 数据包。请从「数据包清单」选择下载，或点「导入 ZIP」选择本机文件。")
     keys = [p["key"] for p in local if p["indexed"]]

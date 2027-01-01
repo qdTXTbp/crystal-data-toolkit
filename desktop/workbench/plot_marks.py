@@ -252,13 +252,15 @@ def sheet_curve(ax, curve, cfg, i, label, gap=None, *, inset=False):
             ax.errorbar(x,y,yerr=e,fmt="none",ecolor=ink,elinewidth=.7,capsize=cap,alpha=alpha)
 
 
-def peak_labels(ax, rows, size, mode="number"):
+def peak_labels(ax, rows, size, mode="number", *, objects=None, placements=None, mono=False):
     """Annotate the actual centers or IDs in at most three bands of the final panel."""
     if mode == "none":
         return
     from matplotlib.artist import Artist
     from matplotlib.text import Text
     from matplotlib.transforms import IdentityTransform
+    from .paper_objects import region, place_text
+    placements = placements or {}
 
     peaks = []
     for row in rows:
@@ -268,6 +270,7 @@ def peak_labels(ax, rows, size, mode="number"):
     if not peaks:
         return
     peaks.sort()
+    ids = ["peak:" + label for _,label in peaks]
     if mode == "position":
         # Compact labels are display only. Distinct centers must not be
         # collapsed into the same number by the printable precision.
@@ -293,14 +296,33 @@ def peak_labels(ax, rows, size, mode="number"):
             # vary with the final layout, particularly in multi-panel figures.
             inset = renderer.points_to_pixels(5)
             count = min(3, int((frame.y1-data_top-inset)/pitch))
-            if count < 1:
-                return
-            ends = [-math.inf]*count
+            ends = [-math.inf]*max(0, count)
             key = ax.get_legend()
             legend = key.get_window_extent(renderer).padded(pad) if key is not None else None
             transform = ax.get_xaxis_transform()
             direction = -1 if ax.xaxis_inverted() else 1
-            for x,label in peaks:
+            placed = []
+            for (x, label), name in zip(peaks, ids):
+                if name not in placements:
+                    continue
+                center = transform.transform((x,1))[0]
+                if not frame.x0 <= center <= frame.x1:
+                    continue
+                text.set_text(label)
+                box = place_text(renderer, text, (center, frame.y1-inset),
+                                 placements[name], frame, mono)
+                if ((legend is not None and legend.overlaps(box)) or
+                        any(b.overlaps(box) for b in placed)):
+                    raise ValueError("手动峰标注与图例或其他标注重叠，请撤销或调整位置。")
+                placed.append(box.padded(pad))
+                text.draw(renderer)
+                region(objects, ax.get_figure().bbox, name, label, box, frame)
+            if not ends:
+                return
+            text.set_verticalalignment("top")
+            for (x,label), name in zip(peaks, ids):
+                if name in placements:
+                    continue
                 center = transform.transform((x,1))[0]
                 u = direction*center
                 if u < min(ends) or not frame.x0<=center<=frame.x1:
@@ -312,9 +334,12 @@ def peak_labels(ax, rows, size, mode="number"):
                 for i,end in enumerate(ends):
                     if u-half >= end:
                         text.set_position((center,frame.y1-inset-i*pitch))
-                        if legend is not None and legend.overlaps(text.get_window_extent(renderer)):
+                        box = text.get_window_extent(renderer)
+                        if ((legend is not None and legend.overlaps(box)) or
+                                any(b.overlaps(box) for b in placed)):
                             continue
                         text.draw(renderer)
+                        region(objects, ax.get_figure().bbox, name, label, box, frame)
                         ends[i] = u+half+pad
                         break
 
@@ -324,7 +349,8 @@ def peak_labels(ax, rows, size, mode="number"):
     ax.add_artist(artist)
 
 
-def _note(layer, axis, x, mark, mono):
+def _note(layer, axis, x, mark, mono, *, key=None, objects=None, placement=None):
+    from .paper_objects import region, place_text
     from matplotlib.text import Text
     from matplotlib.transforms import Affine2D
 
@@ -339,11 +365,19 @@ def _note(layer, axis, x, mark, mono):
             box = self.get_window_extent(renderer)
             dx = max(frame.x0-box.x0, min(0, frame.x1-box.x1))
             dy = max(frame.y0-box.y0, min(0, frame.y1-box.y1))
+            point, align = self.get_position(), self.get_horizontalalignment()
             try:
-                self.set_transform(transform + Affine2D().translate(dx,dy))
+                if placement is not None:
+                    box = place_text(renderer, self, transform.transform(point), placement, frame, mono)
+                else:
+                    self.set_transform(transform + Affine2D().translate(dx,dy))
+                    box = self.get_window_extent(renderer)
                 super().draw(renderer)
+                region(objects, axis.get_figure().bbox, key, mark["label"], box, frame)
             finally:
                 self.set_transform(transform)
+                self.set_position(point)
+                self.set_horizontalalignment(align)
 
     text = FrameText(x, mark["y"], mark["label"], transform=axis.transData,
                      ha=mark.get("anchor","center"), va="center", parse_math=False,
@@ -354,11 +388,11 @@ def _note(layer, axis, x, mark, mono):
     layer.add_artist(text)
 
 
-def decorate(ax, data, cfg, gap, right=None):
+def decorate(ax, data, cfg, gap, right=None, *, objects=None):
     from matplotlib.ticker import NullLocator
     ink = "#222" if cfg["mono"] else "#914127"
     size = max(6,cfg["font"]-1)
-    for m in data["marks"]:
+    for index, m in enumerate(data["marks"]):
         kind, label = m["kind"],m.get("label","")
         x = gap.position(m["x"])
         if kind=="break":
@@ -367,7 +401,10 @@ def decorate(ax, data, cfg, gap, right=None):
             axis = right if m.get("side")=="right" else ax
             if axis is None:
                 raise ValueError("文字标注需要右 Y 轴曲线。")
-            _note(right if right is not None else ax, axis, x, m, cfg["mono"])
+            key = f"text:{index}"
+            _note(right if right is not None else ax, axis, x, m, cfg["mono"],
+                  key=key, objects=objects,
+                  placement=cfg.get("appearance", {}).get("placements", {}).get(key))
         if kind=="line":
             ax.axvline(x,color=ink,lw=.8,ls="--")
         if kind=="band":

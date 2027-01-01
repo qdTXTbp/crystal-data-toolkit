@@ -487,6 +487,47 @@ void main() {
     await _tap(t, 'micro-calculate');
     expect(a.preview, isNotNull);
     expect(find.text('12.5 μm²'), findsOneWidget);
+    Offset screenPixel(Offset source) {
+      final frame = t.getRect(canvas);
+      final image = a.camera.destination(frame.size, a.native);
+      return frame.topLeft + image.topLeft +
+          Offset(image.width*source.dx/200,image.height*source.dy/150);
+    }
+    final captured = a.items.single.points;
+    final prior = a.preview;
+    final edit = await t.startGesture(screenPixel(captured.last));
+    await edit.moveTo(screenPixel(const Offset(110,85)));
+    await t.pump();
+    expect(a.items.single.points, same(captured));
+    await edit.up();
+    await t.pumpAndSettle();
+    expect(a.items.single.points.last.dx, closeTo(110,1e-6));
+    expect(a.preview,isNull);
+    expect(a.canArchive,isFalse);
+    expect(a.confirmed,isTrue);
+    a.geometryHistory(false);
+    await t.pumpAndSettle();
+    expect(a.preview,same(prior));
+    expect(a.items.single.points,captured);
+    final moveScale = await t.startGesture(screenPixel(a.bar.last));
+    await moveScale.moveTo(screenPixel(const Offset(145,20)));
+    await t.pump();
+    await moveScale.up();
+    await t.pumpAndSettle();
+    expect(a.confirmed,isFalse);
+    expect(a.canArchive,isFalse);
+    expect(b.scale,isNull);
+    a.geometryHistory(false);
+    await t.pumpAndSettle();
+    expect(a.confirmed,isTrue);
+    expect(a.preview,same(prior));
+    final abort = await t.startGesture(screenPixel(captured.last));
+    await abort.moveTo(screenPixel(const Offset(115,94)));
+    await t.pump();
+    await abort.cancel();
+    await t.pumpAndSettle();
+    expect(a.items.single.points,captured);
+    expect(a.preview, same(prior));
     await _tap(t, 'micro-layer-area');
     expect(a.layers, isNot(contains('area')));
     await _tap(t, 'micro-row-0');

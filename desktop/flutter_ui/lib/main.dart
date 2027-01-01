@@ -30,6 +30,7 @@ import 'ui/view_math.dart';
 import 'ui/api_payloads.dart';
 import 'ui/quick_curve_export.dart';
 import 'ui/mol3d.dart';
+import 'ui/drag_guard.dart';
 import 'ui/coordination_centre.dart';
 import 'ui/crystal_pair_preview.dart';
 import 'ui/periodic_table.dart';
@@ -39,6 +40,7 @@ import 'ui/desktop_shell.dart';
 import 'ui/first_run.dart';
 import 'ui/rruff_progress.dart';
 import 'ui/rruff_import.dart';
+import 'ui/rruff_dialog.dart';
 import 'ui/data_recovery.dart';
 import 'ui/desktop_language.dart';
 import 'ui/updates.dart';
@@ -380,6 +382,10 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _leaveQuickView() {
+    _fallbackDrag.cancel();
+    _plotDrag.end();
+    _plotPress = null;
+    dragStart = dragCur = null;
     ++_moleculeId;
     ++_altId;
     ++_fitId;
@@ -499,6 +505,7 @@ class _HomePageState extends State<HomePage> {
   StructGeometry? _geom3;      // 本地渲染用的几何
   final _cam3 = InteractiveCamera3();     // 本地相机
   StructStyle _structStyle = StructStyle.ballStick;
+  StructureFocus? _quickFocus;
   int? editSel;
   int _geometryRequest = 0, _atomRequest = 0;
   bool _openingCrystal = false;
@@ -508,6 +515,9 @@ class _HomePageState extends State<HomePage> {
   bool _geometryPending = false, _geometryTried = false, _fallbackTried = false;
 
   void _invalidateStructure() {
+    _quickFocus = null;
+    _fallbackDrag.end();
+    _viewAngles.reset();
     _cam3.reset();
     _invalidateComparison();
     _geometryRequest++;
@@ -544,6 +554,7 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _clearMeasurement() {
+    _quickFocus = null;
     _atomRequest++;
     editSel = null;
     _selectedSite = null;
@@ -612,6 +623,10 @@ class _HomePageState extends State<HomePage> {
   Offset? dragStart;
   Offset? dragCur;
   bool panMode = false;
+  final _plotDrag = DragGuard(), _fallbackDrag = DragGuard();
+  Object? _plotPress;
+  Object get _plotTarget => (active, _sourceVersion, tab, chartType, fitView,
+      _previewId, _lastCanvasSize, _curveWindow?.first, _curveWindow?.last);
 
   Tok get tok => widget.tok;
 
@@ -819,6 +834,8 @@ class _HomePageState extends State<HomePage> {
 
   @override
   void dispose() {
+    _plotDrag.end();
+    _fallbackDrag.end();
     _mcp.dispose();
     _mcpControls?.dispose();
     ++_batchId;
@@ -1999,6 +2016,8 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _changeCurveWindow({List<double>? selection, List<double>? viewport}) {
+    _plotDrag.cancel();
+    _plotPress = null;
     setState(() {
       final sync = sel != null || selection != null;
       view = viewport;
@@ -2639,6 +2658,7 @@ class _HomePageState extends State<HomePage> {
   List<String> _toolInputs = const [];
   final TextEditingController _mineralCtrl = TextEditingController(text: '石英');
   final TextEditingController _rruffCtrl = TextEditingController(text: 'quartz');
+  final _referenceViews = ReferenceViews();
   final TextEditingController _rodCtrl = TextEditingController(text: 'quartz');
   final TextEditingController _packCtrl = TextEditingController();
 
@@ -2664,8 +2684,12 @@ class _HomePageState extends State<HomePage> {
       ]),
       const SizedBox(height: 10),
       Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 8, runSpacing: 5, children: [
-        _searchField(_rruffCtrl, 'RRUFF 本地矿物名或编号', submit: () => _runRruff()),
-        _actionBtn('RRUFF 检索', () => _runRruff()),
+        _searchField(_rruffCtrl, 'RRUFF 矿物名或编号', submit: () => _runRruff()),
+        GestureDetector(
+          onSecondaryTap: () => _openRruff(_rruffCtrl.text.trim()),
+          child: _actionBtn('RRUFF 检索', () => _runRruff(),
+              tip: _studio.tr('先查本机。右键直接打开官网检索，联网前确认。',
+                  'Search locally first. Right-click for the online search with confirmation.'))),
         _actionBtn('导入到参考谱库', () => _runRruff(export: true)),
       ]),
       const SizedBox(height: 10),
@@ -2920,6 +2944,7 @@ class _HomePageState extends State<HomePage> {
       _geometryPending = _geometryTried = true;
       _fallbackTried = structPng != null;
       _geometryProblem = null;
+      _quickFocus = null;
       _measure.reset(notify: false);
       _atomRequest++;
     });
@@ -3205,10 +3230,10 @@ class _HomePageState extends State<HomePage> {
           rows: [
             for (final r in items.take(200))
               DataRow(cells: [
-                DataCell(Text((r['name'] ?? '').toString())),
-                DataCell(Text((r['id'] ?? '').toString())),
-                DataCell(Text((r['wavelength'] ?? '').toString())),
-                DataCell(Text((r['type'] ?? '').toString())),
+                for (final field in ['name','id','wavelength','type'])
+                  DataCell(Text((r[field] ?? '').toString()),
+                      onTap: r['key'] is! String ? null : () => _openRruff(
+                          r['id'] ?? '', key: r['key'], dataset: r['dataset'] ?? 'samples')),
               ]),
           ],
         ),
@@ -3462,8 +3487,51 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openRruff(String query, {String? key, String dataset = 'samples'}) {
+    final stamp = _commandContext().targetStamp;
+    return showRruffDesk(context, api, english: _english, query: query,
+        initialKey: key, dataset: dataset, onImport: (path, hash) {
+          if (!mounted) return;
+          if (stamp != _commandContext().targetStamp) {
+            _notify(_studio.tr('来源已切换。请回到原样品再导入。',
+                'Return to the original sample before importing.'));
+            return;
+          }
+          unawaited(_handleDrop({'paths':[path],'count':1}, expectedSha256:hash));
+        });
+  }
+
   Future<void> _runRruff({bool export = false}) async {
     final query = _rruffCtrl.text.trim();
+    if (!export) {
+      if (query.isEmpty) return _openRruff(query);
+      final request = _beginTool('RRUFF · $query',const [],area:3);
+      try {
+        final result = await api.postJson('/api/desktop/references',
+            {'action':'rruff','op':'quick','query':query}) as Map<String,dynamic>;
+        if (!mounted || request != _toolId) return;
+        if (_rruffCtrl.text.trim() != query) {
+          _toolFailure(request,_studio.tr('检索词已变更，请重新检索。','The query changed. Search again.'));
+          return;
+        }
+        final rows = result['rows'] as List;
+        final missing = result['unindexed'] as int;
+        setState(() {
+          _toolResult.addAll({...result,'packages':const []});
+          status = _toolNote = [
+            if (rows.isEmpty) _studio.tr('本机未命中，联网前请确认检索词。','No local matches. Review the query before connecting.')
+            else if (result['more'] == true) _studio.tr('显示前 200 条，全部结果见“数据库与学习”。','First 200 matches. See Explore databases for all results.')
+            else _studio.tr('本机 ${rows.length} 条，点击预览。','${rows.length} local files. Click to preview.'),
+            if (missing > 0) _studio.tr('$missing 个本机包缺少索引。','$missing unindexed packages.'),
+            if (rows.isNotEmpty) _studio.tr('右键“RRUFF 检索”查官网。','Right-click RRUFF search to check the official site.'),
+          ].join(' ');
+        });
+        if (rows.isEmpty) await _openRruff(query);
+      } catch (e) {
+        if (mounted) _toolFailure(request, chartMessage('$e'));
+      }
+      return;
+    }
     if (query.isEmpty) {
       _fail('请填写 RRUFF 矿物名或编号。');
       return;
@@ -3946,9 +4014,23 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  void _showQuickAtoms() {
+    final model = _geom3;
+    if (model == null) return;
+    final focus = _quickFocus;
+    showCrystalAtomTable(context, model: model, sites: _siteRows,
+        english: _english, images: _structStyle == StructStyle.polyhedra ||
+            pickedAtomIdx.any(model.isImage) || focus?.points.any(model.isImage) == true,
+        highlighted: focus?.points ?? const {}, focusLabel: focus?.caption,
+        measure: _measure, onPick: (i) {
+          if (mounted && identical(_geom3, model)) _pickAtom(i);
+        });
+  }
+
   void _pickAtom(int index) {
     final g = _geom3;
     if (index < 0 || g == null || index >= g.pointCount) return;
+    _quickFocus = null;
     final removing = pickedAtomIdx.contains(index);
     final nextSite = removing
         ? pickedAtomIdx.where((n) => n != index).lastOrNull : index;
@@ -4030,8 +4112,17 @@ class _HomePageState extends State<HomePage> {
               showCell: _showCrystalCell,
               showAxes: _showCrystalAxes,
               onPick: _pickAtom,
+              highlight: _quickFocus?.points,
+              onBond: (i) => setState(() => _quickFocus = StructureFocus.bond(g3, i, _english)),
+              onPoly: (i) => setState(() => _quickFocus = StructureFocus.polyhedron(g3, i, _english)),
               // Only the viewport depends on the camera. Keep the project
               // tree and the full site list out of each drag frame.
+              captureCamera: () {
+                final restore = _cam3.checkpoint();
+                return () {
+                  if (identical(g3, _geom3)) restore();
+                };
+              },
               onDrag: (dx, dy) => redraw(() => _cam3.dragViewport(context.size, dx, dy)),
               onWheel: (dy) => redraw(() => _cam3.wheel(dy)),
               onReset: () => setState(_cam3.reset),
@@ -4040,6 +4131,7 @@ class _HomePageState extends State<HomePage> {
           ))),
         )),
         CrystalMeasureBar(english: _english, measure: _measure, tok: tok, onClear: _clearMeasurement,
+            focusLabel: _quickFocus?.caption, onLocate: _showQuickAtoms,
             onUndo: () { if (pickedAtomIdx.isNotEmpty) _pickAtom(pickedAtomIdx.last); }),
         ]),
       );
@@ -4076,22 +4168,34 @@ class _HomePageState extends State<HomePage> {
       ]),
       Expanded(
         child: GestureDetector(
+          onPanStart: (_) {
+            final yaw = _viewAngles.yaw, pitch = _viewAngles.pitch;
+            _fallbackDrag.begin(context, () {
+              _viewAngles.yaw = yaw;
+              _viewAngles.pitch = pitch;
+              ++_structSeq;
+              _scheduleStructureRefresh();
+            });
+          },
           onPanUpdate: (d) {
+            if (!_fallbackDrag.active) return;
             _viewAngles.applyDrag(d.delta.dx, d.delta.dy);
             _scheduleStructureRefresh(quick: true);
           },
-          onPanEnd: (_) => _scheduleStructureRefresh(),
-          onPanCancel: () {
-            // Taps also cancel a pending pan. Only redraw after a drag.
-            if (_structQuick) _scheduleStructureRefresh();
+          onPanEnd: (_) {
+            if (!_fallbackDrag.active) return;
+            _fallbackDrag.end();
+            _scheduleStructureRefresh();
           },
+          onPanCancel: _fallbackDrag.cancel,
           onDoubleTap: () {
             _viewAngles.reset();
             _scheduleStructureRefresh();
           },
           child: Listener(
+            onPointerCancel: (_) => _fallbackDrag.cancel(),
             onPointerSignal: (e) {
-              if (e is PointerScrollEvent) {
+              if (!_fallbackDrag.active && e is PointerScrollEvent) {
                 _viewAngles.applyWheel(e.scrollDelta.dy);
                 _scheduleStructureRefresh();
               }
@@ -4198,13 +4302,33 @@ class _HomePageState extends State<HomePage> {
           _refreshPreview(w: box.width, h: box.height);
         }
         return Listener(
+          onPointerDown: (e) => _plotPress =
+              e.buttons == kPrimaryButton && !fitView ? _plotTarget : null,
+          onPointerCancel: (_) {
+            _plotPress = null;
+            _plotDrag.cancel();
+          },
           onPointerSignal: (e) {
-            if (e is PointerScrollEvent) {
+            if (!_plotDrag.active && e is PointerScrollEvent) {
+              _plotPress = null;
               _zoomAt(e.localPosition, e.scrollDelta.dy > 0 ? 1.25 : 0.8);
             }
           },
           child: GestureDetector(
+            dragStartBehavior: DragStartBehavior.down,
+            onTapUp: (d) {
+              if (_plotPress != _plotTarget || geom == null) return;
+              _plotPress = null;
+              panMode = false;
+              dragStart = dragCur = d.localPosition;
+              _endDrag();
+            },
             onPanStart: (d) {
+              if (_plotPress != _plotTarget || geom == null) return;
+              _plotDrag.begin(context, () {
+                _plotPress = null;
+                if (mounted) setState(() => dragStart = dragCur = null);
+              });
               panMode = HardwareKeyboard.instance.isShiftPressed;
               setState(() {
                 dragStart = d.localPosition;
@@ -4212,9 +4336,18 @@ class _HomePageState extends State<HomePage> {
               });
             },
             onPanUpdate: (d) {
+              if (!_plotDrag.active) return;
+              if (_plotPress != _plotTarget) return _plotDrag.cancel();
               setState(() => dragCur = d.localPosition);
             },
-            onPanEnd: (_) => _endDrag(),
+            onPanCancel: _plotDrag.cancel,
+            onPanEnd: (_) {
+              if (!_plotDrag.active) return;
+              if (_plotPress != _plotTarget) return _plotDrag.cancel();
+              _plotPress = null;
+              _plotDrag.end();
+              _endDrag();
+            },
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -4872,15 +5005,8 @@ class _HomePageState extends State<HomePage> {
                         if (_geom3!.cell?.corners.length == 8)
                           CrystalAxisControls(scope: 'quick', english: _english, onAlign: (i) =>
                             setState(() => _cam3.alignAxis(_geom3!.cell!, i))),
-                        StudioAction(_studio.tr('原子表','Atom table'), Icons.table_rows_outlined, () {
-                          final model = _geom3;
-                          if (model == null) return;
-                          showCrystalAtomTable(context, model: model, sites: _siteRows,
-                            english: _english, images: _structStyle == StructStyle.polyhedra,
-                            measure: _measure, onPick: (i) {
-                              if (mounted && identical(_geom3, model)) _pickAtom(i);
-                            });
-                        }, key: const Key('quick-site-table'),
+                        StudioAction(_studio.tr('原子表','Atom table'), Icons.table_rows_outlined,
+                        _showQuickAtoms, key: const Key('quick-site-table'),
                         tip: _studio.tr('按标签或编号选择被遮挡的原子', 'Select obscured atoms by label or number')),
                       ]),
                     ]),
@@ -4890,12 +5016,7 @@ class _HomePageState extends State<HomePage> {
                         for (final st in StructStyle.values)
                           _actionBtn(
                               st.label,
-                              () {
-                                if (st != StructStyle.polyhedra && pickedAtomIdx.any(_geom3!.isImage)) {
-                                  _clearMeasurement();
-                                }
-                                setState(() => _structStyle = st);
-                              },
+                              () => setState(() { _quickFocus = null; _structStyle = st; }),
                               selected: _structStyle == st && (st != StructStyle.polyhedra || hasPolyhedra),
                               enabled: st != StructStyle.polyhedra || hasPolyhedra,
                               tip: st == StructStyle.polyhedra && !hasPolyhedra
@@ -4903,7 +5024,8 @@ class _HomePageState extends State<HomePage> {
                                   : null),
                       ]),
                     ]),
-                  if (tab == 1 && !xrdView && !cmpView && _structStyle == StructStyle.polyhedra &&
+                  if (tab == 1 && !xrdView && !cmpView &&
+                      (_structStyle == StructStyle.polyhedra || selectedImage != null) &&
                       _geom3?.periodic.isNotEmpty == true)
                     Padding(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

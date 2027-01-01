@@ -67,6 +67,33 @@ class PrintChecks(WorkspaceCase):
             self.request("save", **args)
         self.assertEqual(self.db.asset(self.project, self.asset)["content"], self.original)
 
+    def test_proof_paper_placements_bind_version_not_scientific_coordinates(self):
+        initial = self.request("preview")
+        self.assertIn("legend", initial["objects"])
+        peak = next(k for k in initial["objects"] if k.startswith("peak:"))
+        moved = {"legend": [.5, .23], peak: [.62, .56]}
+        appearance = dict(self.spec["options"]["appearance"], placements=moved)
+        spec = dict(self.spec, options=dict(self.spec["options"], appearance=appearance))
+        edited = self.request("preview", spec)
+        self.assertNotEqual(edited["revision"], initial["revision"])
+        self.assertEqual(edited["results"], initial["results"])
+        for key, point in moved.items():
+            x0, y0, x1, y1 = edited["objects"][key]["rect"]
+            self.assertAlmostEqual((x0+x1)/2, point[0], delta=.004)
+            self.assertAlmostEqual((y0+y1)/2, point[1], delta=.004)
+        proof = self.choose(edited,"标注与图例.zip")
+        saved = self.request("save", spec, **proof)
+        with ZipFile(saved["path"]) as z:
+            manifest = json.loads(z.read("manifest.json"))
+            self.assertEqual(manifest["style"]["appearance"]["placements"], moved)
+            self.assertEqual(manifest["workspace"]["range"],[400,600])
+            self.assertNotIn("placements", json.loads(z.read("record.json"))["data"])
+        for bad in ({"peak:999":[.1,.4]}, {"legend":[False,.5]},
+                    {"legend":[.1,1.2]}, {peak:[float("nan"),0]}, [1,2]):
+            with self.assertRaises(ValueError):
+                artwork.validate({"series":[{"x":[1],"y":[1],"label":"L"}]},
+                                 {"placements":bad})
+
     def test_range_fit_panels_and_style_preview_version(self):
         first, second = self.first["result"], self.second["result"]
         cfg = dict(kind="panels", project=self.project, options={

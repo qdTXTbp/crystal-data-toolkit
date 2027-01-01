@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'crystal_window.dart';
+import 'drag_guard.dart';
 import 'lattice.dart' show crystalIndices;
 import 'package:flutter/material.dart';
 import '../theme.dart' show Dim;
@@ -72,6 +73,9 @@ class _CrystalSyncState extends State<CrystalSync> {
   CrystalPose get pose => _motion.value;
   late final _zoom = ValueNotifier<double>(pose.zoom);
   final _bar = _ScaleBar();
+  final _drag = DragGuard();
+  int? _movingPanel;
+  int _revision = 0;
   set pose(CrystalPose next) {
     _motion.value = next;
     _zoom.value = next.zoom;
@@ -84,7 +88,10 @@ class _CrystalSyncState extends State<CrystalSync> {
           'Window unavailable. Continue here or try opening it again.');
     });
   }, (camera) {
-    if (mounted) pose = CrystalPose.read(camera);
+    if (mounted) {
+      _drag.end();
+      pose = CrystalPose.read(camera);
+    }
   });
   bool get english => widget.english;
   String tr(String zh, String en) => english ? en : zh;
@@ -94,18 +101,25 @@ class _CrystalSyncState extends State<CrystalSync> {
   void didUpdateWidget(CrystalSync oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.data != widget.data) {
+      _revision++;
+      _drag.end();
       windows.dispose();
+      windows.frozen = null;
+      busy = false;
+      error = '';
       data = widget.data;
       palette = widget.palette;
       pose = CrystalPose.read(widget.remoteCamera ?? view['camera']);
     } else if (widget.remoteCamera != null &&
         oldWidget.remoteCamera != widget.remoteCamera) {
+      _drag.end();
       pose = CrystalPose.read(widget.remoteCamera);
     }
   }
 
   @override
   void dispose() {
+    _drag.end();
     windows.dispose();
     _zoom.dispose();
     _motion.dispose();
@@ -117,6 +131,22 @@ class _CrystalSyncState extends State<CrystalSync> {
     pose = next;
     if (windows.active) windows.move(next.json);
     widget.onMotion?.call(next.json);
+  }
+
+  void _beginRotation(int panel) {
+    if (busy || _drag.active) return;
+    final previous = pose;
+    _movingPanel = panel;
+    _drag.begin(context, () {
+      if (mounted) move(previous);
+    });
+  }
+
+  void _rotate(int panel, Offset delta) {
+    if (!_drag.active || panel != _movingPanel || busy) return;
+    move(pose.change(
+        y: wrap(pose.yaw + delta.dx * .55),
+        p: wrap(pose.pitch + delta.dy * .55)));
   }
 
   Widget header(int i) {
@@ -170,6 +200,8 @@ class _CrystalSyncState extends State<CrystalSync> {
   }
 
   Future<void> persist(bool publish) async {
+    if (busy || _drag.active) return;
+    final revision = _revision;
     windows.frozen = pose.json;
     setState(() {
       busy = true;
@@ -181,39 +213,44 @@ class _CrystalSyncState extends State<CrystalSync> {
         'palette': palette,
         'camera': pose.json
       });
-      if (mounted) Navigator.pop(context, (record, publish));
+      if (mounted && revision == _revision) {
+        Navigator.pop(context, (record, publish));
+      }
     } catch (e) {
+      if (!mounted || revision != _revision) return;
       windows.frozen = null;
-      if (mounted)
-        setState(() {
-          error = e.toString();
-          busy = false;
-        });
+      setState(() {
+        error = e.toString();
+        busy = false;
+      });
     }
   }
 
   Future<void> edit() async {
+    if (busy || _drag.active) return;
+    final revision = _revision;
     windows.frozen = pose.json;
     try {
       await editCamera();
     } finally {
-      windows.frozen = null;
+      if (revision == _revision) windows.frozen = null;
     }
   }
 
   Future<void> editCamera() async {
+    final revision = _revision;
     final request = await showDialog<Map<String, dynamic>>(
         context: context,
         builder: (_) => _CameraFields(
             pose: pose, direction: view['direction'], palette: palette, english: english));
-    if (!mounted || request == null) return;
+    if (!mounted || revision != _revision || request == null) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
       final result = await widget.reload!(request);
-      if (!mounted) return;
+      if (!mounted || revision != _revision) return;
       setState(() {
         data = result['data'];
         palette = request['palette'];
@@ -221,9 +258,9 @@ class _CrystalSyncState extends State<CrystalSync> {
         if (windows.active) windows.reload(data, pose.json, dark, english: english);
       });
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted && revision == _revision) setState(() => error = e.toString());
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && revision == _revision) setState(() => busy = false);
     }
   }
 
@@ -282,8 +319,9 @@ class _CrystalSyncState extends State<CrystalSync> {
     };
     final sites = [for (final p in panel['atoms']) (p as List, styles[p[3]]!)];
     return Listener(
+      onPointerCancel: (_) => _drag.cancel(),
       onPointerSignal: (event) {
-        if (busy || event is! PointerScrollEvent ||
+        if (busy || _drag.active || event is! PointerScrollEvent ||
             event.scrollDelta.dy == 0 || !event.scrollDelta.dy.isFinite) return;
         GestureBinding.instance.pointerSignalResolver.register(event, (_) {
           if (!mounted || busy) return;
@@ -369,13 +407,14 @@ class _CrystalSyncState extends State<CrystalSync> {
                                         behavior: HitTestBehavior.opaque,
                                         dragStartBehavior:
                                             DragStartBehavior.down,
-                                        onPanUpdate: busy
-                                            ? null
-                                            : (d) => move(pose.change(
-                                                y: wrap(pose.yaw +
-                                                    d.delta.dx * .55),
-                                                p: wrap(pose.pitch +
-                                                    d.delta.dy * .55))),
+                                        onPanStart: busy ? null : (_) => _beginRotation(i),
+                                        onPanUpdate: busy ? null : (d) => _rotate(i, d.delta),
+                                        onPanCancel: () {
+                                          if (_movingPanel == i) _drag.cancel();
+                                        },
+                                        onPanEnd: (_) {
+                                          if (_movingPanel == i) _drag.end();
+                                        },
                                         child: _canvas(panels[i], legend, cs)))
                               ])));
                     })),

@@ -17,12 +17,17 @@ class CrystalStudioSessions {
   final Directory? Function() directory;
   final items = <ToolWindowKey, CrystalDocument>{};
 
+  static ToolWindowKey identity(String project, Map asset, Map? record, bool lesson) {
+    final output = record?['params']?['provenance']?['output_sha256'];
+    return ToolWindowKey('crystal-studio-1', project, asset['id'],
+        jsonEncode([asset['sha256'], record?['id'], output, lesson]));
+  }
+
   CrystalDocument obtain(
       String project, Map<String, dynamic> asset, Map<String, dynamic>? record,
       {bool lesson = false}) {
+    final key = identity(project, asset, record, lesson);
     final output = record?['params']?['provenance']?['output_sha256'];
-    final key = ToolWindowKey('crystal-studio-1', project, asset['id'],
-        jsonEncode([asset['sha256'], record?['id'], output, lesson]));
     final previous = items.remove(key);
     if (previous != null) {
       items[key] = previous;
@@ -95,6 +100,7 @@ class CrystalDocument extends ChangeNotifier {
   Timer? _write;
   _Json? _recovery;
   bool _closed = false, _opened = false, _needWrite = false;
+  bool _emptyBaseline = false;
   int _request = 0;
   String? _pendingArchive;
   bool loading = true, saving = false, calculating = false, dirty = false;
@@ -107,6 +113,10 @@ class CrystalDocument extends ChangeNotifier {
   // Logical canvas dimensions at archive time. A resize is not an edit.
   List<double>? viewport;
   List<int> picks = [];
+  final _undone = <(int,String?)>[];
+  bool get canUndoPoint => canEdit && picks.isNotEmpty;
+  bool get canRedoPoint => canEdit && _undone.isNotEmpty &&
+      !picks.contains(_undone.last.$1) && _undone.last.$1 < atoms.length;
   // Camera navigation can pause a measurement without changing its point order.
   String? _pickTool;
   int? repeatedPoint;
@@ -129,6 +139,8 @@ class CrystalDocument extends ChangeNotifier {
   }
 
   bool _archived = false;
+  // Presentation changes may be archived deliberately, but are never drafts.
+  bool _viewEdited = false;
   bool get ready => geometry != null;
   bool get hasDraft => _recovery != null;
   bool get canEdit => !_closed && ready && !hasDraft && !loading && !saving;
@@ -143,7 +155,7 @@ class CrystalDocument extends ChangeNotifier {
       canEdit &&
       !calculating &&
       measureError == null &&
-      (dirty || operation != 'section' && !_archived);
+      (dirty || _viewEdited || operation != 'section' && !_archived);
   bool get canPersist => _draft != null;
   bool get planar => mode == 'projection';
   bool get perspective => !planar && mode != 'atoms' && camera.perspective;
@@ -155,6 +167,8 @@ class CrystalDocument extends ChangeNotifier {
   _Json atom(int i) => _map(atoms[i]);
   String label(int i) => '${atom(i)['label']} #${i + 1}';
   String shift(int i) => (atom(i)['shift'] as List).join(' ');
+  String imageLabel(int i) => (atom(i)['shift'] as List).any((n) => n != 0)
+      ? '${label(i)} [${shift(i)}]' : label(i);
   String symmetry(int i) =>
       summary['operations'][atom(i)['symmetry_op'] - 1].toString();
   String get plane => '(${(options['hkl'] as List).join(' ')})';
@@ -322,6 +336,12 @@ class CrystalDocument extends ChangeNotifier {
       _check(packet, view: recovery?['view_id']);
       final scene = _map(packet['geometry']);
       final g = StructGeometry.fromJson(scene);
+      // The object tree and inspector index the original rows. Do not allow a
+      // skipped edge or empty shell to shift a subsequent canvas selection.
+      if (g.bonds.length != (scene['bonds'] as List? ?? const []).length ||
+          g.polys.length != (scene['polys'] as List? ?? const []).length) {
+        throw const FormatException('结构对象编号不符 / Invalid structure object indices');
+      }
       if (g.cell?.corners.length != 8 ||
           g.isEmpty ||
           g.viewId == null ||
@@ -382,6 +402,7 @@ class CrystalDocument extends ChangeNotifier {
       summary = _map(scene['summary']);
       options = _map(packet['options']);
       metrics = _map(packet['metrics']);
+      _undone.clear();
       picks = selected;
       repeatedPoint = null;
       _pickTool = guided && picks.isNotEmpty ? tool : paused as String?;
@@ -392,6 +413,10 @@ class CrystalDocument extends ChangeNotifier {
           ? null
           : _map(packet['historical_metrics']);
       _clearObject();
+      // Only an initially clean, unmarked scene can return to a clean state
+      // by undoing all measurements. A recovered or changed grid has its own
+      // edits, even when its current selection is empty.
+      _emptyBaseline = next == null && recovery == null && !hasMarks;
       if (recovery != null) _recovery = null;
       if (next != null || recovery != null) _schedule();
       return true;
@@ -418,6 +443,10 @@ class CrystalDocument extends ChangeNotifier {
 
   void focus(String? kind, {int? index, String? symbol}) {
     if (!canEdit) return;
+    if (kind == 'bond' || kind == 'poly') {
+      final count = kind == 'bond' ? geometry!.bonds.length : geometry!.polys.length;
+      if (index == null || index < 0 || index >= count) return;
+    }
     _clearObject();
     objectKind = kind;
     objectIndex = index;
@@ -437,11 +466,25 @@ class CrystalDocument extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Locating a point of an existing result must not toggle it or restart a
+  // guided measurement. The table follows the highlight, keeping A–D intact.
+  void locateSite(int index) {
+    if (!canEdit || index < 0 || index >= atoms.length) return;
+    _clearObject();
+    highlighted = {index};
+    if (mode != 'atoms') {
+      changeMode('atoms');
+    } else {
+      notifyListeners();
+    }
+  }
+
   void changeMode(String next) {
-    if (!canEdit || mode == next) return;
+    if (!canEdit || mode == next ||
+        !const {'space','atoms','projection','slice'}.contains(next)) return;
     mode = next;
     if (planar && tool == 'rotate') tool = 'pan';
-    _changed();
+    _presentation();
   }
 
   bool startsNewPath(String next) =>
@@ -454,6 +497,7 @@ class CrystalDocument extends ChangeNotifier {
 
   void chooseTool(String next) {
     if (tool == next || !canChooseTool(next)) return;
+    if (_measurements.containsKey(next) && _undone.lastOrNull?.$2 != next) _undone.clear();
     final restart = startsNewPath(next);
     repeatedPoint = null;
     tool = next;
@@ -463,14 +507,15 @@ class CrystalDocument extends ChangeNotifier {
       return;
     }
     if (next == 'rotate' && planar) mode = sliced ? 'slice' : 'space';
-    _changed();
+    _pendingArchive = null;
+    notifyListeners();
   }
 
   void chooseStyle(StructStyle next) {
-    if (!canEdit || next == StructStyle.polyhedra && geometry!.polys.isEmpty)
+    if (!canEdit || next == style || next == StructStyle.polyhedra && geometry!.polys.isEmpty)
       return;
     style = next;
-    _changed();
+    _presentation();
   }
 
   void toggle(String name) {
@@ -485,15 +530,21 @@ class CrystalDocument extends ChangeNotifier {
       default:
         return;
     }
-    _changed();
+    _presentation();
   }
 
-  // A continuous gesture changes the camera and its readout, not the site
-  // table, object tree, measurements or toolbar. The first edit (and the
-  // first after a draft save) still updates the document's status and buttons.
+  void _presentation() {
+    _pendingArchive = null;
+    _viewEdited = true;
+    notifyListeners();
+  }
+
+  // Within a continuous drag, invalidate the canvas only. Do not arm the
+  // scientific autosave timer, even when a previous draft is open.
   void _moved() {
-    final updateStatus = !dirty || persisted;
-    _schedule();
+    final updateStatus = !_viewEdited;
+    _viewEdited = true;
+    _pendingArchive = null;
     _cameraRevision.value++;
     if (updateStatus) notifyListeners();
   }
@@ -504,8 +555,27 @@ class CrystalDocument extends ChangeNotifier {
     _moved();
   }
 
-  void drag(double dx, double dy, double width, double height, {bool pan = false}) {
-    if (!canEdit || width <= 0 || height <= 0) return;
+  VoidCallback beginCameraDrag() {
+    final restore = camera.checkpoint();
+    final initialGeometry = geometry;
+    return () {
+      if (_closed || !identical(initialGeometry, geometry)) return;
+      restore();
+      // A cancelled planar drag also needs to rebuild the 2D display camera.
+      scheduleMicrotask(() {
+        if (!_closed && identical(initialGeometry, geometry)) _cameraRevision.value++;
+      });
+    };
+  }
+
+  void confirmCameraDrag() {
+    if (canEdit) _moved();
+  }
+
+  void drag(double dx, double dy, double width, double height,
+      {bool pan = false, bool preview = false}) {
+    if (!canEdit || !dx.isFinite || !dy.isFinite ||
+        !width.isFinite || !height.isFinite || width <= 0 || height <= 0) return;
     if (planar || pan || tool == 'pan') {
       camera.panX = (camera.panX + dx / width).clamp(-1.0, 1.0);
       camera.panY = (camera.panY + dy / height).clamp(-1.0, 1.0);
@@ -513,14 +583,18 @@ class CrystalDocument extends ChangeNotifier {
       camera.drag(dx, dy);
       camera.yaw = camera.yaw.remainder(2 * math.pi);
     }
-    _moved();
+    if (preview) {
+      _cameraRevision.value++;
+    } else {
+      _moved();
+    }
   }
 
   void setPerspective(bool value) {
     if (!canEdit || planar || mode == 'atoms' || value == camera.perspective)
       return;
     camera.perspective = value;
-    _changed();
+    _presentation();
   }
 
   void reset() {
@@ -532,14 +606,14 @@ class CrystalDocument extends ChangeNotifier {
     } else {
       camera.reset();
     }
-    _changed();
+    _presentation();
   }
 
   void along(int axis) {
     if (!canEdit) return;
     if (planar || mode == 'atoms') mode = sliced ? 'slice' : 'space';
     camera.alignAxis(geometry!.cell!, axis);
-    _changed();
+    _presentation();
   }
 
   bool get guided => _measurements.containsKey(tool);
@@ -547,6 +621,7 @@ class CrystalDocument extends ChangeNotifier {
 
   void pick(int index) {
     if (!canEdit || index < 0 || index >= atoms.length) return;
+    final selectionOnly = !guided && picks.length < 2;
     if (!guided || picks.length >= maxPicks) {
       if (!canReplacePicks) return;
       if (canPin) _pinCurrent();
@@ -561,22 +636,36 @@ class CrystalDocument extends ChangeNotifier {
       picks = [...picks, index];
     }
     _pickTool = guided ? tool : null;
+    _undone.clear();
     _clearObject();
-    unawaited(_measure());
+    unawaited(_measure(selectionOnly: selectionOnly));
   }
 
   void undoPick() {
     if (!canEdit || picks.isEmpty) return;
+    _undone.add((picks.last,_pickTool));
+    final selectionOnly = picks.length == 1 && _pickTool == null;
     picks = picks.sublist(0, picks.length - 1);
     _clearObject();
-    unawaited(_measure());
+    unawaited(_measure(selectionOnly: selectionOnly));
+  }
+
+  void redoPick() {
+    if (!canRedoPoint) return;
+    final (index, sourceTool) = _undone.removeLast();
+    _pickTool = sourceTool;
+    picks = [...picks, index];
+    _clearObject();
+    unawaited(_measure(selectionOnly: sourceTool == null && picks.length == 1));
   }
 
   void clearPicks() {
     if (!canEdit) return;
+    _undone.clear();
+    final selectionOnly = picks.length < 2 && _pickTool == null;
     picks = [];
     _clearObject();
-    unawaited(_measure());
+    unawaited(_measure(selectionOnly: selectionOnly));
   }
 
   void _pinCurrent() {
@@ -595,6 +684,7 @@ class CrystalDocument extends ChangeNotifier {
     if (!canEdit || !canReplacePicks || i < 0 || i >= paths.length) return;
     if (canPin) _pinCurrent();
     picks = paths[i];
+    _undone.clear();
     metrics = savedMetrics[i];
     tool = switch (picks.length) {
       2 => 'distance',
@@ -615,7 +705,7 @@ class CrystalDocument extends ChangeNotifier {
     _changed();
   }
 
-  Future<void> _measure() async {
+  Future<void> _measure({bool selectionOnly = false}) async {
     if (!canEdit) return;
     repeatedPoint = null;
     if (picks.isEmpty) _pickTool = null;
@@ -624,7 +714,12 @@ class CrystalDocument extends ChangeNotifier {
     measureError = null;
     metrics = {};
     calculating = picks.length >= 2;
-    _changed();
+    if (selectionOnly && !calculating) {
+      _pendingArchive = null;
+      notifyListeners();
+    } else {
+      _changed();
+    }
     if (!calculating) return;
     try {
       final packet = _map(await _api.postJson(endpoint, {
@@ -683,6 +778,8 @@ class CrystalDocument extends ChangeNotifier {
       }
       _needWrite = false;
       dirty = false;
+      _emptyBaseline = !hasMarks;
+      _viewEdited = false;
       _archived = true;
       try {
         _draft?.update(null);
@@ -702,7 +799,22 @@ class CrystalDocument extends ChangeNotifier {
   }
 
   void _changed() {
-    _schedule();
+    if (_emptyBaseline && !hasMarks) {
+      _write?.cancel();
+      _pendingArchive = null;
+      _needWrite = dirty = false;
+      // Remove only an autosave written by this document. ToolDraftFile also
+      // checks the revision and leaves a conflicting file untouched.
+      if ((_draft?.revision ?? 0) > 0 && draftError == null) {
+        try {
+          _draft!.update(null);
+        } catch (e) {
+          draftError = '$e';
+        }
+      }
+    } else {
+      _schedule();
+    }
     notifyListeners();
   }
 

@@ -191,6 +191,66 @@ class _Scenario {
 }
 
 void main() {
+  testWidgets('5.3 undo returns to the opening picks without leaving an empty draft',
+      (t) async {
+    final s = _Scenario(t);
+    await s.start();
+    final file = ToolDraftFile(s.host.windows.root!,
+        ToolWindowKey('crystal', 'local', _file, _view)).file;
+    await s.pick(1);
+    await t.pump(const Duration(milliseconds: 650));
+    await t.pumpAndSettle();
+    expect(file.existsSync(), isTrue);
+    for (final key in [LogicalKeyboardKey.keyZ, LogicalKeyboardKey.keyY]) {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(key);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(t.widget<Struct3View>(_canvas).order,
+          key == LogicalKeyboardKey.keyZ ? <int>[] : [1]);
+    }
+    await s.tap(find.byTooltip('撤回最后一个测量点'));
+    await s.tap(find.byKey(const Key('viewer-axis-1')));
+    await s.tap(find.byKey(const Key('viewer-perspective')));
+    await s.tap(find.byKey(const Key('viewer-site-table')));
+    await s.tap(find.byKey(const Key('crystal-row-close')));
+    await t.pump(const Duration(milliseconds: 650));
+    await t.pumpAndSettle();
+    expect(file.existsSync(), isFalse);
+    await s.tap(find.byTooltip('关闭窗口'));
+    expect(find.text('保留晶体视图草稿？'), findsNothing);
+    expect(s.host.windows.active, isFalse);
+    await s.mouse.removePointer();
+    expect(file.existsSync(), isFalse);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('Keep attaches the last released camera only to an edited measurement', (t) async {
+    final s = _Scenario(t);
+    await s.start();
+    final saved = ToolDraftFile(s.host.windows.root!,
+        ToolWindowKey('crystal', 'local', _file, _view));
+    await s.pick(1);
+    await t.pump(const Duration(milliseconds: 650));
+    await t.pumpAndSettle();
+    final measured = saved.file.readAsBytesSync();
+    final before = t.widget<Struct3View>(_canvas).camera.yaw;
+    await t.drag(_canvas, const Offset(57, -14));
+    await t.pump(const Duration(milliseconds: 650));
+    await t.pumpAndSettle();
+    final after = t.widget<Struct3View>(_canvas).camera.yaw;
+    expect(after, isNot(before));
+    expect(saved.file.readAsBytesSync(), measured);
+    await s.close(keep: true);
+    await s.start(reopen: true);
+    expect(t.widget<Struct3View>(_canvas).order, [1]);
+    expect(t.widget<Struct3View>(_canvas).camera.yaw, after);
+    final prior = saved.file.readAsBytesSync();
+    await s.tap(find.byKey(const Key('viewer-perspective')));
+    await s.close(keep: true);
+    expect(saved.file.readAsBytesSync(), prior);
+  });
+
   for (final english in [false, true]) {
     testWidgets('Crystal draft hints follow validated recovery and available actions (${english ? "en" : "zh"})',
         (t) async {
@@ -252,7 +312,12 @@ void main() {
     await s.tap(find.byKey(const Key('crystal-row-close')));
     expect(t.widget<Struct3View>(_canvas).order, [0,5]);
     await s.tap(find.text('球棍'));
-    expect(t.widget<Struct3View>(_canvas).order, isEmpty);
+    final changed = t.widget<Struct3View>(_canvas);
+    expect(changed.order, [0, 5]);
+    expect(Projection3(changed.geometry, changed.camera, 640, 480)
+        .atoms(changed.geometry, changed.style.radiusScale, measured: changed.order)
+        .any((p) => p.index == 5), isTrue);
+    expect(find.textContaining('8.000 Å'), findsWidgets);
     expect(s.sink.requests, isEmpty);
     await s.close();
   });

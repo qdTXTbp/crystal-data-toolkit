@@ -33,7 +33,7 @@ class SpectrumInspector extends StatelessWidget {
           onSelect ??
               (value) => doc.configure({name: value}, resetControls: true),
           key: ValueKey('spectrum-$name'),
-          enabled: !doc.running);
+          enabled: !doc.controlsLocked);
   Widget _number(String name, String label, num min, num max,
           {String? unit, bool integer = false, bool odd = false}) =>
       StudioNumber(label, p[name], (value) => doc.configure({name: value}),
@@ -42,7 +42,7 @@ class SpectrumInspector extends StatelessWidget {
           key: ValueKey('spectrum-$name'),
           units: unit,
           integer: integer,
-          enabled: !doc.running,
+          enabled: !doc.controlsLocked,
           issue: doc.issue(name),
           onIssue: (v) => doc.fieldError(name, v),
           validator: (v) =>
@@ -62,7 +62,7 @@ class SpectrumInspector extends StatelessWidget {
           controlAffinity: ListTileControlAffinity.leading,
           title: Text(label, style: const TextStyle(fontSize: 13)),
           value: active,
-          onChanged: doc.running ? null : (v) => change(v == true));
+          onChanged: doc.controlsLocked ? null : (v) => change(v == true));
   Widget _hint(String zh, String en) => Padding(
       padding: const EdgeInsets.only(bottom: 8, top: 4),
       child: Text(t(zh, en),
@@ -99,7 +99,7 @@ class SpectrumInspector extends StatelessWidget {
           StudioAction(
               t('重置为两端锚点', 'Reset to endpoints'),
               Icons.restart_alt,
-              doc.running
+              doc.controlsLocked
                   ? null
                   : () =>
                       doc.configure({'anchors': _ends()}, resetControls: true),
@@ -123,7 +123,7 @@ class SpectrumInspector extends StatelessWidget {
                             key: ValueKey((i, j)),
                             issue: doc.issue('anchor-$i-$j'),
                             onIssue: (v) => doc.fieldError('anchor-$i-$j', v),
-                            enabled: !doc.running &&
+                            enabled: !doc.controlsLocked &&
                                 (j == 1 ||
                                     i > 0 && i < p['anchors'].length - 1)))
                 ])
@@ -147,7 +147,7 @@ class SpectrumInspector extends StatelessWidget {
             max: 101,
             divisions: 49,
             label: '${p['window']}',
-            onChanged: doc.running
+            onChanged: doc.controlsLocked
                 ? null
                 : (v) {
                     final n = v.round();
@@ -172,7 +172,7 @@ class SpectrumInspector extends StatelessWidget {
             p['compare'] ?? 'off',
             {'off': t('关闭', 'Off'), ...smoothing}..remove(p['smooth']),
             (key) => doc.configure({'compare': key}, resetControls: true),
-            enabled: !doc.running),
+            enabled: !doc.controlsLocked),
         _pick('spikes', t('尖峰', 'Spikes'), {
           'none': none,
           'mark': t('只标记', 'Mark only'),
@@ -188,7 +188,7 @@ class SpectrumInspector extends StatelessWidget {
             p['derivative'],
             {0: none, 1: t('一阶', 'First'), 2: t('二阶', 'Second')},
             (v) => doc.configure({'derivative': v}),
-            enabled: !doc.running),
+            enabled: !doc.controlsLocked),
       ]
     ];
   }
@@ -235,7 +235,7 @@ class SpectrumInspector extends StatelessWidget {
             StudioAction(
                 t('自动初选', 'Auto'),
                 Icons.auto_fix_high,
-                doc.running
+                doc.controlsLocked
                     ? null
                     : () => doc.configure({'initial_peaks': null},
                         resetControls: true))
@@ -269,7 +269,7 @@ class SpectrumInspector extends StatelessWidget {
                         issue: doc.issue('seed-$i-$key'),
                         onIssue: (v) => doc.fieldError('seed-$i-$key', v),
                         units: key == 'height' ? doc.input.unit : doc.xUnit,
-                        enabled: !doc.running && (key != 'center' || row['fixed'] != true),
+                        enabled: !doc.controlsLocked && (key != 'center' || row['fixed'] != true),
                         min: key == 'center' ? doc.range.$1 : 0,
                         max: key == 'center' ? doc.range.$2 : null),
                   _check(t('固定峰位', 'Fix center'), row['fixed'] == true, (v) {
@@ -503,7 +503,7 @@ class _RangeState extends State<_SpectrumRange> {
 
   @override
   Widget build(BuildContext context) {
-    final editable = !d.running && d.recovery == null;
+    final editable = !d.controlsLocked && d.recovery == null;
     const style =
         TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]);
     Widget field(String label, TextEditingController ctrl, double width) =>

@@ -258,9 +258,11 @@ class Proof:
             data = figures.package(self.style, self.records, self.overview["id"],
                                    [self.overview["name"]] * len(self.records), preview, ranges)
         else:
-            table_info = {}
+            table_info, objects = {}, {}
             data = publication.build(self.records[0], self.overview["name"], self.style, preview,
-                                     table_info=table_info)
+                                     table_info=table_info, objects=objects if preview else None)
+            if objects:
+                self.summary["objects"] = objects
             if preview and table_info:
                 self.summary["table_layout"] = table_info
         if not preview:

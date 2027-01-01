@@ -1,6 +1,21 @@
 part of 'reference_desk.dart';
 
 extension _Detail on _ReferenceDeskState {
+  String? _downloadId(_Row item) {
+    if (item['kind'] != 'package' || item['source'] != 'rruff') return null;
+    final fields = item['fields'];
+    if (fields is! Map ||
+        !const {'samples', 'amcsd', 'ima', 'references', 'cells', 'packs'}
+            .contains(fields['数据集'])) return null;
+    return RegExp(r'^download-([a-f0-9]{32})$').firstMatch(item['id']?.toString() ?? '')?[1];
+  }
+
+  String? _packageMember(_Row item) {
+    final id = item['id'];
+    return item['kind']=='package' && item['source']=='rruff' && id is String &&
+        RegExp(r'^pack-[a-f0-9]{16}-[0-9]{1,7}-[a-f0-9]{64}$').hasMatch(id) ? id : null;
+  }
+
   Future<void> _recent() async {
     final next = await showDialog<_Row>(
         context: context,
@@ -240,7 +255,19 @@ extension _Detail on _ReferenceDeskState {
                           onPressed: () => Navigator.pop(ctx, 'courses'),
                           icon: const Icon(Icons.school_outlined),
                           label: Text(t('实操课程', 'Hands-on courses'))),
-                    if (kind == 'package')
+                    if (_downloadId(shown) != null)
+                      TextButton.icon(
+                          key: const Key('ref-open-rruff-original'),
+                          onPressed: () => Navigator.pop(ctx, 'original'),
+                          icon: const Icon(Icons.offline_pin_outlined),
+                          label: Text(t('打开原件', 'Open original')))
+                    else if (_packageMember(shown) != null)
+                      TextButton.icon(
+                          key: const Key('ref-open-rruff-member'),
+                          onPressed: () => Navigator.pop(ctx, 'member'),
+                          icon: const Icon(Icons.preview_outlined),
+                          label: Text(t('预览包内原件', 'Preview package file')))
+                    else if (kind == 'package')
                       TextButton.icon(
                           onPressed: () => Navigator.pop(ctx, 'package'),
                           icon: const Icon(Icons.folder_copy_outlined),
@@ -261,6 +288,15 @@ extension _Detail on _ReferenceDeskState {
                       TextButton.icon(
                           key: const Key('ref-detail-reader'),
                           onPressed: () async {
+                            if (_rruffSource(source) && !external) {
+                              await _rruff(term: term, dataset: source['id'] == 'rruff'
+                                  ? 'samples' : source['id']);
+                              return;
+                            }
+                            if(_hasPortal(source)){
+                              Navigator.pop(ctx,'portal');
+                              return;
+                            }
                             await _reader(source,
                                 term: term,
                                 address: external ? shown['url'] : null);
@@ -300,14 +336,25 @@ extension _Detail on _ReferenceDeskState {
     final source = _sources[item['source']];
     final term = _lookupTerm(item);
     switch (next) {
+      case 'portal':
+        return _reader(source!,term:term,address:item['kind']=='online'?item['url']:null);
       case 'get':
         return _getRecord(item);
       case 'courses':
         return _exit(const ReferenceExit.open('learn'));
       case 'package':
         return _exit(ReferenceExit.open('library', term: fields['编号']));
+      case 'member':
+        final member = _packageMember(item);
+        if (member == null) return;
+        return _rruff(term: fields['编号']?.toString() ?? '', initialKey: member);
+      case 'original':
+        final key = _downloadId(item);
+        if (key == null) return;
+        return _rruff(term: fields['编号']?.toString() ?? '',
+            dataset: fields['数据集']?.toString() ?? 'samples', initialKey: key);
       case 'rruff':
-        return _go('local', scope: 'rruff', term: term);
+        return _rruff(term: term);
       case 'search':
         return _chooseProvider(source!);
       case 'cod':
@@ -316,23 +363,24 @@ extension _Detail on _ReferenceDeskState {
     }
   }
 
-  Future<void> _getRecord(_Row item, {bool refresh = false}) async {
+  Future<void> _getRecord(_Row item, {bool refresh = false, _Row? fromWebsite}) async {
     final source = item['source'] as String, id = item['id'] as String;
     if (_retrieving ||
-        !await _allow([source], id, single: true, refresh: refresh)) return;
+        fromWebsite==null && !await _allow([source], id, single: true, refresh: refresh)) return;
     final page = current, generation = current.generation, epoch = _searchEpoch;
     _refresh(() => _retrieving = true);
     try {
-      final response = await _call('preview', {
+      final response = fromWebsite ?? await _withAccess('preview', {
         'source': source,
         'id': id,
         'confirm': true,
         if (item['catalogDigest'] is String)
           'catalogDigest': item['catalogDigest'],
         if (refresh) 'refresh': true
-      });
+      },()=>mounted && page==current && generation==page.generation &&
+           (!online || epoch==_searchEpoch));
       if (!mounted ||
-          ModalRoute.of(context)?.isCurrent != true ||
+          (fromWebsite==null && ModalRoute.of(context)?.isCurrent != true) ||
           page != current ||
           generation != page.generation ||
           (online && epoch != _searchEpoch)) return;
@@ -345,7 +393,7 @@ extension _Detail on _ReferenceDeskState {
       final formats = <String>{};
       // Optical records are indexed as YAML. A tabulated record may be
       // converted on fetch, after we have checked its columns and grid.
-      final mode = _sources[source]?['mode'];
+      final mode = fromWebsite != null ? 'website' : _sources[source]?['mode'];
       final primary = response['format'];
       final derived = switch (mode) {
         'optimade' => 'cif',
@@ -353,6 +401,7 @@ extension _Detail on _ReferenceDeskState {
         _ => null,
       };
       final validPrimary = switch (mode) {
+        'website' => response['website']==true && const {'ris','csv','cif'}.contains(primary),
         'optics' => const {'csv', 'yml'}.contains(primary),
         'cod' || 'heas' => primary == 'cif',
         'optimade' || 'compound' => primary == 'json',
@@ -368,7 +417,7 @@ extension _Detail on _ReferenceDeskState {
           !RegExp(r'^[0-9a-f]{32}$')
               .hasMatch(response['handle']?.toString() ?? '') ||
           choices.any((entry) =>
-              !const {'csv', 'cif', 'json', 'yml'}.contains(entry['format']) ||
+              !const {'csv', 'cif', 'json', 'yml', 'ris'}.contains(entry['format']) ||
               !formats.add(entry['format']) ||
               (entry['format'] != primary && entry['format'] != derived) ||
               entry['derived'] != (entry['format'] != primary) ||
@@ -386,6 +435,7 @@ extension _Detail on _ReferenceDeskState {
       final checked =
           DateTime.tryParse(response['checkedAt']?.toString() ?? '')?.toLocal();
       var reload = false;
+      final canImport = ModalRoute.of(context)?.isCurrent == true;
       final chosen = await showDialog<(_Row, bool)>(
           context: context,
           builder: (ctx) => AlertDialog(
@@ -399,6 +449,8 @@ extension _Detail on _ReferenceDeskState {
                           children: [
                             Text('${_sourceName(source)}  ·  $id',
                                 style: Theme.of(ctx).textTheme.titleMedium),
+                            if(mode=='website')
+                              Text(t('来自官网导出。请核对记录及保存权限。','Website export. Check the record and your permission to save it.')),
                             if (mode == 'heas')
                               Text(t('计算结构 · 请注明 HEAS 和原数据库。实测样品需另行核对。',
                                   'Computed structure. Cite HEAS and the original database. Verify measured samples separately.')),
@@ -516,7 +568,7 @@ extension _Detail on _ReferenceDeskState {
                                         Navigator.pop(ctx, (choice, false)),
                                     icon: const Icon(Icons.save_alt, size: 18),
                                     label: Text(t('选择位置另存', 'Save as'))),
-                                if (const ['cif', 'csv']
+                                if (canImport && const ['cif', 'csv']
                                     .contains(choice['format']))
                                   FilledButton.icon(
                                       key:

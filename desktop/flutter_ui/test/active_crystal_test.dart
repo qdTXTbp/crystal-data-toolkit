@@ -291,6 +291,16 @@ void main() {
     expect(quick().geometry.imageAt(3).shift, [1, 0, 0]);
     expect(find.descendant(of: bar, matching: find.textContaining('6.000 Å'))
         .hitTestable(), findsOneWidget);
+    await tap(find.text('球棍'));
+    expect(quick().style, StructStyle.ballStick);
+    expect(quick().order, [0, 3]);
+    expect(find.byKey(const Key('quick-periodic-note')), findsOneWidget);
+    await tap(find.byKey(const Key('quick-site-table')));
+    expect(find.byKey(const Key('crystal-row-3')), findsOneWidget);
+    await tap(find.byKey(const Key('crystal-row-close')));
+    expect(quick().order, [0, 3]);
+    expect(find.descendant(of: bar, matching: find.textContaining('6.000 Å'))
+        .hitTestable(), findsOneWidget);
     await tap(find.descendant(of: bar, matching: find.text('清空')));
     expect(quick().order, isEmpty);
     expect(find.textContaining('6.000 Å'), findsNothing);

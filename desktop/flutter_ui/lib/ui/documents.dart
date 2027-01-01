@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'drag_guard.dart';
 import '../api.dart';
 import 'sample_browser.dart';
 import 'site_differences.dart';
@@ -372,9 +374,38 @@ class _TabStrip extends StatefulWidget {
 
 class _TabStripState extends State<_TabStrip> {
   final scroll = ScrollController();
+  final guard = DragGuard();
+  final focus = FocusNode();
+  SliverReorderableListState? sliver;
+  List<OpenDocument>? before;
+  DocumentLayout? owner;
+  bool cancelled = false;
+  final undo = <List<OpenDocument>>[], redo = <List<OpenDocument>>[];
+
+  KeyEventResult history(FocusNode node, KeyEvent event) {
+    final keyboard = HardwareKeyboard.instance;
+    if (!node.hasPrimaryFocus || event is! KeyDownEvent ||
+        !keyboard.isControlPressed || keyboard.isAltPressed ||
+        widget.bar.busy || guard.active) return KeyEventResult.ignored;
+    final z = event.logicalKey == LogicalKeyboardKey.keyZ;
+    if (!z && event.logicalKey != LogicalKeyboardKey.keyY) return KeyEventResult.ignored;
+    final back = z && !keyboard.isShiftPressed;
+    final src = back ? undo : redo, dst = back ? redo : undo;
+    final tabs = widget.bar.layout.tabs;
+    if (src.isEmpty || owner != widget.bar.layout ||
+        tabs.length != src.last.length || !tabs.toSet().containsAll(src.last)) {
+      return KeyEventResult.ignored;
+    }
+    dst.add([...tabs]);
+    final order = src.removeLast();
+    widget.bar.change(() => tabs.setAll(0, order));
+    return KeyEventResult.handled;
+  }
   (DocumentLayout, String?, int, int, double)? last;
   @override
   void dispose() {
+    guard.end();
+    focus.dispose();
     scroll.dispose();
     super.dispose();
   }
@@ -409,36 +440,56 @@ class _TabStripState extends State<_TabStrip> {
       });
     }
     last = identity;
-    return ReorderableListView.builder(
+    return Focus(focusNode: focus, onKeyEvent: history, child: ReorderableListView.builder(
         scrollController: scroll,
         scrollDirection: Axis.horizontal,
         itemExtent: extent,
         buildDefaultDragHandles: false,
+        onReorderStart: (from) {
+          if (owner != layout) {
+            undo.clear();
+            redo.clear();
+          }
+          owner = layout;
+          before = [...tabs];
+          cancelled = false;
+          focus.requestFocus();
+          guard.begin(context, () {
+            cancelled = true;
+            if (sliver?.mounted == true) sliver!.cancelReorder();
+          });
+        },
+        onReorderEnd: (_) => guard.end(),
         onReorderItem: (from, to) {
-          if (bar.busy ||
+          if (cancelled || widget.bar.busy || owner != widget.bar.layout ||
+              !listEquals(before, tabs) ||
               from == to ||
               from >= tabs.length ||
               to >= tabs.length) return;
-          bar.change(() => tabs.insert(to, tabs.removeAt(from)));
+          undo.add([...tabs]);
+          if (undo.length > 64) undo.removeAt(0);
+          redo.clear();
+          widget.bar.change(() => tabs.insert(to, tabs.removeAt(from)));
         },
         itemCount: tabs.length,
-        itemBuilder: (_, i) {
+        itemBuilder: (ctx, i) {
+          sliver = SliverReorderableList.maybeOf(ctx);
           final t = tabs[i];
           final selected = t == current;
           final colors = Theme.of(context).colorScheme;
           return Padding(
               key: ValueKey('document-${t.id}'),
               padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-              child: Material(
+              child: ReorderableDragStartListener(
+                index: i,
+                enabled: !bar.busy,
+                child: Material(
                   color: selected
                       ? colors.secondaryContainer
                       : colors.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(8),
                   child: Row(children: [
-                    ReorderableDragStartListener(
-                        index: i,
-                        enabled: !bar.busy,
-                        child: MouseRegion(
+                    MouseRegion(
                             cursor: SystemMouseCursors.grab,
                             child: Tooltip(
                                 message:
@@ -447,7 +498,7 @@ class _TabStripState extends State<_TabStrip> {
                                     width: 24,
                                     height: 38,
                                     child: Icon(Icons.drag_indicator,
-                                        size: 17))))),
+                                        size: 17)))),
                     if (t.id == layout.pinned)
                       const Icon(Icons.push_pin, size: 14),
                     Expanded(
@@ -481,8 +532,8 @@ class _TabStripState extends State<_TabStrip> {
                             ? bar._closeLabel
                             : bar._t('关闭文档', 'Close document'),
                         onPressed: bar.busy ? null : () => bar.close(t)),
-                  ])));
-        });
+                  ]))));
+        }));
   }
 }
 

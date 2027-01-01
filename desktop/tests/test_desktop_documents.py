@@ -84,6 +84,20 @@ class Documents(unittest.TestCase):
             self.assertEqual(restored["tabs"],saved["tabs"])
         self.assertEqual(documents.read(self.db,meta),saved)
 
+    def test_sheet_display_is_bounded_and_cannot_embed_cell_values(self):
+        asset = dict(kind="table",sha256="h")
+        state = dict(sha256="h",revision="",rows=32,cols=4,r=3,c=0,
+                     endR=4,endC=2,firstRow=1,firstCol=0,chart=False)
+        self.assertEqual(documents.sheet_view(asset,state),state)
+        display = dict(first=True,pinned=2,widths={"1":155},order=[2,False])
+        modified = dict(state,display=display)
+        self.assertEqual(documents.sheet_view(asset,modified),modified)
+        for change in ({"first":1},{"pinned":5},{"widths":{"2":900}},
+                       {"widths":{"7":160}},{"order":[3,"YES"]},
+                       {"filter":"confidential"},{"order":[True,False]}):
+            with self.subTest(change=change),self.assertRaises(ValueError):
+                documents.sheet_view(asset,dict(state,display=change))
+
     def test_recover_valid_documents_only(self):
         from sqlite3 import connect
         from contextlib import closing

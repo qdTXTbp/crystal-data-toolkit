@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme.dart' show Dim;
+import 'plot_band.dart';
 
 /// Values shown in the inspector and on the axes. Missing measurements never
 /// enter the numerical range or get rendered as zeros.
@@ -152,6 +153,13 @@ class AnalysisPlot extends StatelessWidget {
       this.at,
       this.selected,
       this.pickX,
+      this.pickStick,
+      this.activeLane,
+      this.activeStickX,
+      this.onRange,
+      this.bandIdentity,
+      this.excluded = const [],
+      this.onReset,
       this.pickPoint});
 
   final (double, double) domain;
@@ -165,6 +173,13 @@ class AnalysisPlot extends StatelessWidget {
   final double? at;
   final int? selected;
   final ValueChanged<double>? pickX;
+  final ValueChanged<ReviewStick>? pickStick;
+  final int? activeLane;
+  final double? activeStickX;
+  final ValueChanged<PlotInterval>? onRange;
+  final List<PlotInterval> excluded;
+  final Object? bandIdentity;
+  final VoidCallback? onReset;
   final ValueChanged<int>? pickPoint;
 
   @override
@@ -186,7 +201,7 @@ class AnalysisPlot extends StatelessWidget {
       if (main.height < 20 || main.width < 36) return const SizedBox.shrink();
       final pane = Rect.fromLTRB(main.left, bottom - extra, main.right, bottom);
       final painter = _ReviewPainter(this, c, main, pane);
-      return Semantics(
+      final plot = Semantics(
           label: '$yTitle · $xTitle · $residualTitle',
           child: MouseRegion(
               cursor: SystemMouseCursors.precise,
@@ -195,6 +210,21 @@ class AnalysisPlot extends StatelessWidget {
                   onTapUp: (event) {
                     final p = event.localPosition;
                     if (p.dx < main.left || p.dx > main.right) return;
+                    final lane = ((p.dy - main.bottom - 5) / 13).floor();
+                    if (pickStick != null && lane >= 0 && lane < lanes) {
+                      double best = 11;
+                      ReviewStick? hit;
+                      for (final mark in sticks) {
+                        if (mark.lane != lane || !painter.visible(mark.x)) continue;
+                        final distance = (painter.mapX(mark.x) - p.dx).abs();
+                        if (distance < best) {
+                          hit = mark;
+                          best = distance;
+                        }
+                      }
+                      if (hit != null) pickStick!(hit);
+                      return;
+                    }
                     if (pickPoint != null) {
                       final index = painter.nearest(p);
                       if (index != null) pickPoint!(index);
@@ -208,6 +238,10 @@ class AnalysisPlot extends StatelessWidget {
                   child: RepaintBoundary(
                       child: CustomPaint(
                           size: Size(width, height), painter: painter)))));
+      if (onRange == null) return plot;
+      return PlotBand(bounds: Rect.fromLTRB(main.left,main.top,main.right,bottom),
+          domain:domain, identity:bandIdentity, onCommit:onRange!, onReset:onReset,
+          ranges:excluded, child:plot);
     });
   }
 }
@@ -401,7 +435,10 @@ class _ReviewPainter extends CustomPainter {
       if (!visible(tick.x) || tick.lane >= data.lanes) continue;
       final x = mapX(tick.x), y = main.bottom + 17 + 13.0 * tick.lane;
       final length = math.max(2.0, 11.0 * tick.strength.clamp(0, 100) / 100);
-      canvas.drawLine(Offset(x, y), Offset(x, y - length), pens[tick.lane]);
+      final selected = tick.lane == data.activeLane && data.activeStickX != null &&
+          (tick.x - data.activeStickX!).abs() < 0.00001;
+      canvas.drawLine(Offset(x, y), Offset(x, y - length),
+          selected ? (Paint()..color = colors.onSurface..strokeWidth = 3.2) : pens[tick.lane]);
     }
     if (data.difference != null || data.residuals.isNotEmpty) {
       drawPanel(canvas, bottom, [if (data.difference != null) data.difference!],

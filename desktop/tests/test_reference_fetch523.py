@@ -163,6 +163,20 @@ class ReferenceFetch(TestCase):
             self.assertFalse(self.reply.sizes)
         self.assert_released()
 
+    def test_busy_provider_has_priority_over_transport_fallback(self):
+        for code, hint, expected in ((429, "17", 17), (503, "35", 35),
+                                     (503, "invalid-date", 60)):
+            self.reply = _Reply(status=code, headers={"Retry-After": hint})
+            with self.subTest(code=code, hint=hint), self.assertRaises(online.ProviderBusy) as ctx:
+                self.fetch(URL)
+            self.assertEqual(ctx.exception.retry_after, expected)
+            self.assertFalse(self.reply.sizes)
+            self.assertTrue(self.reply.closed)
+        self.reply = _Reply(status=503)
+        with self.assertRaises(online.NetworkUnavailable):
+            self.fetch(URL)
+        self.assert_released()
+
     def test_gzip_stream_decodes_incrementally_and_reuses_tls_context(self):
         body = ("结构资料 · SiO2\n"*1600).encode()
         packed = gzip.compress(body)

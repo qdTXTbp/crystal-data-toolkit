@@ -34,9 +34,14 @@ class Reflection {
   double? get intensity => finiteReading(raw['相内强度 (%)'] ?? raw['rel']);
   bool get unmatched => !simulated && (measured == null || predicted == null);
   bool get ambiguous => const {'多解', '平顶'}.contains(raw['状态']);
-  String get hkl =>
-      raw['hkl'] ??
+  String get hkl {
+    final value = raw['hkl'];
+    if (value is List) return value.isNotEmpty && value.first is List
+        ? value.map((item)=>item is List ? item.join(' ') : item).join(' / ')
+        : value.join(' ');
+    return value?.toString() ??
       (raw['h'] == null ? '—' : ['h', 'k', 'l'].map((k) => raw[k]).join(' '));
+  }
   String label(bool english) {
     if (simulated) return english ? 'Simulated' : '模拟反射';
     if (predicted == null) return english ? 'Unexplained' : '实测未解释';
@@ -186,6 +191,42 @@ class _DiffractionReviewState extends State<DiffractionReview> {
     });
   }
 
+  void _stick(ReviewStick mark) {
+    final rows = visible;
+    final same = rows.where((r) => (!profile.multiple || r.phase == mark.lane+1) &&
+        r.predicted != null && (r.predicted! - mark.x).abs() <= 0.00001).toList();
+    // Repeated clicks cycle true coincident reflections within this phase.
+    // Never substitute another phase or silently reset a user filter.
+    final last = picked == null ? -1 : same.indexOf(picked!);
+    final match = same.isEmpty ? null : same[(last+1)%same.length];
+    setState(() {
+      at = mark.x;
+      picked = match;
+    });
+    if (match != null && scroll.hasClients) {
+      scroll.jumpTo((rows.indexOf(match)*40.0).clamp(0.0,scroll.position.maxScrollExtent));
+    }
+  }
+
+  // Independent grids may have a different starting angle or sampling step.
+  // Only display actual ordinate values at this abscissa.
+  num? _ordinate(ReviewLine line, int index) {
+    final target = profile.x[index] as num;
+    if (line.length > index && line.x[index] == target) return finiteReading(line.y[index]);
+    int lo=0,hi=line.length;
+    while(lo<hi) {
+      final mid = (lo+hi)~/2;
+      final x=finiteReading(line.x[mid]);
+      if (x == null) return null;
+      if (x < target) {
+        lo=mid+1;
+      } else {
+        hi=mid;
+      }
+    }
+    return lo<line.length && line.x[lo] == target ? finiteReading(line.y[lo]) : null;
+  }
+
   void pickAngle(double target) {
     final rows = visible;
     Reflection? hit;
@@ -304,6 +345,22 @@ class _DiffractionReviewState extends State<DiffractionReview> {
           yTitle: t('强度 · $unit', 'Intensity · $unit'),
           at: at,
           pickX: pickAngle,
+          pickStick: _stick,
+          activeLane: picked == null || picked!.predicted == null ? null :
+              p.multiple ? (picked!.phase ?? 0)-1 : 0,
+          activeStickX: picked?.predicted,
+          onRange: (interval) {
+            if (p.indexOf(interval.$2) <= p.indexOf(interval.$1)) return;
+            setState(() {
+              zoom=interval;
+              if (at != null && (at! < interval.$1 || at! > interval.$2)) {
+                at=null;
+                picked=null;
+              }
+            });
+          },
+          onReset: () => setState(()=>zoom=null),
+          bandIdentity: (widget.asset['id'],widget.result['id'],filter),
           lanes: lanes,
           sticks: p.sticks,
           difference: residual,
@@ -315,10 +372,10 @@ class _DiffractionReviewState extends State<DiffractionReview> {
               if (p.preview) t('预览点', 'Preview point'),
               '2θ ${reading(p.x[index], digits: 8)}°',
               for (final (i, line) in lines.indexed)
-                if (line.x == p.x && index < line.length)
-                  '${names[i]} ${reading(line.y[index])}',
-              if (residual != null && residual.length > index)
-                '${t("差值", "Difference")} ${reading(residual.y[index])}',
+                if (_ordinate(line,index) case final value?)
+                  '${names[i]} ${reading(value)}',
+              if (residual != null)
+                '${t("差值", "Difference")} ${reading(_ordinate(residual,index))}',
             ].join('   ·   '),
             style: const TextStyle(
                 fontSize: 12.5, fontFeatures: [FontFeature.tabularFigures()]))

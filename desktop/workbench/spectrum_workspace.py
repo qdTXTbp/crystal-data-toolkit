@@ -20,7 +20,8 @@ _ACTIONS = {
     "read": {"channel", "parent"},
     "method": {"source", "origin"},
     "preview": {"source", "operation", "range", "options", "preparation", "origin", "method_sha256"},
-    "archive": {"source", "operation", "range", "options", "preparation", "review_sha256", "method"},
+    "archive": {"source", "operation", "range", "options", "preparation", "review_sha256",
+                "method", "submission_id"},
     "restore": {"result"},
     "export": {"source", "range", "format", "result"},
     "status": {"target_id"}, "cancel": {"target_id"},
@@ -211,7 +212,7 @@ def _checked_method(job, db, scan, origin, token):
     return _apply_method(job, scan, method)
 
 
-def _insert(store, conn, trial, request_id, batch=None):
+def _insert(store, conn, trial, request_id, batch=None, submission_id=None):
     """Freeze the same canonical arrays and settings used for the preview."""
     scan, op = trial.scan, trial.operation
     parent, source = scan.parent, scan.source
@@ -231,6 +232,8 @@ def _insert(store, conn, trial, request_id, batch=None):
     trace = dict(inputs=[scan.proof], method=op, parent=source["parent"], revision=ALGORITHM,
                  reference_library=None, request_id=request_id,
                  output_sha256=sha256(packed.encode("utf-8")).hexdigest())
+    if submission_id is not None:
+        trace["submission_id"] = submission_id
     if parent:
         trace.update(parent_method="preprocess", parent_version=source["parent_version"],
                      parent_sha256=source["parent_sha256"])
@@ -247,7 +250,7 @@ def _insert(store, conn, trial, request_id, batch=None):
     return dict(record, params=params, data=data)
 
 
-def _archive(job, store, trial, request_id, batch=None):
+def _archive(job, store, trial, request_id, batch=None, *, submission_id=None):
     original = trial.scan
     asset = original.asset
     job.message = "正在校验版本和原件"
@@ -269,6 +272,24 @@ def _archive(job, store, trial, request_id, batch=None):
                     json.loads(current["params"]) != old["params"] or
                     sha256(current["data"].encode()).hexdigest() != original.source["parent_sha256"]):
                 raise ValueError("保存期间预处理父版本发生变化，请重新预览。")
+        if submission_id is not None:
+            # The same applied draft can be retried after a lost response.
+            # Never reuse a receipt for a different input, sample or method.
+            prior = conn.execute("""SELECT id,asset,params FROM results WHERE project=?
+                   AND json_extract(params,'$.provenance.submission_id')=? LIMIT 2""",
+                                 (asset["project"], submission_id)).fetchall()
+            if prior:
+                receipt = prior[0]
+                scope = json.loads(receipt["params"]).get("workspace", {})
+                if (len(prior) != 1 or receipt["asset"] != asset["id"]
+                        or scope.get("review_sha256") != trial.review
+                        or scope.get("method") != trial.method):
+                    raise ValueError("此提交标识已有不同的原件或方法，请重新预览。")
+                record = store.result(asset["project"],receipt["id"])
+                response = restore(store,asset,record)
+                response.update(review_sha256=trial.review, reused=True)
+                job.ensure_active()
+                return response
         if conn.execute("""SELECT 1 FROM results WHERE project=? AND asset=?
                        AND json_extract(params,'$.provenance.request_id')=? LIMIT 1""",
                         (asset["project"], asset["id"], request_id)).fetchone():
@@ -283,7 +304,7 @@ def _archive(job, store, trial, request_id, batch=None):
             parent = _insert(store, conn, trial.prep, request_id)
             trial.scan = original.with_parent(parent)
             trial.prep = None
-        record = _insert(store, conn, trial, request_id, batch)
+        record = _insert(store, conn, trial, request_id, batch, submission_id)
         if batch:
             updated = conn.execute("""UPDATE analysis_items SET status='done',result=?,error=NULL
                 WHERE job=? AND asset=? AND status='pending' AND EXISTS (
@@ -368,7 +389,8 @@ def _run(job, db, body, batch=None):
                 if matched.review != trial.review:
                     raise ValueError("试算参数与来源方法不符，请核对后另存新的方法。")
                 trial.method = matched.method
-            return _archive(job, db, trial, body["request_id"])
+            submission = _id(body["submission_id"], "提交标识") if "submission_id" in body else None
+            return _archive(job, db, trial, body["request_id"], submission_id=submission)
         result = raw_view(scan)
     from .spectrum_workspace_export import export
     return export(db, job, result, body)

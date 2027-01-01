@@ -69,6 +69,26 @@ class WorkflowPositions(TestCase):
         self.assertNotIn("positions",first["spec"])
         self.assertEqual(self.act("list")["templates"],[changed,first])
 
+    def test_ordered_branches_preserve_dependency_and_resume(self):
+        graph=spec("raman",node("peaks",distance=1),node("preprocess"))
+        before=wf.validate(graph)
+        self.assertEqual([n["op"] for n in before["nodes"]],["quality","preprocess","peaks"])
+        order=["quality","peaks","preprocess"]
+        custom=dict(graph,execution_order=order)
+        changed=self.save(custom)
+        self.assertEqual(changed["spec"],custom)
+        self.assertEqual(wf.affected(before,custom),set())
+        run=self.act("step",self.act("start",template=changed["id"]))
+        run=self.act("resume",self.act("pause",run))
+        run=self.act("step",run,node="peaks")
+        self.assertIn("peaks",run["state"]["done"])
+        self.assertNotIn("preprocess",run["state"]["done"])
+        for bad in (None,True,[],list(reversed(order)),order+["peaks"],["quality","fit"]):
+            with self.assertRaisesRegex(ValueError,"顺序"):
+                wf.validate(dict(custom,execution_order=bad))
+        with self.assertRaisesRegex(ValueError,"顺序"):
+            wf.validate(dict(spec("raman",node("peaks","preprocess"),node("preprocess")),execution_order=order))
+
     def test_all_kinds_and_inactive_analysis_cards(self):
         for kind,ops in wf.OPS.items():
             with self.subTest(kind=kind):

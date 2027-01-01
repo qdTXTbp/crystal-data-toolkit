@@ -35,7 +35,7 @@ extension StudioMicro on ProjectsState {
 
   Widget _microEditor(Map<String, dynamic> asset) {
     final d = _microDocument(asset);
-    return MicroStudioView(
+    return _trackHistory(d, MicroStudioView(
         key: ObjectKey(d),
         doc: d,
         english: widget.english,
@@ -47,7 +47,7 @@ extension StudioMicro on ProjectsState {
           if (other != null && _microCurrent(d)) _chooseFile(other.asset['id']);
         },
         archive: () => _archiveMicro(d),
-        discard: () => _discardMicro(d));
+        discard: () => _discardMicro(d)));
   }
 
   Widget _microInspector(Map<String, dynamic> asset, Widget info) {

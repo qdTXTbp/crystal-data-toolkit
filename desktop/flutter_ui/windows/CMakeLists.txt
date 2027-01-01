@@ -73,6 +73,8 @@ include(flutter/generated_plugins.cmake)
 if("$ENV{CRYSTAL_OFFLINE_BUILD}" STREQUAL "1" AND TARGET webview_windows_DEPENDENCIES_DOWNLOAD)
   set_target_properties(webview_windows_DEPENDENCIES_DOWNLOAD PROPERTIES
     EXCLUDE_FROM_ALL TRUE EXCLUDE_FROM_DEFAULT_BUILD TRUE)
+elseif(TARGET webview_windows_DEPENDENCIES_DOWNLOAD)
+  add_dependencies(${BINARY_NAME} webview_windows_DEPENDENCIES_DOWNLOAD)
 endif()
 
 

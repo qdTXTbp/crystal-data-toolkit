@@ -1,5 +1,44 @@
 # HTTP 接口契约
 
+## 5.3.0 候选版
+
+5.2.3 的桌面路由与命令编号继续有效。桌面操作补充见[操作与参考库](操作与参考库-v5.3.0.md)。
+
+### 官方参考资料与本机库
+
+`POST /api/desktop/references` 的 `online` 和 `preview` 在桌面端可额外传 `interactive=true`。仍需明确的 `confirm=true`。原有调用不传该可选项时，沿用原响应。仅当已登记的公开接口要求验证时才返回 `gate`。其中 `ticket` 是一次性本机操作号，绑定当前资料库、来源、操作和适配器构造的原始目标，10 分钟内有效。用户在隔离的官方会话中操作。仅接收原目标的 GET 数据。登录页面、跳转地址、账户表单、凭据和会话值不传入检索与收藏。
+
+| 操作 | 边界 |
+|---|---|
+| `action=resume` | 校对 `source, operation, ticket`。取消传 `cancel=true`。确认后将不超过 8 MiB 的原响应编码为 `data`，或先用 `reserve=true` 申请暂存，传输结束后提交 `size`。响应交原适配器重新核对。需要额外请求时停止，建议改用明确编号。不会用已认证响应填充公共检索缓存。 |
+| `action=website` | 仅适用于已登记的 10 个部分授权或订阅来源。用户在官网选择可导出文件并再次确认后，传 `source, host, name, confirm=true`。只支持 CIF、CSV、RIS，返回临时文件位置及操作号。用 `resume` 的 `operation=website` 完成，预览期间以 `save` 选择位置。关闭后以 `website, discard=true, source, handle` 释放内容。不能由此转发用户地址、指定任意本地路径或读取账户页面。 |
+| `action=rruff` | RRUFF 仍走独立的官网适配器。样品记录和附件列表来自同一会话的公开字段快照，选择时检查视图、导航代次、快照编号、记录编号与原文件名。 |
+
+`POST /api/desktop/references` 增加 `action=rruff` 与下列 `op`。仅限已认证的桌面会话。客户端不能指定抓取 URL、输出路径或索引文件。`action=feed` 的 `scope=rruff, includeFiles=true` 返回本库已下载文件和旧包内的条目。省略 `includeFiles` 保留旧版语义。
+
+| 操作 | 输入与返回 |
+|---|---|
+| `plan` | 本地校对 `query, dataset, alias?, advanced?`。数据集为 `samples / amcsd / ima / cells / references / packs`。显示 `term` 及官网域名，多义矿名需选定别名。 |
+| `search, page, fetch` | 联网需 `confirm=true`。检索再次核对 `term`，分页或取件需本次 `session` 和返回的 `id`。结果中的 `access` 区分直接列表、确实无结果、官网表单、失效直达入口、验证和网络问题。限流不得换通道规避，证书和数据错误直接报告。 |
+| `offer, finish` | 仅内置浏览器处理。`offer` 核对官网来源与当前记录，为单个传输发放临时文件名。来自原生列表的 ODR 选择传 `officialFile, officialKind` 核对官网编号和下载路径。有样品身份时额外传 `selectedRecord`，按完整后缀约束文件名和原件。`finish` 核实大小、内容及关联字段。浏览器验证信息不进入索引。 |
+| `rows, table, columns, sheet` | 以 `handle` 获取原始测点、表格筛选与工作表。IMA 选列另存使用已核对的文件摘要、列索引和筛选条件，返回 `source_sha256` 和派生文件 `sha256`。不把派生表登记为官网原件。 |
+| `members, member, segments, segment` | 通过父句柄分页或选择条目，重新核对父件的内容。子记录使用独立句柄。ZIP 和合并文本的记录范围不混用。 |
+| `save, saveMany, retry` | 单件用 `name, handle, sha256`。多件用 `items`，一次 1–32 件。需本机选择文件或目录。逐项检查 `registered`，文件已写入但登记失败时保留原件，用原句柄重试。 |
+| `list, quick, open, locate, remove, discard` | 本机浏览按库隔离。`quick` 供检索页显示前 200 条，`more` 表示还有记录。`open` 接收本机索引键或旧包的版本化条目标识，禁止二次模糊匹配。移动文件后通过系统对话框重新定位。`remove` 需要 `key, sha256`，只移除当前关联。`discard` 释放会话或附件临时资源。 |
+
+索引文件为当前数据库的同名 `.rruff.sqlite3`，独立于主库和既有整包索引。读取不写入。旧格式首次写入前生成经核验的备份。样品编号 `record` 与结构号 `amcsd` 可同时存在。光谱 `details.points` 仅供显示，`details.count` 是原始点数。`details.comparison` 只在明确、相容的对照条件下生成，波长匹配键按 Å 表示，原始实验字段保留。
+
+结构预览的 `details.cell` 是数值晶胞，`cellRaw` 保留原始数值与括号不确定度。`issues` 和 `readerNotes` 显示空间群、占位或未解析位点提示。只有 `source_site` 明确对应可见原始行时，才在三维与表行之间定位。源位点编号从 1 开始，展开原子索引从 0 开始。周期像先按 `source_index` 回到展开原子，测距仍使用周期像的实际坐标。
+
+AMC、DIF 或精修反射数据为文本预览时，`details.labelledRows` 可带原表头和最多 100 行原值。缺少可确认的表头或分隔时不推断字段、单位和 hkl 次序。下载和导出原件均使用通过核验的文件字节。
+
+### 操作与版本
+
+- `POST /api/desktop/spectroscopy/workspace` 的 `archive` 可带稳定的 `submission_id`。`request_id` 仍标识每次任务。回执丢失时，同一完整提交用新的任务号和原提交号重试，重复内容返回既有归档，来源或参数不符时拒绝复用。
+- `POST /api/desktop/documents` 的表格视图可带 `display`，包含 `order, first, pinned, widths`。排序和列宽不替换数据行，不把筛选文本写入共享布局。
+- `POST /api/desktop/workflows` 允许模板附带 `execution_order`，必须与通过依赖校验的节点编号序列一致。未设置时沿用原排序规则。
+- `POST /api/desktop/figures/proof` 的绘图配置可含 `placements`。对象限本结果的 `legend`、`peak:<峰编号>` 和 `text:<序号>`。位置为两个 0–1 的版面比例值，每页不超过 128 个。预览返回的对象范围用于命中测试，不参与光谱拟合。
+
 ## 5.2.3 的导入、检索和接入
 
 桌面请求使用本机认证。只允许工作台为当前操作确认的原件路径和导出位置。接口返回的选项 ID、原件列名、样品 ID 和版本 ID 不能按界面译文替换。

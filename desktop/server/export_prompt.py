@@ -128,9 +128,22 @@ def plan_for(method, path, arg):
     route = path.removeprefix("/api/desktop/")
     action = arg.get("action")
     if route == "references":
+        if action == "rruff":
+            if arg.get("op") == "columns":
+                return _file("IMA-选列", "csv")
+            if arg.get("op") == "saveMany":
+                return _FOLDER
+            if arg.get("op") == "save":
+                from workbench.rruff_site import leaf
+                name = leaf("", _value(arg, "name"))
+                if not name:
+                    raise ValueError("请先核对 RRUFF 附件名称。")
+                stem, _, suffix = name.rpartition(".")
+                return _file(stem, suffix.lower())
+            return None
         if action == "export":
             return _file("参考库收藏", "json")
-        if action == "save" and arg.get("format") in ("cif", "json", "csv", "yml"):
+        if action == "save" and arg.get("format") in ("cif", "json", "csv", "yml", "ris"):
             title = _value(arg, "source") + "-" + _value(arg, "id")
             return _file(title, arg["format"])
         return None

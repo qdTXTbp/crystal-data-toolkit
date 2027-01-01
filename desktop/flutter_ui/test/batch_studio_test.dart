@@ -6,6 +6,7 @@ import 'package:crystal_ui/ui/spectrum_sessions.dart';
 import 'package:crystal_ui/ui/studio_hub.dart';
 import 'package:crystal_ui/ui/studio_tasks.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Api extends Api {
@@ -237,6 +238,43 @@ Future<void> showTasks(WidgetTester t, _Api api, ValueChanged<Object?> onClose,
 }
 
 void main() {
+  testWidgets('拖动样品行与预检顺序一致，取消和撤销不改勾选、不启动任务', (t) async {
+    await t.binding.setSurfaceSize(const Size(1280,1100));
+    addTearDown(() => t.binding.setSurfaceSize(null));
+    final api = _Api();
+    addTearDown(api.close);
+    await open(t, api, selection: {'a','b','c'});
+    final a = find.text('a.csv'), b = find.text('b.csv'), c = find.text('c.csv');
+    await t.ensureVisible(c);
+    await t.pumpAndSettle();
+    Future<void> move({bool cancel = false}) async {
+      final start = t.getCenter(c), end = t.getCenter(a);
+      final g = await t.startGesture(start);
+      for (var step=1; step<=10; step++) {
+        await g.moveTo(Offset.lerp(start,end,step/10)!);
+        await t.pump(const Duration(milliseconds:24));
+      }
+      await t.pump(const Duration(milliseconds:400));
+      if (cancel) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await g.up();
+      await t.pumpAndSettle();
+    }
+    await move(cancel:true);
+    expect(t.getCenter(c).dy, greaterThan(t.getCenter(b).dy));
+    await move();
+    expect(t.getCenter(c).dy, lessThan(t.getCenter(a).dy));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.pumpAndSettle();
+    expect(t.getCenter(c).dy, greaterThan(t.getCenter(b).dy));
+    await t.sendKeyEvent(LogicalKeyboardKey.keyY);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    await tap(t, '开始批处理');
+    expect(api.log.last['action'], 'plan');
+    expect(api.log.last['assets'], ['c','a','b']);
+    expect(api.log.where((v)=>v['action']=='submit'),isEmpty);
+  });
   testWidgets(
       'two batch histories compare stored details without any computation',
       (t) async {

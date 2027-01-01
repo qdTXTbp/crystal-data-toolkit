@@ -255,7 +255,7 @@ class _PinnedPaths extends StatelessWidget {
                       style:
                           TextButton.styleFrom(alignment: Alignment.centerLeft),
                       child: Text(
-                          '${path.map(d.label).join(' → ')}\n${_mainMetric(d.savedMetrics[index])}',
+                          '${path.map(d.imageLabel).join(' → ')}\n${_mainMetric(d.savedMetrics[index])}',
                           style: _mono))),
               StudioAction(t('移除此测量', 'Remove path'),
                   Icons.remove_circle_outline, p.edit(() => d.remove(index)),
@@ -289,18 +289,18 @@ class _ObjectDetails extends StatelessWidget {
         StudioValue(t('扩胞', 'Supercell'), d.replicas),
       ],
       if (kind == 'bond' && i != null) ...[
-        StudioValue(t('端点', 'Ends'), d.highlighted.map(d.label).join(' → ')),
+        StudioValue(t('端点', 'Ends'), d.highlighted.map(d.imageLabel).join(' → ')),
         StudioValue(t('距离', 'Length'), '${_num(d.raw['bonds'][i]['d'], 6)} Å',
             copy: true),
       ],
       if (kind == 'poly' && i != null) ...[
-        StudioValue(t('中心', 'Centre'), d.label(d.raw['polys'][i]['centre'])),
+        StudioValue(t('中心', 'Centre'), d.imageLabel(d.raw['polys'][i]['centre'])),
         StudioValue(t('可见配位数', 'Visible CN'), d.raw['polys'][i]['cn']),
         StudioValue(
             t('近邻', 'Neighbours'),
             (d.raw['polys'][i]['neighbours'] as List)
                 .cast<int>()
-                .map(d.label)
+                .map(d.imageLabel)
                 .join(' · '),
             copy: true),
       ],
@@ -323,7 +323,12 @@ class _AtomDetails extends StatelessWidget {
       _ => '',
     };
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      StudioHeading('${order + 1} ${'ABCD'[order]} · ${d.label(i)}$role'),
+      Tooltip(
+          message: t('在原子表中定位', 'Locate in atom table'),
+          child: InkWell(
+              key: ValueKey('crystal-locate-site-$i'),
+              onTap: p.edit(() => d.locateSite(i)),
+              child: StudioHeading('${order + 1} ${'ABCD'[order]} · ${d.imageLabel(i)}$role'))),
       StudioValue(
           t('独立位点', 'Source site'), '#${a['source_site']} · ${a['element']}'),
       StudioValue(t('原分数坐标', 'Source fraction'), raw.take(3).join('   '),
@@ -388,6 +393,21 @@ class _ObjectTree extends StatefulWidget {
 class _ObjectTreeState extends State<_ObjectTree> {
   String? expanded = 'element';
   final controller = ScrollController();
+  (String, int)? _target;
+  bool _follow = false;
+
+  void _reveal(int row, double height) {
+    final category = expanded, target = _target;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !controller.hasClients || expanded != category ||
+          target != _target) return;
+      final position = controller.position, top = row * height;
+      if (top >= position.pixels &&
+          top + height <= position.pixels + position.viewportDimension) return;
+      controller.jumpTo((top - 2 * height).clamp(0.0, position.maxScrollExtent));
+    });
+  }
+
   @override
   void dispose() {
     controller.dispose();
@@ -421,7 +441,36 @@ class _ObjectTreeState extends State<_ObjectTree> {
         (d.raw['polys'] as List).length
       ),
     ];
+    // Follow a new pick once. A manual category change stays in place during
+    // camera motion, async metric responses and inspector rebuilds.
+    final target = d.objectIndex != null && d.objectKind != null
+        ? (d.objectKind!, d.objectIndex!)
+        : d.objectKind == null && d.picks.isNotEmpty
+            ? ('site', d.highlighted.firstOrNull ?? d.picks.last)
+            : null;
+    if (target != _target) {
+      _target = target;
+      if (target != null) {
+        expanded = target.$1;
+        _follow = true;
+      }
+    }
     final selected = items.where((e) => e.$1 == expanded).firstOrNull;
+    bool related(int i) {
+      if (d.objectKind == expanded) return d.objectIndex == i;
+      if (expanded == 'site') return d.highlighted.contains(i) || d.picks.contains(i);
+      if (d.objectKind != null || d.picks.isEmpty) return false;
+      final site = d.highlighted.firstOrNull ?? d.picks.last;
+      if (expanded == 'poly') {
+        final poly = d.raw['polys'][i];
+        return poly['centre'] == site || (poly['neighbours'] as List).contains(site);
+      }
+      if (expanded == 'bond') {
+        final edge = d.geometry!.bonds[i];
+        return edge.i == site || edge.j == site;
+      }
+      return false;
+    }
     Widget row(Widget icon, String title, bool active, VoidCallback? hit,
             {Key? key}) =>
         Material(
@@ -448,7 +497,7 @@ class _ObjectTreeState extends State<_ObjectTree> {
                                   overflow: TextOverflow.ellipsis))),
                     ]))));
     Widget line(int i) {
-      final selected = d.objectKind == expanded && d.objectIndex == i;
+      final selected = related(i);
       switch (expanded) {
         case 'site':
           final mark = d.picks.indexOf(i);
@@ -457,15 +506,15 @@ class _ObjectTreeState extends State<_ObjectTree> {
                   ? Text('ABCD'[mark])
                   : Icon(Icons.circle,
                       size: 12, color: Color(d.geometry!.atoms[i].color)),
-              d.label(i),
-              mark >= 0 || d.highlighted.contains(i),
+              d.imageLabel(i),
+              selected,
               p.edit(() => d.pick(i)),
               key: ValueKey('crystal-site-$i'));
         case 'bond':
           final b = d.raw['bonds'][i];
           return row(
               const Icon(Icons.horizontal_rule, size: 15),
-              '${d.label(b['i'])} – ${d.label(b['j'])}',
+              '${d.imageLabel(b['i'])} – ${d.imageLabel(b['j'])}',
               selected,
               p.edit(() => d.focus('bond', index: i)),
               key: ValueKey('crystal-bond-$i'));
@@ -473,7 +522,7 @@ class _ObjectTreeState extends State<_ObjectTree> {
           final poly = d.raw['polys'][i];
           return row(
               const Icon(Icons.change_history, size: 15),
-              '${d.label(poly['centre'])}  CN ${poly['cn']}',
+              '${d.imageLabel(poly['centre'])}  CN ${poly['cn']}',
               selected, p.edit(() {
             d.chooseStyle(StructStyle.polyhedra);
             d.focus('poly', index: i);
@@ -505,18 +554,42 @@ class _ObjectTreeState extends State<_ObjectTree> {
             n == 0
                 ? null
                 : () {
-                    setState(() => expanded = key);
-                    if (controller.hasClients) controller.jumpTo(0);
+                    setState(() {
+                      expanded = key;
+                      _follow = true;
+                    });
                   },
             key: ValueKey('crystal-category-$key')),
     ];
     return LayoutBuilder(builder: (context, b) {
       // Avoid eagerly building a large supercell. Keep the category chooser
       // accessible even in a short split view.
-      if (b.maxHeight < 255) {
+      final compact = b.maxHeight < 255;
+      final sample = TextPainter(
+          text: TextSpan(text: 'O1', style: DefaultTextStyle.of(context).style.merge(_mono)),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context));
+      final height = 10.0 + math.max(17.0, sample.preferredLineHeight);
+      sample.dispose();
+      if (_follow) {
+        _follow = false;
+        final count = selected?.$4 ?? 0;
+        int? row = target?.$1 == expanded ? target?.$2 : null;
+        if (row == null && expanded != 'element') {
+          for (var i = 0; i < count; i++) {
+            if (related(i)) {
+              row = i;
+              break;
+            }
+          }
+        }
+        _reveal(row == null ? 0 : row + (compact ? headers.length : 0), height);
+      }
+      if (compact) {
         return ListView.builder(
             primary: false,
             controller: controller,
+            itemExtent: height,
             itemCount: headers.length + (selected?.$4 ?? 0),
             itemBuilder: (ctx, i) =>
                 i < headers.length ? headers[i] : line(i - headers.length));
@@ -531,6 +604,7 @@ class _ObjectTreeState extends State<_ObjectTree> {
             child: ListView.builder(
                 primary: false,
                 controller: controller,
+                itemExtent: height,
                 itemCount: selected?.$4 ?? 0,
                 itemBuilder: (ctx, i) => line(i))),
       ]);

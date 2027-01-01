@@ -16,10 +16,12 @@ import 'microscopy_test.dart' show MicroApi;
 
 class _Session {
   Map<String, dynamic>? draft;
+  Map<String, dynamic>? lastView;
   int closes = 0;
   final busy = <bool>[];
 
   Future<void> open(WidgetTester t, Widget child) async {
+    lastView = null;
     await t.binding.setSurfaceSize(const Size(1280, 1100));
     addTearDown(() => t.binding.setSurfaceSize(null));
     await t.pumpWidget(MaterialApp(
@@ -32,7 +34,11 @@ class _Session {
                       context: context,
                       builder: (_) => ToolDraftScope(
                         initial: draft ?? const {},
-                        onClose: () => closes++,
+                        onViewChanged: (v) => lastView = v,
+                        onClose: () {
+                          draft = ToolDraftScope.crystalViewForKeep(draft, lastView) ?? draft;
+                          closes++;
+                        },
                         onBusy: busy.add,
                         onChanged: (next) =>
                             draft = jsonDecode(jsonEncode(next)),
@@ -92,9 +98,14 @@ void main() {
         t.widget(find.byKey(const Key('current-crystal-canvas')));
     canvas().onPick!(1);
     canvas().onPick!(0);
-    canvas().onDrag!(18, 10);
+    await t.pumpAndSettle();
+    final initialYaw = canvas().camera.yaw;
+    await t.drag(find.byKey(const Key('current-crystal-canvas')), const Offset(38, 10));
     await t.pumpAndSettle();
     final yaw = canvas().camera.yaw;
+    expect(yaw, isNot(initialYaw));
+    expect(session.draft!['yaw'], initialYaw);
+    expect(session.lastView!['yaw'], yaw);
     expect(find.byTooltip('关闭'), findsNothing);
     await _click(t, find.byTooltip('关闭窗口'));
     expect(session.closes, 1);

@@ -24,7 +24,8 @@ UI = ROOT/"flutter_ui"
 GSAS_WORKER = "workbench/gsas_refine_worker.py"
 UI_FILES = ("webui/index.html", "webui/app-v5-live.js", "assets/icon_64.b64",
             "assets/mcp_catalog.json")
-DOCS = ("发行说明-v5.2.3.md", "命令目录-v5.2.3.md", "命令入口验收-v5.2.3.md",
+DOCS = ("操作与参考库-v5.3.0.md",
+        "发行说明-v5.2.3.md", "命令目录-v5.2.3.md", "命令入口验收-v5.2.3.md",
         "论文图表对照-v5.2.3.html", "论文图表对照-v5.2.3.json", "科研制图验收-v5.2.3.md",
         "专业组件-5.2.3.md", "GSAS精修-5.2.3.md", "工作流节点-5.2.3.md",
         "晶体视图-5.2.3.md", "位移与配位-5.2.3.md", "倾转与位移-5.2.3.md",

@@ -6,6 +6,7 @@ import '../api.dart';
 import 'studio_controls.dart';
 import 'tool_drafts.dart';
 import 'volume_run.dart';
+import 'proof_objects.dart';
 
 const proofPath = '/api/desktop/figures/proof';
 
@@ -460,7 +461,11 @@ class ProofImage extends StatefulWidget {
       required this.bytes,
       required this.width,
       required this.english,
+      this.objects = const {},
+      this.place,
       this.transparent = false});
+  final Map objects;
+  final PlaceObject? place;
   final Uint8List bytes;
   final num width;
   final bool english, transparent;
@@ -480,6 +485,13 @@ class _ProofImageState extends State<ProofImage> {
   Widget build(BuildContext context) {
     final header = ByteData.sublistView(widget.bytes);
     final aspect = header.getUint32(16) / header.getUint32(20);
+    Widget image = Image.memory(widget.bytes,
+        fit: BoxFit.contain,
+        semanticLabel: widget.english ? 'Print proof' : '出版图预览');
+    if (widget.objects.isNotEmpty && widget.place != null) {
+      image = ProofObjects(objects: widget.objects, english: widget.english,
+          place: widget.place!, child: image);
+    }
     return LayoutBuilder(
         builder: (ctx, b) => Column(children: [
               Expanded(
@@ -506,11 +518,7 @@ class _ProofImageState extends State<ProofImage> {
                                       child: CustomPaint(
                                           painter: _PaperGuide(
                                               widget.width.toDouble()),
-                                          child: Image.memory(widget.bytes,
-                                              fit: BoxFit.contain,
-                                              semanticLabel: widget.english
-                                                  ? 'Print proof'
-                                                  : '出版图预览')))))))),
+                                          child: image))))))),
               if (b.maxHeight >= 170)
                 Padding(
                     padding:

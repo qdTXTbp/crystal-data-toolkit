@@ -1,8 +1,39 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import '../theme.dart';
 import 'command_icons.dart';
 import 'mol3d.dart';
+
+/// Inspecting an object highlights its sites without replacing an in-progress
+/// measurement. This transient state is independent of the ruler and drafts.
+class StructureFocus {
+  const StructureFocus._(this.points, this.caption, this.index, this.poly);
+  final Set<int> points;
+  final String caption;
+  final int index;
+  final bool poly;
+
+  factory StructureFocus.bond(StructGeometry model, int index, bool english) {
+    final edge = model.bonds[index];
+    final a = model.pointAt(edge.i), b = model.pointAt(edge.j);
+    final dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z;
+    final d = math.sqrt(dx * dx + dy * dy + dz * dz).toStringAsFixed(3);
+    final ends = '${model.pointLabel(edge.i)} – ${model.pointLabel(edge.j)}';
+    return StructureFocus._({edge.i, edge.j},
+        '${english ? 'Bond' : '键'} · $ends · $d Å', index, false);
+  }
+
+  factory StructureFocus.polyhedron(StructGeometry model, int index, bool english) {
+    final ids = model.polySites(index);
+    final centre = model.polys[index].centre;
+    final name = centre >= 0 && centre < model.atoms.length
+        ? model.pointLabel(centre) : '—';
+    return StructureFocus._(ids, '${english ? 'Polyhedron centre' : '多面体中心'} · $name',
+        index, true);
+  }
+}
 
 /// The preview and its enlarged viewer share a selection. The validated
 /// server routine measures Cartesian coordinates, never projected pixels.
@@ -260,29 +291,54 @@ class CrystalMeasureBar extends StatelessWidget {
       required this.measure,
       required this.tok,
       this.english = false,
+      this.onLocate,
+      this.focusLabel,
       required this.onClear,
       required this.onUndo});
   final CrystalMeasure measure;
   final bool english;
   final Tok tok;
   final VoidCallback onClear, onUndo;
+  final VoidCallback? onLocate;
+  final String? focusLabel;
 
   @override
   Widget build(BuildContext context) {
     final active = measure.order.isNotEmpty;
     String t(String zh, String en) => english ? en : zh;
-    final result = measure.describe(english);
+    final result = !active && focusLabel != null ? focusLabel! : measure.describe(english);
+    final icon = Icon(measurementIcon(measure.order.length),
+        size: 18, color: tok.accent);
+    final locate = t('在原子表中定位', 'Locate in atom table');
     return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        constraints: onLocate == null ? null : const BoxConstraints(
+            minHeight: kMinInteractiveDimension + 9),
+        padding: EdgeInsets.fromLTRB(onLocate == null ? 10 : 2, 4, 10, 4),
         decoration: BoxDecoration(
             color: active ? tok.accentBg : tok.panel2,
             border: Border(top: BorderSide(color: tok.line))),
         child: Row(children: [
-          Icon(measurementIcon(measure.order.length),
-              size: 18, color: tok.accent),
-          const SizedBox(width: 8),
+          if (onLocate == null) ...[
+            icon,
+            const SizedBox(width: 8),
+          ] else
+            // The tooltip alone has no accessible button name on Windows.
+            // Use the existing gutters without shifting the icon or readout.
+            Semantics(
+                container: true,
+                button: true,
+                label: locate,
+                child: Tooltip(
+                    excludeFromSemantics: true,
+                    message: locate,
+                    child: InkWell(
+                        key: const Key('viewer-measurement-table'),
+                        onTap: onLocate,
+                        child: SizedBox(width: 34, height: kMinInteractiveDimension,
+                            child: Center(child: icon))))),
           Expanded(
               child: Tooltip(
+                  excludeFromSemantics: measure.problem != null || measure.order.length >= 2,
                   message: measure.problem != null || measure.order.length >= 2
                       ? result.replaceAll('    ', '\n')
                       : t('按三维坐标测量，三点夹角以 2 为顶点，有向二面角绕 2–3 轴。再次点击已选原子可取消。',

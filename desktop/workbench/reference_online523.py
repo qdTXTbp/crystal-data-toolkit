@@ -7,6 +7,7 @@ from __future__ import annotations
 import html
 import http.client
 import json
+import math
 import re
 import socket
 import ssl
@@ -33,6 +34,37 @@ class NoHit(ValueError):
     """Known identifier not found."""
 
 
+class VerificationRequired(ValueError):
+    """The user must complete the provider's own access check."""
+
+    def __init__(self, message="此来源需要验证。", *, target="", status=0):
+        super().__init__(message)
+        self.target = target
+        self.status = status
+
+
+class PageNeeded(ValueError):
+    """The authorized site can offer interactive navigation or a large transfer."""
+
+
+class LinkUnavailable(ValueError):
+    """An endpoint or attachment disappeared, not a missing scientific record."""
+
+
+class ProviderBusy(ValueError):
+    """Rate limiting must never trigger a change of transport."""
+
+    def __init__(self, after=None):
+        from email.utils import parsedate_to_datetime
+        try:
+            seconds = int(after) if str(after).isdigit() else math.ceil(
+                parsedate_to_datetime(after).timestamp() - time.time())
+        except (ValueError, TypeError, AttributeError, OverflowError):
+            seconds = 60
+        self.retry_after = max(1, seconds)
+        super().__init__(f"数据源暂时限流，请在 {self.retry_after} 秒后重试。")
+
+
 def _lookup_path(path):
     # Only record-level endpoints can report an empty hit by HTTP status.
     # A missing index/collection must not erase a previously successful search.
@@ -51,7 +83,9 @@ def _read_response(response, op):
     limit = min(op.left, MAX_RECORD)
     length = response.length
     if length is not None and not 0 <= length <= limit:
-        raise ValueError("单条数据过大，请缩小范围或前往官方页面。")
+        if length > limit:
+            raise PageNeeded("单条数据过大，请缩小范围或前往官方页面。")
+        raise ValueError("来源返回了无效的数据长度。")
     decoder = zlib.decompressobj(16 + zlib.MAX_WBITS) if coding == "gzip" else None
     body = bytearray()
     wire = 0
@@ -123,19 +157,29 @@ class ApprovedFetch:
             response = None
             try:
                 conn.request("GET", path, headers={
-                    "User-Agent": "CrystalDataToolkit/5.2.3 (desktop research reference lookup)",
+                    "User-Agent": "CrystalDataToolkit/5.3.0 (desktop research reference lookup)",
                     "Accept-Encoding": "gzip, identity", "Connection": "close"})
                 response = conn.getresponse()
                 if response.status == 404:
                     if _lookup_path(parsed.path):
                         raise NoHit("未找到匹配的公开记录，请核对编号或更换关键词。")
-                    raise ValueError("此来源的检索接口不可用（HTTP 404），请改用官方页面或更换来源。")
+                    raise LinkUnavailable("此来源的检索接口不可用（HTTP 404），请改用官方页面或更换来源。")
+                if response.status == 410:
+                    raise LinkUnavailable("来源链接已失效（HTTP 410）。请重新检索。")
+                if response.status in (301, 302, 303, 307, 308):
+                    # No redirect is followed here. Reopen the approved original
+                    # page, never a Location target supplied by the response.
+                    raise PageNeeded("来源暂时无法直查，请使用内置阅读器核对官网。")
                 if response.status == 501:
                     raise ValueError("此来源暂不支持本次查询（HTTP 501），请更换来源或查本机库。")
-                if response.status == 429:
-                    raise ValueError("数据源暂时限流，请稍后重试。")
+                retry_hint = response.getheader("Retry-After")
+                if response.status == 429 or (
+                        response.status == 503 and retry_hint is not None):
+                    # Do not change transport while the host asks us to wait.
+                    raise ProviderBusy(retry_hint)
                 if response.status in (401, 403):
-                    raise ValueError("来源要求授权或验证，请在工具内打开官方页面。")
+                    raise VerificationRequired("来源要求授权或验证，请在工具内打开官方页面。",
+                                               target=url,status=response.status)
                 if response.status == 457:
                     raise ValueError("该来源在当前网络区域不可用，可切换数据源或继续查本机库。")
                 if response.status in (408, 500, 502, 503, 504):
@@ -143,6 +187,12 @@ class ApprovedFetch:
                 if response.status != 200:
                     raise ValueError("来源暂时无法直查，请使用内置阅读器核对官网。")
                 data = _read_response(response, self)
+                if (data[:4096].lstrip().lower().startswith((b"<!doctype html",b"<html"))
+                        and re.search(rb"(?i)just a moment|verify (?:that )?you are (?:a )?human|"
+                                      rb"captcha challenge|verification required|type\s*=\s*['\"]?password\b",
+                                      data[:16384])):
+                    raise VerificationRequired("来源要求授权或验证，请在工具内打开官方页面。",
+                                               target=url,status=200)
                 self.transport = host
                 return data
             finally:

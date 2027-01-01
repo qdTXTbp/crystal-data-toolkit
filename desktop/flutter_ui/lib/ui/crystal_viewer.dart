@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import '../theme.dart';
 import '../api.dart';
@@ -8,6 +9,7 @@ import 'crystal_pair_preview.dart';
 import 'crystal_snapshot.dart';
 import 'crystal_measure.dart';
 import 'crystalwalk_view.dart';
+import 'drag_guard.dart' show EditHistoryKeys;
 import 'mol3d.dart';
 import 'tool_drafts.dart';
 
@@ -20,8 +22,7 @@ TextStyle _ink(Color color, {double size = 12, bool bold = false}) => TextStyle(
 String _fixed(Object? n, int decimals) =>
     n is num && n.isFinite ? n.toStringAsFixed(decimals) : '—';
 
-String _element(StructGeometry model, int i) =>
-    model.isImage(i) ? model.imageAt(i).label : '${model.atoms[i].element} #${i + 1}';
+String _element(StructGeometry model, int i) => model.pointLabel(i);
 
 class CrystalParameters extends StatelessWidget {
   const CrystalParameters(
@@ -251,6 +252,9 @@ class _CrystalViewerState extends State<CrystalViewer> {
   final camera = InteractiveCamera3();
   String tr(String zh, String en) => widget.english ? en : zh;
   StructStyle style = StructStyle.ballStick;
+  StructureFocus? _focus;
+  final _undone = <int>[];
+  List<int> _openingOrder = const [];
   final _viewport = GlobalKey();
   bool _saving = false;
   Future<void> _saveView({bool panels = false}) async {
@@ -306,12 +310,19 @@ class _CrystalViewerState extends State<CrystalViewer> {
   @override
   void didUpdateWidget(CrystalViewer oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.model, widget.model)) {
+      _focus = null;
+      _undone.clear();
+      _openingOrder = ruler.order;
+    }
     if (oldWidget.model == null && widget.model != null) _restore();
   }
 
   void _restore() {
     final draft = ToolDraftScope.restore(context, 'crystal');
-    final accepted = _restoreView(draft ?? widget.initialView);
+    final source = draft ?? widget.initialView;
+    final accepted = _restoreView(source);
+    _openingOrder = accepted ? List<int>.from(source!['order']) : ruler.order;
     // A draft can exist on disk yet fail validation for this geometry. Opening
     // a valid camera from the parent is not evidence of draft recovery.
     final report = widget.onDraftRestored;
@@ -371,7 +382,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
             i < 0 ||
             i >= model.pointCount ||
             (model.isImage(i)
-                ? mode != StructStyle.polyhedra || model.imageAt(i).source >= widget.sites.length
+                ? model.imageAt(i).source >= widget.sites.length
                 : i >= widget.sites.length)) ||
         order.toSet().length != order.length) return false;
 
@@ -406,10 +417,12 @@ class _CrystalViewerState extends State<CrystalViewer> {
     return true;
   }
 
-  void _publish() {
+  void _publish({bool viewOnly = false}) {
     final model = widget.model;
     if (model == null) return;
-    ToolDraftScope.read(context)?.onChanged({
+    final scope = ToolDraftScope.read(context);
+    if (scope == null || (viewOnly && scope.onViewChanged == null)) return;
+    final state = <String, dynamic>{
       'tool': 'crystal',
       'version': 1,
       'viewId': model.viewId,
@@ -427,17 +440,49 @@ class _CrystalViewerState extends State<CrystalViewer> {
       'axes': axes,
       'compactDetails': compactDetails,
       'order': ruler.order.toList(),
-    });
+    };
+    if (viewOnly) {
+      scope.onViewChanged!(state);
+    } else if (scope.initial.isEmpty && listEquals(_openingOrder, ruler.order)) {
+      // A reversal to the parent's original picks cancels the new draft.
+      // Never discard a pre-existing file merely for navigating its view.
+      scope.onChanged(null);
+    } else {
+      scope.onChanged(state);
+    }
   }
 
   void _edit(VoidCallback action, [StateSetter? redraw]) {
     (redraw ?? setState)(action);
+    _publish(viewOnly: true);
+  }
+
+  void _pick(int index, {bool history = false}) {
+    if (!history) _undone.clear();
+    if (_focus != null) setState(() => _focus = null);
+    widget.onPick(index);
     _publish();
   }
 
-  void _pick(int index) {
-    widget.onPick(index);
-    _publish();
+  void _history(bool undo) {
+    if (undo ? ruler.order.isEmpty : _undone.isEmpty) return;
+    if (undo) _undone.add(ruler.order.last);
+    _pick(undo ? ruler.order.last : _undone.removeLast(), history: true);
+  }
+
+  void _inspect(StructureFocus object) => setState(() {
+    _focus = _focus?.index == object.index && _focus?.poly == object.poly
+        ? null : object;
+  });
+
+  void _showAtoms(StructGeometry model) {
+    showCrystalAtomTable(context, model: model, sites: widget.sites,
+        english: widget.english, images: style == StructStyle.polyhedra ||
+            ruler.order.any(model.isImage),
+        highlighted: _focus?.points ?? const {}, focusLabel: _focus?.caption,
+        measure: ruler, onPick: (index) {
+      if (mounted && identical(widget.model, model)) _pick(index);
+    });
   }
 
   void _designer() {
@@ -554,10 +599,10 @@ class _CrystalViewerState extends State<CrystalViewer> {
                       ),
                   ])
                     _toggle(label, style == s, () {
-                        if (s != StructStyle.polyhedra && ruler.order.any(model.isImage)) {
-                          widget.onClear();
-                        }
-                        _edit(() => style = s);
+                        _edit(() {
+                          if (style != s) _focus = null;
+                          style = s;
+                        });
                       },
                         icon: icon),
                 ]),
@@ -597,12 +642,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
                           'Recenter in perspective view and keep picks')),
                 ]),
               ],
-              _toggle(tr('原子表', 'Atom table'), false, () =>
-                  showCrystalAtomTable(context, model: model, sites: widget.sites,
-                    english: widget.english, images: style == StructStyle.polyhedra,
-                    measure: ruler, onPick: (index) {
-                      if (mounted && identical(widget.model, model)) _pick(index);
-                    }),
+              _toggle(tr('原子表', 'Atom table'), false, () => _showAtoms(model),
                   key: const Key('viewer-site-table'), icon: Icons.table_rows_outlined,
                   tip: tr('按标签或编号选择被遮挡的原子', 'Select obscured atoms by label or number')),
               if (compact)
@@ -631,6 +671,10 @@ class _CrystalViewerState extends State<CrystalViewer> {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (_focus != null) ...[
+                    Text(_focus!.caption, style: _ink(t.accent, bold: true)),
+                    const SizedBox(height: 6),
+                  ],
                   if (ruler.order.isNotEmpty) ...[
                     picked,
                     Divider(height: 22, color: t.line),
@@ -686,10 +730,15 @@ class _CrystalViewerState extends State<CrystalViewer> {
                         showAxes: axes,
                         order: ruler.order,
                         selected: ruler.order.toSet(),
+                        highlight: _focus?.points,
                         onPick: _pick,
-                        onDrag: (dx, dy) => _edit(
-                            () => camera.dragViewport(context.size, dx, dy),
-                            redraw),
+                        onBond: (i) => _inspect(
+                            StructureFocus.bond(model, i, widget.english)),
+                        onPoly: (i) => _inspect(
+                            StructureFocus.polyhedron(model, i, widget.english)),
+                        onDrag: (dx, dy) => redraw(
+                            () => camera.dragViewport(context.size, dx, dy)),
+                        onPanEnd: () => _publish(viewOnly: true),
                         onWheel: (dy) => _edit(() => camera.wheel(dy), redraw),
                         onReset: () => _edit(camera.reset),
                       )))));
@@ -734,7 +783,7 @@ class _CrystalViewerState extends State<CrystalViewer> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         clipBehavior: Clip.antiAlias,
         backgroundColor: t.panel,
-        child: SizedBox(
+        child: EditHistoryKeys(onHistory: _history, child: SizedBox(
             width: 1150,
             height: 780,
             child: LayoutBuilder(builder: (context, box) {
@@ -845,17 +894,18 @@ class _CrystalViewerState extends State<CrystalViewer> {
                                     measure: ruler,
                                     tok: t,
                                     english: widget.english,
+                                    onLocate: () => _showAtoms(model),
+                                    focusLabel: _focus?.caption,
                                     onClear: () {
+                                      _undone.clear();
+                                      if (_focus != null) setState(() => _focus = null);
                                       widget.onClear();
                                       _publish();
                                     },
-                                    onUndo: () {
-                                      if (ruler.order.isNotEmpty)
-                                        _pick(ruler.order.last);
-                                    }),
+                                    onUndo: () => _history(true)),
                               ]))),
                 ]
               ]);
-            })));
+            }))));
   }
 }

@@ -4381,17 +4381,29 @@ def rruff_available_keys():
 
 
 def rruff_search(mineral, keys=None):
+    from workbench.rruff_site import SAMPLE, same_record, filter_terms
     query = str(mineral).strip().lower()
     if not query:
         return []
     out = []
+    matches = filter_terms(query)
     for key in (keys if keys is not None else rruff_available_keys()):
         rows = _read_index(key)
         if not rows:
             continue
         for row in rows:
-            if query in row[0].lower() or query in row[1].lower():
-                out.append([key] + row)
+            if not matches(" ".join(row).casefold()):
+                continue
+            rid = row[1]
+            in_name = SAMPLE.search(os.path.basename(row[4]))
+            if in_name and SAMPLE.fullmatch(rid) and not (
+                    same_record(in_name[1], rid) or same_record(rid, in_name[1])):
+                continue
+            if in_name and (not rid or len(in_name[1])>len(rid)):
+                rid = in_name[1].upper()
+            if SAMPLE.fullmatch(query) and not same_record(query,rid):
+                continue
+            out.append([key, row[0], rid, *row[2:]])
     return out
 
 
@@ -4403,10 +4415,13 @@ def rruff_export_matches(mineral, keys=None, only_processed=False):
     for key, _name, rid, wave, ftype, entry in rows:
         pkg = rruff_package(key) or {}
         kind = pkg.get("kind") or "拉曼"
-        rank = 2 if "Processed" in ftype else 1
+        rank = 2 if re.search(r"(?i)(?<![a-z])processed(?![a-z])", ftype+" "+entry) else 1
         if only_processed and rank < 2:
             continue
-        signature = (kind, rid, wave)
+        # Prefer a processed copy only for the same acquisition. An identical
+        # wavelength does not identify a direction, polarization or replicate.
+        acquisition = re.sub(r"(?i)(?<![a-z])(?:raw|unprocessed|processed)(?![a-z])", "", entry)
+        signature = (kind, rid, wave, acquisition)
         if signature not in best or rank > best[signature][0]:
             best[signature] = (rank, key, entry)
     grouped = {}
@@ -4512,50 +4527,15 @@ def mineral_full_info(mineral):
 
 def rruff_export(key, entry_names, only_processed=False, xlabel=None, tag=None):
     """导出选定条目：XY 文本转成本地库 CSV，其他类型（如电子探针表）原样提取。"""
+    from workbench.rruff_legacy import import_members
     pkg = rruff_package(key) or {}
     if xlabel is None:
         xlabel = pkg.get("xlabel") or "Raman shift (cm-1)"
     if tag is None:
         tag = pkg.get("kind") or ""
-    saved = []
-    with zipfile.ZipFile(rruff_zip_path(key)) as z:
-        for name in entry_names:
-            low = name.lower()
-            head = b""
-            try:
-                with z.open(name) as fh:
-                    head = fh.read(2000)
-            except Exception:
-                continue
-            if low.endswith((".txt", ".jdx", ".dx", ".csv", ".xy", ".dat")):
-                raw = head.decode("utf-8", "ignore")
-                meta = _parse_rruff_headers(raw)
-                if only_processed and "PROCESSED" not in (meta.get("FILETYPE", "").upper()):
-                    continue
-                try:
-                    with z.open(name) as fh:
-                        raw = fh.read().decode("utf-8", "ignore")
-                except Exception:
-                    continue
-                xs, ys = parse_rruff_text(raw)
-                if len(xs) < 4:
-                    continue
-                info = {"WAVELENGTH": _rruff_wavelength(meta)}
-                saved.append(db_save_spectrum(meta.get("RRUFFID", name),
-                                              meta.get("NAMES", ""), xs, ys, info,
-                                              xlabel=xlabel, tag=tag))
-                continue
-            mineral, rid, dtype, extra = _parse_rruff_name(name)
-            dst = os.path.join(results_dir(), "%s_%s_%s" % (
-                "".join(c for c in (mineral or "unknown") if c not in '\\/:*?"<>|'),
-                rid or "na", os.path.basename(name).split("__")[-1]))
-            try:
-                with z.open(name) as fh, open(dst, "wb") as out:
-                    shutil.copyfileobj(fh, out)
-                saved.append(dst)
-            except Exception:
-                continue
-    return saved
+    if not pkg:
+        raise JwsError(T("不认识的数据包：%s") % key)
+    return import_members(rruff_zip_path(key), entry_names, only_processed, xlabel, tag)
 
 
 def _norm_max(ys):
@@ -16497,7 +16477,7 @@ def _run_gui():
     app.mainloop()
 
 
-_MANUAL_VERSION = "5.2.3"
+_MANUAL_VERSION = "5.3.0"
 _MANUAL_TITLE = "晶体数据处理工具 · 使用说明书"
 _MANUAL_MARKER = "（说明书版本：%s）" % _MANUAL_VERSION
 _MANUAL_MARKER_EN = "(guide version: %s)" % _MANUAL_VERSION
@@ -16508,6 +16488,7 @@ _MANUAL_HEAD = """晶体数据处理工具 · Crystal Data Toolkit  经典工具
 ============================================================
 
 Windows """ + _MANUAL_VERSION + """ 入口
+  本版操作变化、RRUFF 官网检索与离线重开见 docs/操作与参考库-v5.3.0.md。
   双击发行目录中的“晶体数据处理工具.exe”。安装版也可从开始菜单打开。
   若使用源码工作区，请双击仓库根目录的 Start.exe，无需另装开发框架或运行脚本。
   首次打开时选择语言、引导路线和可选组件。按 Ctrl+K 搜索
@@ -17428,6 +17409,7 @@ _MANUAL_HEAD_EN = """Crystal Data Toolkit  User Guide · Classic Tool Reference
 ============================================================
 
 Windows """ + _MANUAL_VERSION + """
+  See docs/操作与参考库-v5.3.0.md for the interaction and RRUFF supplement.
   Open 晶体数据处理工具.exe in the extracted application folder, or use
   the Start menu after installation. Choose your language, introduction
   and optional components on first launch. To return to setup, press

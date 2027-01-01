@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../theme.dart' show Dim;
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'drag_guard.dart';
 
 const _colors = [
   Color(0xff2676c9),
@@ -235,6 +236,23 @@ class FitSourcePlot extends StatefulWidget {
 
 class _FitSourcePlotState extends State<FitSourcePlot> {
   double anchor = 0;
+  final guard = DragGuard();
+  (double, double)? pending;
+  @override
+  void didUpdateWidget(FitSourcePlot oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.source != oldWidget.source || widget.window != oldWidget.window) {
+      guard.end();
+      pending = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    guard.end();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -246,7 +264,7 @@ class _FitSourcePlotState extends State<FitSourcePlot> {
         colors.outlineVariant,
         widget.source['axis'],
         const [],
-        widget.window);
+        pending ?? widget.window);
     return LayoutBuilder(builder: (ctx, box) {
       double x(double dx) =>
           plot.toValue(dx, box.maxWidth).clamp(plot.lo, plot.hi).toDouble();
@@ -254,10 +272,28 @@ class _FitSourcePlotState extends State<FitSourcePlot> {
           key: const Key('fit-range-plot'),
           behavior: HitTestBehavior.opaque,
           dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (d) => anchor = x(d.localPosition.dx),
+          onDoubleTap: () {
+            if (!guard.active && plot.lo < plot.hi) widget.select(plot.lo, plot.hi);
+          },
+          onHorizontalDragStart: (d) {
+            if (box.maxWidth < 130 || plot.lo >= plot.hi) return;
+            anchor = x(d.localPosition.dx);
+            guard.begin(context, () => setState(() => pending = null));
+          },
           onHorizontalDragUpdate: (d) {
+            if (!guard.active) return;
             final end = x(d.localPosition.dx);
-            widget.select(math.min(anchor, end), math.max(anchor, end));
+            setState(() => pending = (math.min(anchor, end), math.max(anchor, end)));
+          },
+          onHorizontalDragCancel: guard.cancel,
+          onHorizontalDragEnd: (_) {
+            if (!guard.active) return;
+            guard.end();
+            final window = pending;
+            setState(() => pending = null);
+            if (window != null && window.$1 < window.$2 && window != widget.window) {
+              widget.select(window.$1, window.$2);
+            }
           },
           child: CustomPaint(painter: plot, size: Size(box.maxWidth, 204)));
     });

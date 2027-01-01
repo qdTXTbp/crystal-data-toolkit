@@ -8,6 +8,7 @@ import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'command_icons.dart';
+import 'drag_guard.dart';
 
 import '../api.dart';
 import 'gem_dialog.dart' show gemLabel, GemLinks;
@@ -17,6 +18,7 @@ import 'studio_controls.dart';
 import 'tool_session.dart';
 
 part 'micro_import.dart';
+part 'micro_geometry.dart';
 part 'micro_studio_view.dart';
 
 const _kinds = {'scale', 'length', 'angle', 'area'};
@@ -233,6 +235,7 @@ class MicroDocument extends ChangeNotifier {
   String tool = 'scale', label = '';
   List<Offset> bar = [], points = [];
   List<MicroRegion> items = [];
+  final _undo = <_MicroGeometry>[], _redo = <_MicroGeometry>[];
   int? chosen, editing;
   Map? preview;
   bool get hasPhoto => image != null && photoHash != null;
@@ -396,6 +399,8 @@ class MicroDocument extends ChangeNotifier {
   }
 
   void _reset() {
+    _undo.clear();
+    _redo.clear();
     final archived = record?['operation'] == microOp;
     final params = archived ? record!['params'] as Map : const {};
     final c = params['calibration'] as Map? ?? const {};
@@ -592,11 +597,16 @@ class MicroDocument extends ChangeNotifier {
       default:
         return;
     }
+    // Text editing has its own IME undo. Do not replay a confirmation or
+    // length measured under a different unit or imaging condition.
+    _undo.clear();
+    _redo.clear();
     _invalidate(calibration: field != 'label');
   }
 
   void confirm(bool checked) {
     if (!editable || !validCalibration) return;
+    _rememberGeometry();
     confirmed = checked;
     recordedAt = checked ? DateTime.now().toUtc().toIso8601String() : null;
     restored = false;
@@ -619,6 +629,7 @@ class MicroDocument extends ChangeNotifier {
         points.length >= _maxPoints(tool) ||
         !_inside(point) ||
         points.contains(point)) return;
+    _rememberGeometry();
     points = [...points, point];
     layers.add(tool);
     layers.add('markers');
@@ -627,12 +638,14 @@ class MicroDocument extends ChangeNotifier {
 
   void undoPoint() {
     if (!editable || points.isEmpty) return;
+    _rememberGeometry();
     points = points.sublist(0, points.length - 1);
     _invalidate(calibration: tool == 'scale');
   }
 
   void cancelPoints() {
     if (!editable || !inProgress) return;
+    _rememberGeometry();
     _clearCursor();
     _invalidate();
   }
@@ -652,10 +665,12 @@ class MicroDocument extends ChangeNotifier {
         _notify();
         return;
       }
+      _rememberGeometry();
       bar = List.unmodifiable(points);
       tool = 'length';
       chosen = null;
     } else {
+      _rememberGeometry();
       final next = MicroRegion(tool, List.unmodifiable(points), label.trim());
       final index = editing;
       if (index == null) {
@@ -672,6 +687,7 @@ class MicroDocument extends ChangeNotifier {
 
   void editRegion(int index) {
     if (!editable || inProgress || index < 0 || index >= items.length) return;
+    _rememberGeometry();
     final region = items[index];
     chosen = editing = index;
     tool = region.kind;
@@ -684,16 +700,21 @@ class MicroDocument extends ChangeNotifier {
 
   void removeRegion(int index) {
     if (!editable || inProgress || index < 0 || index >= items.length) return;
+    _rememberGeometry();
     items = [...items]..removeAt(index);
     chosen = null;
     if (items.isEmpty) stale = false;
     _invalidate();
   }
 
-  void focusRegion(int index) {
+  void focusRegion(int index, {bool fit = true}) {
     if (index < 0 || index >= items.length) return;
     chosen = index;
     layers.addAll([items[index].kind, 'markers', 'labels']);
+    if (!fit) {
+      _notify();
+      return;
+    }
     camera.focus(items[index].points, native);
     if (linked && companion != null) {
       companion!.camera.update(camera.zoom, camera.center);

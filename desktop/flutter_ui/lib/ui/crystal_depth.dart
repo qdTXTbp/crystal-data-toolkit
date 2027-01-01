@@ -5,19 +5,31 @@ enum _SphereClip { clear, clipped, hidden }
 /// Screen x/y and depth all in logical pixels. Increasing z points at the
 /// viewer. Only visit atoms whose projected disks touch the current primitive.
 class _CrystalDepth {
-  _CrystalDepth(this.points, this.scale, this.size) {
+  _CrystalDepth(this.points, this.scale, this.size, int pointCount)
+      : byId = List<Projected?>.filled(pointCount, null),
+        seen = List<int>.filled(pointCount, 0),
+        // A 48 px square can contain dozens of projected sites in a supercell.
+        // Cap the grid itself at 161 x 161 even for large off-screen renders.
+        binSize = math.max(size.longestSide / 160,
+            (size.shortestSide / math.sqrt(math.max(points.length, 1)))
+                .clamp(12.0, 48.0)) {
+    columns = _bin(size.width) + 1;
+    final rows = _bin(size.height) + 1;
+    bins = List<List<Projected>?>.filled(columns * rows, null);
     for (final p in points) {
       byId[p.index] = p;
       if (!_visible(p)) continue;
-      final x0 = _bin(p.x - p.r), x1 = _bin(p.x + p.r);
-      final y0 = _bin(p.y - p.r), y1 = _bin(p.y + p.r);
+      final x0 = _bin(math.max(0.0, p.x - p.r));
+      final x1 = _bin(math.min(size.width, p.x + p.r));
+      final y0 = _bin(math.max(0.0, p.y - p.r));
+      final y1 = _bin(math.min(size.height, p.y + p.r));
       if ((x1 - x0 + 1) * (y1 - y0 + 1) > 100) {
         large.add(p);
         continue;
       }
       for (var y = y0; y <= y1; y++) {
         for (var x = x0; x <= x1; x++) {
-          (bins[(x, y)] ??= []).add(p);
+          (bins[y * columns + x] ??= []).add(p);
         }
       }
     }
@@ -25,34 +37,45 @@ class _CrystalDepth {
   final List<Projected> points;
   final double scale;
   final Size size;
-  final bins = <(int, int), List<Projected>>{};
+  final double binSize;
+  late final int columns;
+  late final List<List<Projected>?> bins;
   final large = <Projected>[];
-  late final byId = List<Projected?>.filled(points.length, null);
-  late final seen = List<int>.filled(points.length, 0);
+  // In ball-and-stick mode a measured periodic image may be the only visible
+  // image. Its original point index can be much larger than points.length.
+  final List<Projected?> byId;
+  final List<int> seen;
   var visit = 0;
-  int _bin(double x) => (x / 48).floor();
+  int _bin(double x) => (x / binSize).floor();
   bool _visible(Projected p) =>
       p.x + p.r >= 0 &&
       p.y + p.r >= 0 &&
       p.x - p.r <= size.width &&
       p.y - p.r <= size.height;
 
-  Iterable<Projected> near(Rect rect) sync* {
+  List<Projected> near(Rect rect) {
     final b = rect.intersect(Offset.zero & size);
-    if (b.width < 0 || b.height < 0) return;
+    if (b.width < 0 || b.height < 0) return const [];
+    final hits = <Projected>[];
     final id = ++visit;
-    for (var y = _bin(b.top); y <= _bin(b.bottom); y++) {
-      for (var x = _bin(b.left); x <= _bin(b.right); x++) {
-        final group = bins[(x, y)];
+    final x0 = _bin(b.left), x1 = _bin(b.right), y1 = _bin(b.bottom);
+    for (var y = _bin(b.top); y <= y1; y++) {
+      for (var x = x0; x <= x1; x++) {
+        final group = bins[y * columns + x];
         if (group == null) continue;
         for (final p in group) {
           if (seen[p.index] == id) continue;
           seen[p.index] = id;
-          yield p;
+          // Broad phase only. The exact sphere/segment tests below still
+          // decide occlusion, including tangencies and partial clipping.
+          if (p.x + p.r < rect.left || p.y + p.r < rect.top ||
+              p.x - p.r > rect.right || p.y - p.r > rect.bottom) continue;
+          hits.add(p);
         }
       }
     }
-    yield* large;
+    if (large.isNotEmpty) hits.addAll(large);
+    return hits;
   }
 
   // Kept in logical pixels, just like the projected atom disks. Reserve
@@ -148,6 +171,7 @@ class _CrystalDepth {
       if (lo >= hi) continue;
       final behindLo = z + dz * lo <= 0, behindHi = z + dz * hi <= 0;
       if (behindLo && behindHi) {
+        if (lo == 0 && hi == 1) return;
         cuts.add((lo, hi));
         continue;
       }
@@ -159,7 +183,11 @@ class _CrystalDepth {
       final to = behindHi ? hi : math.min(hi, (-inner + s) / len);
       if (from < to) cuts.add((from, to));
     }
-    cuts.sort((a, b) => a.$1.compareTo(b.$1));
+    if (cuts.isEmpty) {
+      draw(a, b);
+      return;
+    }
+    if (cuts.length > 1) cuts.sort((a, b) => a.$1.compareTo(b.$1));
     var start = 0.0;
     for (final cut in cuts) {
       if (start < cut.$1) draw(a + v * start, a + v * cut.$1);
@@ -227,6 +255,42 @@ class _CrystalDepth {
     if (!behind) segment(first, 1);
   }
 
+  // Consider only clipped, visible spans. At a crossing choose the bond
+  // nearest the eye at the pointer, even in a perspective projection.
+  int? pickBond(List<Bond3> edges, Offset at) {
+    const tolerance = 4.0;
+    var nearest = double.infinity, front = double.negativeInfinity;
+    int? hit;
+    for (final (index, edge) in edges.indexed) {
+      if (edge.i < 0 || edge.j < 0 ||
+          edge.i >= byId.length || edge.j >= byId.length) continue;
+      final a = byId[edge.i], b = byId[edge.j];
+      if (a == null || b == null) continue;
+      final start = Offset(a.x, a.y), end = Offset(b.x, b.y);
+      if (!Rect.fromPoints(start, end).inflate(tolerance).contains(at)) continue;
+      final axis = end - start;
+      if (axis.distanceSquared < 1e-9) continue;
+      line(start, a.depth * scale, end, b.depth * scale, (p, q) {
+        final v = q - p, delta = at - p;
+        if (v.distanceSquared < 1e-9) return;
+        final t = ((v.dx * delta.dx + v.dy * delta.dy) / v.distanceSquared)
+            .clamp(0.0, 1.0);
+        final foot = p + v * t;
+        final dist = (foot - at).distanceSquared;
+        if (dist > tolerance * tolerance || dist > nearest + 1e-6) return;
+        final along = foot - start;
+        final f = (axis.dx * along.dx + axis.dy * along.dy) / axis.distanceSquared;
+        final depth = a.depth + f * (b.depth - a.depth);
+        if (dist < nearest - 1e-6 || depth > front) {
+          nearest = dist;
+          front = depth;
+          hit = index;
+        }
+      });
+    }
+    return hit;
+  }
+
   void bonds(Canvas canvas, List<Bond3> edges) {
     final segments = <double>[];
     void add(Offset a, Offset b) {
@@ -240,7 +304,8 @@ class _CrystalDepth {
     for (final e in edges) {
       if (e.i < 0 || e.j < 0 || e.i >= byId.length || e.j >= byId.length)
         continue;
-      final a = byId[e.i]!, b = byId[e.j]!;
+      final a = byId[e.i], b = byId[e.j];
+      if (a == null || b == null) continue;
       line(Offset(a.x, a.y), a.depth * scale, Offset(b.x, b.y), b.depth * scale,
           add);
     }

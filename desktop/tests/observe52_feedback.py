@@ -92,15 +92,25 @@ Future<Map> _feedbackTrial(Element home, SpectrumDocument doc, String sha) async
       final oldHeight = plotHeight();
       final isSheet = key=='trace-sheet';
       final show = name=='show-sheet';
-      if (target==null || xy==null || (target.widget as StudioAction).selected !=
-          (isSheet && !show) || ((sheet()!=null)!=(isSheet && !show)) ||
+      // Since 5.2.3 the footer is a reversible action ("数据表" /
+      // "返回图谱"), not a selected toolbar tab. Also require the actual
+      // sheet or enlarged plot below, never time the caption alone.
+      bool matches(Element? element, bool active) {
+        if (element==null) return false;
+        final item = element.widget as StudioAction;
+        if (isSheet && (item.caption=='数据表' || item.caption=='返回图谱')) {
+          return item.caption==(active ? '返回图谱' : '数据表');
+        }
+        return item.selected==active;
+      }
+      if (xy==null || !matches(target,isSheet && !show) ||
+          ((sheet()!=null)!=(isSheet && !show)) ||
           (!isSheet && doc.inspectTool==name)) {
         throw StateError('Missing, covered or stale starting control');
       }
       bool changed() {
         final control = action(key);
-        if (control==null || (control.widget as StudioAction).selected !=
-            (!isSheet || show)) return false;
+        if (!matches(control,!isSheet || show)) return false;
         if (isSheet && !show) {
           return sheet()==null && plotHeight()>oldHeight &&
               _centerIfVisible(plot())!=null;

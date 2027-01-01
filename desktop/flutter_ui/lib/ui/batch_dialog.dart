@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../api.dart';
 import 'batch_review.dart';
 import 'batch_tools.dart';
+import 'ordered_sources.dart';
 
 const batchPath = '/api/desktop/project/batch';
 
@@ -335,7 +336,9 @@ class _BatchDialogState extends State<BatchDialog> {
         if (!mounted || ok != true) return;
       }
       job = await call(
-          'create', {'template': template, 'assets': selected.toList()});
+          'create', {'template': template, 'assets': [
+            for (final row in chosen) row['id']
+          ]});
     } else if (intent == 'retry') {
       job = await call('retry', {'job': source});
     }
@@ -707,14 +710,19 @@ class _BatchDialogState extends State<BatchDialog> {
                                             .colorScheme
                                             .error)))),
                       Expanded(
-                          child: ListView.builder(
+                          child: job == null ? OrderedSources(
+                            key: ValueKey(template),
+                            rows: files, visible: files, field: 'id',
+                            enabled: !loading,
+                            header: _header(),
+                            buildRow: _file,
+                            changed: (order) => setState(() => files = order),
+                          ) : ListView.builder(
                         key: ValueKey(job?['id'] ?? template),
                         itemCount: rows.length + 1,
                         itemBuilder: (_, i) => i == 0
                             ? _header()
-                            : job == null
-                                ? _file(rows[i - 1])
-                                : _outcome(rows[i - 1]),
+                            : _outcome(rows[i - 1]),
                       )),
                       const Divider(height: 12),
                       Align(

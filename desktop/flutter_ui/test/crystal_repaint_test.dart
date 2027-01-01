@@ -1,5 +1,6 @@
 // Pixel parity with the pre-optimization renderer, using only synthetic CIF
 // coordinates. No screenshots, identifiers or test data leave memory.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -10,6 +11,7 @@ import 'package:crystal_ui/ui/crystal_sync.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 
 Map<String, dynamic> _data({bool markers = false}) {
@@ -143,6 +145,75 @@ Future<void> _compare(WidgetTester t, Map data, double dpr, String label,
 }
 
 void main() {
+  testWidgets('Linked views roll back cancelled drags without overwriting a newer pose',
+      (t) async {
+    final data = _data();
+    final sent = <Map>[];
+    Widget app([Map? camera]) => MaterialApp(
+        home: Scaffold(
+            body: CrystalSync(
+                data: data, remoteCamera: camera, onMotion: sent.add)));
+    await t.pumpWidget(app());
+    await t.pumpAndSettle();
+    final start = _pose(t);
+    for (final escape in [true, false]) {
+      final g = await t.startGesture(t.getCenter(_panel));
+      await g.moveBy(const Offset(50, 24));
+      await t.pump();
+      expect(_pose(t).yaw, isNot(start.yaw));
+      if (escape) {
+        await t.sendKeyEvent(LogicalKeyboardKey.escape);
+        await g.moveBy(const Offset(50, 0));
+        await g.up();
+      } else {
+        await g.cancel();
+      }
+      await t.pumpAndSettle();
+      expect(_pose(t).json, start.json);
+      expect(sent.last, start.json);
+    }
+    final g = await t.startGesture(t.getCenter(_panel));
+    await g.moveBy(const Offset(36, 11));
+    await t.pump();
+    final count = sent.length;
+    final fresh = const CrystalPose(yaw: 140, pitch: -12, zoom: 1.2).json;
+    await t.pumpWidget(app(fresh));
+    await g.moveBy(const Offset(12, 0));
+    await g.cancel();
+    await t.pumpAndSettle();
+    expect(_pose(t).json, fresh);
+    expect(sent.length, count);
+  });
+
+  testWidgets('A late view save cannot close a replacement crystal', (t) async {
+    final saved = Completer<Map<String, dynamic>>();
+    final first = _data(), next = _data();
+    next['projection']['camera'] = const CrystalPose(yaw: 60).json;
+    final current = ValueNotifier(first);
+    addTearDown(current.dispose);
+    await t.pumpWidget(MaterialApp(home: Builder(builder: (context) {
+      return TextButton(
+          onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => ValueListenableBuilder(
+                  valueListenable: current,
+                  builder: (_, data, __) =>
+                      CrystalSync(data: data, save: (_) => saved.future))),
+          child: const Text('Show'));
+    })));
+    await t.tap(find.text('Show'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('保存视角版本'));
+    await t.pump();
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    current.value = next;
+    await t.pump();
+    saved.complete({'id': 'old-result'});
+    await t.pumpAndSettle();
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(_pose(t).yaw, 60);
+  });
+
   testWidgets('New panel index order preserves the last marker on exact depth ties', (t) async {
     final data = _data(markers: true);
     data['projection']['depth_order'] = 'panel-index';

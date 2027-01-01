@@ -193,7 +193,7 @@ def narrow_log_ticks(axis, limits):
         axis.set_minor_locator(ticker.NullLocator())
 
 
-def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None):
+def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None, objects=None):
     import matplotlib as mpl
     from matplotlib.figure import Figure
     from matplotlib.backends.backend_agg import FigureCanvasAgg
@@ -438,9 +438,12 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
                     line.set_marker(style["marker"])
                     line.set_markersize(3)
                     line.set_markevery(max(1, len(curve["x"])//12))
+            placements = cfg.get("appearance", {}).get("placements", {})
             if data.get("rows") and "peak_id" in data["rows"][0]:
                 plot_marks.peak_labels(ax, data["rows"], max(6,cfg["font"]-1),
-                                       cfg.get("appearance", {}).get("peakLabels", "number"))
+                                       cfg.get("appearance", {}).get("peakLabels", "number"),
+                                       objects=objects if not data.get("baseline_counts") else None,
+                                       placements=placements, mono=cfg["mono"])
             if cfg["legend"]:
                 handles, labels = ax.get_legend_handles_labels()
                 if right is not None:
@@ -452,7 +455,23 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
                 position = (dict(loc="lower center", bbox_to_anchor=(.5, 1.01)) if corner == "above" else
                             dict(loc="upper " + corner))
                 columns = 1 if corner != "above" or (data.get("sheet_plot") and width<120) else (2 if width<120 else 3)
-                ax.legend(handles, labels, **position, frameon=False, fontsize=max(6,cfg["font"]-1), ncol=columns)
+                manual = placements.get("legend")
+                if manual is not None:
+                    position = dict(loc="center", bbox_to_anchor=(manual[0], 1-manual[1]),
+                                    bbox_transform=fig.transFigure, borderaxespad=0)
+                legend = ax.legend(handles, labels, **position, frameon=False,
+                                   fontsize=max(6,cfg["font"]-1), ncol=columns)
+                if manual is not None:
+                    legend.set_in_layout(False)
+                if labels and target is None and (objects is not None or manual is not None):
+                    from .paper_objects import region
+                    def legend_box(event):
+                        rect = legend.get_window_extent(event.renderer)
+                        if manual is not None and (rect.x0 < -0.5 or rect.y0 < -0.5 or
+                                rect.x1 > fig.bbox.x1+.5 or rect.y1 > fig.bbox.y1+.5):
+                            raise ValueError("图例超出版面，请移回图内或恢复图例位置。")
+                        region(objects, fig.bbox, "legend", "legend", rect)
+                    fig.canvas.mpl_connect("draw_event", legend_box)
                 ax.margins(y=.08)
             ax.set_ylabel(artwork.label(data.get("ylabel","相对强度" if reflections else "强度"), cfg, "y"))
             if data.get("display_offsets") and not cfg["legend"]:
@@ -517,7 +536,7 @@ def render(data, head, rows, cfg, preview=False, *, target=None, table_info=None
             if data.get("ticks"):
                 plot_marks.apply_ticks(ax, right, data, gap)
             if gap:
-                plot_marks.decorate(ax, data, cfg, gap, right=right)
+                plot_marks.decorate(ax, data, cfg, gap, right=right, objects=objects)
         else:
             # Reuse the publication table layout. Equal-width matplotlib cells
             # can overlap even for a seven-column list of fractional coordinates.
@@ -822,7 +841,7 @@ def describe(record, title, cfg, outputs):
     return caption
 
 
-def build(record, project_name, options, preview=False, *, table_info=None):
+def build(record, project_name, options, preview=False, *, table_info=None, objects=None):
     if record.get("operation") == "vendor_comparison":
         from .instrument_methods import view as public_record
         record = public_record(record)
@@ -857,7 +876,7 @@ def build(record, project_name, options, preview=False, *, table_info=None):
     if stats and not data.get("series"):
         outputs=render(data,stats_head,stats_rows,cfg,preview,table_info=table_info)
     else:
-        outputs=render(data,head,rows,cfg,preview,table_info=table_info)
+        outputs=render(data,head,rows,cfg,preview,table_info=table_info,objects=objects)
     if preview:
         return outputs["figure.png"]
     caption = describe(record, title, cfg, outputs)

@@ -14,7 +14,8 @@ extension StudioCrystal on ProjectsState {
 
   Widget _crystalEditor(Map<String, dynamic> asset) {
     final panel = _crystalPanel(asset);
-    return CrystalStudioView(panel, key: ValueKey(panel.d.key));
+    return _trackHistory(panel.d,
+        CrystalStudioView(panel, key: ValueKey(panel.d.key)));
   }
 
   Widget _crystalInspector(Map<String, dynamic> asset, Widget info) =>

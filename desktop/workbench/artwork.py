@@ -47,12 +47,17 @@ def plain(value, maximum, label):
 
 
 def validate(data, options):
-    if not isinstance(options, dict) or options.keys() - {"series", "x", "y", "legend", "palette", "peakLabels"}:
+    if not isinstance(options, dict) or options.keys() - {"series", "x", "y", "legend", "palette", "peakLabels", "placements"}:
         raise ValueError("不支持的图层属性，请重新选择归档结果。")
     out = {}
     schema = {item["key"]: item for item in layers(data)}
     if options and not schema:
         raise ValueError("该专业图型有独立图层约束，请使用版面选项。")
+    if "placements" in options:
+        from .paper_objects import validate as placements
+        positions = placements(data, options["placements"])
+        if positions:
+            out["placements"] = positions
     for key in ("x", "y"):
         title = plain(options.get(key, ""), 42, "轴标题")
         if title:

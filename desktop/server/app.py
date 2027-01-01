@@ -121,6 +121,14 @@ class Handler(SimpleHTTPRequestHandler):
                 body = json.loads(self.rfile.read(n) or b"{}")
             except Exception:      # noqa: BLE001
                 body = {}
+            if (u.path == "/api/desktop/references" and isinstance(body, dict)
+                    and (body.get("action") in ("resume","website") or body.get("interactive") is True)
+                    and not getattr(self.server, "desktop_token", "")):
+                return self._json({"error": "官网授权接续仅在桌面会话中可用。"}, 403)
+            if (u.path == "/api/desktop/references" and isinstance(body, dict)
+                    and (body.get("action") == "rruff" or body.get("includeFiles") is True)
+                    and not getattr(self.server, "desktop_token", "")):
+                return self._json({"error": "RRUFF 取件仅在桌面会话中可用。"}, 403)
             if (u.path == "/api/desktop/instruments/profiles" or
                     (u.path == "/api/desktop/instruments/inbox" and isinstance(body, dict) and "profile" in body)):
                 if not getattr(self.server, "desktop_token", ""):

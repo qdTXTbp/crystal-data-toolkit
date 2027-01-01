@@ -1,0 +1,33 @@
+/// The same scientific conditions must be visible before and after import.
+String crystalIssueText(String key, String Function(String, String) t) =>
+    switch (key) {
+      'group_unknown' => t('没有可确认的空间群。请核对 CIF 和对称操作。',
+          'Space group unknown. Check the CIF and symmetry operations.'),
+      'group_conflict' => t('空间群编号超出范围或与符号不符，请核对 CIF。',
+          'Check the space-group name and number for a conflict.'),
+      'identity_only' => t('无法确认完整对称操作，仅以恒等操作显示。',
+          'Symmetry could not be expanded. Identity operation only.'),
+      'alt_setting' => t('非常规轴设置，需核对原点和轴序。',
+          'Verify the origin and axes in this alternate setting.'),
+      'bad_symop' => t('存在无法解析的对称操作，结构可能不完整。',
+          'Some symmetry operations failed to parse. Check completeness.'),
+      'reader' => t('CIF 存在未解析的位点或无序信息，请查看完整读取提示。',
+          'Check the CIF reader notes for unresolved site or disorder data.'),
+      'op_count' => t('文件中的对称操作数与空间群常规设置不同，请复核。',
+          'Operation count differs from the conventional setting. Verify the space group.'),
+      'group_unverified' => t('未提供空间群编号，请核对名称和对称操作。',
+          'No IT number. Verify the space-group name and symmetry operations.'),
+      'label' => t('存在自动生成的标签或元素待确认的位点。',
+          'Check generated labels and uncertain element assignments.'),
+      'occupancy_invalid' => t('占位不在 0–1 内，或重合位置占位和大于 1。请核对原值。',
+          'An occupancy is outside 0–1 or a shared position totals above 1. Verify the source values.'),
+      'occupancy_missing' => t('未给出或无效的占位不计入加权统计。坐标表中“1 (默认)”表示原件未列占位率。',
+          'Missing or invalid occupancies are excluded from weighted counts. A default of 1 in the coordinates table means the source omits occupancy.'),
+      'partial' =>
+        t('含部分占位，球体仅表示位点。', 'Partial occupancies. Spheres denote sites.'),
+      'shared' => t('多个位点的坐标重合，可在原子表中逐行选择。',
+          'Overlapping sites. Use the atom table to select individual rows.'),
+      'dense' => t('模型过密，已省略推测键和多面体。',
+          'Dense model. Inferred bonds and polyhedra omitted.'),
+      _ => key,
+    };

@@ -4,11 +4,21 @@
 
 面向晶体学与宝石学的 Windows 桌面科研工作台。把同一件样品的光谱、CIF、衍射数据、表格和观察记录放在一起，保留原件、处理参数与导出记录，方便复算和对照。
 
-> **最新版本 v5.2.3 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.3) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases/tag/v5.2.3) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.3/CrystalDataToolkit-v5.2.3-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.3/CrystalDataToolkit-v5.2.3-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.3/SHA256SUMS.txt)
+> **最新版本 v5.3.0 · Windows x64**　[GitHub 发布页](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.3.0) · [CNB 发布页](https://cnb.cool/qdTXTbp/crystal-data-toolkit/-/releases/tag/v5.3.0) · [安装包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.3.0/CrystalDataToolkit-v5.3.0-windows-setup.exe) · [绿色包](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.3.0/CrystalDataToolkit-v5.3.0-windows-portable.zip) · [SHA-256](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.3.0/SHA256SUMS.txt)
 >
-> **配套资料**　[85 页中文手册](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.3/CrystalDataToolkit-v5.2.3-handbook-zh.pdf) · [118 份教学文件](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.2.3/Crystal-v5.2.3-trial.zip) · [命令目录](desktop/docs/命令目录-v5.2.3.md) · [迁移与回退](desktop/docs/迁移与回退-5.2.3.md)
+> **配套资料**　[5.3.0 操作与参考库](desktop/docs/操作与参考库-v5.3.0.md) · [基础中文手册](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.3.0/CrystalDataToolkit-v5.3.0-handbook-zh.pdf) · [118 份教学文件](https://github.com/qdTXTbp/crystal-data-toolkit/releases/download/v5.3.0/Crystal-v5.3.0-trial.zip) · [命令目录](desktop/docs/命令目录-v5.2.3.md) · [迁移与回退](desktop/docs/迁移与回退-5.2.3.md)
 >
 > **历史版本**　[5.2.2 发行说明](desktop/docs/发行说明-v5.2.2.md) · [5.2.1 修复说明](desktop/docs/发行说明-v5.2.1.md) · [随包说明（核验时记录）](desktop/docs/发行说明-v5.2.0.md) · [新旧界面对照](desktop/docs/观察-v5.2.0/README.md) · [命令目录](desktop/docs/命令目录-v5.2.2.md) · [迁移与回退](desktop/docs/迁移与回退-v5.2.0.md)
+
+## v5.3.0 · 从官网检索到离线复核
+
+在「参考库 → 数据库与学习 → RRUFF」输入「堇青石」或 `Cordierite`。如需验证，在官网完成后回到工具内，选择样品 `R040081`，按波长与方向筛选、预览、固定对照谱。选好保存位置，原件会自动加入当前参考库。断网后从「已下载」重开。
+
+10 个部分授权或订阅来源新增「官网与导出预览」。登录后从官网选择获准导出的 CIF、CSV 或 RIS，在工具内核对内容。实际能力取决于授权和下载域名。真实订阅账号与跨域机构登录仍待复核。
+
+工作台保持原布局。晶体和分子可从视图与原子表联动选点。光谱、XRD、显微标定、批量工作流和出版预览明确区分操作对象、草稿与归档版本。拖动中按 Esc 可取消。
+
+[发行说明](desktop/docs/发行说明-v5.3.0.md) · [操作步骤](desktop/docs/操作与参考库-v5.3.0.md) · [验证记录与包摘要](desktop/docs/验收记录-v5.3.0.md)
 
 ## v5.2.3 · 结构、检索与科研制图
 
@@ -68,8 +78,8 @@
 
 ### 启动 Windows 工作台
 
-- 使用 5.2.3 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
-- 也可以从发布页选择安装包。5.2.3 附 85 页中文手册和 36 节实操课程。需要回退时请保留旧库备份及 [v5.2.2 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.2)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
+- 使用 5.3.0 绿色版时，将绿色包完整解压到**新的可写目录**，双击其中的 `晶体数据处理工具.exe`。先用教学样品，确认数据目录与原库分开。保留旧程序、原库备份和外部图件。
+- 也可以从发布页选择安装包。5.3.0 沿用 85 页基础中文手册和 36 节实操课程，新增操作与参考库补充指南。需要回退时请保留旧库备份及 [v5.2.3 程序](https://github.com/qdTXTbp/crystal-data-toolkit/releases/tag/v5.2.3)。源码工作区根目录的 `Start.exe` 绑定到上一次核验的成品。切换源码分支不会将其改为新构建，也不需要手动运行命令脚本。
 
 ## 在工作台完成一次光谱研究
 

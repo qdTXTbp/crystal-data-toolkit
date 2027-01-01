@@ -62,7 +62,7 @@ def valid_edge(source, target):
 def validate(raw):
     if (not isinstance(raw,dict) or type(raw.get("schema")) is not int or
             raw["schema"] not in (1,2,3) or
-            raw.keys()-{"positions", "basis"}!=({"schema","kind","channel","nodes"} |
+            raw.keys()-{"positions", "basis", "execution_order"}!=({"schema","kind","channel","nodes"} |
                 ({"output"} if raw["schema"]==2 or raw["schema"]==3 and "output" in raw else set())) or
             not isinstance(raw["kind"],str) or raw["kind"] not in OPS):
         raise ValueError("请检查工作流格式版本、字段及原件类型。")
@@ -154,17 +154,25 @@ def validate(raw):
                                             options.get("shape","pseudo_voigt"))
             except OverflowError as exc:
                 raise ValueError("拟合节点初始峰参数过大。") from exc
-    # Independent branches use the same order as the canvas, including imported JSON.
+    # Legacy templates still use canonical order. A deliberate reorder must
+    # match all validated node IDs in the same topological order, without
+    # inserting a hidden step or moving a child ahead of its parent.
     by_id={ids.key(n):n for n in nodes}
     if len({n["options"]["unit"] for n in nodes if n["op"] in ("colorimetry","absorption")})>1:
         raise ValueError("同一原件通道的透射色度和吸光度换算必须使用一致的透过率单位。")
     if any(seen[n["from"]]=="preprocess" and by_id[n["from"]]["options"].get("derivative") for n in nodes):
         raise ValueError("导数极值并非原谱峰位，请关闭求导或把寻峰与拟合接到质量检查。")
     ordered=sorted(by_id,key=lambda k:(cards.index(seen[k]),ids.ordinal(k)))
+    if "execution_order" in raw:
+        if raw["execution_order"] != list(by_id):
+            raise ValueError("执行顺序与已核对的节点不一致，请按依赖顺序重新排列。")
+        ordered=list(by_id)
     cards.extend(k for k in ordered if k not in cards)
     if positions.keys()-set(cards):
         raise ValueError("工作流节点位置只能指定当前原件类型的画布节点。")
     result=dict(schema=raw["schema"],kind=kind,channel=channel,nodes=[])
+    if "execution_order" in raw:
+        result["execution_order"]=ordered
     for k in ordered:
         item=by_id[k]
         options=item["options"]

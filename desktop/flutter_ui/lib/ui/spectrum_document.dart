@@ -51,14 +51,43 @@ class SpectrumTrace {
         y = (series['y'] as List).cast<num>() {
     if (x.isEmpty || x.length != y.length)
       throw const FormatException('谱线点数不一致。');
+    final indexed = x.length >= 16384;
+    int low = 0, high = 0;
     for (var i = 0; i < x.length; i++) {
       if (!x[i].isFinite || !y[i].isFinite || (i > 0 && x[i] <= x[i - 1])) {
         throw const FormatException('光谱序列含无效数据或坐标顺序不一致。');
+      }
+      if (indexed) {
+        if (i % _block == 0) low = high = i;
+        if (y[i] < y[low]) low = i;
+        if (y[i] > y[high]) high = i;
+        if ((i + 1) % _block == 0) _envelope.add((low, high));
       }
     }
   }
   final String role, name, unit;
   final List<num> x, y;
+  // An exact index into the immutable input. Partial blocks are scanned, so
+  // narrow maxima and minima at either edge of a pixel cannot be dropped.
+  static const _block = 64;
+  final _envelope = <(int,int)>[];
+  (int,int) extrema(int start, int end) {
+    assert(start >= 0 && start < end && end <= y.length);
+    int low = start, high = start;
+    for (int i = start; i < end;) {
+      if (_envelope.isNotEmpty && i % _block == 0 && i + _block <= end) {
+        final (a,b) = _envelope[i ~/ _block];
+        if (y[a] < y[low]) low = a;
+        if (y[b] > y[high]) high = b;
+        i += _block;
+      } else {
+        if (y[i] < y[low]) low = i;
+        if (y[i] > y[high]) high = i;
+        ++i;
+      }
+    }
+    return (low,high);
+  }
   AxisRange get range => (x.first.toDouble(), x.last.toDouble());
   int nearest(double target) {
     final at = spectrumRows(x, target, target).$1;
@@ -171,6 +200,39 @@ class SpectrumDocument extends ChangeNotifier {
   String? error, notice, persistenceError;
   SpectrumActivity? task;
   bool get running => task?.running == true;
+  // Only ordinary, read-only calculations can be replaced by a new edit.
+  // Recovery, imported methods and archival transactions remain exclusive.
+  SpectrumActivity? _livePreview;
+  int _previewRevision = 0;
+  bool get controlsLocked => running &&
+      (!identical(task, _livePreview) || task!.state != 'running');
+  SpectrumPacket? _previousPlot;
+  SpectrumTrace? _previousInput;
+  SpectrumPacket? get lastPlot => !frozen && preview == null &&
+      _previousPlot?.operation == operation && identical(_previousInput, input) &&
+      (applied == null || pending) ? _previousPlot : null;
+
+  void _supersede() {
+    _lightTimer?.cancel();
+    ++_previewRevision;
+    final a = _livePreview;
+    _livePreview = null;
+    if (a == null || !identical(a, task) || !a.running) return;
+    // Invalidate locally first, even if the server has already finished.
+    a.state = 'cancelled';
+    a.message = '参数已更改，旧预览已失效。';
+    a.finished = DateTime.now();
+    if (!_closed) onActivity?.call(a);
+    unawaited(_stopOld(a.request));
+  }
+
+  Future<void> _stopOld(String id) async {
+    try {
+      await api.postJson(path, {..._envelope('cancel', _next()), 'target_id': id});
+    } catch (_) {
+      // The superseded request can no longer change any visible state.
+    }
+  }
   bool get cancellable =>
       running &&
       const {'preview', 'archive'}.contains(task!.action) &&
@@ -211,7 +273,8 @@ class SpectrumDocument extends ChangeNotifier {
       };
 
   void editBounds(String a, String b) {
-    if (_closed || running || frozen || _recovery != null) return;
+    if (_closed || controlsLocked || frozen || _recovery != null) return;
+    _supersede();
     final first = _rangeInput == null;
     _rangeInput = (a, b);
     _lightTimer?.cancel();
@@ -219,12 +282,12 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   void fieldError(String key, ({String text, String message})? issue) {
-    if (_closed || running || frozen || _recovery != null) return;
+    if (_closed || controlsLocked || frozen || _recovery != null) return;
     final hadIssue = _fieldIssues.containsKey(key);
     if (issue == null) {
       _fieldIssues.remove(key);
     } else {
-      _lightTimer?.cancel();
+      _supersede();
       _fieldIssues[key] = issue;
     }
     if (hadIssue != (issue != null)) update();
@@ -236,7 +299,7 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   bool _insideHistory = false;
-  String? _appliedSignature;
+  String? _appliedSignature, _submission;
   bool get hasDraft => applied != null && !frozen;
   bool get pending => hasDraft && _appliedSignature != _signature;
   bool get canApply =>
@@ -262,8 +325,8 @@ class SpectrumDocument extends ChangeNotifier {
           _undo.isNotEmpty ||
           original?.source['parent'] != null);
   bool get fromParent => !frozen && original?.source['parent'] != null;
-  bool get canUndo => !running && _undo.isNotEmpty;
-  bool get canRedo => !running && _redo.isNotEmpty;
+  bool get canUndo => !controlsLocked && _undo.isNotEmpty;
+  bool get canRedo => !controlsLocked && _redo.isNotEmpty;
   AxisRange get full => preparation?.processed.range ?? original!.input.range;
   AxisRange get range => frozen ? original!.range : (selection ?? full);
   SpectrumTrace get input => preparation?.processed ?? original!.input;
@@ -354,6 +417,7 @@ class SpectrumDocument extends ChangeNotifier {
         if (_appliedSignature != null)
           'applied': jsonDecode(_appliedSignature!),
         if (applied != null) 'review': applied!.raw['review_sha256'],
+        if (applied != null && _submission != null) 'submission_id': _submission,
       });
       persistenceError = null;
     } catch (e) {
@@ -405,10 +469,12 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   void history(bool redo) {
-    if (running || frozen) return;
+    if (controlsLocked || frozen) return;
     final source = redo ? _redo : _undo;
     if (source.isEmpty) return;
-    _lightTimer?.cancel();
+    _supersede();
+    _previousPlot = null;
+    _previousInput = null;
     (redo ? _undo : _redo).add(_History(this));
     source.removeLast().restore(this);
     _resetInput();
@@ -421,6 +487,14 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   void _edited({bool resetControls = false}) {
+    _supersede();
+    if (preview != null && preview!.operation == operation) {
+      _previousPlot = preview;
+      _previousInput = input;
+    } else if (_previousPlot?.operation != operation || !identical(_previousInput, input)) {
+      _previousPlot = null;
+      _previousInput = null;
+    }
     preview = null;
     error = notice = null;
     if (resetControls) editVersion++;
@@ -468,7 +542,7 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   void configure(JsonMap change, {bool resetControls = false}) {
-    if (frozen || running || original == null || _recovery != null) return;
+    if (_closed || frozen || controlsLocked || original == null || _recovery != null) return;
     final merged = {...options, ...change}..removeWhere((k, v) => v == null);
     final cleared = _retireFields(change, merged, resetControls);
     if (jsonEncode(options) == jsonEncode(merged)) {
@@ -484,7 +558,7 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   bool setRange(num a, num b, {bool fromText = false}) {
-    if (running || frozen || original == null || _recovery != null)
+    if (_closed || controlsLocked || frozen || original == null || _recovery != null)
       return false;
     final lo = math.min(a.toDouble(), b.toDouble());
     final hi = math.max(a.toDouble(), b.toDouble());
@@ -531,7 +605,7 @@ class SpectrumDocument extends ChangeNotifier {
   }
 
   void choose(String op, {JsonMap? overrides, bool raw = false}) {
-    if (frozen || running || original == null || _recovery != null) return;
+    if (_closed || frozen || controlsLocked || original == null || _recovery != null) return;
     _lightTimer?.cancel();
     final base = !raw && op != 'preprocess'
         ? (applied?.operation == 'preprocess' && !pending
@@ -643,6 +717,8 @@ class SpectrumDocument extends ChangeNotifier {
     }
     _saveTimer?.cancel();
     _saveTimer = null;
+    _previousPlot = null;
+    _previousInput = null;
     original = data;
     channel = data.source['channel'];
     _resetInput();
@@ -659,6 +735,7 @@ class SpectrumDocument extends ChangeNotifier {
     referenceId = referenceName = null;
     _referenceGeneration++;
     applied = preview = preparation = null;
+    _submission = null;
     _appliedSignature = null;
     cursor = null;
     inspectTool = frozen ? 'archive' : null;
@@ -754,6 +831,7 @@ class SpectrumDocument extends ChangeNotifier {
             throw const FormatException('已应用的试算与上次不符，请核对方法、单位和原件。');
           }
           preview = applied = data;
+          _submission = saved['submission_id'] as String? ?? data.raw['request_id'];
           _appliedSignature = _signature;
         }
       }
@@ -771,6 +849,7 @@ class SpectrumDocument extends ChangeNotifier {
       notice = '已恢复草稿，尚未归档。';
     } catch (e) {
       preparation = preview = applied = null;
+      _submission = null;
       _appliedSignature = null;
       selection = null;
       operation = 'peaks';
@@ -798,8 +877,12 @@ class SpectrumDocument extends ChangeNotifier {
       return;
     }
     _lightTimer?.cancel();
-    final data = await _invoke('preview', _calculation);
-    if (_closed || data == null) return;
+    final version = ++_previewRevision, request = _signature;
+    final data = await _invoke('preview', _calculation, replaceable: true);
+    if (_closed || data == null || version != _previewRevision ||
+        request != _signature || invalid.isNotEmpty || running) return;
+    _previousPlot = null;
+    _previousInput = null;
     preview = data;
     if (data.rows.isNotEmpty && operation != 'preprocess') {
       tableOpen = true;
@@ -813,6 +896,7 @@ class SpectrumDocument extends ChangeNotifier {
     if (!canApply || _recovery != null) return;
     _remember();
     applied = preview;
+    _submission = preview!.raw['request_id'];
     _appliedSignature = _signature;
     notice = '已应用至当前草稿。归档后可在结果历史中查看。';
     _saveSoon();
@@ -821,8 +905,12 @@ class SpectrumDocument extends ChangeNotifier {
 
   Future<void> archive() async {
     if (!canArchive || _recovery != null) return;
+    // Save the same submission identity before a network interruption or
+    // restart can separate a successful commit from its acknowledgement.
+    flush();
     final data = await _invoke('archive', {
       ..._calculation,
+      if (_submission != null) 'submission_id': _submission,
       'review_sha256': applied!.raw['review_sha256'],
       if (applied!.raw['method'] != null) 'method': applied!.raw['method']
     });
@@ -841,6 +929,7 @@ class SpectrumDocument extends ChangeNotifier {
     }
     notice = '已归档 · v${data.raw['version']}';
     preview = applied = preparation = null;
+    _submission = null;
     selection = zoom = null;
     cursor = null;
     _appliedSignature = null;
@@ -970,7 +1059,7 @@ class SpectrumDocument extends ChangeNotifier {
         'asset': key,
         'request_id': request
       };
-  SpectrumActivity _start(String action, [JsonMap? request]) {
+  SpectrumActivity _start(String action, [JsonMap? request, bool replaceable = false]) {
     error = notice = null;
     // A replay during recovery can describe the intermediate preprocessing
     // step, not the tool currently displayed by the inspector.
@@ -990,6 +1079,7 @@ class SpectrumDocument extends ChangeNotifier {
         channel,
         sent == null ? edit : jsonDecode(jsonEncode(sent)) as JsonMap);
     task = a;
+    _livePreview = replaceable ? a : null;
     onActivity?.call(a);
     update();
     return a;
@@ -1028,13 +1118,14 @@ class SpectrumDocument extends ChangeNotifier {
       pair[1] == range.$2;
 
   Future<SpectrumPacket?> _invoke(String action, JsonMap params,
-      {bool checkIdentity = true}) async {
+      {bool checkIdentity = true, bool replaceable = false}) async {
     if (_closed || running) return null;
-    final a = _start(action, params);
+    final a = _start(action, params, replaceable);
+    if (_closed || task != a || !a.running) return null;
     try {
       final reply = await api
           .postJson(path, {..._envelope(action, a.request), ...params});
-      if (_closed || task != a) return null;
+      if (_closed || task != a || !a.running) return null;
       _assertReply(reply, a);
       if (reply['cancelled'] == true ||
           a.state == 'cancelling' && action != 'archive') {
@@ -1042,6 +1133,14 @@ class SpectrumDocument extends ChangeNotifier {
         return null;
       }
       final data = SpectrumPacket(JsonMap.from(reply));
+      if (action == 'archive' &&
+          (data.result == null || data.result!.trim().isEmpty ||
+           reply['version'] is! int || reply['version'] < 1 ||
+           reply['review_sha256'] != params['review_sha256'] ||
+           reply['output_sha256'] is! String ||
+           !RegExp(r'^[0-9a-f]{64}$').hasMatch(reply['output_sha256']))) {
+        throw const FormatException('归档回执与已确认的预览不匹配，请保留草稿并核对历史版本。');
+      }
       final s = data.source;
       if (s['sha256'] != asset['sha256'] ||
           asset['sha256'] == null ||
@@ -1072,7 +1171,7 @@ class SpectrumDocument extends ChangeNotifier {
       _finish(a, 'done', '${data.input.x.length} 点');
       return data;
     } catch (e) {
-      _failed(a, e);
+      if (!_closed && task == a && a.running) _failed(a, e);
       return null;
     }
   }
@@ -1173,7 +1272,7 @@ class SpectrumDocument extends ChangeNotifier {
   @override
   void dispose() {
     _closed = true;
-    _lightTimer?.cancel();
+    _supersede();
     flush();
     super.dispose();
   }
@@ -1187,11 +1286,12 @@ class _History {
         preview = doc.preview,
         applied = doc.applied,
         prep = doc.preparation,
+        submission = doc._submission,
         signature = doc._appliedSignature,
         tool = doc.inspectTool;
   final JsonMap options;
   final String op;
-  final String? signature, tool;
+  final String? signature, tool, submission;
   final AxisRange? range;
   final SpectrumPacket? preview, applied, prep;
   int get weight => {preview, applied, prep}
@@ -1205,6 +1305,7 @@ class _History {
     doc.applied = applied;
     doc.preparation = prep;
     doc._appliedSignature = signature;
+    doc._submission = submission;
     doc.inspectTool = tool;
     doc.clearReference();
   }

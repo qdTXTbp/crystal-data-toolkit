@@ -11,9 +11,34 @@ extension SampleWorkspace on ProjectsState {
       _sheetDock.asset != null &&
       _sheetDock.asset == _assetId &&
       _result == null;
-  bool sheetHistory(bool redo) {
-    if (!sheetActive) return false;
-    _sheetDock.history(redo);
+  MicroDocument? get _photoTarget {
+    final asset = _source(_assetId);
+    if (id == null || asset == null || asset['kind'] != 'gem' ||
+        !const {null,'gem',microOp}.contains(_result?['operation'])) return null;
+    return _microSessions.items[MicroStudioSessions.key(id!,asset,_microParent(asset))];
+  }
+
+  CrystalDocument? get _crystalTarget {
+    final asset = _source(_assetId);
+    if (id == null || asset == null || asset['kind'] != 'structure' ||
+        !const {null,'section','cell','sites'}.contains(_result?['operation'])) return null;
+    return _crystalSessions.items[CrystalStudioSessions.identity(id!,asset,_result,_inLesson)];
+  }
+
+  bool editorHistory(bool redo) {
+    if (_busy) return true;
+    final photo = _photoTarget, crystal = _crystalTarget;
+    if (sheetActive) {
+      _sheetDock.history(redo);
+    } else if (photo != null) {
+      photo.geometryHistory(redo);
+    } else if (crystal != null) {
+      redo ? crystal.redoPick() : crystal.undoPick();
+    } else if (_scope case final SpectrumDocument spectrum when !spectrum.controlsLocked) {
+      spectrum.history(redo);
+    } else {
+      return false;
+    }
     return true;
   }
 
@@ -29,9 +54,31 @@ extension SampleWorkspace on ProjectsState {
     return _sessions.items[SpectrumSessions.identity(id!, a, _result)];
   }
 
+  ({double value, String unit})? get referenceCursor {
+    final doc = _scope;
+    final i = doc?.cursor;
+    if (doc == null || doc.original == null || doc.kind != 'raman' ||
+        doc.running || i == null || i < 0 || i >= doc.input.x.length) return null;
+    return (value: doc.input.x[i].toDouble(), unit: doc.xUnit);
+  }
+
   CommandContext get commandContext {
     final doc = _scope;
+    final photo = _photoTarget, crystal = _crystalTarget;
     return CommandContext(
+        projectId: id,
+        documentId: layout.active,
+        selectionId: jsonEncode([
+          _checked.toList()..sort(),
+          if (sheetActive) _sheetDock.selectionId,
+          if (photo != null) [photo.photoHash,photo.revision,photo.chosen,photo.editing,photo.tool],
+          if (crystal != null) [crystal.viewId,crystal.picks,crystal.paths.length,
+              crystal.tool,crystal.objectKind,crystal.objectIndex,crystal.element],
+          if (doc != null) [
+            doc.channel, doc.editVersion, doc.selection?.$1, doc.selection?.$2,
+            doc.operation, doc.cursor, doc.applied?.raw['output_sha256']
+          ],
+        ]),
         sample: id != null,
         hasPhoto: _microHasPhoto,
         asset: _source(_assetId),
@@ -51,8 +98,10 @@ extension SampleWorkspace on ProjectsState {
         canFreeze: doc?.canArchive ?? false,
         locked: doc?.original?.locked ?? false,
         exportable: doc?.original?.raw['exportable'] != false,
-        undo: sheetActive ? _sheetDock.canUndo : doc?.canUndo ?? false,
-        redo: sheetActive ? _sheetDock.canRedo : doc?.canRedo ?? false,
+        undo: !_busy && (sheetActive ? _sheetDock.canUndo :
+            photo?.canUndoGeometry ?? crystal?.canUndoPoint ?? doc?.canUndo ?? false),
+        redo: !_busy && (sheetActive ? _sheetDock.canRedo :
+            photo?.canRedoGeometry ?? crystal?.canRedoPoint ?? doc?.canRedo ?? false),
         reopen: layout.closed.isNotEmpty,
         versions:
             _result != null && versionChoices(_result!, _records).isNotEmpty);
@@ -102,6 +151,12 @@ extension SampleWorkspace on ProjectsState {
     }
   }
 
+  Widget _trackHistory(Listenable doc, Widget content) =>
+      ListenableBuilder(listenable: doc, child: content, builder: (_, child) {
+        _signal(_scope);
+        return child!;
+      });
+
   void _signal(SpectrumDocument? d) {
     final stamp = (
       id,
@@ -115,7 +170,9 @@ extension SampleWorkspace on ProjectsState {
       d?.pending,
       _sheetDock.canUndo,
       _sheetDock.canRedo,
-      _sheetDock.dirty
+      _sheetDock.dirty,
+      _photoTarget?.canUndoGeometry, _photoTarget?.canRedoGeometry,
+      _crystalTarget?.canUndoPoint, _crystalTarget?.canRedoPoint
     );
     if (stamp == _lastSignal) return;
     _lastSignal = stamp;

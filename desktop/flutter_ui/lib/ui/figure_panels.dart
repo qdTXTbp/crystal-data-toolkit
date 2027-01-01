@@ -1,14 +1,18 @@
 import 'dart:convert';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'drag_guard.dart';
 import '../api.dart';
 import 'preset_buttons.dart';
 import 'tool_drafts.dart';
 import 'publication_rules.dart';
 import 'print_proof.dart';
 import 'studio_controls.dart';
+
+part 'panel_motion.dart';
 
 class FigurePanels extends StatefulWidget {
   const FigurePanels(
@@ -34,6 +38,21 @@ class FigurePanels extends StatefulWidget {
 }
 
 class _FigurePanelsState extends State<FigurePanels> {
+  final _guard = DragGuard();
+  final _undo = <_PlateState>[], _redo = <_PlateState>[];
+  final _keyboard = FocusNode();
+  _PlateState? _start;
+  _PlateMove? _move;
+  bool _sliderCancelled = false;
+
+  @override
+  void dispose() {
+    _guard.end();
+    _keyboard.dispose();
+    super.dispose();
+  }
+
+  void _paint(VoidCallback change) => setState(change);
   bool _initializing = true;
   bool get workflow => widget.workflowLayout != null;
   late final ids = <String>[widget.initial];
@@ -187,7 +206,8 @@ class _FigurePanelsState extends State<FigurePanels> {
           min: lo,
           max: hi,
           values: RangeValues(clip(values.first), clip(values.last)),
-          onChanged: (next) => edit(() {
+          onChangeStart: (_) => _startSlide(),
+          onChanged: (next) => _slide(() {
                 final a = next.start == lo
                     ? (full.first as num).toDouble()
                     : original(next.start);
@@ -196,7 +216,9 @@ class _FigurePanelsState extends State<FigurePanels> {
                     : original(next.end);
                 if (b > a) linked[name] = [a, b];
               }),
-          onChangeEnd: (_) => submit(false)),
+          onChangeEnd: (_) {
+            if (_finishSlide()) submit(false);
+          }),
       TextButton(
           key: ValueKey('type-$name'),
           onPressed: () => _typeLimits(name),
@@ -268,16 +290,15 @@ class _FigurePanelsState extends State<FigurePanels> {
   }
 
   void edit(VoidCallback f) {
-    if (busy) return;
+    if (busy || _guard.active) return;
+    final prior = _initializing ? null : _capture();
     setState(() {
       preview = null;
       proof=null;
       message = '';
       f();
     });
-    if (!workflow && !_initializing)
-      ToolDraftScope.read(context)?.onChanged(
-          {'tool': 'panels', 'version': 1, 'layout': spec(includeIds: true)});
+    if (prior != null) _commit(prior);
   }
 
   void grid() {
@@ -404,6 +425,11 @@ class _FigurePanelsState extends State<FigurePanels> {
   }
 
   Future<void> submit(bool export) async {
+    if (busy || _guard.active) return;
+    if (_overlap != null) {
+      setState(() => message = _overlap!);
+      return;
+    }
     setState(() {
       busy = true;
       message = '';
@@ -459,25 +485,17 @@ class _FigurePanelsState extends State<FigurePanels> {
             ? Theme.of(context).colorScheme.primary
             : Colors.blueGrey;
     return Positioned.fromRect(
+        key: ValueKey(('position',ids[i])),
         rect: Rect.fromLTWH(
             r.left * scale, r.top * scale, r.width * scale, r.height * scale),
         child: GestureDetector(
             key: ValueKey('panel-$i'),
             onTap: () => setState(() => selected = i),
-            onPanStart: (_) => setState(() => selected = i),
-            onPanUpdate: (e) => edit(() {
-                  final current = boxes[i];
-                  final p = current.topLeft + e.delta / scale;
-                  boxes[i] = Rect.fromLTWH(
-                      p.dx
-                          .clamp(0.0, math.max(0.0, width - current.width))
-                          .toDouble(),
-                      p.dy
-                          .clamp(0.0, math.max(0.0, bottom - current.height))
-                          .toDouble(),
-                      current.width,
-                      current.height);
-                }),
+            dragStartBehavior: DragStartBehavior.down,
+            onPanStart: (d) => _beginMove(i,scale,d),
+            onPanUpdate: _followMove,
+            onPanEnd: (_) => _finishMove(),
+            onPanCancel: _cancelMove,
             child: Container(
                 margin: const EdgeInsets.all(1),
                 decoration: BoxDecoration(
@@ -498,21 +516,11 @@ class _FigurePanelsState extends State<FigurePanels> {
                   Align(
                       alignment: Alignment.bottomRight,
                       child: GestureDetector(
-                          onPanStart: (_) => setState(() => selected = i),
-                          onPanUpdate: (e) => edit(() {
-                                final c = boxes[i];
-                                boxes[i] = Rect.fromLTWH(
-                                    c.left,
-                                    c.top,
-                                    (c.width + e.delta.dx / scale)
-                                        .clamp(60.0,
-                                            math.max(60.0, width - c.left))
-                                        .toDouble(),
-                                    (c.height + e.delta.dy / scale)
-                                        .clamp(50.0,
-                                            math.max(50.0, bottom - c.top))
-                                        .toDouble());
-                              }),
+                          dragStartBehavior: DragStartBehavior.down,
+                          onPanStart: (d) => _beginMove(i,scale,d,corner:true),
+                          onPanUpdate: _followMove,
+                          onPanEnd: (_) => _finishMove(),
+                          onPanCancel: () => _cancelMove(corner:true),
                           child:
                               Icon(Icons.open_in_full, size: 21, color: color)))
                 ]))));
@@ -552,13 +560,21 @@ class _FigurePanelsState extends State<FigurePanels> {
   Widget measure(String title, double value, double min, double max,
           ValueChanged<double> change) =>
       Row(children: [
-        SizedBox(width: 90, child: Text('$title ${value.toStringAsFixed(1)}')),
+        Tooltip(
+          message: tr('双击输入精确值', 'Double-click for exact value'),
+          child: GestureDetector(
+            onDoubleTap: () => _precise(title,value,min,max,change),
+            child: SizedBox(width: 90, child: Text('$title ${value.toStringAsFixed(1)}')),
+          ),
+        ),
         Expanded(
             child: Slider(
                 value: value.clamp(min, max).toDouble(),
                 min: min,
                 max: max,
-                onChanged: (v) => edit(() => change(
+                onChangeStart: (_) => _startSlide(),
+                onChangeEnd: (_) => _finishSlide(),
+                onChanged: (v) => _slide(() => change(
                     ((v * 10).round() / 10).clamp(min, max).toDouble()))))
       ]);
 
@@ -799,7 +815,9 @@ class _FigurePanelsState extends State<FigurePanels> {
   }
 
   @override
-  Widget build(BuildContext context) => widget.studio&&!workflow?proofPage():PopScope(
+  Widget build(BuildContext context) => EditHistoryKeys(
+    focusNode: _keyboard, onHistory: _rewind,
+    child: widget.studio&&!workflow?proofPage():PopScope(
       canPop: !busy,
       child: Dialog(
           insetPadding: const EdgeInsets.all(12),
@@ -865,5 +883,5 @@ class _FigurePanelsState extends State<FigurePanels> {
                         child: const Text('导出多子图'))
                   ]
                 ])
-              ]))));
+              ])))));
 }

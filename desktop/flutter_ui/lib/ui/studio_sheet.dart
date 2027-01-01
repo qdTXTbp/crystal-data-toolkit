@@ -18,6 +18,11 @@ class SheetDock extends ChangeNotifier {
   bool get canRedo =>
       _current?.redo.isNotEmpty == true && _current?.busy == false;
   String? get asset => _current?.widget.asset['id'];
+  String? get selectionId {
+    final s = _current;
+    return s == null ? null :
+        '${s.hash}:${s.r},${s.c}:${s.endR},${s.endC}:${s.undo.length}:${s.redo.length}:${s._viewRevision}:${s.transfer.revision}';
+  }
   void history(bool forward) {
     if (forward ? canRedo : canUndo) _current?.run(forward ? '重做' : '撤销');
   }
@@ -245,8 +250,14 @@ extension StudioSheetEditor on _SheetEditorState {
         ? _t('热力图、等高线图、三维曲面和瀑布图', 'Heatmaps, contours, surfaces and waterfalls')
         : _t('归档后点「论文三线表」设置不确定度。', 'Choose Publication table on the result to format uncertainties.');
   }
-  String get _location =>
-      'R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1}';
+  String get _location {
+    if (_order != null && r != endR) {
+      final count = _lastVisible - _firstVisible + 1;
+      return 'R${r+1}C${c+1} → R${endR+1}C${endC+1} · '
+          '$count ${_t("行", "rows")}';
+    }
+    return 'R${top + 1}C${left + 1} – R${bottom + 1}C${right + 1}';
+  }
   bool _enabled(String item) =>
       !busy &&
       !finished &&
@@ -300,16 +311,27 @@ extension StudioSheetEditor on _SheetEditorState {
 
   void _markRows(Set<int> indices, {bool preserve = false}) {
     if (busy || finished) return;
-    if (indices.isEmpty) {
+    // The chart uses original row IDs even after sorting and filtering.
+    // A rectangular selection is valid only in the current display order.
+    final visible = <int>{};
+    int low = _count, high = -1;
+    for (final id in indices) {
+      if (id < 0 || id >= rows.length) continue;
+      final at = _position(id);
+      if (at < 0) continue;
+      visible.add(id);
+      low = math.min(low, at);
+      high = math.max(high, at);
+    }
+    if (visible.isEmpty) {
       _sheetChange(
           () => status = _t('框选范围内没有可用数据。', 'No rows in this interval.'));
       return;
     }
-    final first = indices.reduce(math.min);
-    final last = indices.reduce(math.max);
-    final consecutive = last - first + 1 == indices.length;
+    final first = _sourceRow(low), last = _sourceRow(high);
+    final consecutive = high - low + 1 == visible.length;
     _sheetChange(() {
-      marked = consecutive ? const {} : indices;
+      marked = consecutive ? const {} : visible;
       final col = preserve && audit != null ? audit!.column : c;
       selection =
           consecutive ? (first, col, last, col) : (first, col, first, col);
@@ -326,15 +348,16 @@ extension StudioSheetEditor on _SheetEditorState {
     final data = snapshot;
     final range = selection;
     final keys = marked;
+    final revision = _viewRevision;
     final index = c;
     final offset = header ? 1 : 0;
     final indices = marked.isNotEmpty
-        ? (marked.toList()..sort()).where((i) => i >= offset).toList()
+        ? [for (int i = offset; i < _count; i++)
+            if (marked.contains(_sourceRow(i))) _sourceRow(i)]
         : [
-            for (int i = top == bottom ? offset : math.max(top, offset);
-                i <= (top == bottom ? rows.length - 1 : bottom);
-                i++)
-              i
+            for (int i = top == bottom ? offset : _firstVisible;
+                i <= (top == bottom ? _count - 1 : _lastVisible); i++)
+              if (_sourceRow(i)>=offset) _sourceRow(i)
           ];
     final request = (
       values: [for (final i in indices) rows[i][index]],
@@ -349,6 +372,7 @@ extension StudioSheetEditor on _SheetEditorState {
       if (mounted &&
           !finished &&
           data == snapshot &&
+          revision == _viewRevision &&
           range == selection &&
           keys == marked) {
         _sheetChange(() => audit = check);
@@ -494,7 +518,8 @@ extension StudioSheetEditor on _SheetEditorState {
       selected: endR,
       selectedColumn: endC,
       highlight: marked.isNotEmpty ? marked : null,
-      rowBounds: marked.isEmpty && top != bottom ? (top, bottom) : null,
+      rowPositions: _positions,
+      rowBounds: marked.isEmpty && top != bottom ? (_firstVisible, _lastVisible) : null,
       selectRows: brush ? _markRows : null,
       editAxes: () => run('坐标轴'),
       capture: (frame) => run('出图范围', capture: frame),

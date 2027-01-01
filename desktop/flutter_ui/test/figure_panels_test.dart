@@ -2,6 +2,8 @@ import 'package:crystal_ui/api.dart';
 import 'package:crystal_ui/ui/figure_panels.dart';
 import 'package:crystal_ui/ui/preset_buttons.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:crystal_ui/ui/tool_drafts.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class PlateApi extends Api {
@@ -32,6 +34,58 @@ class PlateApi extends Api {
 }
 
 void main() {
+  testWidgets('子图边缘拖动只保存一次，取消与撤销保留结果版本', (t) async {
+    await t.binding.setSurfaceSize(const Size(1280,900));
+    addTearDown(()=>t.binding.setSurfaceSize(null));
+    final drafts = <Map>[];
+    final api = PlateApi();
+    addTearDown(api.close);
+    await t.pumpWidget(MaterialApp(home: Scaffold(body: ToolDraftScope(
+      initial: const {}, onClose: () {}, onChanged: (v)=>drafts.add(v!),
+      child: FigurePanels(api: api, project: 'p', initial: 'one', records: [
+        for (final id in ['one','two']) {'id':id,'operation':'peaks','asset':'s'}
+      ],assets:const [{'id':'s','name':'synthetic.csv'}],methods:const {'peaks':'找峰'}),
+    ))));
+    await t.pumpAndSettle();
+    expect(drafts,isEmpty);
+    await t.tap(find.byKey(const ValueKey('result-two')));
+    await t.pumpAndSettle();
+    final initial = drafts.single['layout']['panels'];
+    final first = find.byKey(const ValueKey('panel-0'));
+    Future<void> resize(bool cancel) async {
+      final g = await t.startGesture(t.getRect(first).centerRight - const Offset(2,0));
+      for(var i=0;i<6;i++) {
+        await g.moveBy(const Offset(-8,0));
+        await t.pump();
+      }
+      expect(drafts,hasLength(1));
+      if(cancel) await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await g.up();
+      await t.pumpAndSettle();
+    }
+    final width = t.getSize(first).width;
+    await resize(true);
+    expect(drafts,hasLength(1));
+    expect(t.getSize(first).width,closeTo(width,0.01));
+    await resize(false);
+    expect(drafts,hasLength(2));
+    expect(t.getSize(first).width,closeTo(width-48,0.01));
+    expect(drafts.last['layout']['panels'][0]['result'],'one');
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(drafts.last['layout']['panels'],initial);
+    await t.tap(find.text('宽 180.0'));
+    await t.pump(const Duration(milliseconds:80));
+    await t.tap(find.text('宽 180.0'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const Key('panel-precise')), '177.25');
+    await t.tap(find.text('确定'));
+    await t.pumpAndSettle();
+    expect(drafts.last['layout']['width'],177.25);
+    expect(api.calls,isEmpty);
+  });
   testWidgets('Plate preview invalidation and stable version ordering',
       (tester) async {
     final api = PlateApi();

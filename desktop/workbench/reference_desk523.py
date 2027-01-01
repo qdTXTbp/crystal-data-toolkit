@@ -192,11 +192,11 @@ def _saved(store,q,offset,limit):
     return out,None
 
 
-def _packages(q,offset,limit):
+def _packages(q,offset,limit,*,extended=False):
     from server.routes_rruff import rruff
     if not q:
         raise ValueError("请填写本机 RRUFF 的矿物名称或记录编号。")
-    payload=rruff({"q":[q]})
+    payload=rruff({"q":[q], **({"_files":True, "_through":offset+limit+1} if extended else {})})
     rows=payload["rows"]
     out=[]
     seen={}
@@ -208,12 +208,43 @@ def _packages(q,offset,limit):
         seen[marker]=seen.get(marker,0)+1
         if position<offset:
             continue
-        unique=marker+"-"+str(seen[marker])
-        values["记录标识"]=unique[:10]+("-"+str(seen[marker]) if seen[marker]>1 else "")
+        unique=row.get("entry") or marker+"-"+str(seen[marker])
+        values["记录标识"]=marker[:10]+("-"+str(seen[marker]) if seen[marker]>1 else "")
+        if row.get("direction"):
+            values["方向"]=row["direction"]
         out.append(feed.card("package","rruff",unique,row["name"] or row["id"],
                               " · ".join(v for v in values.values() if v),values))
     upcoming=offset+len(out)
     return out,upcoming if upcoming<len(rows) else None,payload.get("unindexed",0),payload["count"]
+
+
+def _local_files(store, q, offset, limit):
+    """Project-local originals first, then the existing shared reference packages.
+
+    Bookmarks and exports receive an opaque ID and public fields only. Never
+    include file-system paths, transient URLs, download handles or credentials.
+    """
+    from . import rruff_library
+    page = rruff_library.browse(store,q,offset,limit,cursor=True)
+    cards = []
+    for item in page["items"]:
+        wave = "激光波长" if item.get("technique")=="Raman" else "波长"
+        fields = {"编号":item.get("record",""), "数据集":item["dataset"],
+                  "AMCSD":item.get("amcsd",""),
+                  "技术":item.get("technique",""), "方向":item.get("direction",""),
+                  wave:item.get("wavelength",""), "处理":item.get("processing",""),
+                  "原件":item["name"], "保存时间":item["savedAt"], "SHA-256":item["sha256"]}
+        fields = {k:v for k,v in fields.items() if v}
+        summary = " · ".join(fields[k] for k in ("编号","技术",wave,"方向","处理") if k in fields)
+        cards.append(feed.card("package","rruff","download-"+item["key"],
+                               item.get("mineral") or item["name"],summary or item["name"],fields))
+    if page["more"]:
+        return cards, offset+len(cards), 0
+    if not q:
+        return cards, None, 0
+    older, nxt, unindexed, _ = _packages(q,page["remaining"],limit-len(cards),extended=True)
+    cards.extend(older)
+    return cards, offset+len(cards) if nxt is not None else None, unindexed
 
 
 def _properties(raw):
@@ -229,7 +260,7 @@ def _properties(raw):
 def _describe(source,ident,raw,fmt):
     extra={}
     alternatives={}
-    if source in OPTIMADE:
+    if source in OPTIMADE and fmt!="cif":
         from . import reference_structures523 as structures
         full=structures.describe(source,ident,raw)
         extra={k:full[k] for k in ("formula","cell","cell_volume","nsites","warnings")}
@@ -238,7 +269,7 @@ def _describe(source,ident,raw,fmt):
             alternatives["cif"]=structures.derived_cif(source,ident,raw)
         except ValueError as exc:
             extra["limitation"]=str(exc)
-    elif source in ("cod", "heas"):
+    elif source in ("cod", "heas") or fmt=="cif":
         from .analysis import read_structure
         st=read_structure(dict(kind="structure",suffix=".cif",content=raw))
         extra=dict(cell=st["cell"],formula=st.get("formula_sum") or "",spaceGroup=st["sg_name"],
@@ -257,25 +288,35 @@ def _prune():
             _CACHE.pop(key,None)
 
 
-def _search(store, source, query, limit, refresh):
+def _remember(root,source,ident,variants,response):
+    with _LOCK:
+        _prune()
+        while len(_CACHE)>=5:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[response["handle"]] = (time.monotonic()+900, root, source, ident, variants, response)
+
+
+def _search(store, source, query, limit, refresh, *, resumed=None):
     scope = read_key(str(store.path))
     cache_key = read_key(scope, source, query, limit)
 
     def load():
-        fetch = online.request(source, scope, refresh)
+        fetch = resumed or online.request(source, scope, refresh)
         rows = online.search(source, query, limit, fetch)
         if not rows:
             return b""
         return pack(dict(items=rows, checkedAt=now(), transport=online.transport(fetch))).encode()
 
-    raw, cached, stale = _SEARCH.read(cache_key, load, refresh=refresh)
+    # Never serve a result received in the user's interactive session to a
+    # different search, even within this library.
+    raw, cached, stale = (load(),False,False) if resumed else _SEARCH.read(cache_key, load, refresh=refresh)
     result = json.loads(raw) if raw else dict(items=[], checkedAt=now(), transport="")
     # Recompute bookmarks for this library after every hit, including concurrent readers.
     return dict(result, source=source, items=_pinned(store, result["items"]), next=None,
                 cached=bool(raw) and cached, stale=stale, limit=limit)
 
 
-def _preview(store, body):
+def _preview(store, body, *, resumed=None):
     source = _choice(body, "source", DIRECTORY)
     _public_request(body)
     ident = _word(body.get("id"), 180, "记录编号")
@@ -285,13 +326,14 @@ def _preview(store, body):
     refresh = body.get("refresh", False)
 
     def load():
-        if not refresh:
+        if not refresh and not resumed:
             with _LOCK:
                 _prune()
                 for entry in reversed(_CACHE.values()):
-                    if entry[1:4] == (root, source, ident) and entry[5].get("catalogDigest") == expected:
+                    if (entry[1:4] == (root, source, ident) and not entry[5].get("interactive")
+                            and entry[5].get("catalogDigest") == expected):
                         return pack(dict(entry[5], cached=True)).encode()
-        fetch = online.request(source, scope, refresh)
+        fetch = resumed or online.request(source, scope, refresh)
         raw, fmt = online.acquire(source, ident, fetch, expected=expected)
         if not isinstance(raw, bytes) or not raw or len(raw)>online.MAX_RECORD or fmt not in _FORMATS:
             raise ValueError("该记录无法安全预览。")
@@ -302,17 +344,16 @@ def _preview(store, body):
                         checkedAt=now(), transport=online.transport(fetch), cached=False,
                         choices=[dict(format=ext, size=len(data), sha256=sha256(data).hexdigest(),
                                       derived=ext!=fmt) for ext, data in variants.items()])
+        if resumed:
+            response["interactive"]=True
         if expected is not None:
             response["catalogDigest"] = expected
         encoded = pack(response).encode()
-        with _LOCK:
-            _prune()
-            while len(_CACHE)>=5:
-                _CACHE.pop(next(iter(_CACHE)))
-            _CACHE[handle] = (time.monotonic()+900, root, source, ident, variants, response)
+        _remember(root,source,ident,variants,response)
         return encoded
 
-    raw, shared, _ = _PREVIEWS.read(read_key(scope, source, ident, expected, refresh), load, fallback=False)
+    raw, shared, _ = ((load(),False,False) if resumed else
+                      _PREVIEWS.read(read_key(scope, source, ident, expected, refresh), load, fallback=False))
     response = json.loads(raw)
     if shared:
         response["cached"] = True
@@ -331,7 +372,7 @@ def _write(filename,raw):
 
 def _save(store,body):
     key=_word(body.get("handle"),32,"预览编号")
-    ext=_choice(body,"format",_FORMATS)
+    ext=_choice(body,"format",_FORMATS|{"ris"})
     with _LOCK:
         _prune()
         _,root,source,ident,variants,_=_CACHE.get(key,(None,)*6)
@@ -346,7 +387,16 @@ def _save(store,body):
 def handle(store,body):
     if not isinstance(body,dict):
         raise ValueError("请指定参考库操作。")
-    action=_choice(body,"action",{"catalog","feed","mark","online","reader","preview","save","export"})
+    if body.get("action")=="rruff":
+        from . import rruff_desk
+        return rruff_desk.handle(store,body)
+    action=_choice(body,"action",{"catalog","feed","mark","online","reader","preview","save","export","resume","website"})
+    if action=="website":
+        from .reference_access530 import prepare_website
+        return prepare_website(store,body)
+    if action=="resume":
+        from .reference_access530 import resume
+        return resume(store,body)
     if action=="catalog":
         import jws2csv as J
         from .handbook import CHAPTERS
@@ -366,7 +416,11 @@ def handle(store,body):
             raise ValueError("请先收藏一条记录。")
         return _write("参考库收藏.json",pack({"schema":"crystal.reading.v1","created":now(),"items":items}).encode())
     if action=="preview":
-        return _preview(store,body)
+        try:
+            return _preview(store,body)
+        except online.VerificationRequired as exc:
+            from .reference_access530 import require_access
+            return require_access(store,body,exc)
     if action=="save":
         return _save(store,body)
     q=_query(body.get("query",""))
@@ -376,7 +430,11 @@ def handle(store,body):
         _public_request(body)
         if not _outgoing(q) or offset:
             raise ValueError("请只填写检索词、化学式或编号，不要发送路径、网址或账号信息。")
-        return _search(store,source,q,limit,body.get("refresh",False))
+        try:
+            return _search(store,source,q,limit,body.get("refresh",False))
+        except online.VerificationRequired as exc:
+            from .reference_access530 import require_access
+            return require_access(store,body,exc)
     scope=_word(body.get("scope","discover"),32,"检索范围")
     filters=body.get("filters",{})
     if scope in {"saved","rruff"} and filters:
@@ -385,7 +443,10 @@ def handle(store,body):
         rows,nxt=_saved(store,q,offset,limit)
         return dict(items=rows,next=nxt)
     info={}
-    if scope=="rruff":
+    if scope=="rruff" and body.get("includeFiles") is True:
+        rows,nxt,skipped=_local_files(store,q,offset,limit)
+        info=dict(unindexed=skipped)
+    elif scope=="rruff":
         rows,nxt,skipped,total=_packages(q,offset,limit)
         info=dict(unindexed=skipped,total=total)
     else:
